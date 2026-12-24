@@ -117,7 +117,7 @@ public sealed class UnitTableLookupTests
         var states = new[] { where, where.Next(OperatorKind.Select)! };
         var walk = root == RootKind.Array ? WalkForm.Array : WalkForm.LiveIndex;
 
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             Assert.All(states, state => Assert.Equal(
                 (UnitTable.ArrayIEnumerableWhere.Answer(terminal), walk),
@@ -144,7 +144,7 @@ public sealed class UnitTableLookupTests
         AssertASkipTakeStandsOver(sequence.Next(OperatorKind.Select)!);
         var walk = root == RootKind.Array ? WalkForm.Array : WalkForm.Enumerator;
         Assert.All(
-            Enum.GetValues<TerminalKind>(),
+            TerminalForms.Tabled,
             terminal => Assert.Equal((walk, walk), (skip.Next.Walk(terminal), take.Next.Walk(terminal))));
     }
 
@@ -214,7 +214,7 @@ public sealed class UnitTableLookupTests
             Assert.Equal((UnitKind.IEnumerableWhere, part), (where.Kind, where.Source));
             Assert.Equal((UnitKind.IEnumerableWhereSelect, part), (selected.Kind, selected.Source));
             Assert.All([where, selected], AssertASkipTakeStandsOver);
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            foreach (var terminal in TerminalForms.Tabled)
             {
                 Assert.All([where, selected], state => Assert.Equal(
                     (UnitTable.ArrayIEnumerableWhere.Answer(terminal), walk),
@@ -271,7 +271,7 @@ public sealed class UnitTableLookupTests
                 Assert.Equal(part.Walk(terminal), glued.Walk(terminal));
             }
 
-            foreach (var terminal in Enum.GetValues<TerminalKind>().Except(asked))
+            foreach (var terminal in TerminalForms.Tabled.Except(asked))
             {
                 Assert.Equal(
                     (UnitTable.ArrayIEnumerableWhere.Answer(terminal), part.Walk(TerminalKind.Sum)),
@@ -301,7 +301,7 @@ public sealed class UnitTableLookupTests
             TerminalKind.Count)));
         foreach (var state in new[] { open, bounded })
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>().Where(kind => kind != TerminalKind.Count))
+            foreach (var terminal in TerminalForms.Tabled.Where(kind => kind != TerminalKind.Count))
             {
                 Assert.Equal(asked.Contains(terminal) ? span : pulled, state.Walk(terminal));
             }
@@ -380,7 +380,7 @@ public sealed class UnitTableLookupTests
     {
         foreach (var prefix in Prefixes(3))
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            foreach (var terminal in TerminalForms.Tabled)
             {
                 var result = UnitTable.Fold(root, [.. prefix, NoOperator], terminal);
 

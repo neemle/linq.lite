@@ -34,7 +34,7 @@ internal static class DirectSiteLayouts
     public static bool IsLong(string layout) => layout.Length >= Long;
 
     private static bool Answers(UnitState state) =>
-        Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame).Any(kind => state.Answer(kind) is not null);
+        TerminalForms.Tabled.Where(TerminalForms.OwnFrame).Any(kind => state.Answer(kind) is not null);
 
     private static string Stretched(string path) => new string(path[0], Long - path.Length) + path;
 

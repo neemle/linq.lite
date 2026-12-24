@@ -161,7 +161,7 @@ public sealed class ExpressionTreeChainTests
     {
         { "v.Count()", "LinkOutsideUnitTable", "Count", "Count" },
         { "v.Append(1).Where(x => x > 0).Sum()", "LinkOutsideUnitTable", "Where", "Append.Where.Sum" },
-        { "v.Select(x => (long)x).Sum()", "LinkOutsideUnitTable", "Sum", "Select.Sum" },
+        { "v.Select(x => (long)x).ToLookup(x => x)", "LinkOutsideUnitTable", "ToLookup", "Select.ToLookup" },
         { "((IEnumerable<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
         { "v.Where(x => x > 1)", "NoTerminal", "", "Where" },
         { "(from x in v select x).Where(x => x > 1).Count()", "QuerySyntax", "", "query.Where.Count" },

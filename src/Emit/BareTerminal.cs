@@ -22,7 +22,10 @@ internal static class BareTerminal
 
     private static readonly HashSet<TerminalKind> Exact = [TerminalKind.Single, TerminalKind.SingleOrDefault];
 
+    // What the reference builds, compares or reads from the end over a bare collection stays its own call.
     public static bool Answers(ChainPlan plan) => plan.Collection is { } root
+        && !TerminalForms.Builds(plan.Terminal.Kind)
+        && !TerminalForms.CountsFromEnd(plan.Terminal)
         && (OwnTerminal.Answers(plan) || Walks(root, plan.Terminal.Kind));
 
     private static bool Walks(CollectionRoot root, TerminalKind kind) =>
@@ -54,19 +57,35 @@ internal static class BareTerminal
         var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         if (shape.OwnFrame)
         {
-            return method.Body([StandDown.Terminal(shape), .. Body(shape)]).End();
+            return method.Body([.. Standing(shape), .. Body(shape)]).End();
         }
 
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
         return method.Attribute(SiteBuilder.Inlined())
-            .Body(StandDown.Terminal(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed)))
+            .Body([.. Standing(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
             .End();
     }
+
+    private static IEnumerable<CsStatement> Standing(ChainShape shape) =>
+        shape.Plan.Collection is null ? [] : [StandDown.Terminal(shape)];
+
+    private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
+        ?
+        [
+            Cs.If(
+                Cs.Binary(
+                    CsOperator.NotEqual,
+                    Cs.Id(Source).Member("GetType").Call(),
+                    NodeFactory.TypeOf(shape.Root)),
+                Cs.Body(StandDown.Returned(shape))),
+        ]
+        : [];
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
     [
         ArgumentChecks.Rejected(Source),
+        .. Leaving(shape),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
         .. Handback.Bare(shape),

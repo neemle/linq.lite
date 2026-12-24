@@ -41,7 +41,7 @@ internal static class OracleSpaces
         [
             .. from root in CorpusRoots.All
                from sequence in sequences
-               from terminal in Enum.GetValues<TerminalKind>()
+               from terminal in TerminalForms.Tabled
                let key = root + ":" + sequence + "." + terminal
                where !held.Contains(key)
                select key,
@@ -52,7 +52,7 @@ internal static class OracleSpaces
     [
         .. from root in CorpusRoots.All
            from operators in Standing(length - 1)
-           from terminal in Enum.GetValues<TerminalKind>()
+           from terminal in TerminalForms.Tabled
            select root + ":" + string.Join('.', operators) + "." + terminal,
     ];
 

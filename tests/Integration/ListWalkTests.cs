@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ListWalkTests
 {
-    public static TheoryData<TerminalKind> Terminals => [.. Enum.GetValues<TerminalKind>()];
+    public static TheoryData<TerminalKind> Terminals => [.. TerminalForms.Tabled];
 
     [Theory]
     [MemberData(nameof(Terminals))]
@@ -23,7 +23,7 @@ public sealed class ListWalkTests
     [Fact]
     public void TheChainsOfTheDifferentialReachEveryAnsweredCellOfTheListStates()
     {
-        var kinds = Enum.GetValues<TerminalKind>();
+        var kinds = TerminalForms.Tabled;
         var reached =
             from chain in ListWalkPrograms.Chains()
             from kind in kinds

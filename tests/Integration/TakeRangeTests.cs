@@ -27,7 +27,7 @@ public sealed class TakeRangeTests
         }
         """;
 
-    public static TheoryData<TerminalKind> Terminals => [.. Enum.GetValues<TerminalKind>()];
+    public static TheoryData<TerminalKind> Terminals => [.. TerminalForms.Tabled];
 
     [Theory]
     [MemberData(nameof(Terminals))]
@@ -289,7 +289,7 @@ public sealed class TakeRangeTests
             Assert.Same(selected, selected.Next(OperatorKind.Select));
             Assert.Equal(UnitKind.IEnumerableWhere, opaque.Next(OperatorKind.Where)!.Kind);
             Assert.All(
-                Enum.GetValues<TerminalKind>(),
+                TerminalForms.Tabled,
                 kind => Assert.Equal(UnitTable.Start(root).Next(OperatorKind.WhereIndexed)!.Answer(kind),
                     opaque.Answer(kind)));
         }

@@ -106,20 +106,31 @@ public sealed class OracleOutcomeTests
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
         "nullTerminal" => NullTerminal(row),
-        "nullResult" when row.Terminal == "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
+        "nullResult" => NullResult(row),
+        _ => string.Empty,
+    };
+
+    private static string NullResult(Row row) => row.Terminal switch
+    {
+        "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
+        "ToDictionaryElements" => "!System.ArgumentNullException(elementSelector)",
         _ => string.Empty,
     };
 
     private static string NullTerminal(Row row) =>
         TakesPredicate(row) ? "!System.ArgumentNullException(predicate)"
         : Folds(row) ? "!System.ArgumentNullException(func)"
+        : Keys(row) ? "!System.ArgumentNullException(keySelector)"
+        : row.Terminal == "SequenceEqual" ? NullSecond
         : string.Empty;
 
     private static bool TakesPredicate(Row row) => row.Terminal.EndsWith("Predicate", StringComparison.Ordinal);
 
     private static bool Folds(Row row) => row.Terminal.StartsWith("Aggregate", StringComparison.Ordinal);
 
-    private static bool TakesLambda(Row row) => TakesPredicate(row) || Folds(row);
+    private static bool Keys(Row row) => row.Terminal.StartsWith("ToDictionary", StringComparison.Ordinal);
+
+    private static bool TakesLambda(Row row) => TakesPredicate(row) || Folds(row) || Keys(row);
 
     [Fact]
     public void ANullSourceANullPredicateAndANullSelectorFailWithTheArgumentOfTheirLinkOnEveryRowOfEveryFamily()
@@ -156,6 +167,7 @@ public sealed class OracleOutcomeTests
         segment.StartsWith('!')
         && !(segment == Invalid && (MayFindNothing.Contains(row.Terminal) || MayFindTwo(row)))
         && !(segment == OutOfRange && row.Terminal == "ElementAt")
+        && !(segment == "!System.ArgumentException" && Keys(row))
         && !(segment == NullSecond && Concatenates(row));
 
     private static bool MayFindNone(Row row) =>

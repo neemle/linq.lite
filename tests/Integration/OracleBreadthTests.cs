@@ -129,7 +129,7 @@ public sealed class OracleBreadthTests
         var three = OracleSpaces.Length(3, table).Count;
         var four = OracleSpaces.Length(4, table).Count;
         var spanCalls = Enum.GetNames<TerminalKind>().Count(SpanCalls.TakesOverOnAnArray);
-        var bare = 2 * (Enum.GetValues<TerminalKind>().Length - 1) - 1 - spanCalls;
+        var bare = 2 * (TerminalForms.Tabled.Length - 1) - 1 - spanCalls;
         Assert.Single(Program.Modes, line => Regex.IsMatch(line, Covering("Length3", three)));
         Assert.Single(Program.Modes, line => Regex.IsMatch(line, Covering("Length4", four)));
         Assert.Contains("mode: Bare all " + bare + " of " + bare + " (fixed set)", Program.Modes);

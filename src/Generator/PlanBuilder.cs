@@ -275,9 +275,10 @@ internal static class PlanBuilder
             return null;
         }
 
-        var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
+        var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
+        var bound = Bound(call.Method, pairs);
         var made = types.Last;
-        if (!(bound is null ? types.Text(made) == "int" : IsRead(model.Compilation, bound, made)))
+        if (!Matches(model.Compilation, call, kind, bound, pairs, types))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
@@ -289,6 +290,12 @@ internal static class PlanBuilder
         var viewed = bound is not null && !ElementSpelling.IsSame(model.Compilation, bound, made);
         return new Terminal(kind, result, location, Arguments(call, types), source, linq, viewed);
     }
+
+    private static ITypeSymbol? Bound(IMethodSymbol method, bool pairs) =>
+        pairs ? ((INamedTypeSymbol)(method.ReducedFrom is null ? method.Parameters[0].Type : method.ReceiverType!))
+            .TypeArguments[0]
+        : method.IsGenericMethod ? method.TypeArguments[0]
+        : null;
 
     private static string? SpelledSource(
         IMethodSymbol method,
@@ -305,6 +312,48 @@ internal static class PlanBuilder
         types.Add(bound);
         types.AddRange(method.TypeArguments.Skip(1));
         return types.Text(bound);
+    }
+
+    private static bool Matches(
+        Compilation compilation,
+        LinqCall call,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        bool pairs,
+        PlanTypes types) => Fits(compilation, call, kind, bound, types) && (!pairs || Closed(bound!, types));
+
+    // At a generic site the key of a pair element has no name in the generated method: it stays on System.Linq.
+    private static bool Closed(ITypeSymbol element, PlanTypes types)
+    {
+        types.Add(element);
+        return types.Parameters().IsEmpty;
+    }
+
+    // A terminal that builds, reduces or takes a default value reads the element exactly; the others also wider.
+    private static bool Fits(
+        Compilation compilation,
+        LinqCall call,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        PlanTypes types)
+    {
+        if (bound is null)
+        {
+            var sequence = (INamedTypeSymbol)(call.Method.ReducedFrom ?? call.Method).Parameters[0].Type;
+            return types.Text(types.Last) == types.Text(sequence.TypeArguments[0]);
+        }
+
+        var exact = TerminalForms.Reduces(kind) || TerminalForms.Builds(kind)
+            || (TerminalForms.TakesFallback(kind)
+                && call.Parameters.Length > FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count);
+        if (!exact)
+        {
+            return IsRead(compilation, bound, types.Last);
+        }
+
+        return TerminalForms.SpellsSource(kind)
+            ? compilation.ClassifyCommonConversion(bound, types.Last).IsIdentity
+            : types.Text(bound) == types.Text(types.Last);
     }
 
     private static EquatableArray<TerminalArgument> Arguments(LinqCall call, PlanTypes types) => EquatableArray.From(

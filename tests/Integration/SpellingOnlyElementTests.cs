@@ -73,7 +73,8 @@ public sealed class SpellingOnlyElementTests
 
     public static TheoryData<string> Terminals =>
     [
-        .. Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.OverInt(kind)).Select(kind => kind.ToString()),
+        .. TerminalForms.Tabled.Where(kind => !TerminalForms.OverInt(kind) && !TerminalForms.Builds(kind))
+            .Select(kind => kind.ToString()),
     ];
 
     [Theory]

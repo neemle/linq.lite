@@ -27,7 +27,7 @@ public sealed class EmissionRowsTests
     {
         foreach (var emission in Enum.GetValues<TerminalEmission>())
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            foreach (var terminal in TerminalForms.Tabled)
             {
                 foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
@@ -66,6 +66,9 @@ public sealed class EmissionRowsTests
         return data;
     }
 
+    private static bool Breakable(EmissionRequirement flag, string chain) =>
+        flag is not (EmissionRequirement.ClosedOverWindow or EmissionRequirement.SteppedSelects) || chain.Contains('S');
+
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
     {
@@ -77,7 +80,9 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
-        foreach (var emission in Enum.GetValues<TerminalEmission>().Except(Listed))
+        // The reducing terminals have no hand-built plan: ReducingTerminalTests compiles them from source.
+        var planned = Enum.GetValues<TerminalEmission>().Except(Listed).Except([TerminalEmission.FusedReduce]);
+        foreach (var emission in planned)
         {
             Assert.Contains(Plans(), plan => plan.Emission == emission);
         }
@@ -121,7 +126,7 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryTerminalKindIsFoundByItsMethodNameInTheMapOfItsForm()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var method = TerminalForms.Method(terminal);
             var found = TerminalForms.TryForm(TerminalForms.Argument(terminal), method, out var kind);
@@ -153,7 +158,7 @@ public sealed class EmissionRowsTests
     [Fact]
     public void GenericLayoutReturnsTheResultTheHandBuiltPlanDeclares()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var plan = new[] { "W", "S" }.Select(chain => EmitterPlans.Generic(chain, terminal))
                 .First(candidate => Emitter.Check(candidate).Accepted);
@@ -190,6 +195,17 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
+        EmissionRequirement.SteppedSelects => plan with
+        {
+            Stages = [Skipped(plan), .. plan.Stages],
+            TypeParameters = [new TypeParameter("TOpen")],
+        },
+        EmissionRequirement.ClosedOverWindow => plan with
+        {
+            Stages = [Skipped(plan), .. plan.Stages],
+            TypeParameters = [new TypeParameter("TOpen")],
+            Terminal = plan.Terminal with { ResultType = "TOpen" },
+        },
         EmissionRequirement.IntResult or EmissionRequirement.BoolResult =>
             plan with { Terminal = plan.Terminal with { ResultType = "string" } },
         EmissionRequirement.IntLastElement => WithLastElement(plan, "long"),
@@ -197,6 +213,9 @@ public sealed class EmissionRowsTests
             plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
+
+    private static Stage Skipped(ChainPlan plan) => new(
+        OperatorKind.Skip, ArgumentKind.Count, "int", plan.ElementType, plan.Terminal.Location);
 
     private static bool NeedsArguments(EmissionRequirement flag) =>
         flag is EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument

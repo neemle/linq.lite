@@ -66,7 +66,7 @@ public sealed class ConditionalAccessTests
     };
 
     public static TheoryData<string> Terminals =>
-        [.. Enum.GetValues<TerminalKind>().Select(kind => kind.ToString())];
+        [.. TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)).Select(kind => kind.ToString())];
 
     [Theory]
     [MemberData(nameof(Forms))]

@@ -65,7 +65,7 @@ public sealed partial class StaticCallTests
     };
 
     public static TheoryData<string> Terminals =>
-        [.. Enum.GetValues<TerminalKind>().Select(kind => kind.ToString())];
+        [.. TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)).Select(kind => kind.ToString())];
 
     public static TheoryData<string> Raising => new(
     [

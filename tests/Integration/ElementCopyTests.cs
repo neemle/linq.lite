@@ -64,7 +64,7 @@ public sealed class ElementCopyTests
         var data = new TheoryData<RootKind, bool, TerminalKind>();
         foreach (var root in CorpusRoots.All)
         {
-            foreach (var kind in Enum.GetValues<TerminalKind>())
+            foreach (var kind in TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)))
             {
                 data.Add(root, false, kind);
                 data.Add(root, true, kind);

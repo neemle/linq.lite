@@ -17,8 +17,9 @@ internal static class SteppedForm
     private const string End = "end";
     private const string Next = "Next";
     private const string Value = "value";
-    private const string Stepped = "stepped";
+    internal const string Stepped = "stepped";
     private const string Index = "_index";
+    internal const string Sized = "Sized";
 
     private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
         [(true, false, true), (true, false, false), (true, true, false)];
@@ -33,13 +34,22 @@ internal static class SteppedForm
         { TerminalEmission.FusedAggregate, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Parts },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Parts },
+        { TerminalEmission.FusedReduce, ReducingTerminal.Parts },
+        { TerminalEmission.FusedToDictionary, ToDictionaryTerminal.Parts },
     };
 
     public static bool Chosen(bool layered, ChainPlan plan) =>
-        TerminalForms.ThrowsFromItsLoop(plan.Terminal.Kind)
+        (TerminalForms.ThrowsFromItsLoop(plan.Terminal.Kind) || TerminalForms.Keys(plan.Terminal.Kind))
+        && TerminalForms.Argument(plan.Terminal.Kind) != TerminalArgumentForm.Equated
         && Walks(plan)
         && !(AccumulatorTypes.AreClosed(plan) && plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range))
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
+
+    // Delegate links over an array or a list: what a reducing terminal or a key is stepped over.
+    public static bool Plain(ChainPlan plan) => plan.Collection is null
+        && plan.Root is RootKind.Array or RootKind.List
+        && plan.Stages.All(stage =>
+            stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
 
     private static bool Walks(ChainPlan plan) => plan.Collection is null
         ? !TerminalForms.OverInt(plan.Terminal.Kind)
@@ -110,6 +120,7 @@ internal static class SteppedForm
     {
         var type = Cs.Document(Emitter.Version).Interface(Interface).Modifier("file");
         type = OverInt(shape) ? type : type.Generic(shape.SignatureText(shape.TerminalIndex));
+        type = Measured(shape) ? type.Method(Cs.Type("int"), Sized).End() : type;
         return type.Method(Element(shape), Next).End()
             .Method(Cs.Type("void"), StepClass.Release).End()
             .End().Build().Types[0];
@@ -125,7 +136,28 @@ internal static class SteppedForm
                 .Body([.. CarrierRelease.Statements(shape, NodeFactory.This())]).End();
         }
 
+        type = Measured(shape)
+            ? type.Method(Cs.Type("int"), Sized).Public().Body([.. Measuring(shape)]).End()
+            : type;
         return type.Method(Element(shape), Next).Public().Body([.. Stepping(shape)]).End();
+    }
+
+    // A dictionary of a chain with a cheap count is made of that count, which the carrier reads from its source.
+    private static bool Measured(ChainShape shape) =>
+        TerminalForms.Keys(shape.Plan.Terminal.Kind) && CheapCount.Known(shape);
+
+    private static IEnumerable<CsStatement> Measuring(ChainShape shape)
+    {
+        var chain = Cs.Id(TerminalBuilder.Chain);
+        yield return Cs.Local(shape.Carrier, TerminalBuilder.Chain, NodeFactory.This());
+        foreach (var statement in CarrierRelease.Walk(shape, chain, TerminalBuilder.LevelName))
+        {
+            yield return statement;
+        }
+
+        var source = TerminalBuilder.Holder(shape, 1).Member(ChainShape.SourceFieldName);
+        var length = shape.Plan.Root == RootKind.Array ? "Length" : "Count";
+        yield return Cs.Return(NodeFactory.NullForgiving(source).Member(length));
     }
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)

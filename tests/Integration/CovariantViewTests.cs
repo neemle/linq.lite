@@ -85,7 +85,7 @@ public sealed class CovariantViewTests
     ];
 
     private static readonly TerminalKind[] Kinds =
-        [.. Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.OverInt(kind))];
+        [.. TerminalForms.Tabled.Where(kind => !TerminalForms.OverInt(kind) && !TerminalForms.Builds(kind))];
 
     public static TheoryData<string> Roots => new("a", "l", "derived", "own");
 

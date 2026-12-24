@@ -397,7 +397,7 @@ public sealed class ConcatUnitTests
     [InlineData(RootKind.List)]
     public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var fold = UnitTable.Fold(root, [OperatorKind.Concat], terminal);
 
@@ -424,7 +424,7 @@ public sealed class ConcatUnitTests
         Assert.Equal("AppendPrepend1(appending=1)[" + many.Name + "]", many.Next(OperatorKind.Append)!.Name);
         Assert.Equal("AppendPrepend1(appending=0)[" + one.Name + "]", one.Next(OperatorKind.Prepend)!.Name);
         Assert.All(
-            Enum.GetValues<TerminalKind>(),
+            TerminalForms.Tabled,
             terminal => Assert.NotNull(many.Answer(terminal)));
     }
 
