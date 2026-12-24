@@ -16,8 +16,6 @@ public sealed class WrapperOracleTests
     private static IReadOnlyList<ChainSpec> Chains() =>
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
-    private static readonly string[] ItemLinks = ["Append", "Prepend"];
-
     private static readonly string[] Answered = ["Count", "Sum", "ToList"];
 
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
@@ -26,10 +24,10 @@ public sealed class WrapperOracleTests
     {
         var prefix = root + ":";
         var terminals = Enum.GetNames<TerminalKind>();
-        // One Append or Prepend with a terminal it answers is intercepted, so it is no chain of this family.
+        // One wrapper with a terminal it answers is intercepted, so it is no chain of this family.
         var alone = from wrapper in Wrappers
                     from terminal in terminals
-                    where !ItemLinks.Contains(wrapper) || !Answered.Contains(terminal)
+                    where !Answered.Contains(terminal)
                     select prefix + wrapper + "." + terminal;
         var placed =
             from wrapper in Wrappers
@@ -47,7 +45,7 @@ public sealed class WrapperOracleTests
             from domain in Domain.Others
             from wrapper in Wrappers
             from terminal in new[] { "ToList", "Contains" }
-            where !ItemLinks.Contains(wrapper) || !Answered.Contains(terminal)
+            where !Answered.Contains(terminal)
             select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
         return alone.Concat(placed).Concat(pairs).Concat(typed);
     }
@@ -68,8 +66,8 @@ public sealed class WrapperOracleTests
         foreach (var chain in Chains())
         {
             var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
-            // An Append or a Prepend over the bare root has an edge, and nothing follows it.
-            var refused = first == 0 && chain.Operators[0] != OperatorKind.Concat ? 1 : first;
+            // A wrapper over the bare root has an edge, and nothing follows it.
+            var refused = first == 0 ? 1 : first;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }
@@ -79,11 +77,11 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.ToList" && shape.Path is null)
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.First" && shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.ToList", "ConcatList.ToList"], shapes.Select(shape => shape.Label).Order());
+        Assert.Equal(["ConcatArray.First", "ConcatList.First"], shapes.Select(shape => shape.Label).Order());
     }
 
     [Fact]
@@ -106,15 +104,18 @@ public sealed class WrapperOracleTests
     private static string Table(string root, int appending) =>
         "AppendPrepend1(appending=" + appending + ")[" + root + "Root]";
 
+    // The row of the table for one Concat with ToList.
+    private static string Joined(string root, string operand) => root + "Root." + operand + "Operand.Concat";
+
     [Fact]
     public void AnOperandRunsEmptyWithOneElementWithSeveralAsANullAndAsTheSourceItself()
     {
         string[] written = ["[3,-2]", "[3,-2,7]", "[3,-2,9,0,4]", Null + "(second)"];
 
-        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes("WrapperRefusals.Array.ConcatArray.ToList.n2"));
-        Assert.Equal(written, Outcomes("WrapperRefusals.Array.ConcatList.ToList.n2"));
-        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes("WrapperRefusals.List.ConcatList.ToList.n2"));
-        Assert.Equal(written, Outcomes("WrapperRefusals.List.ConcatArray.ToList.n2"));
+        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes(Joined("Array", "Array") + ".n2"));
+        Assert.Equal(written, Outcomes(Joined("Array", "List") + ".n2"));
+        Assert.Equal([.. written, "[3,-2,3,-2]"], Outcomes(Joined("List", "List") + ".n2"));
+        Assert.Equal(written, Outcomes(Joined("List", "Array") + ".n2"));
     }
 
     [Theory]
@@ -122,9 +123,7 @@ public sealed class WrapperOracleTests
     [InlineData("List")]
     public void ANullSourceIsNamedFirstByConcatAndSourceByTheItemLinks(string root)
     {
-        Assert.All(
-            Outcomes("WrapperRefusals." + root + ".ConcatArray.ToList.nullSource"),
-            one => Assert.Equal(Null + "(first)", one));
+        Assert.All(Outcomes(Joined(root, "Array") + ".nullSource"), one => Assert.Equal(Null + "(first)", one));
         Assert.All(Outcomes(root + "Root.Append.nullSource"), one => Assert.Equal(Null + "(source)", one));
         Assert.All(Outcomes(root + "Root.Prepend.nullSource"), one => Assert.Equal(Null + "(source)", one));
     }

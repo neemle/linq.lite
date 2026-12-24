@@ -27,7 +27,7 @@ public sealed class OracleBreadthTests
 
     private static readonly string[] Counted = ["Skip", "Take"];
 
-    private static readonly string[] Wrapping = ["Append", "Prepend"];
+    private static readonly string[] Wrapping = ["Append", "Prepend", "ConcatArray", "ConcatList"];
 
     private static IEnumerable<string> Sequences(int length, string[] operators)
     {
@@ -59,7 +59,7 @@ public sealed class OracleBreadthTests
     // A count and a wrapper have no Where edge yet.
     private static bool HasCountOrWrapperBeforeWhere(string chain) => chain.Split('.')
         .TakeWhile(link => link != "Where")
-        .Any(link => Counted.Contains(link) || Wrapping.Contains(link));
+        .Any(link => Counted.Contains(link) || Wrapping.Contains(link) || link == "Concat");
 
     // A count after a Where is held over the where classes only, so none when a count already stands under the Where.
     private static bool HasCountAroundWhere(string chain) => chain.Split('.')

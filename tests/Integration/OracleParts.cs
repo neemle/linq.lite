@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 internal static class OracleParts
 {
     // One compilation of the whole program needs more memory than a CI runner has, so it is compiled in parts.
-    private const int Count = 16;
+    private const int Count = 24;
 
     // One compilation of a part at a time: two of them exhaust the memory of a CI runner.
     public static Lock Gate { get; } = new();

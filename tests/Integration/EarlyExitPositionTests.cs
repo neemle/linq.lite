@@ -9,6 +9,8 @@ public sealed class EarlyExitPositionTests
 {
     private const string Invalid = "!System.InvalidOperationException";
 
+    private const string Concat = nameof(OperatorKind.Concat);
+
     private static readonly string[] Exits = ["Any", "First", "FirstOrDefault"];
 
     private static readonly string[] Armed = ["throwPredicate", "throwSelector"];
@@ -47,15 +49,20 @@ public sealed class EarlyExitPositionTests
         var sibling = string.Join('.', parts);
         return OracleRecords.Off.ContainsKey(sibling) || Accepted(parts) is not { } state
             ? sibling
-            : state.Name + ".Count." + parts[^1];
+            : state.Name + "." + Operands(parts) + "Count." + parts[^1];
     }
+
+    private static string Operands(string[] parts) => string.Concat(parts[2..^2]
+        .Where(link => link.StartsWith(Concat, StringComparison.Ordinal))
+        .Select(link => link[Concat.Length..] + "Operand."));
 
     private static UnitState? Accepted(string[] parts)
     {
         UnitState? state = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
         foreach (var link in parts[2..^2])
         {
-            state = Enum.TryParse<OperatorKind>(link, out var op) ? state?.Next(op) : null;
+            var name = link.StartsWith(Concat, StringComparison.Ordinal) ? Concat : link;
+            state = Enum.TryParse<OperatorKind>(name, out var op) ? state?.Next(op) : null;
         }
 
         return state?.Answer(TerminalKind.Count) is null ? null : state;
@@ -65,9 +72,10 @@ public sealed class EarlyExitPositionTests
         .Where(WrapperShapes.Adds)
         .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
 
-    // An item before a Where or a Select is an element the lambda sees over an empty source too.
+    // An item or an operand before a Where or a Select gives the lambda elements over an empty source too.
     private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
-        .SkipWhile(link => link is not ("Append" or "Prepend"))
+        .SkipWhile(link => link is not ("Append" or "Prepend")
+            && !link.StartsWith(Concat, StringComparison.Ordinal))
         .Any(link => link is "Where" or "Select");
 
     private static string[] OverNothing(Record record)

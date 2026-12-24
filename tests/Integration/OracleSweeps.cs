@@ -6,6 +6,8 @@ namespace LinqLite.Integration.Tests;
 // Reads a record run by run, and derives the argument tuples that its runs were made with.
 internal static class OracleSweeps
 {
+    private const string Concat = nameof(OperatorKind.Concat);
+
     public static IReadOnlyList<OracleSweep> Of(string record)
     {
         var fields = record.Split('\t');
@@ -22,12 +24,12 @@ internal static class OracleSweeps
     {
         var parts = id.Split('.');
         var root = Enum.Parse<RootKind>(parts[1]);
-        var shape = new Shape(root, Links(parts), Enum.Parse<TerminalKind>(parts[^2]));
+        var shape = new Shape(root, Links(parts), Enum.Parse<TerminalKind>(parts[^2]), Operands: Operands(parts));
         return ArgumentSlots.Tuples(shape, Entry(parts[^1]));
     }
 
-    // For each run of a counted row, the elements that its Skip, Take, Append and Prepend leave; Select keeps their
-    // number.
+    // For each run of a counted row, the elements that its Skip, Take, Append, Prepend and Concat leave; Select keeps
+    // their number. A null operand leaves none.
     public static IReadOnlyList<int> Left(string id, int runs)
     {
         var counted = Links(id.Split('.')).Where(ArgumentSlots.Holds).ToList();
@@ -64,9 +66,24 @@ internal static class OracleSweeps
     private static List<OperatorKind> Links(string[] parts) =>
     [
         .. parts[2..^2]
+            .Select(part => part.StartsWith(Concat, StringComparison.Ordinal) ? Concat : part)
             .Where(part => Enum.TryParse<OperatorKind>(part, out _))
             .Select(Enum.Parse<OperatorKind>),
     ];
+
+    private static List<RootKind> Operands(string[] parts) =>
+    [
+        .. parts[2..^2].Where(part => part.StartsWith(Concat, StringComparison.Ordinal))
+            .Select(part => Enum.Parse<RootKind>(part[Concat.Length..])),
+    ];
+
+    // The operands of the generator in their order: empty, one element, three, null and the source itself.
+    private static IEnumerable<int> Joined(IEnumerable<int> elements, int length, int operand) => operand switch
+    {
+        3 => [],
+        4 => elements.Concat(Enumerable.Repeat(0, length)),
+        _ => elements.Concat(Enumerable.Repeat(0, operand == 2 ? 3 : operand)),
+    };
 
     // The number of elements ahead of each link with an argument, and after the last one.
     private static List<int> Sizes(int length, List<OperatorKind> counted, IReadOnlyList<int> counts)
@@ -81,6 +98,7 @@ internal static class OracleSweeps
                 OperatorKind.Take => elements.Take(counts[link]),
                 OperatorKind.Append => elements.Append(0),
                 OperatorKind.Prepend => elements.Prepend(0),
+                OperatorKind.Concat => Joined(elements, length, counts[link]),
                 _ => throw new NotSupportedException("No size for " + counted[link]),
             };
             sizes.Add(elements.Count());

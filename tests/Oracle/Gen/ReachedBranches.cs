@@ -12,6 +12,7 @@ internal static class ReachedBranches
             if (chain.Family == ChainFamily.Table)
             {
                 AddTable(branches, chain);
+                AddOperands(branches, chain);
             }
             else
             {
@@ -43,6 +44,30 @@ internal static class ReachedBranches
         else
         {
             AddTableNull(branches, chain);
+        }
+    }
+
+    private static void AddOperands(HashSet<string> branches, ChainSpec chain)
+    {
+        if (chain.Shape.Operands is not [var operand] || !Branches.Sources.Contains(chain.Entry.Situation))
+        {
+            return;
+        }
+
+        if (chain.Entry.Situation == Situation.Empty)
+        {
+            branches.Add(Branches.Operand(chain.Root, operand, Branches.EmptyFirst));
+        }
+
+        var runs = ArgumentSlots.Tuples(chain.Shape, chain.Entry).Select(tuple => tuple[0]).ToList();
+        if (runs.Contains(SlotValues.EmptyOperand))
+        {
+            branches.Add(Branches.Operand(chain.Root, operand, Branches.EmptySecond));
+        }
+
+        if (runs.Contains(SlotValues.NullOperand))
+        {
+            branches.Add(Branches.Operand(chain.Root, operand, Branches.NullSecond));
         }
     }
 

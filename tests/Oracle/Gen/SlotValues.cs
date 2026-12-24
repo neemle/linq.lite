@@ -8,6 +8,10 @@ internal static class SlotValues
 
     public const int SeveralOperand = 2;
 
+    public const int EmptyOperand = 0;
+
+    public const int NullOperand = 3;
+
     private const string ItemName = "items";
 
     private const string ArrayName = "arrays";

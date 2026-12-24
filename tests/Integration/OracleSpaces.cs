@@ -7,13 +7,13 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
-    // Written out, not read from the unit table. Concat has no edge, so no family is over it; Skip, Take, Append and
-    // Prepend are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    // Written out, not read from the unit table. Skip, Take, Append, Prepend and Concat, once per root kind of its
+    // operand, are in the sequences up to three links, and longer ones are over the two that take a delegate.
     private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
 
     private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
 
-    private static readonly OperatorKind[] Wrapping = [OperatorKind.Append, OperatorKind.Prepend];
+    private static readonly string[] Wrapping = ["Append", "Prepend", "ConcatArray", "ConcatList"];
 
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
         new HashSet<OperatorKind> { OperatorKind.Where };
@@ -24,7 +24,10 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
-        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted, .. Wrapping] : Delegating;
+        var delegating = Delegating.Select(op => op.ToString());
+        string[] operators = length <= 3
+            ? [.. delegating, .. Counted.Select(op => op.ToString()), .. Wrapping]
+            : [.. delegating];
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
@@ -171,8 +174,8 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix, IEnumerable<OperatorKind> operators) =>
-        operators.Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+    private static IEnumerable<string> Extended(string prefix, IEnumerable<string> operators) =>
+        operators.Select(op => prefix.Length == 0 ? op : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)
     {
