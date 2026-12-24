@@ -15,6 +15,17 @@ internal static class TerminalBuilder
 
     public const string LevelName = "level";
 
+    private const string RuntimeFeature = "global::System.Runtime.CompilerServices.RuntimeFeature";
+
+    private static readonly HashSet<TerminalEmission> Unwalked =
+    [
+        TerminalEmission.AnyCheapLength,
+        TerminalEmission.LastAtEnd,
+        TerminalEmission.LastOrDefaultAtEnd,
+        TerminalEmission.ElementAtIndexed,
+        TerminalEmission.ElementAtOrDefaultIndexed,
+    ];
+
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>>
         Bodies = new()
     {
@@ -104,22 +115,23 @@ internal static class TerminalBuilder
                 : InterfaceCall.Statements(shape, source);
         }
 
+        var slot = shape.RootPutSlot;
         var link = Cs.Id(Link);
         if (linkGiven)
         {
-            return Statements(shape, link);
+            return Statements(shape, link, slot);
         }
 
         if (!arrays)
         {
-            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
+            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)), slot);
         }
 
         return
         [
             Cs.Local(Cs.Nullable(shape.Carrier), Link, NodeFactory.As(shape.Carrier, source)),
             EmptyArray.Terminal(shape, link),
-            .. Statements(shape, link),
+            .. Statements(shape, link, slot),
         ];
     }
 
@@ -153,6 +165,49 @@ internal static class TerminalBuilder
 
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
+        var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
+        return Walks(shape)
+            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
+            : Instance(type, shape, body);
+    }
+
+    // A window's First and FirstOrDefault read one element by index, under an emission that walks elsewhere.
+    private static bool Walks(ChainShape shape) =>
+        shape.Plan.Root != RootKind.List
+        && !(shape.Emission is { } emission && Unwalked.Contains(emission))
+        && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
+
+    private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var method = type.Method(result, shape.TerminalMethod).Internal().Static().Parameter(shape.Carrier, Link);
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
+        }
+
+        return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
+            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
+    }
+
+    // NativeAOT reads the test as false and runs the statements that follow it: the extra call costs there.
+    private static CsStatement UnderJit(ChainShape shape)
+    {
+        CsExpression[] passed =
+        [
+            NodeFactory.This(),
+            .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
+            NodeFactory.Ref(shape.RootPutSlot),
+        ];
+        var jit = NodeFactory.TypeReference(Cs.Type(RuntimeFeature)).Member("IsDynamicCodeSupported");
+        return Cs.If(jit, Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
+    }
+
+    private static TypeBuilder<FileBuilder> Instance(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        IEnumerable<CsStatement> body)
+    {
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var method = type.Method(result, TerminalInterface.Method(shape)).Public();
         foreach (var argument in shape.Plan.Terminal.Arguments)
@@ -160,16 +215,16 @@ internal static class TerminalBuilder
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
         }
 
-        return method.Body([.. Statements(shape, NodeFactory.This())]).End();
+        return method.Body([.. body]).End();
     }
 
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier)
+    private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
         yield return Cs.Local(shape.Carrier, Chain, carrier);
         foreach (var argument in shape.CheckedArguments)
         {
-            yield return ArgumentChecks.Releasing(shape, chain, argument.Name);
+            yield return ArgumentChecks.Releasing(shape, chain, argument.Name, slot);
         }
 
         foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
@@ -184,7 +239,7 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain))
+        foreach (var statement in Released(shape, chain, slot))
         {
             yield return statement;
         }
@@ -225,10 +280,10 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain) =>
+    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain, CsExpression slot) =>
         shape.Level > 1
-            ? CarrierRelease.Flatten(shape, level => Holder(shape, level))
-            : CarrierRelease.Statements(shape, chain);
+            ? CarrierRelease.Flatten(shape, level => Holder(shape, level), slot)
+            : CarrierRelease.Statements(shape, chain, slot);
 
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
