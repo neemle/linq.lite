@@ -41,6 +41,7 @@ internal static class AtEndTerminal
         var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, item) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(answer(Cs.Id(value)));
-        return Cs.If(Cs.Binary(CsOperator.NotEqual, length, Cs.Literal(0)), Cs.Body([.. body]));
+        var held = shape.Plan.Stages.Length == 0 ? CsOperator.GreaterThan : CsOperator.NotEqual;
+        return Cs.If(Cs.Binary(held, length, Cs.Literal(0)), Cs.Body([.. body]));
     }
 }

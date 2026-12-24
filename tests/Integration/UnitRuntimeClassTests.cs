@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -22,7 +23,7 @@ public sealed class UnitRuntimeClassTests
         var exercised = new HashSet<(UnitKind, OperatorKind)>();
         var chains = Chains();
         var counted = chains.Where(chain => chain.Length > 0 && Counting(chain[0])).ToList();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var counts in Counts)
             {
@@ -62,7 +63,7 @@ public sealed class UnitRuntimeClassTests
         return chains;
     }
 
-    private static bool Held(OperatorKind[] chain) => Enum.GetValues<RootKind>().Any(root => Holds(root, chain));
+    private static bool Held(OperatorKind[] chain) => CorpusRoots.All.Any(root => Holds(root, chain));
 
     private static bool Holds(RootKind root, OperatorKind[] chain) =>
         chain.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;

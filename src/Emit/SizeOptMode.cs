@@ -68,6 +68,7 @@ internal sealed class SizeOptMode
 
     // One item or operand on the root, answered without a test of the source's class.
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
+        && plan.Stages[0].OperandRoot != RootKind.Collection
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
     // A range, and a count behind an index link: SizeOptObject has no class for them.
