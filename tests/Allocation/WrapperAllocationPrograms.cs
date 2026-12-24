@@ -1,0 +1,142 @@
+using System.Text;
+
+namespace LinqLite.Integration.Tests;
+
+// One program of Append and Prepend sites. Each row runs a chain in the fluent form, which is intercepted, and a
+// reference: the same chain in the static form, which stays System.Linq's, or, for a row that names the exact size of a
+// result, the list that result has to be.
+internal static class WrapperAllocationPrograms
+{
+    private const string Program = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        @CALLS@
+
+        static class Cost
+        {
+            public static void Row(string name, Action fused, Action reference)
+            {
+                var (bytes, outcome) = Of(fused);
+                var (expected, expectedOutcome) = Of(reference);
+                Console.WriteLine(name + "|" + bytes + "|" + expected + "|" + outcome + "|" + expectedOutcome);
+            }
+
+            private static (long Bytes, string Outcome) Of(Action go)
+            {
+                var outcome = "answered";
+                for (var warm = 0; warm < 100; warm++) Run(go, ref outcome);
+                var least = long.MaxValue;
+                for (var round = 0; round < 40; round++)
+                {
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    Run(go, ref outcome);
+                    var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                    if (bytes < least) least = bytes;
+                }
+
+                return (least, outcome);
+            }
+
+            private static void Run(Action go, ref string outcome)
+            {
+                try { go(); }
+                catch (Exception raised) { outcome = raised.GetType().Name; }
+            }
+        }
+
+        // A result is stored, so that neither side's collection can be left out of the measurement.
+        static class Sink
+        {
+            public static object? Value;
+            public static long Number;
+        }
+
+        sealed class Own : List<int>
+        {
+            public Own(IEnumerable<int> items) : base(items) { }
+        }
+
+        static class Data
+        {
+            public static readonly int[] Array = { 3, 1, 4, 1, 5, 9, 2, 6 };
+            public static readonly List<int> List = new(Array);
+            public static readonly int[] Empty = { };
+            public static readonly List<int> EmptyList = new();
+            public static readonly List<int> Subclass = new Own(Array);
+            public static readonly int[] Large = { int.MaxValue };
+            public static readonly List<int> LargeList = new(Large);
+            public static readonly int[] Missing = null!;
+            public static readonly List<int> MissingList = null!;
+            public static readonly string[] Words = { "a", "b" };
+            public static readonly List<string> WordList = new(Words);
+        }
+
+        @SITES@
+        """;
+
+    private static readonly string[] Units = ["Append", "Prepend"];
+
+    public static (int Rows, string Source) Source()
+    {
+        var calls = new StringBuilder();
+        var sites = new StringBuilder();
+        var index = 0;
+        foreach (var (name, root, item, terminal, expected) in Rows())
+        {
+            calls.Append("S" + index + ".Run(\"" + name + "\");\n");
+            sites.Append(Site(index++, name.Split(' ')[1], root, item, terminal, expected));
+        }
+
+        return (index, Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
+            .Replace("@SITES@", sites.ToString(), StringComparison.Ordinal));
+    }
+
+    // The name ends in what the row asserts beyond "no more than the reference": "answers" allocates nothing when it
+    // answers, "exact" allocates what the reference does.
+    private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Rows()
+    {
+        foreach (var unit in Units)
+        {
+            foreach (var root in new[] { "Array", "List" })
+            {
+                var empty = root == "Array" ? "Empty" : "EmptyList";
+                var words = root == "Array" ? "Words" : "WordList";
+                var large = root == "Array" ? "Large" : "LargeList";
+                var missing = root == "Array" ? "Missing" : "MissingList";
+                foreach (var source in new[] { root, empty })
+                {
+                    yield return (source + " " + unit + " Count answers", source, "7", "Count", null);
+                    yield return (source + " " + unit + " Sum answers", source, "7", "Sum", null);
+                    yield return (source + " " + unit + " ToList collects", source, "7", "ToList", null);
+                }
+
+                yield return (words + " " + unit + " Count answers", words, "\"z\"", "Count", null);
+                yield return (words + " " + unit + " ToList collects", words, "\"z\"", "ToList", null);
+                yield return (root + " " + unit + " ToList exact", root, "7", "ToList", "new List<int>(9)");
+                yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(1)");
+                yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(3)");
+                yield return (large + " " + unit + " Sum throws", large, "1", "Sum", null);
+                yield return (missing + " " + unit + " Count throws", missing, "7", "Count", null);
+                yield return (missing + " " + unit + " ToList throws", missing, "7", "ToList", null);
+            }
+
+            foreach (var terminal in new[] { "Count", "Sum", "ToList" })
+            {
+                yield return ("Subclass " + unit + " " + terminal + " exact", "Subclass", "7", terminal, null);
+            }
+        }
+    }
+
+    private static string Site(int index, string unit, string root, string item, string terminal, string? expected)
+    {
+        var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
+        var fluent = sink + "Data." + root + "." + unit + "(" + item + ")." + terminal + "()";
+        var reference = expected is null
+            ? sink + "Enumerable." + terminal + "(Enumerable." + unit + "(Data." + root + ", " + item + "))"
+            : "Sink.Value = " + expected;
+        return "static class S" + index + "\n{\n    public static void Run(string name) => Cost.Row(name,\n"
+            + "        static () => " + fluent + ",\n        static () => " + reference + ");\n}\n";
+    }
+}
