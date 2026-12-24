@@ -16,7 +16,17 @@ internal static class ReleaseShapes
     public static bool OverInt(string terminal) => terminal is "Sum" or "Min" or "Max";
 
     public static IEnumerable<string> Sequences() =>
-        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows());
+        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected());
+
+    // The window over a select: every sequence up to three links that holds a Select and a count, then for each of
+    // its edges the first sequence of four and of five links that ends with it.
+    private static IEnumerable<string> Selected() =>
+    [
+        "SK", "ST", "KS", "TS", "SSK", "SST", "SKS", "STS", "SKK", "SKT", "STK", "STT", "KSS", "TSS", "KSK", "KST",
+        "TSK", "TST", "KKS", "KTS", "TKS", "TTS",
+        "KKKS", "SSSK", "SSST", "SSKS", "SSKK", "SSKT",
+        "KKKKS", "SSSSK", "SSSST", "SSSKS", "SSSKK", "SSSKT",
+    ];
 
     // Every sequence of Skip (K) and Take (T) up to three links, then for each of their edges the first sequence of
     // four and of five links that ends with it (Decision on LINQ-242, item 12).

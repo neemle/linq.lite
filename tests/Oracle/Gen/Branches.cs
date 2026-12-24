@@ -41,6 +41,10 @@ internal static class Branches
         { TerminalEmission.WindowToList, _ => "copied slice" },
         { TerminalEmission.WindowToArray, _ => "copied slice" },
         { TerminalEmission.WindowContains, _ => "searched slice" },
+        { TerminalEmission.MappedWindowCount, _ => "selectors over the window" },
+        { TerminalEmission.MappedWindowToList, _ => "filled from the window" },
+        { TerminalEmission.MappedWindowToArray, _ => "filled from the window" },
+        { TerminalEmission.MappedWindowContains, _ => "searched through the selectors" },
     };
 
     public static string Terminal(

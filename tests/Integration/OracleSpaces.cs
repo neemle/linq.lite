@@ -40,17 +40,31 @@ internal static class OracleSpaces
         ];
     }
 
-    // Only the window over a root takes Skip and Take, and it takes nothing else. The first sequence, in operator
-    // order, of a length that reaches it is all Skip, so a Reach family is that prefix followed by each of the two,
-    // with every terminal.
+    // A count is taken by a window, by a select and by a window over a select; both windows also take a Select. A
+    // Reach family is, for each of the three, the first sequence in operator order of a length that stands on it,
+    // followed by each operator it takes that makes a chain with a count, with every terminal.
     public static IReadOnlyList<string> Reach(int length) =>
     [
         .. from root in Enum.GetValues<RootKind>()
-           from last in Counted
+           from operators in Standing(length - 1)
            from terminal in Enum.GetValues<TerminalKind>()
-           let sequence = string.Join('.', Enumerable.Repeat(OperatorKind.Skip, length - 1).Append(last))
-           select root + ":" + sequence + "." + terminal,
+           select root + ":" + string.Join('.', operators) + "." + terminal,
     ];
+
+    // The window stands after Skips, the select after Selects, the window over a select after Selects and a Skip.
+    private static IEnumerable<OperatorKind[]> Standing(int length)
+    {
+        var skips = Enumerable.Repeat(OperatorKind.Skip, length).ToArray();
+        var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
+        OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
+        OperatorKind[] windowed = [.. Counted, OperatorKind.Select];
+        return
+        [
+            .. windowed.Select(last => (OperatorKind[])[.. skips, last]),
+            .. Counted.Select(last => (OperatorKind[])[.. selects, last]),
+            .. windowed.Select(last => (OperatorKind[])[.. cut, last]),
+        ];
+    }
 
     public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
     [

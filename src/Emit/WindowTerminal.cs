@@ -12,6 +12,7 @@ internal static class WindowTerminal
     private const string Size = "size";
     private const string Count = "count";
     private const string Position = "position";
+    private const string Root = "root";
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
     {
@@ -30,13 +31,61 @@ internal static class WindowTerminal
         { TerminalEmission.WindowToList, WindowCopy.ToList },
         { TerminalEmission.WindowToArray, WindowCopy.ToArray },
         { TerminalEmission.WindowContains, WindowCopy.Contains },
+        { TerminalEmission.MappedWindowCount, MappedWindow.Count },
+        { TerminalEmission.MappedWindowToList, MappedWindow.ToList },
+        { TerminalEmission.MappedWindowToArray, MappedWindow.ToArray },
+        { TerminalEmission.MappedWindowContains, MappedWindow.Contains },
     };
+
+    public static CsStatement Source(ChainShape shape, CsExpression source) =>
+        shape.MayDropEverySkip ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
-        WindowBounds.Fold(shape, shape.Stages, stage => Cs.Id(shape.Local(stage)))
-            .Concat(Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape));
+        Func<ChainShape, IEnumerable<CsStatement>> looped)
+    {
+        var folded = WindowBounds.Fold(
+            shape, shape.Stages, stage => Cs.Id(shape.Local(stage)), Cs.Id(ChainShape.ItemsName).Member("Length"));
+        var windowed = Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+        if (!shape.MayDropEverySkip)
+        {
+            return folded.Concat(windowed);
+        }
+
+        var select = shape.Unpartitioned();
+        var none = Cs.Binary(CsOperator.Equal, Cs.Id(WindowBounds.Min), Cs.Literal(0));
+        var held = Cs.Id(Root);
+        return folded.Append(Cs.If(
+            none,
+            Cs.Body([Items(select, held), .. looped(select)]),
+            Cs.Block([Items(shape, held), .. windowed])));
+    }
+
+    private static CsStatement Items(ChainShape shape, CsExpression source) =>
+        shape.IteratesSpan && !shape.IsWindow
+            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
+            : Cs.Local(shape.Items, ChainShape.ItemsName, source);
+
+    public static CsStatement[] Mapped(
+        ChainShape shape,
+        CsExpression index,
+        bool discardLast,
+        Func<CsExpression, CsStatement?> use)
+    {
+        if (Enumerable.Range(0, shape.Stages).All(shape.Counted))
+        {
+            return use(Element(index)) is { } direct ? [direct] : [];
+        }
+
+        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
+        var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
+        if (use(Cs.Id(value)) is { } used)
+        {
+            body.Add(used);
+        }
+
+        return [.. body];
+    }
 
     public static CsExpression Length(ChainShape shape) => Cs.Id(ChainShape.ItemsName)
         .Member(shape.Plan.Root == RootKind.List ? "Count" : "Length");
@@ -77,7 +126,7 @@ internal static class WindowTerminal
         var min = Cs.Id(WindowBounds.Min);
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, Length(shape), min),
-            Cs.Body(Cs.Return(Element(min))));
+            Cs.Body(Mapped(shape, min, false, Cs.Return)));
         foreach (var statement in LastExit.MissingAnswer(shape))
         {
             yield return statement;
@@ -90,7 +139,7 @@ internal static class WindowTerminal
         yield return Cs.Var(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
-            Cs.Body(Cs.Return(Element(Smaller(size, Cs.Id(WindowBounds.Max))))));
+            Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, Cs.Return)));
         foreach (var statement in LastExit.MissingAnswer(shape))
         {
             yield return statement;
@@ -99,19 +148,38 @@ internal static class WindowTerminal
 
     private static IEnumerable<CsStatement> At(ChainShape shape)
     {
+        var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        foreach (var statement in shape.IsSelectWindow ? Stepped(shape, index) : Listed(shape, index))
+        {
+            yield return statement;
+        }
+
+        yield return shape.Emission == TerminalEmission.ElementAtIndexed
+            ? OutOfRange()
+            : Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
+    }
+
+    private static IEnumerable<CsStatement> Listed(ChainShape shape, CsExpression index)
+    {
         foreach (var statement in Counting(shape))
         {
             yield return statement;
         }
 
-        var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
         var lenient = shape.Emission == TerminalEmission.ElementAtOrDefaultIndexed;
         CsStatement[] read =
             [.. lenient ? Recounted(shape, index) : [], Cs.Return(Element(Offset(index)))];
         yield return Cs.If(Within(index, Cs.Id(Count)), Cs.Body(read));
-        yield return shape.Emission == TerminalEmission.ElementAtIndexed
-            ? OutOfRange()
-            : Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
+    }
+
+    private static IEnumerable<CsStatement> Stepped(ChainShape shape, CsExpression index)
+    {
+        var min = Cs.Id(WindowBounds.Min);
+        var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
+        var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(index), NodeFactory.Unsigned(width));
+        var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Length(shape), min));
+        var held = Cs.Binary(CsOperator.AndAlso, inside, Cs.Binary(CsOperator.LessThan, index, left));
+        yield return Cs.If(held, Cs.Body(Mapped(shape, Offset(index), false, Cs.Return)));
     }
 
     private static IEnumerable<CsStatement> Single(ChainShape shape)

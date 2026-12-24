@@ -148,7 +148,7 @@ public sealed class CountLinkTests
     [Theory]
     [InlineData(OperatorKind.Skip)]
     [InlineData(OperatorKind.Take)]
-    public void TheCheckRefusesAPlanWithACountLinkAfterWhereOrSelectAtThatLinkAndAWhereOrSelectAfterACount(
+    public void TheCheckRefusesACountAfterAWhereAtThatLinkAndAWhereAfterACountAtItsOwnLink(
         OperatorKind operation)
     {
         foreach (var chain in EmitterPlans.Chains)
@@ -162,8 +162,10 @@ public sealed class CountLinkTests
 
                 var result = Emitter.Check(held);
 
-                var failing = Math.Max(at, 1);
-                Assert.Equal((RefusalReason.LinkOutsideUnitTable, failing), (result.Refusal, result.FailingLink));
+                var after = chain.IndexOf('W', at);
+                var failing = chain[..at].Contains('W') ? at : after < 0 ? -1 : after + 1;
+                var refusal = failing < 0 ? (RefusalReason?)null : RefusalReason.LinkOutsideUnitTable;
+                Assert.Equal((refusal, failing), (result.Refusal, result.FailingLink));
             }
         }
     }

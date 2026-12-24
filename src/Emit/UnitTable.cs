@@ -36,6 +36,8 @@ public static class UnitTable
 
     private static readonly WindowRule Window = new();
 
+    private static readonly SelectWindowRule SelectWindow = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -44,6 +46,9 @@ public static class UnitTable
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
     internal static UnitState WindowOver(UnitState root) => Interner.Intern(UnitKind.IListSkipTake, Window, root);
+
+    internal static UnitState SelectWindowOver(UnitState root) =>
+        Interner.Intern(UnitKind.IListSkipTakeSelect, SelectWindow, root);
 
     public static UnitState Start(RootKind root) => root switch
     {

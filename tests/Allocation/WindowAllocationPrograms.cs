@@ -64,6 +64,10 @@ internal static class WindowAllocationPrograms
         ("past-end", ["Skip:50"]),
         ("first-collapse", ["Take:0"]),
         ("later-collapse", ["Take:2", "Skip:5"]),
+        ("select-page", ["Select:x => x + 1", "Skip:2", "Take:5"]),
+        ("page-select", ["Skip:2", "Take:5", "Select:x => x + 1"]),
+        ("select-past-length", ["Select:x => x + 1", "Skip:50"]),
+        ("select-dead-skip", ["Select:x => x + 1", "Skip:0"]),
     ];
 
     // The terminal, its arguments and whether it returns a new collection.
@@ -113,6 +117,12 @@ internal static class WindowAllocationPrograms
                     () => { Enumerable.First(Enumerable.Take(Enumerable.Skip(Data.List, 2), 5)); return null; });
                 Cost.Row("generic later-collapse count answers", () => { Collapsed(Data.Array); return null; },
                     () => { Enumerable.Count(Enumerable.Skip(Enumerable.Take(Data.Array, 2), 5)); return null; });
+                Cost.Row("generic select page count answers", () => { Selected(Data.Array); return null; },
+                    () => { Enumerable.Count(Enumerable.Take(Enumerable.Skip(
+                        Enumerable.Select(Data.Array, x => x), 2), 5)); return null; });
+                Cost.Row("generic page select first answers", () => { Mapped(Data.List); return null; },
+                    () => { Enumerable.First(Enumerable.Select(Enumerable.Take(
+                        Enumerable.Skip(Data.List, 2), 5), x => x)); return null; });
             }
 
             private static int Count<T>(T[] a) => a.Skip(2).Take(5).Count();
@@ -120,6 +130,10 @@ internal static class WindowAllocationPrograms
             private static T First<T>(List<T> a) => a.Skip(2).Take(5).First();
 
             private static int Collapsed<T>(T[] a) => a.Take(2).Skip(5).Count();
+
+            private static int Selected<T>(T[] a) => a.Select(x => x).Skip(2).Take(5).Count();
+
+            private static T Mapped<T>(List<T> a) => a.Skip(2).Take(5).Select(x => x).First();
         }
         """;
 

@@ -45,11 +45,14 @@ public sealed class OracleBreadthTests
         Sequences(length, operators)
             .SelectMany(sequence => Terminals.Select(terminal => sequence + "." + terminal));
 
-    // The chains of three links that hold a delegate operator and a count operator: no state takes both.
-    private static IEnumerable<string> Mixed() =>
-        Sequences(3, [.. Delegating, .. Counted])
-            .Where(sequence => sequence.Split('.').Any(Delegating.Contains)
+    // The chains of three links that hold a count operator and, beside it, the named delegate operator.
+    private static IEnumerable<string> Mixed(string delegating) =>
+        Sequences(3, [delegating, .. Counted])
+            .Where(sequence => sequence.Split('.').Contains(delegating)
                 && sequence.Split('.').Any(Counted.Contains));
+
+    private static IEnumerable<string> Called(IEnumerable<string> sequences) =>
+        sequences.SelectMany(sequence => Terminals.Select(terminal => sequence + "." + Method(terminal)));
 
     private static bool HasCountBeforeWhere(string chain) =>
         chain.Split('.').TakeWhile(link => link != "Where").Any(Counted.Contains);
@@ -57,6 +60,7 @@ public sealed class OracleBreadthTests
     private static readonly string[] HeldByTheTable =
     [
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
+        "Select.Skip.Select.ToList", "Select.Skip.Skip.ToList", "Select.Skip.Take.ToList",
         "Select.Where.Select.ToList", "Select.Where.Select.Count", "Select.Where.Select.Sum",
         "Select.Where.Select.Select.ToList", "Select.Where.Select.Where.ToList", "Select.Where.Select.CountPredicate",
         "Select.Where.Select.AnyPredicate", "Select.Where.Select.AllPredicate", "Select.Where.Select.Any",
@@ -127,9 +131,8 @@ public sealed class OracleBreadthTests
         Assert.All(
             Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
             parts => Assert.True(HasCountBeforeWhere(parts[1]), parts[1]));
-        Assert.All(
-            Mixed().SelectMany(sequence => Terminals.Select(terminal => sequence + "." + Method(terminal))),
-            chain => Assert.Contains(chain, refused));
+        Assert.All(Called(Mixed("Where")), chain => Assert.Contains(chain, refused));
+        Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
 
     [Fact]

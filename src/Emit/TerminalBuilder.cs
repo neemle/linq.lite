@@ -145,9 +145,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return shape.IteratesSpan && !shape.IsWindow
-            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
-            : Cs.Local(shape.Items, ChainShape.ItemsName, source);
+        yield return WindowTerminal.Source(shape, source);
         foreach (var stage in shape.LoadedStages)
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));

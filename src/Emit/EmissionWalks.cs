@@ -61,6 +61,10 @@ internal static class EmissionWalks
         { TerminalEmission.WindowToList, Sliced },
         { TerminalEmission.WindowToArray, Sliced },
         { TerminalEmission.WindowContains, Sliced },
+        { TerminalEmission.MappedWindowCount, Endpoint },
+        { TerminalEmission.MappedWindowToList, Endpoint },
+        { TerminalEmission.MappedWindowToArray, Endpoint },
+        { TerminalEmission.MappedWindowContains, Endpoint },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

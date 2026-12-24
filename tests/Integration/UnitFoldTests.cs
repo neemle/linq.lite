@@ -194,8 +194,10 @@ public sealed class UnitFoldTests
     {
         var reached = StatePaths.From(UnitTable.Start(root)).Keys;
 
+        var start = UnitTable.Start(root);
         var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal))
-            .Append(UnitTable.Start(root).Next(OperatorKind.Skip)!);
+            .Append(start.Next(OperatorKind.Skip)!)
+            .Append(start.Next(OperatorKind.Select)!.Next(OperatorKind.Skip)!);
         Assert.Equal(own, reached.OrderBy(state => state.Kind));
     }
 

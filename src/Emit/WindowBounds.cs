@@ -17,6 +17,8 @@ internal static class WindowBounds
     private const string Count = "count";
     private const string First = "first";
     private const string Last = "last";
+    private const string Bare = "bare";
+    private const string Length = "length";
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
@@ -26,26 +28,39 @@ internal static class WindowBounds
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
+        var measured = Measured(shape);
         if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Skip))
         {
-            type = Skip(type);
+            type = Skip(type, measured);
         }
 
         if (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.Take))
         {
-            type = Take(type);
+            type = Take(type, measured);
         }
 
         yield return type.End().Build().Types[0];
     }
 
-    public static IEnumerable<CsStatement> Fold(ChainShape shape, int stages, Func<int, CsExpression> held)
+    public static bool Measured(ChainShape shape) =>
+        shape.Plan.Root == RootKind.Array && shape.SelectsBeforeCounting;
+
+    public static IEnumerable<CsStatement> Fold(
+        ChainShape shape,
+        int stages,
+        Func<int, CsExpression> held,
+        CsExpression length)
     {
         yield return Cs.Var(Min, Cs.Literal(0));
         yield return Cs.Var(Max, Cs.Literal(int.MaxValue));
-        for (var stage = 0; stage < stages; stage++)
+        if (Measured(shape))
         {
-            yield return Cs.Statement(Narrow(shape, stage, held(stage)));
+            yield return Cs.Var(Bare, Cs.Literal(true));
+        }
+
+        foreach (var stage in Enumerable.Range(0, stages).Where(shape.Counted))
+        {
+            yield return Cs.Statement(Narrow(shape, stage, held(stage), length));
         }
     }
 
@@ -77,45 +92,78 @@ internal static class WindowBounds
         CsExpression Held(int prior) => CarrierRelease
             .Holder(owner, chain, owner.HolderLevel(prior), "level")
             .Member(owner.Field(prior));
-        foreach (var statement in Fold(shape, stage, Held))
+        var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
+        var length = NodeFactory.NullForgiving(source).Member("Length");
+        foreach (var statement in Fold(shape, stage, Held, length))
         {
             yield return statement;
         }
 
-        var held = Narrow(shape, stage, Cs.Id(argument));
+        var held = Narrow(shape, stage, Cs.Id(argument), length);
         yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
     }
 
-    private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count)
+    private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count, CsExpression length)
     {
-        var type = Cs.Id(ClassName);
+        var op = shape.Plan.Stages[stage].Operator;
         var min = Cs.Id(Min);
         var max = Cs.Id(Max);
-        return shape.Plan.Stages[stage].Operator == OperatorKind.Skip
-            ? type.Member(nameof(OperatorKind.Skip)).Call(NodeFactory.Ref(min), max, count)
-            : type.Member(nameof(OperatorKind.Take)).Call(min, NodeFactory.Ref(max), count);
+        CsExpression[] bounds = op == OperatorKind.Skip
+            ? [NodeFactory.Ref(min), max, count]
+            : [min, NodeFactory.Ref(max), count];
+        CsExpression[] arguments = Measured(shape) ? [NodeFactory.Ref(Cs.Id(Bare)), length, .. bounds] : bounds;
+        return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 
-    private static TypeBuilder<FileBuilder> Skip(TypeBuilder<FileBuilder> type)
+    private static TypeBuilder<FileBuilder> Skip(TypeBuilder<FileBuilder> type, bool measured)
     {
         var first = Cs.Id(First);
         var sum = Cs.Binary(CsOperator.Add, Cs.Id(Min), Cs.Id(Count));
         var past = Cs.Binary(CsOperator.GreaterThan, NodeFactory.Unsigned(first), NodeFactory.Unsigned(Cs.Id(Max)));
-        return type.Method(Cs.Type("bool"), nameof(OperatorKind.Skip)).Public().Static()
-            .Attribute(SiteBuilder.Inlined())
+        return Declared(type, nameof(OperatorKind.Skip), measured)
             .Parameter(Cs.Type("int"), Min, "ref")
             .Parameter(Cs.Type("int"), Max)
             .Parameter(Cs.Type("int"), Count)
             .Body(
+            [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(true)))),
+                .. Cutting(measured, false),
                 Cs.Var(First, NodeFactory.Unchecked(sum)),
                 Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.Statement(Cs.Assign(Cs.Id(Min), first)),
-                Cs.Return(Cs.Literal(true)))
+                Cs.Return(Cs.Literal(true)),
+            ])
             .End();
     }
 
-    private static TypeBuilder<FileBuilder> Take(TypeBuilder<FileBuilder> type)
+    private static MethodBuilder<TypeBuilder<FileBuilder>> Declared(
+        TypeBuilder<FileBuilder> type,
+        string name,
+        bool measured)
+    {
+        var method = type.Method(Cs.Type("bool"), name).Public().Static().Attribute(SiteBuilder.Inlined());
+        return measured
+            ? method.Parameter(Cs.Type("bool"), Bare, "ref").Parameter(Cs.Type("int"), Length)
+            : method;
+    }
+
+    private static CsStatement[] Cutting(bool measured, bool keeps)
+    {
+        if (!measured)
+        {
+            return [];
+        }
+
+        var past = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Count), Cs.Id(Length));
+        return
+        [
+            Cs.If(Cs.Id(Bare), Cs.Body(
+                Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(keeps)))),
+                Cs.Statement(Cs.Assign(Cs.Id(Bare), Cs.Literal(false))))),
+        ];
+    }
+
+    private static TypeBuilder<FileBuilder> Take(TypeBuilder<FileBuilder> type, bool measured)
     {
         var last = Cs.Id(Last);
         var sum = Cs.Binary(
@@ -123,16 +171,18 @@ internal static class WindowBounds
             Cs.Binary(CsOperator.Add, Cs.Id(Min), Cs.Id(Count)),
             Cs.Literal(1));
         var inside = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(last), NodeFactory.Unsigned(Cs.Id(Max)));
-        return type.Method(Cs.Type("bool"), nameof(OperatorKind.Take)).Public().Static()
-            .Attribute(SiteBuilder.Inlined())
+        return Declared(type, nameof(OperatorKind.Take), measured)
             .Parameter(Cs.Type("int"), Min)
             .Parameter(Cs.Type("int"), Max, "ref")
             .Parameter(Cs.Type("int"), Count)
             .Body(
+            [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(false)))),
+                .. Cutting(measured, true),
                 Cs.Var(Last, NodeFactory.Unchecked(sum)),
                 Cs.If(inside, Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Max), last)))),
-                Cs.Return(Cs.Literal(true)))
+                Cs.Return(Cs.Literal(true)),
+            ])
             .End();
     }
 

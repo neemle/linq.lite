@@ -42,6 +42,18 @@ public sealed class WindowReleaseTests
                 ("copied", a => string.Join(",", a.Skip(1).Take(3).ToArray())),
                 ("generic", a => Generic(a)),
                 ("generic collapsed", a => Collapsed(a)),
+                ("select result", a => a.Select(x => x + 1).Skip(1).Take(2).Sum()),
+                ("select past the length", a => a.Select(x => x + 1).Skip(9).Count()),
+                ("select take nothing", a => a.Select(x => x + 1).Skip(1).Take(0).Count()),
+                ("select count throws", a => a.Select(x => x + 1).Skip(1).Take(Throw()).Count()),
+                ("select lambda throws", a => a.Select(x => x > 0 ? Throw() : x).Skip(1).First()),
+                ("select raise", a => a.Select(x => x + 1).Skip(9).Take(1).Last()),
+                ("window then select", a => string.Join(",", a.Skip(1).Select(x => x + 1).ToArray())),
+                ("generic select", a => Selected(a, 1)),
+                ("generic select past the length", a => Selected(a, 9)),
+                ("generic select take nothing", a => Nothing(a)),
+                ("generic select count throws", a => Thrown(a)),
+                ("generic window then select", a => Mapped(a)),
             ];
 
             public static readonly (string, Func<List<int>, object>)[] Lists =
@@ -56,6 +68,13 @@ public sealed class WindowReleaseTests
                 ("lambda throws", a => a.Skip(1).All(x => x > Throw())),
                 ("copied", a => string.Join(",", a.Skip(1).Take(3).ToList())),
                 ("generic", a => Generic(a)),
+                ("select dead skip", a => a.Select(x => x + 1).Skip(0).Sum()),
+                ("select skip", a => a.Select(x => x + 1).Skip(1).ToList().Count),
+                ("select take nothing", a => a.Select(x => x + 1).Take(0).Count()),
+                ("select count throws", a => a.Select(x => x + 1).Skip(1).Take(Throw()).Count()),
+                ("select lambda throws under a dead skip", a => a.Select(x => x > 0 ? Throw() : x).Skip(-1).Sum()),
+                ("generic select", a => Selected(a, 1)),
+                ("generic window then select", a => Mapped(a)),
             ];
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -95,6 +114,18 @@ public sealed class WindowReleaseTests
             private static int Generic<T>(List<T> a) => a.Skip(1).Take(3).Count();
 
             private static int Collapsed<T>(T[] a) => a.Take(2).Skip(3).Count();
+
+            private static int Selected<T>(T[] a, int skip) => a.Select(x => x).Skip(skip).Take(3).Count();
+
+            private static int Selected<T>(List<T> a, int skip) => a.Select(x => x).Skip(skip).Take(3).Count();
+
+            private static int Nothing<T>(T[] a) => a.Select(x => x).Take(2).Take(0).Count();
+
+            private static int Thrown<T>(T[] a) => a.Select(x => x).Skip(1).Take(Throw()).Count();
+
+            private static int Mapped<T>(T[] a) => a.Skip(1).Select(x => x).Take(3).Count();
+
+            private static int Mapped<T>(List<T> a) => a.Skip(1).Select(x => x).Take(3).Count();
         }
         """;
 

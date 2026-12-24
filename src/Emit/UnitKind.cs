@@ -15,4 +15,5 @@ public enum UnitKind
     ListIEnumerableWhere,
     ListIEnumerableWhereSelect,
     IListSkipTake,
+    IListSkipTakeSelect,
 }

@@ -9,14 +9,22 @@ public sealed class WindowTests
 
     [Theory]
     [MemberData(nameof(Terminals))]
-    public void SkipAndTakeOverABareRootGiveWhatSystemLinqGivesForEveryPairOfCounts(TerminalKind kind)
+    public void SkipAndTakeOverABareRootGiveWhatSystemLinqGivesForEveryPairOfCounts(TerminalKind kind) =>
+        AssertSameForEveryPair(kind, WindowPrograms.Chains);
+
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void SkipAndTakeAroundASelectRunTheSelectorsAsSystemLinqDoesForEveryPairOfCounts(TerminalKind kind) =>
+        AssertSameForEveryPair(kind, WindowPrograms.Selected);
+
+    private static void AssertSameForEveryPair(TerminalKind kind, string[] chains)
     {
-        var result = Parity.Intercepted(WindowPrograms.Source(kind));
+        var result = Parity.Intercepted(WindowPrograms.Source(kind, chains));
 
         var arguments = result.Output.Split('\n').Length;
         Assert.True(arguments > 1000, "the program printed " + arguments + " lines");
         Assert.Equal(
-            WindowPrograms.Calls(kind) * WindowPrograms.Sites().Sum(site => site.Chain.Length + 1),
+            WindowPrograms.Calls(kind) * WindowPrograms.Sites(chains).Sum(site => site.Chain.Length + 1),
             Parity.InterceptorCount(result));
     }
 }

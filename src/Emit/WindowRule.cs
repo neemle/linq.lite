@@ -39,8 +39,12 @@ internal sealed class WindowRule : IUnitRule
 
     public string? ReferenceClass(UnitState state) => "IListSkipTakeIterator";
 
-    public UnitEdge? Next(UnitState state, OperatorKind op) =>
-        op is OperatorKind.Skip or OperatorKind.Take ? new UnitEdge(state, true) : null;
+    public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
+    {
+        OperatorKind.Skip or OperatorKind.Take => new UnitEdge(state, true),
+        OperatorKind.Select => new UnitEdge(UnitTable.SelectWindowOver(state.Source!)),
+        _ => null,
+    };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
         !OverList.TryGetValue(terminal, out var cell) ? null

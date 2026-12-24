@@ -45,4 +45,8 @@ public enum TerminalEmission
     WindowToList,
     WindowToArray,
     WindowContains,
+    MappedWindowCount,
+    MappedWindowToList,
+    MappedWindowToArray,
+    MappedWindowContains,
 }

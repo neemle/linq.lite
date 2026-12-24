@@ -7,8 +7,9 @@ public sealed class UnitRuntimeClassTests
 {
     private const int Depth = 6;
 
-    // Counts that keep a window, pass its end, take nothing, take everything and leave it past its last index.
-    private static readonly (int Skip, int Take)[] Counts = [(1, 2), (0, 0), (4, 1), (-1, int.MaxValue)];
+    // Counts that keep a window, pass its end, take nothing, take everything, reach the length exactly and leave it
+    // past its last index.
+    private static readonly (int Skip, int Take)[] Counts = [(1, 2), (0, 0), (4, 1), (-1, int.MaxValue), (3, 3)];
 
     [Fact]
     public void EveryPrefixOfEveryChainBuildsTheClassTheTableNames()
@@ -92,6 +93,12 @@ public sealed class UnitRuntimeClassTests
                     return;
                 }
 
+                // The link handed its source on: the chain stays in the state it came from.
+                if (edge.MayKeepSource && state.ReferenceClass == Class(built))
+                {
+                    continue;
+                }
+
                 state = edge.Next;
                 reached.Add(state.Kind);
                 Assert.True(
@@ -102,11 +109,12 @@ public sealed class UnitRuntimeClassTests
 
         private static string Class(IEnumerable<int> built) => built.GetType().Name.Split('`')[0];
 
-        // A link with no edge builds a class of no state, but for the two this table does not hold yet: Where or
-        // Select over a window, and Skip or Take over a state of Where or Select.
+        // A link with no edge builds a class of no state, but for the two this table does not hold yet: Where over a
+        // window, and Skip or Take over a state of Where.
         private void AssertRefusable(UnitState state, OperatorKind op, IEnumerable<int> built, int link)
         {
-            var later = state.Kind == UnitKind.IListSkipTake ? !Counting(op) : Counting(op);
+            var window = state.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
+            var later = window ? !Counting(op) : Counting(op);
             var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
 
             Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));

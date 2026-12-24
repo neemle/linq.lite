@@ -32,18 +32,21 @@ internal static class CountOutcomes
             ? ArgumentSlots.Tuples(chain.Shape, chain.Entry).Select(counts => Collapses(chain, counts)).Distinct()
             : [];
 
-    private static bool Counted(IReadOnlyList<OperatorKind> path) => path.Count > 0 && path.All(ArgumentSlots.Holds);
+    private static bool Counted(IReadOnlyList<OperatorKind> path) =>
+        path.Any(ArgumentSlots.Holds) && path.All(op => ArgumentSlots.Holds(op) || op == OperatorKind.Select);
 
     // System.Linq answers, not the table: an empty array after a link is the collapse.
     private static bool Collapses(ChainSpec chain, IReadOnlyList<int> counts)
     {
         var values = chain.Entry.Values ?? [];
         IEnumerable<int> current = chain.Root == RootKind.Array ? values.ToArray() : values.ToList();
-        for (var link = 0; link < chain.Operators.Count; link++)
+        var slot = 0;
+        foreach (var op in chain.Operators)
         {
-            current = chain.Operators[link] == OperatorKind.Skip
-                ? current.Skip(counts[link])
-                : current.Take(counts[link]);
+            // A selector of the sweep changes values, not the class or the length that a later count is tested on.
+            current = op == OperatorKind.Select ? current.Select(value => value)
+                : op == OperatorKind.Skip ? current.Skip(counts[slot++])
+                : current.Take(counts[slot++]);
             if (current is int[] { Length: 0 })
             {
                 return true;

@@ -22,13 +22,27 @@ internal sealed class ChainShape
 
     public ChainPlan Plan { get; }
 
-    public UnitState? State { get; }
+    public UnitState? State { get; private set; }
 
     public TerminalEmission? Emission => State?.Answer(Plan.Terminal.Kind);
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
-    public bool IsWindow => State?.Kind == UnitKind.IListSkipTake;
+    public bool IsWindow => State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
+
+    public bool IsSelectWindow => State?.Kind == UnitKind.IListSkipTakeSelect;
+
+    public bool SelectsBeforeCounting => HasCounts && !Counted(0);
+
+    public bool MayDropEverySkip => IsWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
+        && Plan.Stages.All(stage => stage.Operator != OperatorKind.Take);
+
+    public ChainShape Unpartitioned()
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.State = UnitTable.ListSelect;
+        return copy;
+    }
 
     public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
 

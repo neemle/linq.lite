@@ -3,11 +3,17 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// Chains of Skip (K) and Take (T) over an array and a list, run for every pair of counts of a corpus that holds the
-// values at which the reference changes its answer: zero and below, the length, and the sums that overflow int.
+// Chains of Skip (K), Take (T) and Select (S) over an array and a list, run for every pair of counts of a corpus that
+// holds the values at which the reference changes its answer: zero and below, the length, and the sums that overflow
+// int. Every selector writes its call to the trace.
 internal static class WindowPrograms
 {
     public static readonly string[] Chains = ["K", "T", "KK", "KT", "TK", "TT", "KTK", "TKT", "KTKT", "TKTKT"];
+
+    // The window over a select: entered by a count after a Select and by a Select after a window, then kept by every
+    // further link, up to the lengths that take a second and a third carrier.
+    public static readonly string[] Selected =
+        ["SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK", "KSTS", "TSKSTK"];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
         + "using System.Text;\n\n";
@@ -16,6 +22,12 @@ internal static class WindowPrograms
         static class H
         {
             public static readonly StringBuilder Trace = new();
+
+            public static int M(int at, int x)
+            {
+                Trace.Append(" s").Append(at).Append(':').Append(x);
+                return x + 1;
+            }
 
             public static bool P(int x)
             {
@@ -85,12 +97,12 @@ internal static class WindowPrograms
 
     public static int Calls(TerminalKind kind) => Arguments[TerminalForms.Argument(kind)].Length;
 
-    public static (string Chain, bool OverList)[] Sites() =>
-        [.. from overList in new[] { false, true } from chain in Chains select (chain, overList)];
+    public static (string Chain, bool OverList)[] Sites(string[] chains) =>
+        [.. from overList in new[] { false, true } from chain in chains select (chain, overList)];
 
-    public static string Source(TerminalKind kind)
+    public static string Source(TerminalKind kind, string[] chains)
     {
-        var sites = Sites();
+        var sites = Sites(chains);
         var text = new StringBuilder(Header);
         for (var index = 0; index < sites.Length; index++)
         {
@@ -110,8 +122,7 @@ internal static class WindowPrograms
 
     private static string Declaration(int index, TerminalKind kind, string chain, bool overList)
     {
-        var links = string.Concat(chain.Select((letter, at) =>
-            (letter == 'K' ? ".Skip(" : ".Take(") + (at % 2 == 0 ? "first" : "second") + ")"));
+        var links = string.Concat(chain.Select((letter, at) => Link(letter, at, chain[..at].Count(Counted) % 2)));
         var label = (overList ? "list." : "array.") + chain + " ";
         var text = new StringBuilder("static class S" + index + "\n{\n    public static void Run(string label, "
             + (overList ? "List<int>" : "int[]") + " a, int first, int second)\n    {\n");
@@ -124,4 +135,10 @@ internal static class WindowPrograms
 
         return text.Append("    }\n}\n").ToString();
     }
+
+    private static bool Counted(char letter) => letter != 'S';
+
+    private static string Link(char letter, int at, int count) => letter == 'S'
+        ? ".Select(x => H.M(" + at + ", x))"
+        : (letter == 'K' ? ".Skip(" : ".Take(") + (count == 0 ? "first" : "second") + ")";
 }
