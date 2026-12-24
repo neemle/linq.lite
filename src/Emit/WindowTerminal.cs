@@ -71,8 +71,7 @@ internal static class WindowTerminal
     {
         var size = Cs.Id(Size);
         var min = Cs.Id(WindowBounds.Min);
-        var held = Cs.Binary(
-            CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
+        var held = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
         yield return Cs.Var(Size, Length(shape));
         yield return Cs.Var(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
@@ -81,10 +80,10 @@ internal static class WindowTerminal
     public static CsExpression Element(CsExpression index) => NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
 
     public static CsExpression Offset(CsExpression position) =>
-        Cs.Binary(CsOperator.Add, Cs.Id(WindowBounds.Min), position);
+        Arithmetic.Sum(Cs.Id(WindowBounds.Min), position);
 
     private static CsExpression End(CsExpression length) =>
-        NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1)));
+        Arithmetic.Difference(length, Cs.Literal(1));
 
     private static CsExpression Smaller(CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min").Call(left, right);
@@ -149,9 +148,9 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Stepped(ChainShape shape, CsExpression index)
     {
         var min = Cs.Id(WindowBounds.Min);
-        var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
+        var width = Arithmetic.Difference(Cs.Id(WindowBounds.Max), min);
         var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(index), NodeFactory.Unsigned(width));
-        var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Length(shape), min));
+        var left = Arithmetic.Difference(Length(shape), min);
         var held = Cs.Binary(CsOperator.AndAlso, inside, Cs.Binary(CsOperator.LessThan, index, left));
         yield return Cs.If(held, Cs.Body(Mapped(shape, Offset(index), false, Cs.Return)));
     }
@@ -186,9 +185,9 @@ internal static class WindowTerminal
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
         body.Add(Cs.If(accepted, Cs.Body(Cs.Return(item))));
-        var start = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), Cs.Literal(1));
+        var start = Arithmetic.Difference(Cs.Id(Count), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
-        var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Previous(position)]);
         yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
         foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
@@ -205,7 +204,7 @@ internal static class WindowTerminal
     {
         var size = Cs.Id("held");
         var min = Cs.Id(WindowBounds.Min);
-        var width = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
+        var width = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
         yield return Cs.Var("held", Length(shape));
         var within = Within(position, NodeFactory.Conditional(none, Cs.Literal(0), width));

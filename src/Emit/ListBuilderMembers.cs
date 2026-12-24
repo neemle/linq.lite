@@ -38,7 +38,7 @@ internal static class ListBuilderMembers
             Cs.Statement(Cs.Assign(NodeFactory.Index(current, used), Cs.Id(Item))),
             Cs.Statement(Cs.Assign(
                 ListBuilderNames.This(ListBuilderNames.Used),
-                Cs.Binary(CsOperator.Add, used, Cs.Literal(1)))),
+                Arithmetic.Sum(used, Cs.Literal(1)))),
             Cs.Return());
         return type.Method(Cs.Type("void"), "Add").Public().Attribute(ListBuilderNames.Inlining("AggressiveInlining"))
             .Parameter(item, Item, null, null)
@@ -57,7 +57,7 @@ internal static class ListBuilderMembers
         var count = ListBuilderNames.This(ListBuilderNames.Count);
         var half = Cs.Binary(CsOperator.Divide, ListBuilderNames.System("Array").Member("MaxLength"), Cs.Literal(2));
         var doubled = ListBuilderNames.System("Math").Member("Max")
-            .Call(Cs.Literal(16), Cs.Binary(CsOperator.Multiply, length, Cs.Literal(2)));
+            .Call(Cs.Literal(16), Arithmetic.Product(length, Cs.Literal(2)));
         var size = NodeFactory.Conditional(
             Cs.Binary(CsOperator.GreaterThan, length, half),
             ListBuilderNames.System("Array").Member("MaxLength"),
@@ -70,10 +70,10 @@ internal static class ListBuilderMembers
                 Cs.Var("length", ListBuilderNames.This(ListBuilderNames.Current).Member("Length")),
                 Cs.Var(Segment, ListBuilderNames.Pool.Member("Rent").Call(size)),
                 Cs.Statement(Cs.Assign(stored, segment)),
-                Cs.Statement(Cs.Assign(count, Cs.Binary(CsOperator.Add, count, Cs.Literal(1)))),
+                Cs.Statement(Cs.Assign(count, Arithmetic.Sum(count, Cs.Literal(1)))),
                 Cs.Statement(Cs.Assign(
                     ListBuilderNames.This(ListBuilderNames.Full),
-                    Cs.Binary(CsOperator.Add, ListBuilderNames.This(ListBuilderNames.Full), length))),
+                    Arithmetic.Sum(ListBuilderNames.This(ListBuilderNames.Full), length))),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), segment)),
                 Cs.Statement(Cs.Assign(NodeFactory.Index(segment, Cs.Literal(0)), Cs.Id(Item))),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Used), Cs.Literal(1))))
@@ -133,7 +133,7 @@ internal static class ListBuilderMembers
         var segment = Cs.Id(Segment);
         var index = Cs.Id(Index);
         var cleared = NodeFactory.Conditional(
-            Cs.Binary(CsOperator.LessThan, index, Cs.Binary(CsOperator.Subtract, count, Cs.Literal(1))),
+            Cs.Binary(CsOperator.LessThan, index, Arithmetic.Difference(count, Cs.Literal(1))),
             segment.Member("Length"),
             ListBuilderNames.This(ListBuilderNames.Used));
         var body = Cs.Body(
@@ -143,7 +143,7 @@ internal static class ListBuilderMembers
         var loop = Cs.For(
             Cs.ForVar(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, count),
-            new Values<CsExpression>([Cs.PostIncrement(index)]),
+            new Values<CsExpression>([Arithmetic.Next(index)]),
             body);
         return type.Method(Cs.Type("void"), "Dispose").Public()
             .Body(
@@ -152,8 +152,7 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    private static CsExpression Total() => Cs.Binary(
-        CsOperator.Add,
+    private static CsExpression Total() => Arithmetic.Sum(
         ListBuilderNames.This(ListBuilderNames.Full),
         ListBuilderNames.This(ListBuilderNames.Used));
 
@@ -164,10 +163,7 @@ internal static class ListBuilderMembers
         var segment = Cs.Id(Segment);
         var first = ListBuilderNames.This(ListBuilderNames.First);
         var index = Cs.Id(Index);
-        var bound = Cs.Binary(
-            CsOperator.Subtract,
-            ListBuilderNames.This(ListBuilderNames.Count),
-            Cs.Literal(1));
+        var bound = Arithmetic.Difference(ListBuilderNames.This(ListBuilderNames.Count), Cs.Literal(1));
         yield return Cs.Statement(first.Member("CopyTo").Call(destination));
         yield return Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(first.Member("Length"))));
         yield return Cs.Var(
@@ -176,7 +172,7 @@ internal static class ListBuilderMembers
         yield return Cs.For(
             Cs.ForVar(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, bound),
-            new Values<CsExpression>([Cs.PostIncrement(index)]),
+            new Values<CsExpression>([Arithmetic.Next(index)]),
             Cs.Body(
                 Cs.Var(Segment, NodeFactory.Index(segments, index)),
                 Cs.Statement(Whole(item, segment).Member("CopyTo").Call(destination)),

@@ -95,7 +95,7 @@ internal static class WindowCopy
     {
         var position = Cs.Id(Position);
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Count));
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 

@@ -23,7 +23,7 @@ internal static class AtEndTerminal
     {
         var length = Cs.Id(Length);
         yield return Cs.Var(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));
-        var last = Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1));
+        var last = Arithmetic.Difference(length, Cs.Literal(1));
         yield return Read(shape, length, last, exit.Answer);
         foreach (var statement in exit.Missing)
         {

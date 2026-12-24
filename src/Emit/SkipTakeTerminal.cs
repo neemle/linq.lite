@@ -37,9 +37,9 @@ internal static class SkipTakeTerminal
         {
             Answer = count =>
             {
-                var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
+                var past = Arithmetic.Difference(count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
-                return [Cs.Return(NodeFactory.Cast(Cs.Type("int"), left))];
+                return [Cs.Return(Arithmetic.Narrowed(left))];
             },
         };
         return AccumulatingTerminal.Statements(shape.Source(), exit);
@@ -62,9 +62,9 @@ internal static class SkipTakeTerminal
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var lower = Lower(shape);
-        var at = Cs.Binary(CsOperator.Add, lower, index);
+        var at = Arithmetic.Sum(lower, index);
         var upper = Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Upper));
-        var width = Cs.Binary(CsOperator.Subtract, upper, lower);
+        var width = Arithmetic.Difference(upper, lower);
         var inside = Cs.Binary(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
@@ -79,7 +79,7 @@ internal static class SkipTakeTerminal
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), position));
+        var target = Cs.Var(Target, Arithmetic.Narrowed(position));
         var scan = ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
         yield return Cs.If(guard, Cs.Body([target, .. scan]));
         foreach (var statement in exit.Missing)

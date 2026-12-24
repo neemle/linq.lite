@@ -24,7 +24,7 @@ internal static class SpanFill
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Write(index, Cs.Id(last)));
         var source = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
-        var loop = Loop(Index, [Cs.PostIncrement(index)], body);
+        var loop = Loop(Index, [Arithmetic.Next(index)], body);
         var (call, function) = Called(shape, Name, (source, items), destination, loop, []);
         return [call, function];
     }
@@ -52,7 +52,7 @@ internal static class SpanFill
         var position = Cs.Id(Position);
         var at = Cs.Id(At);
         var body = WindowTerminal.Mapped(shape, at, false, value => Write(position, value));
-        var loop = Loop(Position, [Cs.PostIncrement(position), Cs.PostIncrement(at)], body);
+        var loop = Loop(Position, [Arithmetic.Next(position), Arithmetic.Next(at)], body);
         var first = (new CsParameter(Cs.Type("int"), At), Cs.Id(WindowBounds.Min));
         return Called(shape, name, source, destination, loop, [first]);
     }

@@ -165,11 +165,11 @@ internal static class Failures
             Cs.Type("string"), Description, NodeFactory.TypeReference(runtime).Member("FrameworkDescription"));
         yield return Cs.Local(Cs.Type("int"), Major, Cs.Literal(0));
         var space = description.Member("IndexOf").Call(Cs.Literal(' '));
-        var start = Cs.Binary(CsOperator.Add, space, Cs.Literal(1));
-        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
-        var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
-        var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
-        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
+        var start = Arithmetic.Sum(space, Cs.Literal(1));
+        var step = new Values<CsExpression>([Arithmetic.Next(at)]);
+        var shifted = Arithmetic.Product(major, Cs.Literal(10));
+        var digit = Arithmetic.Difference(NodeFactory.Index(description, at), Cs.Literal('0'));
+        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Arithmetic.Sum(shifted, digit))));
         yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
     }
 

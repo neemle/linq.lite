@@ -42,7 +42,7 @@ internal static class ElementAtTerminal
         var value = FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
         hit.AddRange(answer(Cs.Id(value)));
         body.Add(Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])));
-        body.Add(Cs.Statement(Cs.PostDecrement(index)));
+        body.Add(Cs.Statement(Arithmetic.Previous(index)));
         return FusedLoop.Over(shape, body);
     }
 

@@ -79,14 +79,14 @@ internal static class WrappedTerminal
             var target = position is null ? span : span.Member("Slice").Call(position);
             yield return Cs.Statement(source.Member("CopyTo").Call(target));
             var length = Cs.Id(segment.Link is { } operand ? Size + operand : Size);
-            lengths = lengths is null ? length : Cs.Binary(CsOperator.Add, lengths, length);
+            lengths = lengths is null ? length : Arithmetic.Sum(lengths, length);
         }
     }
 
     private static CsExpression? At(CsExpression? lengths, int items) =>
         items == 0 ? lengths
         : lengths is null ? Cs.Literal(items)
-        : Cs.Binary(CsOperator.Add, lengths, Cs.Literal(items));
+        : Arithmetic.Sum(lengths, Cs.Literal(items));
 
     private static CsExpression Total(ChainShape shape, CsExpression root, Func<int, CsExpression> operand)
     {
