@@ -34,7 +34,7 @@ internal static class WindowBounds
         }
 
         if (group.Links.Any(link => shape.Cuts(link, OperatorKind.Take)
-            && (shape.Ranged || CountState.Narrows(shape, link))))
+            && (shape.AsWritten || CountState.Narrows(shape, link))))
         {
             type = Take(type, measured);
         }

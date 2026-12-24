@@ -8,10 +8,21 @@ static class SelectWindows
         new("select-window-take-first", Gate.Zero, () => data.Select(x => x + 1).Take(5).First()),
         new("window-select-any", Gate.Zero, () => data.Skip(2).Select(x => x + 1).Any() ? 1 : 0),
         new("window-select-last", Gate.Zero, () => data.Skip(2).Take(5).Select(x => x + 1).Last()),
+        new("window-select-last-or-default", Gate.Zero, () => data.Skip(20).Select(x => x + 1).LastOrDefault()),
         new("select-window-elementat", Gate.Zero, () => data.Select(x => x + 1).Skip(2).ElementAt(2)),
         new("select-window-sum", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Sum()),
+        new("select-window-min", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Min()),
+        new("select-window-max", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Max()),
+        new("select-window-aggregate", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate((t, x) => t * 31 + x)),
+        new("select-window-aggregate-seed", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate(100, (t, x) => t * 31 + x)),
+        new("select-window-aggregate-selector", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate(100, (t, x) => t * 31 + x, t => t + 1)),
         new("select-window-contains", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Contains(10) ? 1 : 0),
         new("select-window-single", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(1).Single()),
+        new("select-window-firstp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).First(x => x > 5)),
+        new("select-window-singlep", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Single(x => x > 9)),
         new("select-window-lastp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Last(x => x > 4)),
         new("select-window-toarray", Gate.NoMore, Elements: () => data.Select(x => x + 1).Skip(2).Take(5)
             .ToArray()),

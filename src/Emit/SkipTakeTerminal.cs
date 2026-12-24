@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -9,6 +10,14 @@ namespace LinqLite.Emit;
 internal static class SkipTakeTerminal
 {
     private const string Target = "target";
+
+    private const int SummedInOneNesting = 2;
+
+    private static readonly HashSet<TerminalKind> Positioned =
+    [
+        TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+    ];
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
     {
@@ -29,6 +38,24 @@ internal static class SkipTakeTerminal
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> looped) =>
         Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+
+    public static bool Nests(ChainShape shape) => OverSequence(shape)
+        && shape.Emission != TerminalEmission.SkipTakeCount
+        && Answers.ContainsKey(shape.Emission!.Value)
+        && Sums(shape.Plan, shape.Groups[^1].Links);
+
+    // Whether a body of the chain may nest: its nearest bound is read from the counts, link by link.
+    public static bool MayNest(ChainShape shape) => Positioned.Contains(shape.Plan.Terminal.Kind)
+        && (shape.Upstream is not null || shape.Plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator)))
+        && PartitionGroup.Of(shape.Plan) is { Count: > 0 } groups
+        && Sums(shape.Plan, groups[^1].Links);
+
+    private static bool Sums(ChainPlan plan, IReadOnlyList<int> links) =>
+        links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip) + plan.Terminal.Arguments.Length
+            > SummedInOneNesting;
+
+    private static bool OverSequence(ChainShape shape) =>
+        shape.State?.SkipTake?.Source?.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
@@ -54,8 +81,7 @@ internal static class SkipTakeTerminal
         }
 
         var lower = Lower(shape);
-        var reachable = Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue));
-        return Guarded(shape, reachable, lower, exit);
+        return Guarded(shape, Reachable(shape, lower), lower, exit);
     }
 
     private static IEnumerable<CsStatement> At(ChainShape shape)
@@ -69,20 +95,30 @@ internal static class SkipTakeTerminal
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThanOrEqual, index, width));
-        var reachable = Cs.Binary(CsOperator.LessThanOrEqual, at, Cs.Literal(int.MaxValue));
-        return Guarded(shape, Cs.Binary(CsOperator.AndAlso, inside, reachable), at, TerminalExit.Of(shape));
+        var guard = Reachable(shape, at) is { } reachable
+            ? Cs.Binary(CsOperator.AndAlso, inside, reachable)
+            : inside;
+        return Guarded(shape, guard, at, TerminalExit.Of(shape));
+    }
+
+    private static CsExpression? Reachable(ChainShape shape, CsExpression at)
+    {
+        var within = OverSequence(shape) ? Cs.Binary(CsOperator.Subtract, at, Cs.Id(SkipTakeBounds.Near)) : at;
+        return OverSequence(shape) && !Nests(shape)
+            ? null
+            : Cs.Binary(CsOperator.LessThanOrEqual, within, Cs.Literal(int.MaxValue));
     }
 
     private static IEnumerable<CsStatement> Guarded(
         ChainShape shape,
-        CsExpression guard,
+        CsExpression? guard,
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), position));
-        var scan = ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
-        yield return Cs.If(guard, Cs.Body([target, .. scan]));
-        foreach (var statement in exit.Missing)
+        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type(OverSequence(shape) ? "uint" : "int"), position));
+        CsStatement[] scan = [target, .. ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer)];
+        CsStatement[] guarded = guard is null ? scan : [Cs.If(guard, Cs.Body(scan))];
+        foreach (var statement in guarded.Concat(exit.Missing))
         {
             yield return statement;
         }

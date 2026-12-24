@@ -11,6 +11,7 @@ internal static class SkipTakeBounds
 {
     public const string Lower = CountState.Lower;
     public const string Upper = CountState.Upper;
+    public const string Near = "near";
 
     private const string ClassName = "SkipTakeBounds";
     private const string Count = "count";
@@ -21,7 +22,7 @@ internal static class SkipTakeBounds
     {
         var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
         var links = groups.SelectMany(group => group.Links)
-            .Where(link => shape.Ranged || CountState.Narrows(shape, link)).ToList();
+            .Where(link => shape.AsWritten || CountState.Narrows(shape, link)).ToList();
         if (links.Count == 0)
         {
             yield break;
@@ -57,14 +58,32 @@ internal static class SkipTakeBounds
         ChainShape shape,
         PartitionGroup group,
         IEnumerable<int> links,
-        System.Func<int, CsExpression> held)
+        System.Func<int, CsExpression> held,
+        bool nested = false)
     {
         yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
         yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        if (nested)
+        {
+            yield return Cs.Var(Near, Cs.Literal(0L));
+        }
+
         foreach (var (op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))))
         {
             yield return Cs.Statement(Narrow(group, op, count));
+            if (nested && op == OperatorKind.Skip)
+            {
+                yield return Nearest(group);
+            }
         }
+    }
+
+    private static CsStatement Nearest(PartitionGroup group)
+    {
+        var lower = Cs.Id(group.Named(Lower));
+        return Cs.If(
+            Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue)),
+            Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Near), lower))));
     }
 
     public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count) =>

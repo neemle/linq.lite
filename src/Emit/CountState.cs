@@ -64,7 +64,7 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Where(value => !shape.Ranged && (shape.Stepped
+        Values(shape).Where(value => !shape.AsWritten && (shape.Stepped
                 ? value.Name.StartsWith(Live, StringComparison.Ordinal)
                 : !Unread(shape, value.Name)))
             .Select(value => Cs.Local(
@@ -168,7 +168,7 @@ internal static class CountState
 
     private static IEnumerable<(int Stage, CsType Type, string Name)> Values(ChainShape shape)
     {
-        if (shape.Ranged)
+        if (shape.AsWritten)
         {
             return shape.Uniform ? shape.Groups.SelectMany(Ranged) : [];
         }

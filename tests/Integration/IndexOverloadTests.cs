@@ -285,9 +285,10 @@ public sealed class IndexOverloadTests
         Assert.Same(opaque, selected.Next(OperatorKind.SelectIndexed));
         OperatorKind[] counts = [OperatorKind.Skip, OperatorKind.Take];
         OperatorKind[] wrappers = [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
-        Assert.All(counts, op => Assert.Null(opaque.Next(op)));
+        Assert.All(counts, op => Assert.Same(opaque, opaque.Next(op)!.Source));
+        Assert.All(counts, op => Assert.Same(selected, selected.Next(op)!.Source));
         Assert.All(wrappers, op => Assert.Same(opaque, opaque.Next(op)!.Source));
-        Assert.All(counts.Concat(wrappers), op => Assert.Null(selected.Next(op)));
+        Assert.All(wrappers, op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
             .OfType<TerminalEmission>()

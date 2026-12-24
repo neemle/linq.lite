@@ -10,7 +10,8 @@ internal static class IndexOverloadPrograms
         [
             .. IndexChains.Of("WSXYKTAPCD", 2),
             "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "YSS", "WYS", "YSW", "XSY", "SKX", "WTY", "WKSX", "KYSW",
-            "KXAY", "AXWT", "CXWK", "DXWT", "XPYWK", "KYK", "TYT", "SKYSKS", "XTKYK",
+            "KXAY", "AXWT", "CXWK", "DXWT", "XPYWK", "KYK", "TYT", "SKYSKS", "XTKYK", "XSK", "YST", "XKS", "XKW",
+            "YTK", "YKSK", "XSKSK", "XSTW", "WYK",
         ];
 
     private static readonly (string Call, string Slots)[] Terminals =

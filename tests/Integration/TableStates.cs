@@ -31,6 +31,8 @@ internal static class TableStates
         .. SkipTakes(UnitTable.ListIEnumerableWhere),
         .. SkipTakes(UnitTable.ArrayIEnumerableWhereSelect),
         .. SkipTakes(UnitTable.ListIEnumerableWhereSelect),
+        .. Behind(UnitTable.ArrayRoot.Next(OperatorKind.WhereIndexed)!),
+        .. Behind(UnitTable.ListRoot.Next(OperatorKind.WhereIndexed)!),
         .. Taken(UnitTable.ArrayRoot.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ListRoot.Next(OperatorKind.Skip)!),
         .. Taken(UnitTable.ArraySelect.Next(OperatorKind.Skip)!),
@@ -79,6 +81,9 @@ internal static class TableStates
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];
+
+    private static UnitState[] Behind(UnitState sequence) =>
+        [.. SkipTakes(sequence), .. SkipTakes(sequence.Next(OperatorKind.Select)!)];
 
     private static IEnumerable<UnitState> Taken(UnitState source) =>
         from opened in Filtered(source)

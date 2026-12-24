@@ -20,7 +20,7 @@ internal static class DeadSkip
     public static CsExpression Held(ChainShape shape) =>
         Cs.Id(HoldsRoot(shape) ? Root : ChainShape.ItemsName);
 
-    private static bool HoldsRoot(ChainShape shape) => shape.Ranged || shape.DeadSkips is not { Splits: false };
+    private static bool HoldsRoot(ChainShape shape) => shape.AsWritten || shape.DeadSkips is not { Splits: false };
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
@@ -32,7 +32,7 @@ internal static class DeadSkip
         }
 
         return tree.Splits ? [Chosen(shape, tree, [], answered)]
-            : shape.Ranged ? [Items(shape, Cs.Id(Root)), .. answered(shape)]
+            : shape.AsWritten ? [Items(shape, Cs.Id(Root)), .. answered(shape)]
             : answered(shape);
     }
 
@@ -138,7 +138,7 @@ internal static class DeadSkip
 
     public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
     {
-        if (!shape.Ranged)
+        if (!shape.AsWritten)
         {
             return CountState.Dead(shape, run);
         }

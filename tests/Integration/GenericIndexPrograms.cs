@@ -12,7 +12,7 @@ internal static class GenericIndexPrograms
             "XWS", "XWXW", "SXW", "SXWS", "SXWSX", "YWS", "XWY", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
             "SKX", "WTY", "SYWT", "SKY", "STXS", "KSTY", "WKSY", "SWKTXS", "SKWTY", "YWKSY",
             "YAY", "XAYAX", "AYW", "CXS", "SXA", "KYAX", "YAXS", "DYX", "SYPX", "YCY", "SYDY", "AXY", "WYCXS",
-            "WYDXWY",
+            "WYDXWY", "XSK", "XKS", "YKS", "YTW", "SXK",
         ];
 
     private static readonly string[] IntChains =
@@ -223,7 +223,10 @@ internal static class GenericIndexPrograms
             + terminal + ");\n}\n";
     }
 
-    private static string Link(char letter, int link)
+    private static string Link(char letter, int link) =>
+        letter == 'K' ? ".Skip(1)" : letter == 'T' ? ".Take(3)" : Delegated(letter, link);
+
+    private static string Delegated(char letter, int link)
     {
         if (Fixed.TryGetValue(letter, out var written))
         {

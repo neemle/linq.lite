@@ -296,7 +296,7 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
-        if (!shape.Ranged)
+        if (!shape.AsWritten)
         {
             return [];
         }
@@ -305,7 +305,7 @@ internal static class TerminalBuilder
         var length = DeadSkip.Length(shape);
         return shape.Groups.Where(group => !Pulled(shape, group)).SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length)
-            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
+            : SkipTakeBounds.Fold(shape, group, group.Links, Held, SkipTakeTerminal.Nests(shape)));
     }
 
     private static bool Pulled(ChainShape shape, PartitionGroup group) =>

@@ -130,6 +130,12 @@ public sealed class UnitFoldTests
         data.Add(root, [W, K, Y], UnitKind.OpaqueSequence);
         data.Add(root, [W, K, S, X], UnitKind.OpaqueSequence);
         data.Add(root, [W, T, X, W, K], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [X, K], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [Y, S, T, K], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [Y, K, S, T], UnitKind.IteratorSelect);
+        data.Add(root, [X, S, K, S], UnitKind.IteratorSelect);
+        data.Add(root, [X, T, W, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [Y, W, K], UnitKind.IEnumerableSkipTake);
     }
 
     public static TheoryData<RootKind, int> EverySequence()
@@ -199,6 +205,11 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "WKSK", "1(3(- -) -)")]
     [InlineData(RootKind.Array, "WSKSKS", "2(4(- -) -)")]
     [InlineData(RootKind.List, "WSKSKS", "2(4(- -) -)")]
+    [InlineData(RootKind.Array, "XKK", "-")]
+    [InlineData(RootKind.List, "YKSK", "-")]
+    [InlineData(RootKind.Array, "YSK", "2(- -)")]
+    [InlineData(RootKind.List, "XSKSK", "2(4(- -) -)")]
+    [InlineData(RootKind.Array, "XKWK", "3(- -)")]
     public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
     {
         Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))!));
@@ -212,6 +223,7 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.Array, "WKKWKWK")]
     [InlineData(RootKind.Array, "WKSKSK")]
     [InlineData(RootKind.List, "WKSKSK")]
+    [InlineData(RootKind.Array, "YSKSKSK")]
     public void AChainWithMoreRunTimeVariantsThanTheBoundSharesItsBodiesAndIsAccepted(RootKind root, string chain)
     {
         var folds = Enum.GetValues<TerminalKind>()
@@ -237,6 +249,8 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "SKKKSKSKSK")]
     [InlineData(RootKind.Array, "WKSKS")]
     [InlineData(RootKind.List, "WKSKS")]
+    [InlineData(RootKind.Array, "XKWKWK")]
+    [InlineData(RootKind.List, "XKSKSKWK")]
     public void TheLongestNeighboursOfTheSharedChainsKeepABodyPerVariant(RootKind root, string chain)
     {
         Assert.Equal(2, UnitTable.DeadSkipBound);
@@ -245,7 +259,7 @@ public sealed class UnitFoldTests
     }
 
     private static OperatorKind[] Operators(string chain) =>
-        [.. chain.Select(letter => letter switch { 'W' => W, 'S' => S, 'K' => K, _ => T })];
+        [.. chain.Select(letter => letter switch { 'W' => W, 'S' => S, 'K' => K, 'X' => X, 'Y' => Y, _ => T })];
 
     private static string Written(SkipTree tree) => tree.Splits
         ? string.Join(",", tree.Run) + "(" + Written(tree.Dead!) + " " + Written(tree.Live!) + ")"

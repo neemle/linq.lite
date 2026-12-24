@@ -261,7 +261,7 @@ public sealed class TerminalPredicateTests
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
             .ToArray();
-        Assert.Equal(2 * Partitions.Length * Terminals.Length * 2, rows.Length);
+        Assert.Equal(2 * Partitions.Length * Measurable.Length * 2, rows.Length);
         Assert.All(rows, row => Assert.Equal(row[6], row[5]));
         var over = rows.Where(row => row[1] != "0" || row[4] != "0" || long.Parse(row[2]) > long.Parse(row[3]))
             .Select(row => string.Join('|', row))
@@ -281,7 +281,13 @@ public sealed class TerminalPredicateTests
         ("skip-take-where", ["Where:x => x > 2", "Skip:1", "Where:x => x > 3"]),
         ("dead-skip", ["Where:x => x > 2", "Skip:0"]),
         ("collapsed", ["Where:x => x > 2", "Take:0"]),
+        ("two-partitions", ["Where:x => x > 1", "Skip:1", "Where:x => x > 2", "Take:3"]),
+        ("iterator-select", ["Where:x => x > 2", "Skip:1", "Select:x => x + 1"]),
     ];
+
+    // The forms that answer for every partition; a form that raises on no match has its rows in the window program.
+    private static readonly string[] Measurable =
+        [.. Terminals, "FirstOrDefault", "LastOrDefault", "SingleOrDefault"];
 
     private const string Measured = """
         using System;
@@ -340,7 +346,7 @@ public sealed class TerminalPredicateTests
         var index = 0;
         var rows = from root in new[] { "Array", "List" }
                    from partition in Partitions
-                   from terminal in Terminals
+                   from terminal in Measurable
                    from raising in new[]
                    {
                        "static x => throw new InvalidOperationException()",
@@ -364,7 +370,12 @@ public sealed class TerminalPredicateTests
         var linq = calls.Aggregate(
             root,
             (source, call) => "Enumerable." + call[0] + "(" + source + ", " + call[1] + ")");
-        var passing = terminal == "All" ? "x => x > 0" : "x => x > 4";
+        var passing = terminal switch
+        {
+            "All" => "x => x > 0",
+            "SingleOrDefault" => "x => x == 9",
+            _ => "x => x > 4",
+        };
         return "static class S" + index + "\n{\n    public static void Run(string name) => Cost.Row(name,\n"
             + "        static () => { _ = " + chain + "." + terminal + "(" + passing + "); return null; },\n"
             + "        static () => { _ = " + chain + "." + terminal + "(" + raising + "); return null; },\n"

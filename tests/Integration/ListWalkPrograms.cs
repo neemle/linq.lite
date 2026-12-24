@@ -173,7 +173,10 @@ internal static class ListWalkPrograms
     private static readonly string[] Wrappers = ["A", "P", "C", "O", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
 
     private static readonly string[] Indexes =
-        ["X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX"];
+        [
+            "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX", "XK", "XT", "XZ", "XKT", "XSK",
+            "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK",
+        ];
 
     private static readonly Dictionary<char, string> Counts = new()
     {

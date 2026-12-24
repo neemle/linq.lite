@@ -73,7 +73,31 @@ internal static class OracleSpaces
                select Followed(prefix, last),
             .. SkipTaking(length),
             .. Enumerating(length),
+            .. BehindAnIndex(length),
         ];
+    }
+
+    // A count over the sequence of an index link and over a Select of it, then every link after each of the counts.
+    private static IEnumerable<OperatorKind[]> BehindAnIndex(int length)
+    {
+        OperatorKind[] lasts = [.. Counted, .. Delegating];
+        return
+        [
+            .. from source in Sequences(length)
+               from count in Counted
+               select Followed(source, count),
+            .. from source in Sequences(length - 1)
+               from count in Counted
+               from last in lasts
+               select Followed(Followed(source, count), last),
+        ];
+    }
+
+    private static OperatorKind[][] Sequences(int length)
+    {
+        OperatorKind[] sequence =
+            [.. Enumerable.Repeat(OperatorKind.Where, length - 1), OperatorKind.WhereIndexed];
+        return [sequence, [.. sequence[1..], OperatorKind.Select]];
     }
 
     private static IEnumerable<OperatorKind[]> Enumerating(int length)

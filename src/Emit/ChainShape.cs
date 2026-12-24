@@ -88,6 +88,9 @@ internal sealed class ChainShape
     // A chain with a Take(Range) keeps its counts and ranges as they are written and folds them in the terminal.
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
+    // The counts stay in their fields and are folded in the terminal.
+    public bool AsWritten => Ranged || SkipTakeTerminal.MayNest(this);
+
     internal IReadOnlyList<ChainShape> Plans => Uniform ? [this] : RangeLinks.Aggregate(
         (IReadOnlyList<ChainShape>)[this],
         (plans, link) => [.. plans.SelectMany(plan => plan.At(link))]);
@@ -249,7 +252,7 @@ internal sealed class ChainShape
         || Emission != TerminalEmission.WrappedCount;
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => IsSequence(stage) || Ranged
+        Enumerable.Range(0, Stages).Where(stage => IsSequence(stage) || AsWritten
             || (!Counted(stage) && !(CheapLength || Emission == TerminalEmission.WrappedCount)));
 
     public string ClassName { get; init; } = CarrierName;

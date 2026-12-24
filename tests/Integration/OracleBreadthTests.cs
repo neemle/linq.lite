@@ -105,6 +105,11 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.SelectIndexed.ToList", "WhereIndexed.Select.Where.ToList",
         "WhereIndexed.Select.Select.ToList", "WhereIndexed.Select.WhereIndexed.ToList",
         "WhereIndexed.Select.SelectIndexed.ToList",
+        "WhereIndexed.Skip.Where.ToList", "WhereIndexed.Skip.Select.ToList", "WhereIndexed.Skip.Skip.ToList",
+        "WhereIndexed.Skip.Take.ToList", "WhereIndexed.Take.Where.ToList", "WhereIndexed.Take.Select.ToList",
+        "WhereIndexed.Take.Skip.ToList", "WhereIndexed.Take.Take.ToList",
+        .. Terminals.Select(terminal => "WhereIndexed.Select.Skip." + terminal),
+        .. Terminals.Select(terminal => "WhereIndexed.Select.Take." + terminal),
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)

@@ -21,6 +21,12 @@ public sealed class ToArrayPoolTests
             results.Add(Chain(items, 5, kept));
             results.Add(Generic(items, int.MaxValue, kept));
             results.Add(Generic(items, 700, kept));
+            results.Add(Page(items, int.MaxValue, kept));
+            results.Add(Page(items, 700, kept));
+            results.Add(Page(items, 30, kept));
+            results.Add(Mapped(items, int.MaxValue, kept));
+            results.Add(Mapped(items, 700, kept));
+            results.Add(Mapped(items, 30, kept));
         }
         Console.WriteLine(string.Join(",", results));
         Console.WriteLine(Readable());
@@ -33,6 +39,38 @@ public sealed class ToArrayPoolTests
                 var seen = 0;
                 var answer = items.Where(x => ++seen == fail ? throw new InvalidOperationException("boom") : x > 0)
                     .ToArray();
+                kept.Add(answer);
+                return answer.Length;
+            }
+            catch (InvalidOperationException)
+            {
+                return -1;
+            }
+        }
+
+        static int Page(int[] items, int fail, List<object> kept)
+        {
+            try
+            {
+                var seen = 0;
+                var answer = items.Where(x => ++seen == fail ? throw new InvalidOperationException("boom") : x > 0)
+                    .Skip(3).Take(900).ToArray();
+                kept.Add(answer);
+                return answer.Length;
+            }
+            catch (InvalidOperationException)
+            {
+                return -1;
+            }
+        }
+
+        static int Mapped(int[] items, int fail, List<object> kept)
+        {
+            try
+            {
+                var seen = 0;
+                var answer = items.Where(x => x > 0).Skip(3)
+                    .Select(x => ++seen == fail ? throw new InvalidOperationException("boom") : x).ToArray();
                 kept.Add(answer);
                 return answer.Length;
             }
