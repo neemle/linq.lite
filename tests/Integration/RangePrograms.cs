@@ -79,6 +79,21 @@ internal static class RangePrograms
                             foreach (var count in counts)
                                 run(length + " " + start + ".." + end + " " + count, source, start..end, count);
                 }
+
+                Long(counts, run);
+            }
+
+            private static void Long(int[] counts, Action<string, int[], Range, int> run)
+            {
+                Range[] ranges = [1..4, 2..^1, 3..^5, ^6.., ^8..^2, ..7, ..^3, 5.., ^12..9, 6..6, ^3..^7, 1..30];
+                var inside = counts.Length == 1 ? counts : new[] { 1, 3, 7 };
+                foreach (var length in new[] { 2, 5, 9, 17, 40 })
+                {
+                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
+                    foreach (var range in ranges)
+                        foreach (var count in inside)
+                            run("long " + length + " " + range + " " + count, source, range, count);
+                }
             }
 
             public static void Write(string label, Func<object?> go)

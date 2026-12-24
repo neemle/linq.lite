@@ -70,6 +70,20 @@ internal static class WindowPrograms
                         foreach (var second in counts)
                             run(length + " " + first + " " + second, source, first, second);
                 }
+
+                Long(run);
+            }
+
+            private static void Long(Action<string, int[], int, int> run)
+            {
+                foreach (var length in new[] { 9, 17, 40 })
+                {
+                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
+                    var counts = new[] { 1, 3, 5, 8, length - 2 }.Distinct().ToArray();
+                    foreach (var first in counts)
+                        foreach (var second in counts)
+                            run("long " + length + " " + first + " " + second, source, first, second);
+                }
             }
 
             public static void Write(string label, Func<object?> go)

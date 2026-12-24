@@ -37,6 +37,23 @@ public sealed class CollectionRootTests
             Parity.InterceptorCount(result));
     }
 
+    public static TheoryData<string> Lengthy => [.. CollectionCases.Lengthy.Select(root => root.Name)];
+
+    [Theory]
+    [MemberData(nameof(Lengthy))]
+    public void AWindowInsideALongCollectionAnswersAsSystemLinqDoes(string name)
+    {
+        var root = CollectionCases.Lengthy.Single(candidate => candidate.Name == name);
+
+        var sites = CollectionPrograms.Windowed(root);
+
+        var result = Parity.Intercepted(CollectionPrograms.Source(root, sites));
+
+        Assert.Null(result.Failure);
+        Assert.NotEmpty(sites);
+        Assert.Equal(sites.Sum(site => site.Chain.Length + 1), Parity.InterceptorCount(result));
+    }
+
     [Fact]
     public void AGenericCallSiteWalksTheCollectionOfItsTypeParameter()
     {

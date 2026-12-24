@@ -265,6 +265,26 @@ public sealed class WindowWhereTests
             }
         }
 
+        string[] manyWords =
+        {
+            "a", "bb", "ccc", "dd", "e", "ffff", "g", "hh", "iii",
+            "j", "kk", "lll", "mmmm", "n", "oo", "ppp", "q",
+        };
+        long[] manyLongs = { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 };
+
+        foreach (var first in new[] { 1, 3, 8, 15 })
+        {
+            foreach (var second in new[] { 1, 3, 7 })
+            {
+                G.Run(manyWords, first, second, x => x + "!", x => x.Length > 1, "ccc!");
+                G.Run(manyLongs, first, second, x => x + 1, x => x > 6, 8L);
+                G.Run(new List<string>(manyWords), first, second, x => x + "!", x => x.Length > 1, "ccc!");
+                G.Run(new List<long>(manyLongs), first, second, x => x + 1, x => x > 6, 8L);
+                G.Numbers(manyWords, first, second, x => x.Length);
+                G.Numbers(new List<long>(manyLongs), first, second, x => (int)x);
+            }
+        }
+
         static class G
         {
             public static void Run<X>(X[] a, int f, int s, Func<X, X> m, Func<X, bool> p, X value)
