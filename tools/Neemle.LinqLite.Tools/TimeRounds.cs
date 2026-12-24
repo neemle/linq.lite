@@ -6,7 +6,6 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class TimeRounds
 {
-    // Every order of the three sides, reshuffled each round in new processes, the same in every run.
     private static readonly int[][] Orders =
         [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
@@ -27,9 +26,10 @@ internal static class TimeRounds
         return samples;
     }
 
-    public static int[] Order(int scenario, int round)
+    // By the scenario's own ordinal, not its place in the shuffled round, so six rounds give it all six orders.
+    public static int[] Order(TimeSamples scenario, int round)
     {
-        return Orders[(scenario + round) % Orders.Length];
+        return Orders[(scenario.Ordinal + round) % Orders.Length];
     }
 
     public static IReadOnlyList<TimeSamples> Shuffle(IReadOnlyList<TimeSamples> samples, int round)
@@ -50,11 +50,11 @@ internal static class TimeRounds
         using var second = TimeWorker.Start(on);
         using var control = TimeWorker.Start(off);
         TimeWorker[] workers = [first, second, control];
-        for (var i = 0; i < samples.Count; i++)
+        foreach (var scenario in samples)
         {
-            foreach (var side in Order(i, round))
+            foreach (var side in Order(scenario, round))
             {
-                samples[i].Side(side).Add(workers[side].Sample(samples[i].Name));
+                scenario.Side(side).Add(workers[side].Sample(scenario.Name));
             }
         }
     }

@@ -80,11 +80,21 @@ public sealed class TimeVerdictTests
     }
 
     [Fact]
-    public void EveryOrderOfTheThreeSidesComesUpInSixRounds()
+    public void EveryScenarioSeesAllSixOrdersInSixShuffledRounds()
     {
-        var orders = Enumerable.Range(0, 6).Select(round => string.Concat(TimeRounds.Order(4, round)));
+        var samples = Enumerable.Range(0, 710).Select(i => $"scenario-{i}").Select(TimeSamples.Empty).ToList();
+        var seen = samples.ToDictionary(s => s.Name, _ => new List<string>());
 
-        Assert.Equal(["012", "021", "102", "120", "201", "210"], orders.Order());
+        for (var round = 0; round < 6; round++)
+        {
+            foreach (var scenario in TimeRounds.Shuffle(samples, round))
+            {
+                seen[scenario.Name].Add(string.Concat(TimeRounds.Order(scenario, round)));
+            }
+        }
+
+        Assert.All(seen.Values,
+            orders => Assert.Equal(["012", "021", "102", "120", "201", "210"], orders.Order()));
     }
 
     [Fact]
@@ -137,6 +147,7 @@ public sealed class TimeVerdictTests
         var off = Enumerable.Repeat(100.0, Confirm).ToList();
         return TimeRow.Of(new TimeSamples(
             name,
+            0,
             off,
             Enumerable.Repeat(on, Confirm).ToList(),
             Enumerable.Repeat(control, Confirm).ToList()));
