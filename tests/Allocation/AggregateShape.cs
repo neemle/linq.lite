@@ -38,7 +38,9 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
         {
             var open = !OpenAccumulator || (Generic && !Layout.Any(LayoutLinks.Counts));
             var rejects = !Path.Rejects || Layout.Contains('W');
-            var changes = Path.Changes < 0 || OverList;
+            // Behind a Select, a Skip reads the list by its live count: a lambda that adds to it never ends, in
+            // System.Linq too.
+            var changes = Path.Changes < 0 || (OverList && Layout != "SK");
             return open && rejects && changes;
         }
     }

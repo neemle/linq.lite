@@ -159,7 +159,7 @@ public sealed class ToArrayFirstCallAllocationTests
             rows.Add(Row(index++, new Shape(reference, list, generic, length), chain, kept, order == GeneratedFirst));
         }
 
-        return (SegmentedRowProcesses.Program(names, rows), index);
+        return (SegmentedRowProcesses.Program(names, rows, pooled: true), index);
     }
 
     private const string Fill = "    static T[] Fill<T>(T[] items, Func<int, T> make)\n    {\n"

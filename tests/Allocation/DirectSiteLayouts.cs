@@ -2,13 +2,16 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind and no index, short and long.
+// One chain (W Where, S Select, K Skip) per state of the unit table those links reach with a flagged kind, short and
+// long. The throws of Append, Prepend and Concat are WrapperAllocationTests'.
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;
 
     // Behind a Select at a generic site: one stage, a Where before it, and several levels.
     public static readonly string[] BehindSelect = ["S", "WS", "SWSW"];
+
+    private static readonly OperatorKind[] Written = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip];
 
     public static List<string> Of(RootKind root)
     {
@@ -17,7 +20,7 @@ internal static class DirectSiteLayouts
         var queue = new Queue<(UnitState State, string Path)>([(UnitTable.Start(root), string.Empty)]);
         while (queue.TryDequeue(out var at))
         {
-            foreach (var op in Enum.GetValues<OperatorKind>().Where(op => !OperatorTraits.Indexed(op)))
+            foreach (var op in Written)
             {
                 if (at.State.Next(op) is { } next && Answers(next) && seen.Add(next.Kind))
                 {
