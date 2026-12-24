@@ -309,7 +309,8 @@ jobs:
             ${{ runner.temp }}/oracle-whole/ids.txt
           retention-days: 7
           if-no-files-found: error
-  # The NativeAOT demo and both gates run on x86-64 and ARM64; x86-64 keeps the job names that the branch protects.
+  # The NativeAOT demo and both measurements run on x86-64 and ARM64. The branch protects `demo-aot (<channel>)`, the
+  # x86-64 job, and the gates `measure (<channel>)` and `instr (<channel>)`, which fail on a leg of either architecture.
   demo-aot:
     name: demo-aot (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
     needs: [test, channels]
@@ -413,8 +414,7 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
         env:
           NEEDS: ${{ toJSON(needs) }}
-  measure:
-    name: measure (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
+  measure-leg:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
@@ -444,6 +444,22 @@ jobs:
           name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
       - run: scripts/measure-alloc.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo"
+  measure:
+    needs: [measure-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # One result for all legs: a failed or skipped leg of either channel or architecture turns both gates red.
+      - run: |
+          echo "measure-leg: $RESULT"
+          test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.measure-leg.result }}
   instr-leg:
     needs: [test, demo-aot, demo-jit, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
@@ -585,7 +601,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, verdict, demo-aot-extra, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:
