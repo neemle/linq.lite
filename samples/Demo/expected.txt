@@ -786,3 +786,30 @@ generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84
 generic-list-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5] count 11 capacity 16
+empty-indexed-where-count: 0
+empty-indexed-select-sum: 0
+empty-indexed-where-indexed-where-any: 0
+empty-indexed-where-indexed-select-all: 1
+empty-indexed-select-indexed-where-fod: 0
+empty-indexed-select-indexed-select-lod: 0
+empty-where-indexed-where-sod: 0
+empty-where-indexed-select-contains: 0
+empty-select-indexed-where-eaod: 0
+empty-select-indexed-select-tolist: [] count 0 capacity 0
+empty-indexed-where-toarray: [] Int32[] length 0
+empty-indexed-where-select-count: 0
+empty-indexed-select-select-sum: 0
+empty-indexed-where-select-any: 0
+empty-indexed-select-select-all: 1
+empty-indexed-where-select-fod: 0
+empty-indexed-select-select-lod: 0
+empty-indexed-where-select-sod: 0
+empty-indexed-select-select-contains: 0
+empty-indexed-where-select-eaod: 0
+empty-indexed-select-select-tolist: [] count 0 capacity 0
+empty-indexed-where-select-toarray: [] Int32[] length 0
+empty-indexed-where-where-aggregate-seed: 100
+empty-indexed-select-where-aggregate-selector: 101
+empty-indexed-where-select-indexed-where-count: 0
+generic-empty-indexed-where-count: 0
+generic-empty-indexed-where-select-count: 0
