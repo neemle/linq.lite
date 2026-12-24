@@ -13,8 +13,6 @@ internal static class DeadSkip
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
         shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
 
-    public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
-
     public static CsExpression Held(ChainShape shape) =>
         Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName);
 
@@ -31,7 +29,7 @@ internal static class DeadSkip
         SkipTree node,
         IReadOnlyList<int> dropped,
         Func<ChainShape, IEnumerable<CsStatement>> answered) => Cs.If(
-        Dead(shape, node.Run),
+        CountState.Dead(shape, node.Run),
         Cs.Body(Arm(shape, node.Dead!, [.. dropped, .. node.Run], answered)),
         Cs.Block(Arm(shape, node.Live!, dropped, answered)));
 
@@ -48,20 +46,6 @@ internal static class DeadSkip
 
         var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
         return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
-    }
-
-    private static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
-    {
-        if (shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run)) is { } whole)
-        {
-            var lower = Cs.Id(whole.Named(SkipTakeBounds.Lower));
-            return Cs.Binary(CsOperator.Equal, lower, Cs.Literal(0));
-        }
-
-        return run
-            .Select(link => (CsExpression)Cs.Binary(
-                CsOperator.LessThanOrEqual, Cs.Id(shape.Local(link)), Cs.Literal(0)))
-            .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>

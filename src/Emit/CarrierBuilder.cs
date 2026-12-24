@@ -87,20 +87,20 @@ internal static class CarrierBuilder
             type = Held(type, shape, stage);
         }
 
+        foreach (var (bound, name) in CountState.Fields(shape))
+        {
+            type = type.Field(bound, name).Internal().End();
+        }
+
         return Links(type, shape);
     }
 
     // An item is held in exactly its element type: a '?' would make another type of a value element.
     private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        if (!shape.Holds(stage))
+        if (!shape.Holds(stage) || shape.Counted(stage))
         {
             return type;
-        }
-
-        if (shape.Counted(stage))
-        {
-            return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
         }
 
         return shape.IsDelegate(stage) || shape.IsSequence(stage)

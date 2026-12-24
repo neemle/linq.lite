@@ -155,9 +155,9 @@ internal static class StageBuilder
 
         var chain = Cs.Id(Chain);
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        if (shape.Holds(0))
+        foreach (var statement in Stored(shape, shape, chain, 0, argument))
         {
-            yield return Store(shape, chain, 0, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
@@ -190,9 +190,23 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Store(owner, chain, stage, argument);
+        foreach (var statement in Stored(shape, owner, chain, stage, argument))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
+
+    private static IEnumerable<CsStatement> Stored(
+        ChainShape shape,
+        ChainShape owner,
+        CsExpression chain,
+        int stage,
+        string argument) =>
+        shape.Counted(stage) ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
+        : [];
 
     private static IEnumerable<CsStatement> Successor(
         ChainShape shape,
@@ -244,7 +258,12 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(
             chain.Member(ChainShape.SourceFieldName),
             Holder(1).Member(ChainShape.SourceFieldName)));
-        for (var copied = 0; copied < stage; copied++)
+        foreach (var statement in CountState.Copied(prefix, Holder, chain))
+        {
+            yield return statement;
+        }
+
+        foreach (var copied in Enumerable.Range(0, stage).Where(copied => !prefix.Counted(copied)))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
@@ -259,15 +278,15 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    private static IEnumerable<CsStatement> Admitted(
+    public static IEnumerable<CsStatement> Admitted(
         ChainShape shape,
         ChainShape owner,
         int stage,
         string argument,
         CsExpression chain) =>
         shape.IsDelegate(stage) || shape.IsSequence(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
-        : shape.Counted(stage) && shape.MayCollapse(stage)
-            ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
+            ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
 
     private static IEnumerable<CsStatement> Taken(

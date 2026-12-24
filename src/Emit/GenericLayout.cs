@@ -115,14 +115,18 @@ internal static class GenericLayout
     private static ChainShape Carried(PartSpec part, Terminal? declared, bool stepped)
     {
         var (plan, first) = (part.Plan, part.First);
-        var count = plan.Stages.Length - first;
+        int[] held =
+        [
+            .. Enumerable.Range(first, plan.Stages.Length - first)
+                .Where(stage => plan.Stages[stage].ArgumentKind != ArgumentKind.Count),
+        ];
         var carriers = new List<ChainShape>();
-        for (var level = count; level >= 1; level--)
+        for (var level = held.Length; level >= 1; level--)
         {
-            var stage = first + level - 1;
+            var stage = held[level - 1];
             var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
             var selects = plan.Stages.Take(stage + 1).Count(item => OperatorTraits.Maps(item.Operator));
-            var last = level == count;
+            var last = level == held.Length;
             carriers.Insert(0, new ChainShape(plan, part.Upstream)
             {
                 ClassName = isSelect ? "Carrier" : "Held" + stage,
@@ -139,10 +143,10 @@ internal static class GenericLayout
                 LevelStage = stage,
                 Kind = isSelect ? LevelKind.Select : LevelKind.Held,
                 FirstSelect = first,
-                Steps = count > 1,
+                Steps = plan.Stages.Length - first > 1,
                 FirstStage = level == 1 ? 0 : stage,
                 Next = carriers.FirstOrDefault(),
-                StageCount = last ? -1 : stage + 1,
+                StageCount = last ? -1 : held[level],
                 Carriers = carriers,
             });
         }
