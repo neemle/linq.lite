@@ -116,8 +116,8 @@ public sealed class LambdaTerminalLevelTests
         """;
 
     [Theory]
-    [InlineData(OptimizationLevel.Debug, false, "IStepped<")]
-    [InlineData(OptimizationLevel.Debug, true, "IStepped<")]
+    [InlineData(OptimizationLevel.Debug, false, " class Stepped<")]
+    [InlineData(OptimizationLevel.Debug, true, " class Stepped<")]
     [InlineData(OptimizationLevel.Release, false, "IFused")]
     [InlineData(OptimizationLevel.Release, true, "IFused")]
     public void EveryLambdaTerminalBehindASelectAnswersAsSystemLinqAtBothLevels(
