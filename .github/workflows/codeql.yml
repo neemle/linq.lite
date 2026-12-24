@@ -42,7 +42,7 @@ jobs:
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk 10.0.x
           dotnet pack src/Package -c Release -warnaserror -o artifacts
           git clean -q -X -d -f src
-          scripts/consumer.sh samples/Demo Demo on true "$RUNNER_TEMP/emit"
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- consumer samples/Demo Demo on true "$RUNNER_TEMP/emit"
           cp -R "$RUNNER_TEMP/emit/gen" emitted
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:

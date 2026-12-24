@@ -35,6 +35,7 @@ internal static class Commands
         new CheckWorkflowCommand(),
         new StyleCommand(),
         new LintCommand(),
+        new ConsumerCommand(),
     ];
 
     public static int Run(string[] args)
@@ -60,6 +61,11 @@ internal static class Commands
         {
             error.WriteLine(failure.Message);
             return 1;
+        }
+        catch (ToolUsage usage)
+        {
+            error.WriteLine(usage.Message);
+            return 2;
         }
     }
 }
