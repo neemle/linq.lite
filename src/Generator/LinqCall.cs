@@ -40,6 +40,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             {
                 (ArgumentKind.Count, "Skip", 1) => OperatorKind.Skip,
                 (ArgumentKind.Count, "Take", 1) => OperatorKind.Take,
+                (ArgumentKind.Range, "Take", 1) => OperatorKind.TakeRange,
                 (ArgumentKind.Item, "Append", 1) => OperatorKind.Append,
                 (ArgumentKind.Item, "Prepend", 1) => OperatorKind.Prepend,
                 (ArgumentKind.Sequence, "Concat", 1) => OperatorKind.Concat,
@@ -53,6 +54,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         ITypeParameterSymbol => ArgumentKind.Item,
         INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Collections_Generic_IEnumerable_T } =>
             ArgumentKind.Sequence,
+        INamedTypeSymbol { Name: "Range", TypeArguments.Length: 0 } type when IsSystem(type) => ArgumentKind.Range,
         _ => ArgumentKind.Delegate,
     };
 

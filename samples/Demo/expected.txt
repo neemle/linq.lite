@@ -758,6 +758,48 @@ page-indexed-select-sum: 31
 append-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5,-4] count 12 capacity 16
 indexed-where-append-tolist: [3,4,5,9,7] count 5 capacity 8
 list-indexed-where-concat-count: 15
+range-count: 5
+range-sum: 21
+range-last: 2
+range-toarray: [4,1,5,9,2] Int32[] length 5
+range-end-count: 9
+range-end-sum: 19
+range-end-first: 6
+range-end-last: 6
+range-end-where-count: 5
+range-end-select-sum: 23
+range-end-tolist: [6,5,3,5] count 4 capacity 4
+range-end-toarray: [6,5,3,5] Int32[] length 4
+range-end-empty-count: 0
+select-range-end-sum: 23
+window-range-end-sum: 32
+hundred-range-end-sum: 3960
+hundred-range-end-toarray: [95,96,97,98,99] Int32[] length 5
+list-range-sum: 21
+list-range-end-count: 9
+list-range-end-sum: 19
+list-range-end-where-count: 5
+list-range-end-tolist: [6,5,3,5] count 4 capacity 4
+list-select-range-end-first: 7
+hundred-list-range-end-sum: 3960
+where-range-end-sum: 13
+where-range-but-last-sum: 27
+where-range-middle-count: 6
+where-range-end-last: 3
+where-range-end-toarray: [5,3,5] Int32[] length 3
+range-end-range-end-sum: 14
+range-end-skip-sum: 31
+list-where-range-end-sum: 13
+list-where-range-but-last-sum: 27
+list-where-range-middle-count: 6
+list-where-range-end-last: 3
+list-where-range-end-toarray: [5,3,5] Int32[] length 3
+list-range-end-range-end-sum: 14
+list-range-end-skip-sum: 31
+hundred-where-range-end-sum: 890
+hundred-where-range-but-last-sum: 1560
+hundred-list-where-range-end-sum: 890
+hundred-list-where-range-but-last-sum: 1560
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13

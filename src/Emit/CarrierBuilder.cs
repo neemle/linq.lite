@@ -98,9 +98,14 @@ internal static class CarrierBuilder
     // An item is held in exactly its element type: a '?' would make another type of a value element.
     private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        if (!shape.Holds(stage) || shape.Counted(stage))
+        if (!shape.Holds(stage) || (shape.Counted(stage) && !shape.Ranged))
         {
             return type;
+        }
+
+        if (shape.Counted(stage))
+        {
+            return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
         }
 
         return shape.IsDelegate(stage) || shape.IsSequence(stage)

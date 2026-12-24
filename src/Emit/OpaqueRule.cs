@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// An index form over a structural state is System.Linq's compiler iterator; a Select over it is its enumerable select.
+// A compiler iterator over a structural state, after an index overload or a range from the end, and its Select.
 internal sealed class OpaqueRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) => Selects(state) ? "IEnumerableSelectIterator" : null;
@@ -10,6 +10,7 @@ internal sealed class OpaqueRule : IUnitRule
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(Selects(state) ? state : UnitTable.EnumerableSelectOver(state)),
         OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(UnitTable.OpaqueOver(state)),
+        OperatorKind.Skip or OperatorKind.Take when Ranged(state) => Partitioned(state, op),
         _ => Selects(state) ? null : Added(state, op),
     };
 
@@ -36,4 +37,12 @@ internal sealed class OpaqueRule : IUnitRule
     };
 
     private static bool Selects(UnitState state) => state.Kind == UnitKind.IEnumerableSelect;
+
+    private static bool Ranged(UnitState state) =>
+        (Selects(state) ? state.Source! : state).Parameters.Length > 0;
+
+    private static UnitEdge? Partitioned(UnitState state, OperatorKind op) =>
+        Selects(state) ? SkipTakeRule.Over(state, op)
+        : op == OperatorKind.Skip ? new UnitEdge(UnitTable.SkipTakeOver(state, false))
+        : new UnitEdge(UnitTable.SkipTakeOver(state, true), true);
 }

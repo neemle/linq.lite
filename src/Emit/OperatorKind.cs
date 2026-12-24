@@ -11,4 +11,5 @@ public enum OperatorKind
     Concat,
     WhereIndexed,
     SelectIndexed,
+    TakeRange,
 }

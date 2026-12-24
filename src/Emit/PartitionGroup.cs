@@ -9,11 +9,17 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
 
     public string Named(string stem) => Number == 0 ? stem : stem + Number;
 
-    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan) =>
+    public static bool Partitions(Stage stage) => stage.ArgumentKind is ArgumentKind.Count or ArgumentKind.Range;
+
+    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan) => Of(plan, new Dictionary<int, RangeForm>());
+
+    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan, IReadOnlyDictionary<int, RangeForm> forms) =>
     [
         .. Enumerable.Range(0, plan.Stages.Length)
-            .Where(link => plan.Stages[link].ArgumentKind == ArgumentKind.Count)
-            .GroupBy(link => plan.Stages.Take(link).Count(stage => OperatorTraits.Filters(stage.Operator)))
+            .Where(link => Partitions(plan.Stages[link])
+                && forms.GetValueOrDefault(link) is RangeForm.FromStart or RangeForm.Counted)
+            .GroupBy(link => Enumerable.Range(0, link).Count(before =>
+                OperatorTraits.Filters(plan.Stages[before].Operator) || forms.ContainsKey(before)))
             .Select((links, number) => new PartitionGroup(number, [.. links], number == 0 && links.Key == 0)),
     ];
 }

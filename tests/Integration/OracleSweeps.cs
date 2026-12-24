@@ -38,14 +38,14 @@ internal static class OracleSweeps
         return [.. Arguments(id, runs).Select(counts => Sizes(Length(id), counted, counts)[^1])];
     }
 
-    // For each run, whether a Skip passes the end of what is there ahead of the first Append or Prepend, with nothing
-    // but Skip and Take before that item.
+    // For each run, whether a Skip or the start of a range passes the end of what is there ahead of the first Append or
+    // Prepend, with nothing but Skip and Take before that item.
     public static IReadOnlyList<bool> SkipsPastTheEndBeforeAnItem(string id, int runs)
     {
         var links = Links(id.Split('.'));
         var item = links.FindIndex(op => op is OperatorKind.Append or OperatorKind.Prepend);
         var before = links.Take(Math.Max(item, 0)).ToList();
-        if (item < 0 || before.Any(op => op is not (OperatorKind.Skip or OperatorKind.Take)))
+        if (item < 0 || !before.All(ArgumentSlots.Counts))
         {
             return new bool[runs];
         }
@@ -55,7 +55,16 @@ internal static class OracleSweeps
 
     private static bool Overruns(List<OperatorKind> links, IReadOnlyList<int> counts, List<int> sizes) =>
         Enumerable.Range(0, links.Count)
-            .Any(link => links[link] == OperatorKind.Skip && counts[link] > sizes[link]);
+            .Any(link => Skipped(links[link], counts[link]) > sizes[link]);
+
+    // A range that is empty or counts from the end leaves no window that begins behind the source.
+    private static int Skipped(OperatorKind op, int count) =>
+        op == OperatorKind.Skip ? count
+        : op == OperatorKind.TakeRange ? Begun(SlotValues.Cut(count))
+        : 0;
+
+    private static int Begun(Range range) =>
+        range.Start.IsFromEnd || range.End.IsFromEnd || range.Start.Value >= range.End.Value ? 0 : range.Start.Value;
 
     private static int Length(string id) => Entry(id.Split('.')[^1]).Values?.Count ?? 0;
 
@@ -102,6 +111,7 @@ internal static class OracleSweeps
             {
                 OperatorKind.Skip => elements.Skip(counts[link]),
                 OperatorKind.Take => elements.Take(counts[link]),
+                OperatorKind.TakeRange => elements.Take(SlotValues.Cut(counts[link])),
                 OperatorKind.Append => elements.Append(0),
                 OperatorKind.Prepend => elements.Prepend(0),
                 OperatorKind.Concat => Joined(elements, length, counts[link]),

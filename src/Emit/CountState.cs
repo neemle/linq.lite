@@ -115,6 +115,11 @@ internal static class CountState
 
     private static IEnumerable<(int Stage, CsType Type, string Name)> Values(ChainShape shape)
     {
+        if (shape.Ranged)
+        {
+            yield break;
+        }
+
         foreach (var group in shape.Groups)
         {
             var type = Cs.Type(group.Window ? "int" : "long");

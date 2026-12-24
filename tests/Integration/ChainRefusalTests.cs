@@ -35,7 +35,8 @@ public sealed class ChainRefusalTests
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "Append after a Select over an indexed Select",
             "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Select(" + F + ").Append(1).Sum());" },
-        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
+        { "Take over a range after an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => x > i).Take(1..3).Count());" },
     };
 
     public static TheoryData<string, string> NotWholeChains => new()

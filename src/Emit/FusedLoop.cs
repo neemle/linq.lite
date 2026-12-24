@@ -27,11 +27,12 @@ internal static class FusedLoop
     {
         var current = start;
         var end = stages.End.Value;
-        for (var stage = stages.Start.Value; stage < end; stage++)
+        for (var stage = First(shape, stages.Start.Value); stage < end; stage++)
         {
             body.AddRange(SkipTakeLoop.Stage(shape, stage));
             if (!shape.IsDelegate(stage))
             {
+                current = RangeRing.Behind(shape, stage, current, body);
                 continue;
             }
 
@@ -57,9 +58,17 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
         List<CsStatement> body,
-        Func<int, CsStatement?>? whole = null) => Indexes(shape)
-        .Concat(SkipTakeLoop.Counters(shape))
-        .Concat(shape.Wraps ? WrappedLoop.Over(shape, body, whole) : OverRoot(shape, body));
+        Func<int, CsStatement?>? whole = null) => shape.Wraps
+        ? Counted(shape).Concat(WrappedLoop.Over(shape, body, whole))
+        : RangeRing.Over(shape, body);
+
+    private static int First(ChainShape shape, int start) => shape.Fed is { } fed && start <= fed ? fed + 1 : start;
+
+    public static IEnumerable<CsStatement> Counted(ChainShape shape) =>
+        Indexes(shape).Concat(SkipTakeLoop.Counters(shape));
+
+    public static IEnumerable<CsStatement> Sourced(ChainShape shape, List<CsStatement> body) =>
+        RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(OverRoot(shape, body));
 
     public static IEnumerable<CsStatement> OverRoot(ChainShape shape, List<CsStatement> body)
     {
@@ -84,7 +93,7 @@ internal static class FusedLoop
     }
 
     private static IEnumerable<CsStatement> Indexes(ChainShape shape) => Enumerable.Range(0, shape.Stages)
-        .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
+        .Where(stage => stage > (shape.Fed ?? -1) && OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
         .Select(stage => Cs.Local(Cs.Type("int"), Index + stage, Cs.Literal(-1)));
 
     public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)

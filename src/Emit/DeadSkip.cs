@@ -12,12 +12,14 @@ internal static class DeadSkip
     private const string Form = "form";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        Splits(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        HoldsRoot(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+
+    public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
 
     public static CsExpression Held(ChainShape shape) =>
-        Cs.Id(Splits(shape) ? Root : ChainShape.ItemsName);
+        Cs.Id(HoldsRoot(shape) ? Root : ChainShape.ItemsName);
 
-    private static bool Splits(ChainShape shape) => shape.DeadSkips is not { Splits: false };
+    private static bool HoldsRoot(ChainShape shape) => shape.Ranged || shape.DeadSkips is not { Splits: false };
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
@@ -28,7 +30,9 @@ internal static class DeadSkip
             return Formed(shape, answered);
         }
 
-        return tree.Splits ? [Chosen(shape, tree, [], answered)] : answered(shape);
+        return tree.Splits ? [Chosen(shape, tree, [], answered)]
+            : shape.Ranged ? [Items(shape, Cs.Id(Root)), .. answered(shape)]
+            : answered(shape);
     }
 
     private static IEnumerable<CsStatement> Formed(
@@ -78,7 +82,7 @@ internal static class DeadSkip
         SkipTree node,
         IReadOnlyList<int> dropped,
         Func<ChainShape, IEnumerable<CsStatement>> answered) => Cs.If(
-        CountState.Dead(shape, node.Run),
+        Dead(shape, node.Run),
         Cs.Body(Arm(shape, node.Dead!, [.. dropped, .. node.Run], answered)),
         Cs.Block(Arm(shape, node.Live!, dropped, answered)));
 
@@ -95,6 +99,25 @@ internal static class DeadSkip
 
         var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
         return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
+    }
+
+    private static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
+    {
+        if (!shape.Ranged)
+        {
+            return CountState.Dead(shape, run);
+        }
+
+        if (shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run)) is { } whole)
+        {
+            var lower = Cs.Id(whole.Named(SkipTakeBounds.Lower));
+            return Cs.Binary(CsOperator.Equal, lower, Cs.Literal(0));
+        }
+
+        return run
+            .Select(link => (CsExpression)Cs.Binary(
+                CsOperator.LessThanOrEqual, Cs.Id(shape.Local(link)), Cs.Literal(0)))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>
