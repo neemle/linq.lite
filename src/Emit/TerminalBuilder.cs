@@ -212,6 +212,7 @@ internal static class TerminalBuilder
     {
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var method = type.Method(result, TerminalInterface.Method(shape)).Public();
+        method = Walks(shape) ? InterfaceCall.Forwarding(method, shape) : method;
         foreach (var argument in shape.Plan.Terminal.Arguments)
         {
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);

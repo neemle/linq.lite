@@ -41,7 +41,30 @@ public sealed class OptimizationLevelTests
 
         Assert.Contains("IStepped<", stepped, StringComparison.Ordinal);
         Assert.Contains("IFused", fused, StringComparison.Ordinal);
-        Assert.DoesNotContain("AggressiveOptimization", fused, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "AggressiveOptimization",
+            Terminal(fused).AttributeLists.ToString(),
+            StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("a.Select(f).Count(p)")]
+    [InlineData("a.Where(p).Select(f).Any(p)")]
+    [InlineData("a.Select(f).Aggregate(g)!")]
+    [InlineData("a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
+    public void TheCarriersMethodThatHandsOnToTheStaticBodyIsCompiledOptimizedAndTheStaticBodyIsNot(string chain)
+    {
+        var fused = Methods(Text("T", chain, OptimizationLevel.Release)).ToList();
+        var forwarder = Assert.Single(fused, method => Optimized(method) && !Intercepts(method));
+        var test = Assert.IsType<IfStatementSyntax>(forwarder.Body!.Statements[0]);
+        var only = Assert.Single(Assert.IsType<BlockSyntax>(test.Statement).Statements);
+        var call = Assert.IsType<InvocationExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(only).Expression);
+        var target = Assert.Single(fused, method => method.Identifier.Text == call.Expression.ToString()
+            && method.Parent == forwarder.Parent);
+
+        Assert.Contains(target.DescendantNodes(), Loops);
+        Assert.Empty(target.AttributeLists);
+        Assert.DoesNotContain(Methods(Text("T", chain, OptimizationLevel.Debug)), Optimized);
     }
 
     [Theory]
@@ -108,11 +131,17 @@ public sealed class OptimizationLevelTests
         }
         """;
 
-    private static MethodDeclarationSyntax Terminal(string text) =>
+    private static MethodDeclarationSyntax Terminal(string text) => Methods(text).Last(Intercepts);
+
+    private static IEnumerable<MethodDeclarationSyntax> Methods(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot()
-            .DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Last(method => method.AttributeLists.ToString()
-                .Contains("InterceptsLocation(", StringComparison.Ordinal));
+            .DescendantNodes().OfType<MethodDeclarationSyntax>();
+
+    private static bool Intercepts(MethodDeclarationSyntax method) =>
+        method.AttributeLists.ToString().Contains("InterceptsLocation(", StringComparison.Ordinal);
+
+    private static bool Optimized(MethodDeclarationSyntax method) =>
+        method.AttributeLists.ToString().Contains("AggressiveOptimization", StringComparison.Ordinal);
 
     private static bool Loops(SyntaxNode node) =>
         node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax;

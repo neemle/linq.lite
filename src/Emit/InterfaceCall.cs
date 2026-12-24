@@ -1,23 +1,32 @@
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
 internal static class InterfaceCall
 {
+    private const string JumpOption = "AggressiveOptimization";
+
     private const string Fused = "fused";
 
     private const string Result = "result";
 
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
 
-    // Compiled optimised from its first call, an interceptor that ends in the carrier's call jumps there.
-    public static CsAttribute Compiled(ChainShape shape) =>
-        shape.Plan.Optimized && shape.Declared is null && TerminalForms.OwnFrame(shape.Plan.Terminal.Kind)
-            ? SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization")
-            : SiteBuilder.Inlined();
+    // Compiled optimised from its first call, a method that ends in a call jumps there and leaves no frame.
+    private static bool Jumps(ChainShape shape) =>
+        shape.Plan.Optimized && TerminalForms.OwnFrame(shape.Plan.Terminal.Kind);
+
+    public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape) => Jumps(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
+
+    public static CsAttribute Compiled(ChainShape shape) => Jumps(shape) && shape.Declared is null
+        ? SiteBuilder.Impl("AggressiveInlining", JumpOption)
+        : SiteBuilder.Inlined();
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
