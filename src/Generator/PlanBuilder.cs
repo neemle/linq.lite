@@ -244,9 +244,8 @@ internal static class PlanBuilder
             return null;
         }
 
-        var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
-        var bound = Bound(call.Method, pairs);
-        if (Spelled(model.Compilation, kind, bound, pairs, types) is not { } spelled)
+        var bound = Bound(call.Method, kind);
+        if (Spelled(model.Compilation, kind, call.Method, bound, types) is not { } spelled)
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
@@ -259,26 +258,29 @@ internal static class PlanBuilder
     }
 
     // The element the terminal's method is bound over: of a pair overload the receiver's, else its first type argument.
-    private static ITypeSymbol? Bound(IMethodSymbol method, bool pairs) =>
-        pairs ? ((INamedTypeSymbol)method.ReceiverType!).TypeArguments[0]
+    private static ITypeSymbol? Bound(IMethodSymbol method, TerminalKind kind) =>
+        TakesPairs(method, kind) ? ((INamedTypeSymbol)method.ReceiverType!).TypeArguments[0]
         : method.IsGenericMethod ? method.TypeArguments[0]
         : null;
+
+    private static bool TakesPairs(IMethodSymbol method, TerminalKind kind) =>
+        TerminalForms.Keys(kind) && LinqCall.TakesPairs(method);
 
     // Whether the generated signature spells the bound element; null where the terminal does not fit the chain.
     private static bool? Spelled(
         Compilation compilation,
         TerminalKind kind,
+        IMethodSymbol method,
         ITypeSymbol? bound,
-        bool pairs,
         PlanTypes types)
     {
-        var annotated = Annotates(kind) && Annotated(bound, types);
+        var annotated = Annotates(kind, method) && Annotated(bound, types);
         if (!annotated && !Fits(compilation, kind, bound, types))
         {
             return null;
         }
 
-        if ((pairs || annotated) && !Closed(bound!, types))
+        if ((annotated || TakesPairs(method, kind)) && !Closed(bound!, types))
         {
             return null;
         }
@@ -286,8 +288,14 @@ internal static class PlanBuilder
         return annotated || TerminalForms.SpellsSource(kind);
     }
 
-    private static bool Annotates(TerminalKind kind) =>
-        TerminalForms.TakesFallback(kind) || TerminalForms.Argument(kind) == TerminalArgumentForm.Second;
+    // Only an argument says the element another way: a second sequence, or a default value behind the form's own.
+    private static bool Annotates(TerminalKind kind, IMethodSymbol method)
+    {
+        var form = TerminalForms.Argument(kind);
+        var own = FormSignatures.Of(form).Arguments.Count;
+        return form == TerminalArgumentForm.Second
+            || (TerminalForms.TakesFallback(kind) && method.Parameters.Length > own);
+    }
 
     // A default value or a second sequence may say the element is nullable: the same type, spelled as the call has it.
     private static bool Annotated(ITypeSymbol? bound, PlanTypes types) =>
