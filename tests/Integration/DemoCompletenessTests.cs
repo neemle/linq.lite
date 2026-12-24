@@ -5,24 +5,10 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class DemoCompletenessTests
 {
-    private const string ImplicitUsings = """
-        global using System;
-        global using System.Collections.Generic;
-        global using System.IO;
-        global using System.Linq;
-        global using System.Net.Http;
-        global using System.Threading;
-        global using System.Threading.Tasks;
-        """;
-
     [Fact]
     public void EveryOperatorEveryTerminalAndEveryStateOfFamilyOneIsInAnInterceptedDemoChain()
     {
-        var sources = Directory.EnumerateFiles(Path.Join(RepoRoot.Find(), "samples", "Demo"), "*.cs")
-            .Order(StringComparer.Ordinal)
-            .Select(File.ReadAllText);
-
-        var plans = PlanCorpus.OfFiles([.. sources, ImplicitUsings]);
+        var plans = PlanCorpus.OfFiles(DemoProgram.Sources());
 
         Assert.Empty(Enum.GetValues<OperatorKind>()
             .Except(plans.SelectMany(plan => plan.Stages).Select(stage => stage.Operator)));

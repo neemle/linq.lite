@@ -100,10 +100,15 @@ public sealed class OverflowContextTests
     }
 
     [Fact]
-    public void TheGeneratedMethodsCompileToTheSameCodeWithOverflowCheckingOnAndOff()
-    {
-        var run = Harness.Generate([DocumentCorpus.Source, Shapes]);
+    public void TheGeneratedMethodsCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
+        TheSameCodeEitherWay(Harness.Generate([DocumentCorpus.Source, Shapes]));
 
+    [Fact]
+    public void TheGeneratedMethodsOfTheDemoCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
+        TheSameCodeEitherWay(Harness.Generate(DemoProgram.Sources()));
+
+    private static void TheSameCodeEitherWay(GeneratedRun run)
+    {
         var plain = Bodies(run.Output, false);
         var tested = Bodies(run.Output, true);
 
