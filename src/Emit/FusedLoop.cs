@@ -11,6 +11,7 @@ internal static class FusedLoop
     public const string Item = "item";
 
     private const string Size = "size";
+    private const string Index = "index";
     private const string Position = "position";
 
     public static string Stages(ChainShape shape, bool discardLast, List<CsStatement> body) =>
@@ -33,7 +34,7 @@ internal static class FusedLoop
                 continue;
             }
 
-            var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
+            var call = Called(shape, stage, current, body);
             if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
@@ -55,11 +56,30 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
     {
         var left = SkipTakeLoop.Left(shape);
-        return SkipTakeLoop.Counters(shape).Concat(
+        return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
             shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body));
     }
+
+    // An index link counts the elements that reach it, checked, as the reference's iterator of that link does.
+    private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)
+    {
+        var lambda = Cs.Id(shape.Local(stage));
+        if (!OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
+        {
+            return lambda.Call(Cs.Id(current));
+        }
+
+        var index = Cs.Id(Index + stage);
+        var next = NodeFactory.Checked(Cs.Binary(CsOperator.Add, index, Cs.Literal(1)));
+        body.Add(Cs.Statement(Cs.Assign(index, next)));
+        return lambda.Call(Cs.Id(current), index);
+    }
+
+    private static IEnumerable<CsStatement> Indexes(ChainShape shape) => Enumerable.Range(0, shape.Stages)
+        .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
+        .Select(stage => Cs.Local(Cs.Type("int"), Index + stage, Cs.Literal(-1)));
 
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) => shape.ReadsByIndex
         ? ByIndex(shape, body)

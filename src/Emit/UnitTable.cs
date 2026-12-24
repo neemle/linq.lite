@@ -77,11 +77,13 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain with an item fails: at the item's link, or at an earlier one that the table refuses.
-    public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
+    // Where a generic chain with an item or an index link fails: at that link, or at an earlier one that the table
+    // refuses.
+    public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item
+            || OperatorTraits.Indexed(stage.Operator));
         if (item < 0)
         {
             return null;

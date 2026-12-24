@@ -117,6 +117,7 @@ public static class EmissionRequirements
         },
         { TerminalEmission.SkipTakeLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.SkipTakeLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        { TerminalEmission.GrownToList, EmissionRequirement.None },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

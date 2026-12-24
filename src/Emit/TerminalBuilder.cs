@@ -20,6 +20,7 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedToList, ToListTerminal.Statements },
+        { TerminalEmission.GrownToList, GrownToListTerminal.Statements },
         { TerminalEmission.FusedCountPredicate, PredicateTerminal.Statements },
         { TerminalEmission.FusedAnyPredicate, PredicateTerminal.Statements },
         { TerminalEmission.FusedAllPredicate, PredicateTerminal.Statements },

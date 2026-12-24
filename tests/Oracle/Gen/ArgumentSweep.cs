@@ -74,14 +74,18 @@ internal static class ArgumentSweep
             current = op switch
             {
                 _ when OperatorTraits.Filters(op) =>
-                    [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))],
-                _ when OperatorTraits.Maps(op) => [.. current.Select(Selectors[occurrence % Selectors.Length])],
+                    [.. current.Where((x, i) => accepts || Predicates[occurrence % Predicates.Length](Read(op, x, i)))],
+                _ when OperatorTraits.Maps(op) =>
+                    [.. current.Select((x, i) => Selectors[occurrence % Selectors.Length](Read(op, x, i)))],
                 _ => current,
             };
         }
 
         return current;
     }
+
+    // What the lambda of a link computes from: an index lambda reads its element plus its index.
+    private static int Read(OperatorKind op, int x, int i) => OperatorTraits.Indexed(op) ? unchecked(x + i) : x;
 
     private static string Loops(ChainSpec chain, bool counted, string rows)
     {

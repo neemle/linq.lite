@@ -11,7 +11,7 @@ internal sealed class FlatRule : IUnitRule
 
     public UnitEdge? Next(UnitState state, OperatorKind op) =>
         Rows[state.Kind].Transitions.TryGetValue(op, out var next) ? new UnitEdge(UnitTable.Of(next))
-        : state.ReferenceClass is null ? Structural(state, op)
+        : state.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? Structural(state, op)
         : Partitioned(state.Kind, op);
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>

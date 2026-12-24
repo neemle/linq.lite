@@ -52,9 +52,15 @@ internal static class RequiredBranches
             branches.Add(Branches.OverflowTail(family, shape));
         }
 
-        foreach (var op in shape.Operators.Distinct().Where(op => !ArgumentSlots.Holds(op)))
+        // The null entries null the last link that filters and the last one that maps.
+        int[] nulled =
+        [
+            ChainText.LastAt(shape.Operators, OperatorTraits.Filters),
+            ChainText.LastAt(shape.Operators, OperatorTraits.Maps),
+        ];
+        foreach (var link in nulled.Where(link => link >= 0))
         {
-            branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
+            branches.Add(Branches.NullAt(shape.Root, shape.Operators[link], link));
         }
 
         foreach (var argument in Branches.Checked(shape.Terminal))

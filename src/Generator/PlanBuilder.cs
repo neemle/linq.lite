@@ -186,29 +186,29 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
-        return OpenItem(walk, root, types, stages)
+        return OpenLink(walk, root, types, stages)
             ?? (fold.Accepted
                 ? null
                 : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
 
-    // An item link at a generic call site comes before whatever a later link is refused for.
+    // An item or index link at a generic call site comes before whatever a later link is refused for.
     private static PlanAttempt Earliest(
         ChainWalk walk,
         RootKind root,
         List<ITypeSymbol> types,
         IReadOnlyList<Stage> stages,
         PlanAttempt later) =>
-        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenItem(walk, root, types, stages) is { } item
-            ? item
+        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenLink(walk, root, types, stages) is { } open
+            ? open
             : later;
 
-    private static PlanAttempt? OpenItem(
+    private static PlanAttempt? OpenLink(
         ChainWalk walk,
         RootKind root,
         List<ITypeSymbol> types,
         IReadOnlyList<Stage> stages) =>
-        TypeParameterReader.Read(types) is { IsEmpty: false } && UnitTable.OpenItemLink(root, stages) is { } index
+        TypeParameterReader.Read(types) is { IsEmpty: false } && UnitTable.OpenLink(root, stages) is { } index
             ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
             : null;
 

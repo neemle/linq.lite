@@ -60,4 +60,5 @@ public enum TerminalEmission
     SkipTakeElementAtOrDefault,
     SkipTakeLast,
     SkipTakeLastOrDefault,
+    GrownToList,
 }

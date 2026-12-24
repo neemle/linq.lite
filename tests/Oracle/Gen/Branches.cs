@@ -56,6 +56,7 @@ internal static class Branches
         { TerminalEmission.SkipTakeElementAtOrDefault, _ => "element of the source at the index or default" },
         { TerminalEmission.SkipTakeLast, _ => "forward to the limit, last kept" },
         { TerminalEmission.SkipTakeLastOrDefault, _ => "forward to the limit, last kept or default" },
+        { TerminalEmission.GrownToList, _ => "grown by Add" },
     };
 
     public static string Terminal(

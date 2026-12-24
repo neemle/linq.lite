@@ -75,7 +75,10 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
+    // The stages up to the last filter or index link run for every element; the maps after it make one selector.
+    public int Cut => Array.FindLastIndex(
+        Plan.Stages.ToArray(),
+        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 

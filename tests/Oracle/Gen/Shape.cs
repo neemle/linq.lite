@@ -11,7 +11,9 @@ internal sealed record Shape(
     Outside? Outside = null,
     IReadOnlyList<RootKind>? Operands = null)
 {
-    public IReadOnlyList<string> Links => Names(TerminalForms.Method(Terminal), (op, _) => op.ToString());
+    // The names the report gives: an index overload is written as its method. Text keeps the forms apart.
+    public IReadOnlyList<string> Links =>
+        Names(TerminalForms.Method(Terminal), (op, _) => OperatorTraits.Method(op));
 
     public string Text => string.Join('.', Names(Terminal.ToString(), Operand));
 
@@ -28,7 +30,7 @@ internal sealed record Shape(
     public RootKind OperandAt(int link) => Operands![Operators.Take(link).Count(op => op == OperatorKind.Concat)];
 
     public string LinkName(int index) =>
-        index < Operators.Count ? Operators[index].ToString() : TerminalForms.Method(Terminal);
+        index < Operators.Count ? OperatorTraits.Method(Operators[index]) : TerminalForms.Method(Terminal);
 
     public IEnumerable<Site> Sites => Inner is null ? Own : [.. Own, .. Inner.Sites];
 
