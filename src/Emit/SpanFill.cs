@@ -9,6 +9,7 @@ namespace LinqLite.Emit;
 internal static class SpanFill
 {
     private const string Name = "Fill";
+    private const string Direct = "FillList";
     private const string Span = "span";
     private const string Index = "index";
     private const string Position = "position";
@@ -24,22 +25,42 @@ internal static class SpanFill
         body.Add(Write(index, Cs.Id(last)));
         var source = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
         var loop = Loop(Index, [Cs.PostIncrement(index)], body);
-        return Called(shape, new CsParameter(source, ChainShape.ItemsName), destination, loop, []);
+        var (call, function) = Called(shape, Name, (source, items), destination, loop, []);
+        return [call, function];
     }
 
     public static IEnumerable<CsStatement> Window(ChainShape shape, CsExpression destination)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var (call, function) = From(shape, Name, (shape.Items, items), destination);
+        if (shape.Plan.Root != RootKind.List)
+        {
+            return [call, function];
+        }
+
+        var (direct, listed) = From(shape, Direct, (shape.Root, NodeFactory.Cast(shape.Root, items)), destination);
+        var chosen = Cs.If(WindowCopy.Exact(shape), Cs.Body(direct), Cs.Block([call]));
+        return [chosen, listed, function];
+    }
+
+    private static (CsStatement Call, CsStatement Function) From(
+        ChainShape shape,
+        string name,
+        (CsType Type, CsExpression Argument) source,
+        CsExpression destination)
     {
         var position = Cs.Id(Position);
         var at = Cs.Id(At);
         var body = WindowTerminal.Mapped(shape, at, false, value => Write(position, value));
         var loop = Loop(Position, [Cs.PostIncrement(position), Cs.PostIncrement(at)], body);
         var first = (new CsParameter(Cs.Type("int"), At), Cs.Id(WindowBounds.Min));
-        return Called(shape, new CsParameter(shape.Items, ChainShape.ItemsName), destination, loop, [first]);
+        return Called(shape, name, source, destination, loop, [first]);
     }
 
-    private static IEnumerable<CsStatement> Called(
+    private static (CsStatement Call, CsStatement Function) Called(
         ChainShape shape,
-        CsParameter source,
+        string name,
+        (CsType Type, CsExpression Argument) source,
         CsExpression destination,
         CsStatement loop,
         (CsParameter Parameter, CsExpression Argument)[] further)
@@ -47,15 +68,15 @@ internal static class SpanFill
         var target = Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
         (CsParameter Parameter, CsExpression Argument)[] bound =
         [
-            (source, Cs.Id(ChainShape.ItemsName)),
+            (new CsParameter(source.Type, ChainShape.ItemsName), source.Argument),
             (new CsParameter(target, Span), destination),
             .. Selectors(shape),
             .. further,
         ];
-        yield return Cs.Statement(Cs.Id(Name).Call([.. bound.Select(pair => pair.Argument)]));
-        yield return new CsStatement(StatementKind.LocalFunction, null!, string.Empty)
+        var call = Cs.Statement(Cs.Id(name).Call([.. bound.Select(pair => pair.Argument)]));
+        var function = new CsStatement(StatementKind.LocalFunction, null!, string.Empty)
         {
-            Function = new CsMethod(Cs.Type("void"), Name)
+            Function = new CsMethod(Cs.Type("void"), name)
             {
                 Modifiers = new Values<string>(["static"]),
                 Attributes = new Values<CsAttribute>([SiteBuilder.Impl("NoInlining")]),
@@ -63,13 +84,14 @@ internal static class SpanFill
                 Body = Cs.Body([loop]),
             },
         };
+        return (call, function);
     }
 
     private static IEnumerable<(CsParameter Parameter, CsExpression Argument)> Selectors(ChainShape shape) =>
         Enumerable.Range(0, shape.Stages)
             .Where(stage => !shape.Counted(stage))
             .Select(stage => (new CsParameter(shape.Delegate(stage), shape.Local(stage)),
-                Cs.Id(shape.Local(stage))));
+                (CsExpression)Cs.Id(shape.Local(stage))));
 
     private static CsStatement Write(CsExpression index, CsExpression value) =>
         Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Span), index), value));
