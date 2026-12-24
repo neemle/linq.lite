@@ -17,6 +17,8 @@ internal sealed class StartupCommand(
 
     private const string Native = "aot";
 
+    private const string Map = "-p:IlcGenerateMapFile=true";
+
     public string Name => "startup";
 
     private ToolContext Tool => context ?? ToolContext.Process;
@@ -72,7 +74,7 @@ internal sealed class StartupCommand(
     private void Published(string root, string channel, string directory, string program, string mode)
     {
         var read = DemoAotRequest.Read([channel, mode, "startup-aot"], Tool);
-        IEnumerable<string> extra = [read.Extra, Chosen(program)];
+        IEnumerable<string> extra = [read.Extra, Chosen(program), Map];
         var request = read with
         {
             Extra = string.Join(' ', extra.Where(part => part.Length > 0)),

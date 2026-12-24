@@ -664,19 +664,17 @@ jobs:
           path: ${{ runner.temp }}/time/*.tsv
           retention-days: 7
           if-no-files-found: error
-  # What call sites that are never called cost at start-up, generator on against off, with an ablation that names the
-  # share of the slot statics. Its NativeAOT rule is red while each site brings its own block of statics (LINQ-453),
-  # so the job does not hold up the others yet.
+  # What call sites that are never called cost at start-up, generator on against off, with ablations of the slot
+  # statics. Red when a NativeAOT site adds as much as a class with one reference static (LINQ-453).
   startup:
     needs: [pack, test, channels]
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

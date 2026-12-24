@@ -18,7 +18,7 @@ public sealed class StartupCommandTests
 
         Assert.Equal(StartupArm.All.Count * StartupArm.Counts.Count, asked.Count);
         Assert.All(asked, call => Assert.Equal(Path.Join(root, "tests/Startup"), call.Arguments[1]));
-        Assert.Equal(3, asked.Count(call => call.Arguments.Contains("-p:LinqLiteEnabled=true")));
+        Assert.Equal(9, asked.Count(call => call.Arguments.Contains("-p:LinqLiteEnabled=true")));
         Assert.Contains(asked, call => call.Arguments.Contains("-p:StartupProgram=Statics-100"));
         Assert.All(
             StartupArm.All.SelectMany(arm => StartupArm.Counts.Select(sites => (arm, sites))),
@@ -39,10 +39,10 @@ public sealed class StartupCommandTests
         var builds = docker.Calls.Where(call => call.Arguments[0] == "build").ToList();
         Assert.All(builds, call => Assert.Contains("PROJECT=tests/Startup", call.Arguments));
         Assert.All(builds, call => Assert.Contains("BIN=Startup", call.Arguments));
-        Assert.Contains(
-            builds,
-            call => call.Arguments.Contains("MSBUILD_EXTRA=-p:UseSizeOptimizedLinq=false -p:StartupProgram=Chains-1"));
-        Assert.Equal(9, docker.Calls.Count(call => call.Arguments[0] == "run"));
+        const string extra = "MSBUILD_EXTRA=-p:UseSizeOptimizedLinq=false -p:StartupProgram=Chains-1 "
+            + "-p:IlcGenerateMapFile=true";
+        Assert.Contains(builds, call => call.Arguments.Contains(extra));
+        Assert.Equal(24, docker.Calls.Count(call => call.Arguments[0] == "run"));
         Assert.All(
             StartupArm.All.SelectMany(arm => StartupArm.Counts.Select(sites => (arm, sites))),
             pair => Assert.True(File.Exists(StartupCompareCommand.Binary(target, pair.arm, pair.sites, true))));
@@ -78,8 +78,11 @@ public sealed class StartupCommandTests
     {
         var root = FakeDocker.Root();
         DemoReportFixture.Write(root, "src/Package/Package.csproj", "<VersionPrefix>1.2.3</VersionPrefix>");
-        DemoReportFixture.Write(root, "tests/Startup/Chains.cs", Template);
-        DemoReportFixture.Write(root, "tests/Startup/Statics.cs", Template);
+        foreach (var name in StartupSources.Templates)
+        {
+            DemoReportFixture.Write(root, "tests/Startup/" + name + ".cs", Template);
+        }
+
         return root;
     }
 }
