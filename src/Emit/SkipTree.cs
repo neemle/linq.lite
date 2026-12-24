@@ -59,7 +59,7 @@ internal sealed class SkipTree
         private const int Budget = 256;
 
         private readonly Dictionary<(UnitState State, int From, int Counts), SkipTree> _grown = [];
-        private readonly Dictionary<(UnitState State, int Cut), SkipTree> _leaves = [];
+        private readonly Dictionary<(string State, int Cut), SkipTree> _leaves = [];
         private readonly Dictionary<(string Run, SkipTree Dead, SkipTree Live), SkipTree> _nodes = [];
 
         public bool Spent => _grown.Count > Budget;
@@ -128,12 +128,22 @@ internal sealed class SkipTree
 
         private SkipTree Leaf(UnitState state, int cut)
         {
-            if (!_leaves.TryGetValue((state, cut), out var leaf))
+            var key = (Enumerated(state, false), cut);
+            if (!_leaves.TryGetValue(key, out var leaf))
             {
-                _leaves[(state, cut)] = leaf = new SkipTree([], null, null);
+                _leaves[key] = leaf = new SkipTree([], null, null);
             }
 
             return leaf;
+        }
+
+        private static string Enumerated(UnitState state, bool filtered)
+        {
+            var under = filtered || state.Kind is UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect;
+            var head = filtered && state.Kind == UnitKind.IteratorSelect
+                ? string.Empty
+                : state.Kind + "(" + string.Join(",", state.Parameters) + ")";
+            return state.Source is { } source ? head + Enumerated(source, under) : head;
         }
 
         private SkipTree Joined(IReadOnlyList<int> run, SkipTree dead, SkipTree live)

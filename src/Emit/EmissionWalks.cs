@@ -148,9 +148,13 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
+    // A flat state over an array is its own root, with no ArrayRoot below it: its walk tells that it reads an array.
+    private static bool OverArray(UnitState state) => state.Root.Kind == UnitKind.ArrayRoot
+        || state.Root.Cell(TerminalKind.Sum)?.Walk == WalkForm.Array;
+
     private static UnitAnswer? Parted(UnitState state, TerminalKind terminal)
     {
-        var array = state.Root.Kind == UnitKind.ArrayRoot;
+        var array = OverArray(state);
         if (terminal == TerminalKind.Any && state.CheapCount)
         {
             return Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly);
@@ -177,7 +181,7 @@ internal static class EmissionWalks
             return Over(state, terminal);
         }
 
-        var array = state.Root.Kind == UnitKind.ArrayRoot;
+        var array = OverArray(state);
         var generated = state.Root.Kind is UnitKind.RangeRoot or UnitKind.RepeatRoot;
         var walk = array ? WalkForm.Array : generated ? WalkForm.Enumerator : WalkForm.Span;
         return terminal switch
@@ -195,7 +199,7 @@ internal static class EmissionWalks
 
     private static UnitAnswer? Enumerated(UnitState state, TerminalKind terminal)
     {
-        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var bare = OverArray(state) ? WalkForm.Array : WalkForm.Enumerator;
         var walk = state.HoldsOnlyCollections ? bare : EnumerationOf(state.Source!, bare);
         return UnitRows.Enumerated.TryGetValue(terminal, out var emission) ? Cell(emission, walk) : null;
     }
@@ -209,7 +213,7 @@ internal static class EmissionWalks
 
     public static UnitAnswer? Past(UnitState state, TerminalKind terminal)
     {
-        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var bare = OverArray(state) ? WalkForm.Array : WalkForm.Enumerator;
         var walk = EnumerationOf(state.Source!, bare);
         var counted = state.CheapCount;
         return Collected(terminal, counted, counted, TerminalEmission.WrappedToListFilled) is { } found

@@ -167,14 +167,31 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // Append (A), Prepend (P) and Concat (C) over the list or behind an index link (X). The item is taken at the link,
-    // after the source is read, and changes the list there as a lambda does. O is a Concat of the walked list itself.
-    // Only the terminals with a unit are intercepted, never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P", "C", "O", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
+    // Append (A), Prepend (P) and Concat: C of the walked list itself, V of a one-item array. An item or operand is
+    // taken at its link, after the source is read, and changes the list there as a lambda does. Only the terminals
+    // with a unit are intercepted, never at a generic call site. One chain for every class of source a wrapper stands
+    // over, then one wrapper over another, Where and Select over each wrapper class, and the wrappers behind an index
+    // link (X).
+    private static readonly string[] Sources =
+        ["", "W", "S", "WS", "SW", "SWS", "X", "XS", "K", "SK", "WK", "KW", "KWS", "WKS"];
+
+    private static readonly string[] Ends = ["A", "P", "AA", "C", "CC"];
+
+    private static readonly string[] Stacked =
+    [
+        "CA", "CP", "CCA", "CCP", "CAA", "CCAA", "AC", "AAC", "ACC", "AACC",
+        "AW", "AAW", "CW", "CCW", "AS", "AAS", "CS", "CCS", "AWS", "AAWS", "CWS", "CCWS",
+    ];
+
+    private static readonly string[] Wrappers =
+    [
+        .. Sources.SelectMany(source => Ends, (source, end) => source + end), .. Stacked,
+        "V", "XV", "KXA", "KXP", "KXV",
+    ];
 
     private static readonly string[] Indexes =
         [
-            "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX", "XK", "XT", "XZ", "XKT", "XSK",
+            "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "VX", "XK", "XT", "XZ", "XKT", "XSK",
             "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK",
         ];
 
@@ -200,7 +217,7 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
-        'C' or 'O' => OperatorKind.Concat,
+        'C' or 'V' => OperatorKind.Concat,
         'T' => OperatorKind.Take,
         _ => OperatorKind.Skip,
     };
@@ -269,8 +286,8 @@ internal static class ListWalkPrograms
         return link switch
         {
             'A' or 'P' => "." + Operator(link) + "(" + item + ")",
-            'C' => ".Concat(new[] { " + item + " })",
-            'O' => ".Concat(H.O(" + at + "))",
+            'C' => ".Concat(H.O(" + at + "))",
+            'V' => ".Concat(new[] { " + item + " })",
             'W' => ".Where(x => H.W(" + at + ", x))",
             'X' => ".Where((x, i) => H.W(" + at + ", x))",
             _ => Counts.GetValueOrDefault(link),

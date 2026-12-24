@@ -330,7 +330,9 @@ internal static class TerminalBuilder
         Cs.Local(shape.Carrier, Chain, carrier);
 
     private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+        shape.CheckedArguments.Select(argument => shape.Compact
+            ? ArgumentChecks.Chained(shape, chain, argument.Name, slot)
+            : ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
     {
