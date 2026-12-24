@@ -547,7 +547,7 @@ Scenario[] scenarios =
     .. FilteredWindows.All(data, list, hundred, hundredList),
     .. SkipTakeWhere.All(data, list, hundred, hundredList),
     .. Wrappers.All(data, list, hundred, hundredList, words),
-    .. IndexChains.All(data, list, hundred, hundredList),
+    .. IndexChains.All(data, list, hundred, hundredList, noneList),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

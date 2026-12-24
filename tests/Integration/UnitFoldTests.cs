@@ -14,6 +14,10 @@ public sealed class UnitFoldTests
 
     private const OperatorKind T = OperatorKind.Take;
 
+    private const OperatorKind X = OperatorKind.WhereIndexed;
+
+    private const OperatorKind Y = OperatorKind.SelectIndexed;
+
     public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains
     {
         get
@@ -61,6 +65,10 @@ public sealed class UnitFoldTests
         data.Add(RootKind.Array, [S, W, S, S], UnitKind.ArrayIEnumerableWhereSelect);
         data.Add(RootKind.Array, [W, S, W, S], UnitKind.ArrayIEnumerableWhereSelect);
         data.Add(RootKind.Array, [S, W, S, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [X, S], UnitKind.ArrayIEnumerableSelect);
+        data.Add(RootKind.Array, [W, Y, S, S], UnitKind.ArrayIEnumerableSelect);
+        data.Add(RootKind.Array, [Y, S, W], UnitKind.ArrayIEnumerableWhere);
+        data.Add(RootKind.Array, [Y, S, X], UnitKind.ArrayOpaqueSequence);
     }
 
     private static void AddListChains(TheoryData<RootKind, OperatorKind[], UnitKind> data)
@@ -79,6 +87,10 @@ public sealed class UnitFoldTests
         data.Add(RootKind.List, [S, W, S, S], UnitKind.ListIEnumerableWhereSelect);
         data.Add(RootKind.List, [W, S, W, S], UnitKind.ListIEnumerableWhereSelect);
         data.Add(RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [X, S], UnitKind.ListIEnumerableSelect);
+        data.Add(RootKind.List, [W, Y, S, S], UnitKind.ListIEnumerableSelect);
+        data.Add(RootKind.List, [Y, S, W], UnitKind.ListIEnumerableWhere);
+        data.Add(RootKind.List, [Y, S, X], UnitKind.ListOpaqueSequence);
     }
 
     private static void AddWindowChains(TheoryData<RootKind, OperatorKind[], UnitKind> data, RootKind root)
@@ -333,5 +345,10 @@ public sealed class UnitFoldTests
         Assert.Equal("ListWhereSelectIterator", UnitTable.ListWhereSelect.ReferenceClass);
         Assert.Equal("IEnumerableWhereIterator", UnitTable.ListIEnumerableWhere.ReferenceClass);
         Assert.Equal("IEnumerableWhereSelectIterator", UnitTable.ListIEnumerableWhereSelect.ReferenceClass);
+        Assert.All(
+            new[] { RootKind.Array, RootKind.List },
+            root => Assert.Equal(
+                "IEnumerableSelectIterator",
+                UnitTable.Start(root).Next(X)!.Next(S)!.ReferenceClass));
     }
 }

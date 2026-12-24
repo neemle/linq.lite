@@ -95,7 +95,9 @@ public sealed class OracleBreadthTests
         .. Terminals.Select(terminal => "Where.Select.Take." + terminal),
         "Where.Select.WhereIndexed.ToList", "Where.Select.SelectIndexed.ToList", "Select.Where.WhereIndexed.ToList",
         "Select.Where.SelectIndexed.ToList", "Select.Where.Select.WhereIndexed.ToList",
-        "Select.Where.Select.SelectIndexed.ToList",
+        "Select.Where.Select.SelectIndexed.ToList", "WhereIndexed.Select.Where.ToList",
+        "WhereIndexed.Select.Select.ToList", "WhereIndexed.Select.WhereIndexed.ToList",
+        "WhereIndexed.Select.SelectIndexed.ToList",
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)

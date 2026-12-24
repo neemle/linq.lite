@@ -21,14 +21,12 @@ internal static class ReleaseShapes
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
-    // Every sequence of Where (W), Select (S) and their index forms (X, Y) that holds an index form, but for a Select
-    // directly after one, which is refused.
+    // Every sequence of Where (W), Select (S) and their index forms (X, Y) that holds an index form.
     private static IEnumerable<string> Indexed() =>
         from length in Enumerable.Range(1, LongestChain)
         from number in Enumerable.Range(0, 1 << (2 * length))
         let chain = string.Concat(Enumerable.Range(0, length).Select(link => "WSXY"[(number >> (2 * link)) & 3]))
-        where HoldsAnIndex(chain) && !chain.Contains("XS", StringComparison.Ordinal)
-            && !chain.Contains("YS", StringComparison.Ordinal)
+        where HoldsAnIndex(chain)
         select chain;
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
