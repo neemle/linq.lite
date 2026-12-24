@@ -31,6 +31,7 @@ internal static class Commands
         new DemoVersionCommand(),
         new CheckAotSizeCommand(),
         new UnitsTableCommand(),
+        new PruneRunsCommand(),
     ];
 
     public static int Run(string[] args)
