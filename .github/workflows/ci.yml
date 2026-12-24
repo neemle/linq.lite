@@ -107,6 +107,8 @@ jobs:
       - run: scripts/use-sdk.sh ${{ matrix.sdk }}
       - run: dotnet build tests/Allocation -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
+        env:
+          LINQLITE_SHARED_COMPILER: "1"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -151,6 +153,8 @@ jobs:
           free -h
       - run: dotnet build tests/Integration -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
+        env:
+          LINQLITE_SHARED_COMPILER: "1"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
