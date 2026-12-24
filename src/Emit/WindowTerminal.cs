@@ -60,9 +60,13 @@ internal static class WindowTerminal
         return [.. body, .. use(Cs.Id(value))];
     }
 
-    public static CsExpression Length(ChainShape shape) => shape.KeepsRoot
-        ? DeadSkip.RootLength(shape)
-        : Cs.Id(ChainShape.ItemsName).Member(shape.Plan.Root == RootKind.List ? "Count" : "Length");
+    // A list is asked as the IList<T> it is to the reference, also where the root is kept as its own class.
+    public static CsExpression Length(ChainShape shape) =>
+        shape.Plan.Root != RootKind.List ? Cs.Id(Kept(shape)).Member("Length")
+        : shape.KeepsRoot ? NodeFactory.Cast(shape.Items, Cs.Id(DeadSkip.Root)).Member("Count")
+        : Cs.Id(ChainShape.ItemsName).Member("Count");
+
+    private static string Kept(ChainShape shape) => shape.KeepsRoot ? DeadSkip.Root : ChainShape.ItemsName;
 
     public static CsExpression LastIndex(CsExpression length) => Smaller(End(length), Cs.Id(WindowBounds.Max));
 

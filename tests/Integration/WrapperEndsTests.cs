@@ -40,6 +40,31 @@ public sealed class WrapperEndsTests
         }
         """;
 
+    // A window asks a List<T> subclass through IList<T>, so what the subclass answers there decides.
+    private const string Subclass = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        List<int> own = new Own { 1, 2, 3 };
+        Console.WriteLine(own.Skip(1).Append(7).First() + " " + own.Skip(1).Prepend(7).Last());
+        Console.WriteLine(own.Skip(1).Append(7).Append(8).First() + " " + own.Skip(3).Append(7).First());
+        Console.WriteLine(own.Take(9).Concat(new[] { 5 }).ElementAt(3) + " " + own.Skip(3).Concat(new[] { 5 }).First());
+        Console.WriteLine(own.Skip(3).Prepend(7).ElementAt(1) + " " + own.Take(9).Append(6).Contains(40));
+        Console.WriteLine(own.Take(9).Append(6).Any() + " " + own.Take(9).Append(6).ToArray().Length);
+
+        sealed class Own : List<int>, IList<int>
+        {
+            int ICollection<int>.Count => Count + 1;
+
+            int IList<int>.this[int index]
+            {
+                get => index == Count ? 40 : this[index];
+                set => this[index] = value;
+            }
+        }
+        """;
+
     private const string Values = """
         using System;
         using System.Collections.Generic;
@@ -96,6 +121,7 @@ public sealed class WrapperEndsTests
 
     [Theory]
     [InlineData(Changed)]
+    [InlineData(Subclass)]
     [InlineData(Values)]
     public void AChangedListAnEmptyChainAndTheObjectsAreAnsweredAsBySystemLinq(string program) =>
         Parity.Intercepted(program);
