@@ -53,6 +53,7 @@ public sealed class AggregateRefusalTests
 
     [Theory]
     [InlineData("a.Select(x => x).Skip(1).Aggregate(seed, (t, x) => x)")]
+    [InlineData("a.Select(x => x).Skip(1).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
     [InlineData("a.Skip(1).Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
     [InlineData("l.Select(x => x).Take(2).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
     public void ASeededFormOverAnAccumulatorOfATypeParameterBehindASelectAndAWindowStaysOnSystemLinq(
@@ -78,6 +79,9 @@ public sealed class AggregateRefusalTests
         + ".Count")]
     [InlineData("l.Select(x => x).Where(x => true).Aggregate((seed, 0), (t, x) => (x, t.Item2 + 1)).Item2")]
     [InlineData("a.Select(x => x).Aggregate((t, x) => x)")]
+    [InlineData("a.Select(x => x).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
+    [InlineData("l.Where(x => true).Select(x => x).Aggregate(0, (n, x) => n + 1, n => new { n }).n")]
+    [InlineData("l.Select(x => x).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }, t => new { t }).t.N")]
     [InlineData("a.Select(x => x).Aggregate(\"\", (t, x) => t + x)")]
     [InlineData("l.Where(x => true).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
     public void EveryOtherFormAtAGenericSiteIsInterceptedAndAnswersAsSystemLinq(string statement)

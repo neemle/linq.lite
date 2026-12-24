@@ -44,13 +44,19 @@ internal static class GenericLayout
         && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
         && !NamesTheCarrier(plan);
 
-    public static bool HidesACarriedType(ChainPlan plan) => Carries(plan) && ThroughInterface(plan);
+    // An accumulator or a result never reaches the carrier, so one that is carried hides nothing.
+    public static bool HidesACarriedType(ChainPlan plan) => ThroughInterface(plan)
+        && Elements(plan).SelectMany(TypeText.Names)
+            .Any(name => plan.TypeParameters.Any(parameter => parameter.Carried && parameter.Name == name));
 
     private static bool Carries(ChainPlan plan) => plan.TypeParameters.Any(parameter => parameter.Carried);
 
     private static bool NamesTheCarrier(ChainPlan plan) => Carries(plan)
-        && plan.Stages.Select(stage => stage.ResultElementType).Prepend(plan.ElementType)
+        && Elements(plan)
             .All(text => text == plan.Stages[^1].ResultElementType || AccumulatorTypes.IsClosed(plan, text));
+
+    private static IEnumerable<string> Elements(ChainPlan plan) =>
+        plan.Stages.Select(stage => stage.ResultElementType).Prepend(plan.ElementType);
 
     private static ChainShape Named(ChainPlan plan, ChainPlan positional, List<string> signatures, int first)
     {

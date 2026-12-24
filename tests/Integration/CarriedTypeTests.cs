@@ -48,6 +48,11 @@ public sealed class CarriedTypeTests
         [.. CarriedRow.Over([.. Mapping, .. Straight]).Where(row => row.Chain.Contains("Select(")), .. Mapped]);
 
     [Theory]
+    [MemberData(nameof(NamedRoots))]
+    public void ACarriedAccumulatorOrResultBehindASelectIsInterceptedAndAnswersAsSystemLinq(string name) =>
+        AssertIntercepted(Named.Single(kind => kind.Name == name), [.. Folded]);
+
+    [Theory]
     [InlineData("private nested class")]
     [InlineData("private nested struct")]
     [InlineData("file-local class")]
@@ -170,6 +175,18 @@ public sealed class CarriedTypeTests
         from path in new[] { string.Empty, "Where(x => x.V != 2).", "Skip(1)." }
         from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Contains(new Hidden(3))" }
         select new CarriedRow(root, path + "Select(x => new Hidden(x.V)).Where(x => H.Hit(x.V > 1))." + call);
+
+    private static IEnumerable<CarriedRow> Folded =>
+        from root in Enum.GetValues<RootKind>()
+        from path in new[] { string.Empty, "Where(x => H.Hit(x.V != 2)).", "Skip(1)." }
+        from link in new[] { string.Empty, "Skip(1).", "Where(x => H.Hit(x.V > 1))." }
+        from call in new[]
+        {
+            "Aggregate(H.Made(new { S = 0 }), (t, x) => H.Made(new { S = t.S + x.V }))",
+            "Aggregate(H.Made(new { S = 0 }), (t, x) => new { S = t.S + x.V }, t => H.Made(new { R = t.S }))",
+            "Aggregate(0, (t, x) => t + x.V, t => t > 5 ? throw new FormatException() : new { R = t })",
+        }
+        select new CarriedRow(root, path + "Select(x => new { x.V })." + link + call);
 
     private static TheoryData<string> NamesOf(IEnumerable<CarriedKind> kinds)
     {
