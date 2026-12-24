@@ -11,6 +11,7 @@ internal static class SkipTakeBounds
 {
     public const string Lower = "lower";
     public const string Upper = "upper";
+    public const string Near = "near";
 
     private const string ClassName = "SkipTakeBounds";
     private const string Count = "count";
@@ -46,14 +47,32 @@ internal static class SkipTakeBounds
         ChainShape shape,
         PartitionGroup group,
         IEnumerable<int> links,
-        System.Func<int, CsExpression> held)
+        System.Func<int, CsExpression> held,
+        bool nested = false)
     {
         yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
         yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        if (nested)
+        {
+            yield return Cs.Var(Near, Cs.Literal(0L));
+        }
+
         foreach (var link in links)
         {
             yield return Cs.Statement(Narrow(shape, group, link, held(link)));
+            if (nested && shape.Plan.Stages[link].Operator == OperatorKind.Skip)
+            {
+                yield return Nearest(group);
+            }
         }
+    }
+
+    private static CsStatement Nearest(PartitionGroup group)
+    {
+        var lower = Cs.Id(group.Named(Lower));
+        return Cs.If(
+            Cs.Binary(CsOperator.LessThanOrEqual, lower, Cs.Literal(int.MaxValue)),
+            Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Near), lower))));
     }
 
     public static CsExpression Kept(ChainShape shape, PartitionGroup group, int stage, string argument) =>

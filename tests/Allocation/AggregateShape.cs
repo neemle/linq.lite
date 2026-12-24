@@ -36,7 +36,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
     {
         get
         {
-            var open = !OpenAccumulator || Generic;
+            var open = !OpenAccumulator || (Generic && !Layout.Any(LayoutLinks.Counts));
             var rejects = !Path.Rejects || Layout.Contains('W');
             var changes = Path.Changes < 0 || OverList;
             return open && rejects && changes;
@@ -53,7 +53,7 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
                 AggregatePath.Terminal => true,
                 AggregatePath.Result => Selects,
                 AggregatePath.SeedExpression => Form != Func,
-                _ => link < Layout.Length,
+                _ => link < Layout.Length && (link < 0 || !LayoutLinks.Counts(Layout[link])),
             };
         }
     }
@@ -80,12 +80,9 @@ internal sealed record AggregateShape(string Form, string Layout, bool Generic, 
         ? "new List<int>(new int[" + Path.Elements + "])"
         : "new int[" + Path.Elements + "]";
 
-    private string Fluent => string.Concat(Layout.Select((link, at) =>
-        (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
+    private string Fluent => LayoutLinks.Fluent(Layout);
 
-    private string Static => Enumerable.Range(0, Layout.Length).Aggregate(
-        "a",
-        (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
+    private string Static => LayoutLinks.Static(Layout, "a");
 
     private string Terminal => Form switch
     {

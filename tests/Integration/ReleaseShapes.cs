@@ -17,7 +17,14 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking()).Concat(Indexed());
+            .Concat(SkipTaking()).Concat(Indexed()).Concat(Counted());
+
+    // Skip and Take behind an index link and behind a Select of one, then each edge of their states.
+    private static IEnumerable<string> Counted() =>
+    [
+        "XK", "XT", "YK", "YT", "XSK", "XST", "YSK", "XKK", "XKT", "XTK", "XKS", "XKW", "XWK", "XSKS", "XSKW", "XSTK",
+        "YKSK", "YSKSK",
+    ];
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 

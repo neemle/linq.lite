@@ -263,7 +263,7 @@ internal static class TerminalBuilder
         var length = DeadSkip.Length(shape);
         return shape.Groups.SelectMany(group => group.Window
             ? WindowBounds.Fold(shape, group.Links, Held, length)
-            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
+            : SkipTakeBounds.Fold(shape, group, group.Links, Held, SkipTakeTerminal.Nests(shape)));
     }
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>

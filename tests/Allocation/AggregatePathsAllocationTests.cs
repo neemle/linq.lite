@@ -64,7 +64,8 @@ public sealed class AggregatePathsAllocationTests
         @CHAINS@
         """;
 
-    private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "WW", "SWS", "WSWS"];
+    private static readonly string[] Layouts =
+        ["W", "S", "WS", "SW", "SS", "WW", "SWS", "WSWS", "KT", "SK", "WK", "WKS"];
 
     [Theory]
     [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]

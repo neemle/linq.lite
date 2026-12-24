@@ -39,6 +39,7 @@ static class Windows
         new("window-collapsed-toarray", Gate.NoMore, Elements: () => data.Take(2).Skip(5).ToArray()),
         new("hundred-window-toarray", Gate.NoMore, Elements: () => hundred.Skip(10).Take(80).ToArray()),
         new("hundred-window-tolist", Gate.NoMore, Items: () => hundred.Skip(10).Take(80).ToList()),
+        new("hundred-window-contains", Gate.Zero, () => hundred.Skip(10).Take(80).Contains(50) ? 1 : 0),
         new("hundred-window-sum", Gate.Zero, () => hundred.Skip(10).Take(80).Sum()),
         new("list-window-skip-count", Gate.Zero, () => list.Skip(2).Count()),
         new("list-window-take-first", Gate.Zero, () => list.Take(5).First()),

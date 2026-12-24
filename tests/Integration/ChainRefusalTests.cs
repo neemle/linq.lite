@@ -17,9 +17,10 @@ public sealed class ChainRefusalTests
         { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());" },
         { "no terminal", "var q = a.Where(" + P + ").Select(" + F + "); foreach (var v in q) Console.WriteLine(v);" },
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());" },
-        { "Take after a Select over an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
-            + ".Select(" + F + ").Take(1).Sum());" },
-        { "Skip after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Sum());" },
+        { "Append after a Take behind an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
+            + ".Select(" + F + ").Take(1).Append(2).Sum());" },
+        { "indexed Where after a Skip behind an indexed Select",
+            "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Where((x, i) => i > 0).Sum());" },
         { "indexed Select after Take", "Console.WriteLine(a.Take(2).Select((x, i) => T.F(x) + i).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },

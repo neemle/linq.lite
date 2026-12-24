@@ -109,19 +109,50 @@ public sealed class UnitsTableScriptTests : IDisposable
         Assert.Contains("no '| Reference class |' table", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AFileOfTheReplacedListIsFetchedAndItsClassNeedsARow()
+    {
+        WriteClasses(Remote("Where.cs"), "AlphaIterator");
+        WriteClasses(Remote("Skip.cs"), "BetaIterator");
+
+        var (missing, text) = Fetch(Header + Alpha);
+        var (exit, _) = Fetch(Header + Alpha + Beta);
+
+        Assert.Equal(1, missing);
+        Assert.Contains("upstream class BetaIterator (main) has no row", text, StringComparison.Ordinal);
+        Assert.Equal(0, exit);
+    }
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    private void WriteUpstream(string branch, params string[] classes)
+    private string Remote(string file) => Path.Join(
+        root, "remote", "main", "src", "libraries", "System.Linq", "src", "System", "Linq", file);
+
+    private void WriteUpstream(string branch, params string[] classes) =>
+        WriteClasses(Path.Join(root, "upstream", branch, "Where.cs"), classes);
+
+    private static void WriteClasses(string file, params string[] classes)
     {
-        var folder = Path.Join(root, "upstream", branch);
-        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var body = string.Concat(classes.Select(name => "        private sealed partial class " + name + "<T>\n"));
         File.WriteAllText(
-            Path.Join(folder, "Where.cs"),
+            file,
             "namespace System.Linq\n{\n    public static partial class Enumerable\n    {\n" + body + "    }\n}\n");
     }
 
-    private (int Exit, string Text) Run(string document)
+    private (int Exit, string Text) Run(string document) =>
+        Run(document, [], ("UPSTREAM_DIR", Path.Join(root, "upstream")));
+
+    private (int Exit, string Text) Fetch(string document) => Run(
+        document,
+        ["main"],
+        ("UPSTREAM_BASE", new Uri(Path.Join(root, "remote")).AbsoluteUri),
+        ("UPSTREAM_FILES", "Where.cs Skip.cs"));
+
+    private (int Exit, string Text) Run(
+        string document,
+        string[] branches,
+        params (string Name, string Value)[] settings)
     {
         var doc = Path.Join(root, "units.md");
         File.WriteAllText(doc, document);
@@ -131,7 +162,16 @@ public sealed class UnitsTableScriptTests : IDisposable
             RedirectStandardError = true,
         };
         start.ArgumentList.Add(Path.Join(RepoRoot.Find(), "scripts", "check-units-table.sh"));
-        start.Environment["UPSTREAM_DIR"] = Path.Join(root, "upstream");
+        foreach (var branch in branches)
+        {
+            start.ArgumentList.Add(branch);
+        }
+
+        foreach (var (name, value) in settings)
+        {
+            start.Environment[name] = value;
+        }
+
         start.Environment["UNITS_DOC"] = doc;
         using var process = Process.Start(start)!;
         var error = process.StandardError.ReadToEndAsync();

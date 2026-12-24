@@ -3,7 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Skip and Take over the four where states, merged over the result, with the lambdas of each chain traced: chains of
+// Skip and Take over the where states, merged over the result, with the lambdas of each chain traced: chains of
 // Skip (K), Take (T), Select (S) and Where (W) over an array and a list, run for every pair of counts of the corpus.
 public sealed class SkipTakeWhereTests
 {
@@ -12,6 +12,14 @@ public sealed class SkipTakeWhereTests
 
     // A later Where enumerates the skip-take: every answer over it pulls element by element up to the limit.
     private static readonly string[] Filtered = ["WKW", "WTW", "WSKW", "WSTWS", "WKTWW", "WSKTWSW"];
+
+    // A count over an enumerable where state, and a second count behind a Where: two partitions, each with counters.
+    private static readonly string[] Grouped =
+        ["SWK", "SWT", "WSWK", "KWK", "KWT", "TWK", "TWT", "SKWT", "WKWK", "WKWT", "WTWK", "WTWT", "WKWSK"];
+
+    // A Select over a skip-take stays glued to it: a later count narrows the skip-take below the selector.
+    private static readonly string[] Glued =
+        ["WKS", "WTS", "WKSS", "WKSK", "WKST", "WSKS", "WKSW", "WTSWK", "WKSKS"];
 
     // Generic call sites, with a reference and a value element, over both roots and a where-select source.
     private const string Generic = """
@@ -48,6 +56,8 @@ public sealed class SkipTakeWhereTests
                 Out.Write(of, () => string.Join(",", a.Where(x => p(x)).Select(x => m(x)).Skip(f).Take(s).ToList()));
                 Out.Write(of, () => a.Where(x => p(x)).Select(x => m(x)).Skip(f).ElementAtOrDefault(1));
                 Out.Write(of, () => a.Where(x => p(x)).Skip(f).Take(s).Where(x => p(x)).Count());
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Take(s).ElementAt(1));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Take(s).Contains(value));
             }
 
             public static void List<T>(string of, List<T> a, int f, int s, Func<T, bool> p, Func<T, T> m, T value)
@@ -60,6 +70,13 @@ public sealed class SkipTakeWhereTests
                 Out.Write(of, () => string.Join(",", a.Where(x => p(x)).Skip(f).Take(s).ToList()));
                 Out.Write(of, () => a.Where(x => p(x)).Select(x => m(x)).Skip(f).Take(s).FirstOrDefault());
                 Out.Write(of, () => a.Where(x => p(x)).Select(x => m(x)).Take(s).Skip(f).Aggregate((x, y) => y));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).ElementAtOrDefault(1));
+                Out.Write(of, () => a.Where(x => p(x)).Take(s).Select(x => m(x)).Skip(f).Contains(value));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Take(s).Aggregate(0, (n, x) => n + 1));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Aggregate("", (t, x) => t + x, t => t.Length));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Aggregate("", (t, x) => t + x));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Take(s)
+                    .Aggregate(0, (n, x) => n + 1, n => n * 2));
             }
         }
 
@@ -88,13 +105,23 @@ public sealed class SkipTakeWhereTests
     public void AWhereAfterASkipTakeRunsItsLambdasAsSystemLinqDoesForEveryPairOfCounts(TerminalKind kind) =>
         AssertSameForEveryPair(kind, Filtered);
 
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void ACountOverAnEnumerableWhereStateGivesWhatSystemLinqGivesForEveryPairOfCounts(TerminalKind kind) =>
+        AssertSameForEveryPair(kind, Grouped);
+
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void ASelectOverASkipTakeAndTheLinksBehindItGiveWhatSystemLinqGivesForEveryPairOfCounts(
+        TerminalKind kind) => AssertSameForEveryPair(kind, Glued);
+
     [Fact]
     public void AGenericSiteOverASkipTakeGivesWhatSystemLinqGives()
     {
         var result = Parity.Intercepted(Generic);
 
-        // Every link and terminal of the eighteen statements, the terminals called on a skip-take among them.
-        Assert.Equal(74, Parity.InterceptorCount(result));
+        // Every link and terminal of the twenty-six statements, the terminals called on a skip-take among them.
+        Assert.Equal(109, Parity.InterceptorCount(result));
     }
 
     private static void AssertSameForEveryPair(TerminalKind kind, string[] chains)

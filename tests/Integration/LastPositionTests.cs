@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -14,27 +15,38 @@ public sealed class LastPositionTests
 
     private static readonly string[] FromEnd = ["ArrayWhere", "ListWhere", "ArrayWhereSelect", "ListWhereSelect"];
 
+    // The partition states that enumerate their source; a window is one read and scans in no direction.
+    private static readonly string[] Partitioned =
+    [
+        .. Enum.GetValues<RootKind>().SelectMany(StatePaths.Rows)
+            .Where(state => state.Kind is UnitKind.IEnumerableSkipTake or UnitKind.IteratorSelect
+                or UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect)
+            .Select(state => state.Name),
+    ];
+
     private static readonly string[] Forward =
-        ["ArrayIEnumerableWhere", "ListIEnumerableWhere", "ArrayIEnumerableWhereSelect", "ListIEnumerableWhereSelect"];
+    [
+        "ArrayIEnumerableWhere", "ListIEnumerableWhere", "ArrayIEnumerableWhereSelect", "ListIEnumerableWhereSelect",
+        .. Partitioned,
+    ];
 
     private static readonly string[] Armed = ["throwPredicate", "throwSelector"];
 
+    // One run of a record: a state with a count runs once per tuple of its counts.
     private sealed record Row(string State, string Terminal, string Entry, string Outcome, string[] Calls);
 
     private static IEnumerable<Row> Rows() => OracleRecords.Off
         .Select(pair => (Parts: pair.Key.Split('.'), pair.Value))
         .Where(pair => pair.Parts.Length == 3 && Rooted(pair.Parts[0]))
-        .Select(pair => Parse(pair.Parts, pair.Value));
+        .SelectMany(pair => Parse(pair.Parts, pair.Value));
 
     private static bool Rooted(string state) =>
-        Roots.Any(root => state.StartsWith(root, StringComparison.Ordinal));
+        Partitioned.Contains(state) || Roots.Any(root => state.StartsWith(root, StringComparison.Ordinal));
 
-    private static Row Parse(string[] parts, string record)
-    {
-        var fields = record.Split('\t');
-        var calls = fields[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return new Row(parts[0], parts[1], parts[2], fields[1].Split('|')[0], calls);
-    }
+    private static IEnumerable<Row> Parse(string[] parts, string record) =>
+        from run in OracleSweeps.Of(record)
+        let calls = run.Calls.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        select new Row(parts[0], parts[1], parts[2], run.Outcome, calls);
 
     private static IEnumerable<Row> Scanning(string[] states) =>
         Rows().Where(row => Terminals.Contains(row.Terminal) && states.Contains(row.State));
@@ -110,6 +122,19 @@ public sealed class LastPositionTests
         Assert.Contains(rows, row => Failed(row) && IsArmed(row));
         Assert.Contains(rows, row => row.Outcome == Invalid && !Empty(row) && !IsArmed(row));
         Assert.Contains(rows, row => Empty(row) && row.Calls.Length == 0);
+    }
+
+    // The predicate accepts the first element of the entry and throws on the third.
+    [Theory]
+    [InlineData("ArrayWhere")]
+    [InlineData("ListWhere")]
+    public void ALimitEndsAForwardScanBeforeTheThrowThatALongerScanMeets(string source)
+    {
+        var rows = Scanning(["IEnumerableSkipTake(bounded=1)[" + source + "]"])
+            .Where(row => row.Entry == "throwPredicate").ToList();
+
+        Assert.Contains(rows, row => !Failed(row) && row.Calls.Length == 1);
+        Assert.Contains(rows, row => Failed(row) && row.Calls.Length == 3);
     }
 
     [Fact]

@@ -9,6 +9,18 @@ public sealed class MinMaxRefusalTests
 
     private const string F = "x => T.F(x)";
 
+    // One chain per partition state whose last element type is not int.
+    private static readonly string[] Behind =
+    [
+        "new long[] { 3, 1, 2 }.Skip(1)",
+        "a.Skip(1).Select(x => (double)T.F(x))",
+        "a.Select(x => (decimal)T.F(x)).Take(2)",
+        "a.Skip(1).Select(x => (int?)T.F(x)).Where(x => x > 0)",
+        "a.Select(x => (long)T.F(x)).Where(x => x > 0).Skip(1)",
+        "a.Where(" + P + ").Skip(1).Select(x => \"s\" + T.F(x))",
+        "new List<int>(a).Where(" + P + ").Take(2).Select(x => (long)T.F(x))",
+    ];
+
     public static TheoryData<string, string> Forms
     {
         get
@@ -24,6 +36,15 @@ public sealed class MinMaxRefusalTests
                 data.Add(method, "Console.WriteLine(a.Where(" + P + ")." + method + "(" + F + "));");
                 data.Add(method, "Console.WriteLine(a.Select(" + F + ")." + method + "(Comparer<int>.Default));");
                 data.Add(method, "Console.WriteLine(a.Select(" + F + ")." + method + "<int>());");
+                foreach (var behind in Behind)
+                {
+                    data.Add(method, "Console.WriteLine(" + behind + "." + method + "());");
+                }
+
+                data.Add(method, "Console.WriteLine(a.Skip(1)." + method + "(" + F + "));");
+                data.Add(
+                    method,
+                    "Console.WriteLine(a.Where(" + P + ").Skip(1)." + method + "(Comparer<int>.Default));");
                 data.Add(method, "Console.WriteLine(a." + method + "());");
                 data.Add(method, "Console.WriteLine(new List<int>(a)." + method + "());");
             }

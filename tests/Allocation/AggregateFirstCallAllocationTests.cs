@@ -10,7 +10,7 @@ public sealed class AggregateFirstCallAllocationTests
 
     private const string LinqFirst = "linq-first";
 
-    private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "SWSWS"];
+    private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "SWSWS", "KT", "WKS"];
 
     private static readonly string[] Outcomes = ["answered", "empty", "none kept"];
 
@@ -82,6 +82,7 @@ public sealed class AggregateFirstCallAllocationTests
         from generic in new[] { false, true }
         where generic || !form.StartsWith("open", StringComparison.Ordinal)
         from layout in Layouts
+        where !form.StartsWith("open", StringComparison.Ordinal) || !layout.Any(LayoutLinks.Counts)
         from outcome in Outcomes
         where outcome != "none kept" || layout.Contains('W')
         from order in new[] { GeneratedFirst, LinqFirst }
@@ -168,11 +169,8 @@ public sealed class AggregateFirstCallAllocationTests
         public string Methods(string g, string l)
         {
             var open = !Generic ? string.Empty : Open ? "<T, TAcc>" : "<T>";
-            var fluent = string.Concat(Layout.Select((link, at) =>
-                (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
-            var classic = Enumerable.Range(0, Layout.Length).Aggregate(
-                "items",
-                (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
+            var fluent = LayoutLinks.Fluent(Layout);
+            var classic = LayoutLinks.Static(Layout, "items");
             return "    static " + Result(Element(g), g) + " Gen" + open + Parameters(g) + " =>\n        items" + fluent
                 + ".Aggregate(" + Terminal(g) + ");\n\n"
                 + "    static " + Result(Element(l), l) + " Lin" + open + Parameters(l)

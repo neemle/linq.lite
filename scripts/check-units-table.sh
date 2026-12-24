@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Compares dotnet/runtime iterator class names with docs/units.md: check-units-table.sh <branch>...; env UPSTREAM_DIR.
+# Compares dotnet/runtime iterator class names with docs/units.md: check-units-table.sh <branch>...; env UPSTREAM_*.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 doc=${UNITS_DOC:-docs/units.md}
 base=${UPSTREAM_BASE:-https://raw.githubusercontent.com/dotnet/runtime}
 path=src/libraries/System.Linq/src/System/Linq
-files="Where.cs Where.SpeedOpt.cs Where.SizeOpt.cs Select.cs Select.SpeedOpt.cs Select.SizeOpt.cs Iterator.cs \
-Iterator.SpeedOpt.cs"
+files=${UPSTREAM_FILES:-"Where.cs Where.SpeedOpt.cs Where.SizeOpt.cs Select.cs Select.SpeedOpt.cs Select.SizeOpt.cs \
+Iterator.cs Iterator.SpeedOpt.cs"}
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/units-table.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 dir=${UPSTREAM_DIR:-}
