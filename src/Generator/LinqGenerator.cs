@@ -22,6 +22,9 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Combine(settings)
             .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)
             .WithTrackingName(TrackingNames.Active);
-        context.RegisterSourceOutput(active, PlanSources.Add);
+        // Made here, so it lives as long as the pipeline of one driver: one project, from one edit to the next.
+        var renderer = new DocumentRenderer();
+        var sources = active.SelectMany(renderer.Render).WithTrackingName(TrackingNames.Sources);
+        context.RegisterSourceOutput(sources, PlanSources.Add);
     }
 }

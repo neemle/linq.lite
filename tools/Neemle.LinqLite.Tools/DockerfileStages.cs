@@ -31,7 +31,7 @@ internal static class DockerfileStages
 
     private static string PathIn(string root)
     {
-        return Path.Combine(root, "docker", "demo-aot.Dockerfile");
+        return Path.Join(root, "docker", "demo-aot.Dockerfile");
     }
 
     private static string Rewrite(string line, Func<SdkStage, SdkStage> next)

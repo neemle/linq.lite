@@ -13,6 +13,7 @@ internal static class OracleArtifacts
     public const string AotOn = "oracle-aot/on";
     public const string Manifest = "manifest.json";
     public const string Output = "output.txt";
+    public const string OffOutput = "output-off.txt";
     public const string Gen = "gen.txt";
     public const string Report = "report.sarif";
     public const string Log = "aot.log";
@@ -29,6 +30,6 @@ internal static class OracleArtifacts
 
     public static IReadOnlyList<string> Required(string kind)
     {
-        return kind == Jit ? [Output, Gen, Report] : [Output, Gen, Log];
+        return kind == Jit ? [Output, OffOutput, Gen, Report] : [Output, Gen, Log];
     }
 }

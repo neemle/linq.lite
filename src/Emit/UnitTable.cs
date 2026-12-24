@@ -6,6 +6,8 @@ namespace LinqLite.Emit;
 
 public static class UnitTable
 {
+    public const int DeadSkipBound = 2;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -34,12 +36,39 @@ public static class UnitTable
 
     private static readonly FlatRule Flat = new();
 
+    private static readonly WindowRule Window = new();
+
+    private static readonly SelectWindowRule SelectWindow = new();
+
+    private static readonly EnumerableWhereRule Enumerable = new();
+
+    private static readonly AppendPrepend1Rule Wrapper = new();
+
+    private static readonly SkipTakeRule SkipTake = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
     private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
+
+    internal static UnitState WindowOver(UnitState root) => Interner.Intern(UnitKind.IListSkipTake, Window, root);
+
+    internal static UnitState SelectWindowOver(UnitState root) =>
+        Interner.Intern(UnitKind.IListSkipTakeSelect, SelectWindow, root);
+
+    internal static UnitState WhereOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhere, Enumerable, source);
+
+    internal static UnitState WhereSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
+
+    internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+
+    internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
+        Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
 
     public static UnitState Start(RootKind root) => root switch
     {
@@ -48,7 +77,40 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
+    // Where a generic chain with an item fails: at the item's link, or at an earlier one that the table refuses.
+    public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
+    {
+        var links = stages.ToList();
+        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        if (item < 0)
+        {
+            return null;
+        }
+
+        var state = Start(root);
+        for (var index = 0; index < item; index++)
+        {
+            if (state.Next(links[index].Operator) is not { } next)
+            {
+                return index;
+            }
+
+            state = next;
+        }
+
+        return item;
+    }
+
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    {
+        var links = operators.ToList();
+        var walked = Walk(root, links, terminal);
+        return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
+            ? FoldResult.Refuse(RefusalReason.CodeSize, link)
+            : walked;
+    }
+
+    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var state = Start(root);
         var index = 0;

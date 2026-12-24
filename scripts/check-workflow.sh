@@ -22,13 +22,17 @@ awk '/^  units-table:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
     "(it reads the network, so it never gates)" >&2
   exit 1
 }
-awk '/^  oracle-aot:$/{j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
-  j&&/^    needs: \[oracle, oracle-aot-leg, channels\]$/{n=1} j&&/^    if: \$\{\{ !cancelled\(\) \}\}$/{c=1}
-  END{exit !(n&&c)}' "$f" || {
-  echo "job oracle-aot is missing from $f or does not need oracle and oracle-aot-leg and run if not cancelled" \
-    "(it is the gate of the legs, a skipped leg must turn it red)" >&2
-  exit 1
+gate() {
+  awk -v job="$1" -v needs="    needs: [$2, channels]" '$0 == "  " job ":" {j=1;next}
+    j&&/^  [a-z][a-z0-9-]*:$/{exit} j&&$0 == needs{n=1} j&&/^    if: \$\{\{ !cancelled\(\) \}\}$/{c=1}
+    END{exit !(n&&c)}' "$f" || {
+    echo "job $1 is missing from $f or does not need $2 and run if not cancelled" \
+      "(it is the gate of the legs, a skipped leg must turn it red)" >&2
+    exit 1
+  }
 }
+gate oracle "oracle-leg"
+gate oracle-aot "oracle, oracle-aot-leg"
 for job in measure instr-leg; do
   awk -v job="$job" '$0 == "  " job ":" {j=1;next} j&&/^  [a-z][a-z0-9-]*:$/{exit}
     j&&/^    needs: \[test, demo-aot, demo-jit, channels\]$/{n=1}

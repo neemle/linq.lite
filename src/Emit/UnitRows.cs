@@ -156,6 +156,9 @@ internal static class UnitRows
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
     };
 
+    // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.
+    public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Enumerated => Fused;
+
     public static IReadOnlyList<UnitRow> All { get; } =
     [
         new(

@@ -17,6 +17,7 @@ internal static class Commands
         new TestGateCommand(),
         new ShardPlanCommand(),
         new PinsCommand(),
+        new UnitsOverridesCommand(),
         new OracleGateCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
@@ -24,6 +25,7 @@ internal static class Commands
         new ComplexityCommand(),
         new LayoutCommand(),
         new DockerBuildCommand(),
+        new PackageRecordCommand(),
     ];
 
     public static int Run(string[] args)

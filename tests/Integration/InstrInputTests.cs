@@ -13,7 +13,7 @@ public sealed class InstrInputTests
 
         Assert.Equal("--tool=cachegrind", arguments[0]);
         Assert.Equal("--cache-sim=no", arguments[1]);
-        Assert.Equal($"--cachegrind-out-file={Path.Combine("/work/cg", "cg.out.%p")}", arguments[2]);
+        Assert.Equal($"--cachegrind-out-file={Path.Join("/work/cg", "cg.out.%p")}", arguments[2]);
         Assert.Equal(["dotnet", "Demo.dll", "--repeat", "a", "0"], arguments.Skip(3));
     }
 

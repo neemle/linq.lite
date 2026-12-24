@@ -1,0 +1,42 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LinqLite.Emit;
+
+// The names a consumer must leave free for generated code to bind what it means.
+public static class FrameworkNames
+{
+    private const string Suffix = "Attribute";
+
+    public static IReadOnlyList<string> All { get; } =
+    [
+        "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
+        "System.Attribute", "System.AttributeTargets", "System.AttributeUsageAttribute", "System.Buffers.ArrayPool`1",
+        "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.IEnumerable`1",
+        "System.Collections.Generic.IEnumerator`1", "System.Collections.Generic.IList`1",
+        "System.Collections.Generic.List`1", "System.Collections.IEnumerable", "System.Collections.IEnumerator",
+        "System.Environment", "System.Func`2", "System.Func`3", "System.GC", "System.InvalidOperationException",
+        "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions", "System.NotSupportedException",
+        "System.ReadOnlySpan`1", "System.Runtime.CompilerServices.InlineArrayAttribute",
+        "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
+        "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
+        "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
+        "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile",
+    ];
+
+    public static IReadOnlyList<string> Unqualified { get; } =
+    [
+        "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",
+        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var",
+    ];
+
+    public static IReadOnlyList<string> Rivals { get; } =
+    [
+        .. Emitter.Imports.SelectMany(space => Unqualified.Select(name => space + "." + name)).Except(All),
+        .. All.Where(name => name.EndsWith(Suffix, StringComparison.Ordinal)
+                && !name.EndsWith("." + Suffix, StringComparison.Ordinal))
+            .Select(name => name + Suffix),
+    ];
+}

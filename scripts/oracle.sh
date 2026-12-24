@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Oracle program with the generator off and on in JIT: fails on a record or report difference; env ORACLE_OUT.
+# Oracle with the generator off and on in JIT, fails on a record or report difference: oracle.sh [<i>/<n>]; ORACLE_OUT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=${ORACLE_OUT:-$(mktemp -d)}
 [ -n "${ORACLE_OUT-}" ] || trap 'rm -rf "$work"' EXIT
 mkdir -p "$work"
-gen=$(dotnet run --project tests/Oracle/Gen -c Release) ||
+gen=$(dotnet run --project tests/Oracle/Gen -c Release -- ${1:+--shard "$1"}) ||
   { printf '%s\n' "$gen" | grep -E '^(coverage|sampling)' >&2 || true; exit 1; }
 printf '%s\n' "$gen" > "$work/gen.txt"
 printf '%s\n' "$gen" | grep -E '^(coverage|sampling|mode)' || true
@@ -13,7 +13,9 @@ read -r chains interceptors intercepted refused records <<< "$(printf '%s\n' "$g
 [ "$chains" -gt 0 ] || { echo "the generator printed no chains" >&2; exit 1; }
 oracle() {
   scripts/consumer.sh tests/Oracle/Run Run "$1" "$2" "$work/$1" -p:ErrorLog="$work/$1/report.sarif"
+  echo "$1: built, ${SECONDS} s since start"
   dotnet "$work/$1/bin/Run.dll" > "$work/$1/output.txt"
+  echo "$1: run ended, ${SECONDS} s since start"
   lines=$(wc -l < "$work/$1/output.txt" | tr -d ' ')
   echo "$1: $lines records, $records expected"
   [ "$lines" -eq "$records" ] || { echo "$1: records differ from the number printed by the generator" >&2; exit 1; }

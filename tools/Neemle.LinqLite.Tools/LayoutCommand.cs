@@ -64,7 +64,7 @@ internal sealed class LayoutCommand : ICommand
     private static IEnumerable<string> Lengths(string root, string path)
     {
         var image = path.EndsWith(".Dockerfile", StringComparison.Ordinal);
-        return File.ReadLines(Path.Combine(root, path))
+        return File.ReadLines(Path.Join(root, path))
             .Select((line, index) => (Number: index + 1, Length: line.EnumerateRunes().Count(), Text: line))
             .Where(line => line.Length > MaxLength && !(image && SdkStage.IsDigestPin(line.Text)))
             .Select(line => $"{path}({line.Number}): {line.Length} characters (limit {MaxLength})");

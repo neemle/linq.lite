@@ -10,20 +10,24 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var entries = context.SyntaxProvider
-            .CreateSyntaxProvider(ReportFinder.IsCandidate, ReportFinder.Find)
+        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
+        var readable = context.CompilationProvider
+            .Select(static (compilation, _) => ReportDiagnostics.Enabled(compilation.Options));
+        var active = settings
+            .Combine(readable)
+            .Select(static (pair, _) => pair.Left.Active && pair.Right)
+            .WithTrackingName(ReportTrackingNames.Active);
+        var entries = context.CompilationProvider
+            .Combine(active)
+            .SelectMany(static (pair, cancellationToken) =>
+                pair.Right ? ReportFinder.FindAll(pair.Left, cancellationToken) : [])
             .WithTrackingName(ReportTrackingNames.Entries)
-            .Where(static entry => entry is not null)
-            .Select(static (entry, _) => entry!)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainReportEntry>(all))
             .WithTrackingName(ReportTrackingNames.Collected);
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
-        var active = entries
-            .Combine(settings)
-            .Select(static (pair, _) => pair.Right.Active ? pair.Left : default)
-            .WithTrackingName(ReportTrackingNames.Active);
-        context.RegisterSourceOutput(active, Report);
+        context.RegisterSourceOutput(entries, Report);
+        TargetStandDown.Register(context, settings);
+        ChainLimitWarning.Register(context);
     }
 
     private static void Report(SourceProductionContext context, EquatableArray<ChainReportEntry> entries)

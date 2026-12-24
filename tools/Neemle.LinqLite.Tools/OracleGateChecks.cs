@@ -58,11 +58,21 @@ internal static class OracleGateChecks
 
     public static IReadOnlyList<string> Equality(OracleArtifactSet set)
     {
+        var jit = (set.JitOn.PathOf(OracleArtifacts.Output), "jit on");
+        var off = (set.AotOff.PathOf(OracleArtifacts.Output), "aot off");
+        var on = (set.AotOn.PathOf(OracleArtifacts.Output), "aot on");
         return
         [
-            .. Compare(set.JitOn, set.AotOn, "NativeAOT on differs from JIT on", "jit on", "aot on"),
-            .. Compare(set.AotOff, set.AotOn, "NativeAOT on differs from NativeAOT off", "aot off", "aot on"),
+            .. Compare(jit, on, "NativeAOT on differs from JIT on"),
+            .. Compare(off, on, "NativeAOT on differs from NativeAOT off"),
         ];
+    }
+
+    public static IEnumerable<string> OffEqualsOn(LoadedArtifact artifact)
+    {
+        var off = (artifact.PathOf(OracleArtifacts.OffOutput), "jit off");
+        var on = (artifact.PathOf(OracleArtifacts.Output), "jit on");
+        return Compare(off, on, $"{artifact.Slot}: JIT on differs from JIT off");
     }
 
     public static IReadOnlyList<string> Il(OracleArtifactSet set)
@@ -125,26 +135,22 @@ internal static class OracleGateChecks
     }
 
     private static IEnumerable<string> Compare(
-        LoadedArtifact left,
-        LoadedArtifact right,
-        string title,
-        string leftName,
-        string rightName)
+        (string Path, string Name) left,
+        (string Path, string Name) right,
+        string title)
     {
-        var a = left.PathOf(OracleArtifacts.Output);
-        var b = right.PathOf(OracleArtifacts.Output);
-        if (File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b)))
+        if (File.ReadAllBytes(left.Path).AsSpan().SequenceEqual(File.ReadAllBytes(right.Path)))
         {
             yield break;
         }
 
-        var la = File.ReadAllText(a).Split('\n');
-        var lb = File.ReadAllText(b).Split('\n');
+        var la = File.ReadAllText(left.Path).Split('\n');
+        var lb = File.ReadAllText(right.Path).Split('\n');
         var size = Math.Max(la.Length, lb.Length);
         var at = Enumerable.Range(0, size).FirstOrDefault(i => Line(la, i) != Line(lb, i), -1);
         yield return at < 0
             ? $"{title}: the bytes differ, the text does not"
-            : Difference(title, (leftName, Line(la, at)), (rightName, Line(lb, at)));
+            : Difference(title, (left.Name, Line(la, at)), (right.Name, Line(lb, at)));
     }
 
     private static string Difference(string title, (string Name, string Text) left, (string Name, string Text) right)

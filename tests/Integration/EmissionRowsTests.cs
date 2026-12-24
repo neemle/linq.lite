@@ -9,6 +9,10 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class EmissionRowsTests
 {
+    // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
+    // enumerable where and a second partition, and the two wrappers.
+    private static readonly string[] Structural = ["K", "SK", "WK", "SWK", "KWK", "A", "P"];
+
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
             && EmissionRequirements.Of(emission)!.Value.HasFlag(flag));
@@ -19,7 +23,7 @@ public sealed class EmissionRowsTests
         {
             foreach (var terminal in Enum.GetValues<TerminalKind>())
             {
-                foreach (var chain in EmitterPlans.Chains)
+                foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
                     var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
@@ -163,7 +167,14 @@ public sealed class EmissionRowsTests
             && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();
     }
 
-    private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+    private static OperatorKind Operator(char letter) => letter switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        _ => OperatorKind.Skip,
+    };
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {

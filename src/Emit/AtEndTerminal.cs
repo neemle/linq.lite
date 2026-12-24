@@ -9,19 +9,17 @@ internal static class AtEndTerminal
 {
     private const string Length = "length";
 
-    public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
-
-    public static IEnumerable<CsStatement> Front(ChainShape shape)
+    public static IEnumerable<CsStatement> Front(ChainShape shape, TerminalExit exit)
     {
         var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
-        yield return Read(shape, length, Cs.Literal(0), value => [Cs.Return(value)]);
-        foreach (var statement in LastExit.MissingAnswer(shape))
+        yield return Read(shape, length, Cs.Literal(0), exit.Answer);
+        foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit)
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit)
     {
         var length = Cs.Id(Length);
         yield return Cs.Var(Length, Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember));

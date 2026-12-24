@@ -21,7 +21,15 @@ internal static class CountShapes
         var pairs = from first in operators
                     from second in operators
                     select new[] { first, second };
-        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds));
+        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds))
+            .Concat(PastTheBound());
+    }
+
+    private static IEnumerable<OperatorKind[]> PastTheBound()
+    {
+        OperatorKind[] twice = [OperatorKind.Where, OperatorKind.Skip, OperatorKind.Where, OperatorKind.Skip];
+        yield return [.. twice, OperatorKind.Where, OperatorKind.Skip];
+        yield return [OperatorKind.Select, OperatorKind.Skip, .. twice];
     }
 
     private static TerminalKind[] Terminals(int links) =>

@@ -38,7 +38,8 @@ public sealed class ReleaseSingleSuccessTests
     [MemberData(nameof(Batches))]
     public void ASingleThatAnswersLeavesEveryCarrierFreeWithNothingKept(string batch)
     {
-        var shapes = ReleaseShapes.Batch(batch);
+        // A window over one element has no single survivor to give; WindowTests answers Single over windows.
+        var shapes = ReleaseShapes.Batch(batch).Where(shape => !shape.Windowed).ToArray();
         var source = Source(shapes);
 
         var classic = Harness.Classic(source);

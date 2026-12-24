@@ -4,6 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class EarlyExitPositionTests
 {
     private const string Invalid = "!System.InvalidOperationException";
@@ -37,16 +38,37 @@ public sealed class EarlyExitPositionTests
 
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
+    // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
+    // state, not the refused family's.
     private static string CountOf(string id)
     {
         var parts = id.Split('.');
         parts[^2] = "Count";
-        return string.Join('.', parts);
+        var sibling = string.Join('.', parts);
+        return OracleRecords.Off.ContainsKey(sibling) || Accepted(parts) is not { } state
+            ? sibling
+            : state.Name + ".Count." + parts[^1];
+    }
+
+    private static UnitState? Accepted(string[] parts)
+    {
+        UnitState? state = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        foreach (var link in parts[2..^2])
+        {
+            state = Enum.TryParse<OperatorKind>(link, out var op) ? state?.Next(op) : null;
+        }
+
+        return state?.Answer(TerminalKind.Count) is null ? null : state;
     }
 
     private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
         .Where(WrapperShapes.Adds)
         .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
+
+    // An item before a Where or a Select is an element the lambda sees over an empty source too.
+    private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
+        .SkipWhile(link => link is not ("Append" or "Prepend"))
+        .Any(link => link is "Where" or "Select");
 
     private static string[] OverNothing(Record record)
     {
@@ -105,7 +127,7 @@ public sealed class EarlyExitPositionTests
     public void AnEmptySourceCallsNoLambdaAndFailsOnlyInFirst()
     {
         var empty = Exiting()
-            .Where(record => record.Entry == "n0")
+            .Where(record => record.Entry == "n0" && !HandsAnItemToALambda(record))
             .Select(record => (Record: record, Outcomes: OverNothing(record)))
             .Where(pair => pair.Outcomes.Length > 0)
             .ToList();

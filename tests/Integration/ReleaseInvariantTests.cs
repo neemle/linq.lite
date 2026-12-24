@@ -81,7 +81,7 @@ public sealed class ReleaseInvariantTests
 
     private static string Outcome(ReleaseShape shape, string fault)
     {
-        if (fault.StartsWith("Change", StringComparison.Ordinal))
+        if (OnlyCompared(fault))
         {
             return string.Empty;
         }
@@ -95,6 +95,10 @@ public sealed class ReleaseInvariantTests
 
         return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
     }
+
+    // A changed list and a count that cuts or keeps the window have the outcome System.Linq has, whatever it is.
+    private static bool OnlyCompared(string fault) =>
+        new[] { "Change", "Cut", "Dead" }.Any(kind => fault.StartsWith(kind, StringComparison.Ordinal));
 
     private static string StopperOutcome(ReleaseShape shape, string fault)
     {
@@ -118,7 +122,7 @@ public sealed class ReleaseInvariantTests
     [
         "warm",
         "null-root",
-        .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
+        .. Enumerable.Range(0, shape.Links).SelectMany(link => AtLink(shape.Operators[link], link)),
         .. AtTerminal(shape),
         .. shape.Stops || shape.Empties || shape.Seeds ? StopperFaults(shape) : [],
         .. shape.OverList ? ChangedList(shape) : [],
@@ -148,5 +152,7 @@ public sealed class ReleaseInvariantTests
     private static string[] AtResult(ReleaseShape shape) =>
         shape.Selects ? ["Null@" + (shape.Links + 1), "Throw1@" + (shape.Links + 1)] : [];
 
-    private static string[] AtLink(int link) => ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
+    private static string[] AtLink(char letter, int link) => letter is 'K' or 'T' or 'A' or 'P'
+        ? ["Throw1@" + link, "Cut@" + link, "Dead@" + link]
+        : ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
 }
