@@ -10,6 +10,8 @@ internal static class RootAllocationPrograms
         "Enumerable.Range(3, 6)", "Enumerable.Range(3, 0)", "Enumerable.Repeat(5, 6)", "Enumerable.Repeat(5, 0)",
     ];
 
+    private static readonly string[] Proven = ["((IEnumerable<int>)Data.Array)", "Data.List.AsEnumerable()"];
+
     // The states the root call and one link make: they take every terminal, the longer chains the first three.
     private static readonly string[] Near = ["bare", "select", "where"];
 
@@ -50,6 +52,11 @@ internal static class RootAllocationPrograms
            from chain in Chains
            from terminal in Terminals
            where Array.IndexOf(Terminals, terminal) < 3 || Near.Contains(chain.Name)
+           select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
+        .. from root in Proven
+           from chain in Chains
+           where chain.Name is "select" or "where"
+           from terminal in Terminals.Take(3)
            select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
     ];
 

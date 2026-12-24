@@ -16,7 +16,8 @@ internal sealed record PlanRoot(RootKind Kind, ITypeSymbol Element, EmitLocation
         return root is InvocationExpressionSyntax call
             && Called(model.GetSymbolInfo(call, cancellationToken).Symbol as IMethodSymbol) is { } generated
                 ? generated with { Location = LinkLocation.Of(model, call, cancellationToken) }
-                : Of(model.GetTypeInfo(root, cancellationToken).Type, model.Compilation);
+                : Of(model.GetTypeInfo(root, cancellationToken).Type, model.Compilation)
+                    ?? ProvenSource.Of(model, root, cancellationToken);
     }
 
     public static bool IsCall(
