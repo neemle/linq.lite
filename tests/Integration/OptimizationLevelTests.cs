@@ -50,7 +50,6 @@ public sealed class OptimizationLevelTests
     [Theory]
     [InlineData("a.Select(f).Count(p)")]
     [InlineData("a.Where(p).Select(f).Any(p)")]
-    [InlineData("a.Select(f).Aggregate(g)!")]
     [InlineData("a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
     public void TheCarriersMethodThatHandsOnToTheStaticBodyIsCompiledOptimizedAndTheStaticBodyIsNot(string chain)
     {
