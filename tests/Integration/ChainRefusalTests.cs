@@ -33,7 +33,8 @@ public sealed class ChainRefusalTests
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
-        { "Take between Where and Select", "Console.WriteLine(a.Where(" + P + ").Take(2).Select(" + F + ").Sum());" },
+        { "indexed Select after a skip-take",
+            "Console.WriteLine(a.Where(" + P + ").Take(2).Select((x, i) => T.F(x) + i).Sum());" },
         { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
             + ").Skip(1).Where(" + P + ").Skip(1).Count());" },
         { "a third Skip that a count can drop over a list behind a Select",

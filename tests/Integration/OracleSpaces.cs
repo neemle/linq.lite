@@ -84,7 +84,7 @@ internal static class OracleSpaces
             ];
         }
 
-        OperatorKind[] lasts = [.. Counted, OperatorKind.Where];
+        OperatorKind[] lasts = [.. Counted, .. Delegating];
         return
         [
             .. from source in sources
@@ -113,10 +113,16 @@ internal static class OracleSpaces
         OperatorKind[][] sources = [wheres, [.. wheres[..^1], OperatorKind.Select]];
         OperatorKind[][] parts = [wheres[..^1], [.. wheres[..^2], OperatorKind.Select]];
         OperatorKind[] filtered = [.. wheres[..^2], OperatorKind.Skip, OperatorKind.Where];
+        OperatorKind[] glued = [.. wheres[..^2], OperatorKind.Skip, OperatorKind.Select];
         OperatorKind[][] after = length < 4
-            ? [filtered]
-            : [filtered, [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select]];
-        OperatorKind[] lasts = [.. Counted, OperatorKind.Where];
+            ? [filtered, glued]
+            : [
+                filtered,
+                glued,
+                [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select],
+                [.. wheres[..^3], OperatorKind.Skip, OperatorKind.Select, OperatorKind.Where],
+            ];
+        OperatorKind[] lasts = [.. Counted, .. Delegating];
         return
         [
             .. from source in sources

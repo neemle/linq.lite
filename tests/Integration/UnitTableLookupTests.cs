@@ -28,6 +28,7 @@ public sealed class UnitTableLookupTests
     [
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
+        UnitKind.IteratorSelect,
     ];
 
     [Fact]
@@ -202,6 +203,63 @@ public sealed class UnitTableLookupTests
                 Assert.All([where, selected], state => Assert.Equal(
                     (UnitTable.ArrayIEnumerableWhere.Answer(terminal), walk),
                     (state.Answer(terminal), state.Walk(terminal))));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ASelectOverASkipTakeStaysGluedToItAndForwardsItsCounts(RootKind root)
+    {
+        var source = UnitTable.Start(root).Next(OperatorKind.Where)!;
+
+        foreach (var part in Counting.Select(op => source.Next(op)!))
+        {
+            var glued = part.Next(OperatorKind.Select)!;
+            var where = glued.Next(OperatorKind.Where)!;
+
+            Assert.Equal((UnitKind.IteratorSelect, part), (glued.Kind, glued.Source));
+            Assert.Equal("IteratorSelectIterator", glued.ReferenceClass);
+            Assert.Same(glued, glued.Next(OperatorKind.Select));
+            Assert.Equal((UnitKind.IEnumerableWhere, glued), (where.Kind, where.Source));
+            Assert.All(Counting, op => AssertForwarded(part, glued, op));
+        }
+    }
+
+    private static void AssertForwarded(UnitState part, UnitState glued, OperatorKind op)
+    {
+        var below = part.Edge(op)!.Value;
+        var edge = glued.Edge(op)!.Value;
+
+        Assert.Equal((UnitKind.IteratorSelect, below.Next), (edge.Next.Kind, edge.Next.Source));
+        Assert.Equal((below.MayCollapse, false, false), (edge.MayCollapse, edge.MayKeepSource, edge.SplitsAnswers));
+    }
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ASelectOverASkipTakeAsksWhereTheSkipTakeDoesAndForTheLastElement(RootKind root)
+    {
+        var source = UnitTable.Start(root).Next(OperatorKind.Where)!;
+        TerminalKind[] asked =
+        [
+            TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.ElementAt,
+            TerminalKind.ElementAtOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
+        ];
+
+        foreach (var part in Counting.Select(op => source.Next(op)!))
+        {
+            var glued = part.Next(OperatorKind.Select)!;
+            foreach (var terminal in asked)
+            {
+                Assert.Equal("IteratorSelect" + terminal, glued.Answer(terminal).ToString());
+                Assert.Equal(part.Walk(terminal), glued.Walk(terminal));
+            }
+
+            foreach (var terminal in Enum.GetValues<TerminalKind>().Except(asked))
+            {
+                Assert.Equal(
+                    (UnitTable.ArrayIEnumerableWhere.Answer(terminal), part.Walk(TerminalKind.Sum)),
+                    (glued.Answer(terminal), glued.Walk(terminal)));
             }
         }
     }

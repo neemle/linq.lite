@@ -56,7 +56,8 @@ public sealed class ChainReportTests
         { "a third Skip that a count can drop over a list behind a Select",
             "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
             + ").Skip(1).Sum());", "CodeSize", "Skip" },
-        { "Select after a skip-take", "Console.WriteLine(a.Where(" + P + ").Skip(1).Select(" + F + ").Sum());",
+        { "indexed Select after a skip-take",
+            "Console.WriteLine(a.Where(" + P + ").Skip(1).Select((x, i) => x + i).Sum());",
             "LinkOutsideUnitTable", "Select" },
         { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());", "LinkOutsideUnitTable", "Take" },
         { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).Average());",

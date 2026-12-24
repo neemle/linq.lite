@@ -106,6 +106,10 @@ public sealed class UnitFoldTests
         data.Add(root, [W, T, W, T], UnitKind.IEnumerableSkipTake);
         data.Add(root, [S, K, W, S, T], UnitKind.IEnumerableSkipTake);
         data.Add(root, [W, T, W, K, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [W, K, S], UnitKind.IteratorSelect);
+        data.Add(root, [W, T, S, K, S, T], UnitKind.IteratorSelect);
+        data.Add(root, [W, K, S, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [W, K, S, W, T], UnitKind.IEnumerableSkipTake);
     }
 
     public static TheoryData<RootKind, int> EverySequence()
@@ -171,6 +175,8 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.Array, "WKWK", "1(3(- -) 3(- -))")]
     [InlineData(RootKind.Array, "WKWT", "1(- -)")]
     [InlineData(RootKind.List, "SKWT", "1(- -)")]
+    [InlineData(RootKind.Array, "WKS", "1(- -)")]
+    [InlineData(RootKind.List, "WKSK", "1(3(- -) -)")]
     public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
     {
         Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))));
@@ -182,6 +188,8 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "SKWKWK", 5)]
     [InlineData(RootKind.Array, "WKWKWKWK", 5)]
     [InlineData(RootKind.Array, "WKKWKWK", 6)]
+    [InlineData(RootKind.Array, "WKSKSK", 5)]
+    [InlineData(RootKind.List, "WKSKSK", 5)]
     public void AChainWithMoreRunTimeVariantsThanTheBoundIsRefusedAtTheSkipThatExceedsIt(
         RootKind root,
         string chain,
@@ -199,6 +207,8 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.Array, "WKWKW")]
     [InlineData(RootKind.Array, "WKWKWTK")]
     [InlineData(RootKind.List, "SKKKSKSKSK")]
+    [InlineData(RootKind.Array, "WKSKS")]
+    [InlineData(RootKind.List, "WKSKS")]
     public void TheLongestNeighboursOfTheRefusedChainsAreAccepted(RootKind root, string chain)
     {
         Assert.Equal(2, UnitTable.DeadSkipBound);
