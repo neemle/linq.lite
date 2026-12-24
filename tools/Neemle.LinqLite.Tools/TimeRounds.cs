@@ -27,9 +27,10 @@ internal static class TimeRounds
         return samples;
     }
 
-    public static int[] Order(int scenario, int round)
+    // By the scenario's own ordinal, not its place in the shuffled round, so six rounds give it all six orders.
+    public static int[] Order(TimeSamples scenario, int round)
     {
-        return Orders[(scenario + round) % Orders.Length];
+        return Orders[(scenario.Ordinal + round) % Orders.Length];
     }
 
     // Another order each round, the same in every run.
@@ -52,11 +53,11 @@ internal static class TimeRounds
         using var second = TimeWorker.Start(on);
         using var control = TimeWorker.Start(off);
         TimeWorker[] workers = [first, second, control];
-        for (var i = 0; i < samples.Count; i++)
+        foreach (var scenario in samples)
         {
-            foreach (var side in Order(i, round))
+            foreach (var side in Order(scenario, round))
             {
-                samples[i].Side(side).Add(workers[side].Sample(samples[i].Name));
+                scenario.Side(side).Add(workers[side].Sample(scenario.Name));
             }
         }
     }
