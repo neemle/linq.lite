@@ -2,6 +2,8 @@
   <PropertyGroup>
     <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">true</LinqLiteEnabled>
     <LinqLiteEmbedded Condition="'$(LinqLiteEmbedded)' == ''">false</LinqLiteEmbedded>
+    <!-- Speed-optimised System.Linq, also under NativeAOT, unless the consumer set a value. -->
+    <UseSizeOptimizedLinq Condition="'$(UseSizeOptimizedLinq)' == ''">false</UseSizeOptimizedLinq>
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="LinqLiteEnabled" />

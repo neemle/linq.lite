@@ -23,6 +23,6 @@ internal static class ForeignList
     public static CsExpression Terminal(ChainShape shape, CsExpression source) =>
         Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(NodeFactory.NullForgiving(source));
 
-    private static CsExpression Linq(string method) =>
+    public static CsExpression Linq(string method) =>
         NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);
 }

@@ -6,6 +6,17 @@ Properties, readable by the compiler: LinqLiteEnabled (default true) turns the g
 
 Requirement: the generator targets net10.0 because Composer does (the RS1041 analyzer rule is suppressed for this reason). It therefore loads only in compiler hosts of .NET 10 or later, that is SDK 10 and later. Older SDKs and compilers hosted on .NET Framework cannot load it. This is intended by the goal of .NET 10 and later; no netstandard2.0 build exists.
 
+## The System.Linq your application runs
+
+The package turns the speed-optimised System.Linq on by default, also under NativeAOT, where .NET uses the size-optimised one by itself. It does so through the MSBuild property UseSizeOptimizedLinq, which the package sets to false only when you set no value. The setting is application-wide: all System.Linq use in the application is affected, also with LinqLiteEnabled=false, and a NativeAOT or trimmed binary grows.
+
+To keep the size-optimised System.Linq, set UseSizeOptimizedLinq to true. The generator then substitutes nothing at run time: every chain runs on System.Linq.
+
+Two limits:
+
+- The default reaches only a project that receives the package's build assets. A library that references the package privately (PrivateAssets=all, the default of `dotnet add package` for a development dependency) does not pass it on to the application that hosts the library. That application keeps its own setting, and where it is the size-optimised one the library's chains run on System.Linq.
+- AppContext.SetSwitch for System.Linq.Enumerable.IsSizeOptimized is supported only before the first use of LINQ.
+
 ## Licence
 
 linq.lite is MIT licensed; the licence text is the file LICENSE in this package. The package bundles Neemle.CSharpComposer.dll under the MIT licence; its notice is the file THIRD-PARTY-NOTICES.txt in this package.
