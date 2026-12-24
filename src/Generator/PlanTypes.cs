@@ -40,7 +40,6 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
 
     public bool AreBound() => TypeSupport.AreBound(_types, compilation) && !HidesAParameter();
 
-    // Whether the generated file names these types as they are, without one of its type parameters.
     public bool AreNamed(IReadOnlyList<ITypeSymbol> types) =>
         TypeParameterReader.Read(types).IsEmpty && types.All(type => ReferenceEquals(Written(type), type));
 
