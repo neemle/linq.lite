@@ -71,7 +71,6 @@ internal static class WindowBounds
         }
     }
 
-    // A Skip past the last element: bounds no element is within.
     public static CsStatement Emptied(
         CsExpression narrowed,
         CsExpression lower,

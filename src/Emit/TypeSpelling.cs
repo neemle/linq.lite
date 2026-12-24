@@ -22,7 +22,6 @@ internal static class TypeSpelling
         return ranks.Aggregate(Cs.Array(type), Cs.Array);
     }
 
-    // The variable of a foreach has no reference to give: a body that takes one reads it into a local first.
     public static CsStatement ForEach(CsType type, string name, CsExpression over, CsBody body) =>
         body.Statements.Any(statement => ReadOnce.ByReference(statement, name))
             ? Cs.ForEach(Leading(type), Each, over, Cs.Body([Cs.Local(type, name, Cs.Id(Each)), .. body.Statements]))

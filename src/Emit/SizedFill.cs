@@ -94,7 +94,6 @@ internal static class SizedFill
             : null;
     }
 
-    // An IList<T> is read by its own indexer, and its count was asked once for the result.
     private static CsType Source(ChainShape shape) => shape.Plan.Root == RootKind.Listed
         ? shape.Root
         : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));

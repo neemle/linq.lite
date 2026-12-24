@@ -200,6 +200,10 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.Array, "YSK", "2(- -)")]
     [InlineData(RootKind.List, "XSKSK", "2(4(- -) -)")]
     [InlineData(RootKind.Array, "XKWK", "3(- -)")]
+    [InlineData(RootKind.Array, "WSKTS", "-")]
+    [InlineData(RootKind.Array, "WSKSTS", "2(- -)")]
+    [InlineData(RootKind.List, "WSKSTS", "2(- -)")]
+    [InlineData(RootKind.Array, "WSKSTWT", "-")]
     public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
     {
         Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))));

@@ -194,7 +194,6 @@ internal static class StepClass
             .Body([.. Making(next, stage, reused)]).End();
     }
 
-    // A parameter the level already has names the type the caller's Next is made with: both casts always hold.
     private static IEnumerable<CsStatement> Making(ChainShape next, int stage, bool reused)
     {
         var self = NodeFactory.This();

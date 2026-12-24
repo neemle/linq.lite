@@ -15,6 +15,7 @@ internal static class BufferedCollection
     // A list that its first link reads as a wider element has no length System.Linq sees.
     public static bool Needed(ChainShape shape) => shape.Wraps
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
+            && !GrownList.Applies(shape)
         : shape.Compact || shape.Cut > 0 || shape.LeavesIndexedLists || shape.Plan.Root == RootKind.Collection;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
@@ -31,16 +32,22 @@ internal static class BufferedCollection
         return FusedLoop.Over(shape, body);
     }
 
-    // The builder takes a reference to exactly its own element type, so a wider read has a local of that type.
     public static IEnumerable<CsStatement> Stored(ChainShape shape, CsExpression builder, string current)
     {
-        if (shape.Plan.Terminal.Viewed)
+        if (ReadsWider(shape.Plan))
         {
             yield return Cs.Local(shape.ReadElement, Read, Cs.Id(current));
             current = Read;
         }
 
         yield return Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(Cs.Id(current))));
+    }
+
+    private static bool ReadsWider(ChainPlan plan)
+    {
+        var stages = plan.Stages.ToArray();
+        var view = Array.FindLastIndex(stages, stage => stage.Viewed);
+        return plan.Terminal.Viewed || view > Array.FindLastIndex(stages, stage => OperatorTraits.Maps(stage.Operator));
     }
 
     public static IEnumerable<CsStatement> Over(
