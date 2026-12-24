@@ -46,6 +46,27 @@ internal static class RootAllocationPrograms
         ("First", "x => x > 4", false), ("Last", "x => x > 4", false), ("Single", "x => x == 4", false),
     ];
 
+    // The filled generated roots alone take the wrappers: over an empty one the chain goes on as System.Linq's own.
+    private static readonly string[] Filled = ["Enumerable.Range(3, 6)", "Enumerable.Repeat(5, 6)"];
+
+    private static readonly string[] Collections = ["Data.Array", "Data.List"];
+
+    private static readonly (string Name, string[] Links)[] Wrapped =
+    [
+        ("append", ["Append:1"]),
+        ("prepend-append", ["Prepend:1", "Append:2"]),
+        ("concat", ["Concat:Data.Array"]),
+        ("concat-list", ["Concat:Data.List"]),
+        ("select-append", ["Select:x => x + 1", "Append:1"]),
+        ("concat-range", ["Concat:Enumerable.Range(7, 3)"]),
+        ("where-concat-repeat", ["Where:x => x > 2", "Concat:Enumerable.Repeat(7, 3)"]),
+    ];
+
+    private static readonly (string Method, string Arguments, bool Collects)[] Parted =
+    [
+        .. Terminals.Where((terminal, at) => at < 3 || terminal.Method is "Contains" or "Last" or "ElementAt"),
+    ];
+
     public static readonly (string Row, string Root, string[] Links, string Method, string Arguments)[] Rows =
     [
         .. from root in Roots
@@ -57,6 +78,15 @@ internal static class RootAllocationPrograms
            from chain in Chains
            where chain.Name is "select" or "where"
            from terminal in Terminals.Take(3)
+           select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
+        .. from root in Filled
+           from chain in Wrapped
+           from terminal in Parted
+           select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
+        .. from root in Collections
+           from chain in Wrapped
+           where chain.Name is "concat-range" or "where-concat-repeat"
+           from terminal in Parted
            select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
     ];
 
