@@ -61,7 +61,7 @@ internal static class WindowTerminal
     }
 
     public static CsExpression Length(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List ? Cs.Id(Kept(shape)).Member("Length")
+        shape.Plan.Root == RootKind.Array ? Cs.Id(Kept(shape)).Member("Length")
         : shape.KeepsRoot ? NodeFactory.Cast(shape.Items, Cs.Id(DeadSkip.Root)).Member("Count")
         : Cs.Id(ChainShape.ItemsName).Member("Count");
 
@@ -179,7 +179,7 @@ internal static class WindowTerminal
         }
 
         var position = Cs.Id(Position);
-        List<CsStatement> body = shape.Plan.Root == RootKind.List ? [.. Indexed(shape, position)] : [];
+        List<CsStatement> body = shape.Plan.Root == RootKind.Array ? [] : [.. Indexed(shape, position)];
         body.Add(Cs.Var(FusedLoop.Item, Element(Offset(position))));
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
@@ -195,9 +195,13 @@ internal static class WindowTerminal
     }
 
     private static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
-        shape.Plan.Root == RootKind.List
-            ? [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))]
-            : [];
+        shape.Plan.Root switch
+        {
+            RootKind.List =>
+                [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))],
+            RootKind.Listed => Indexed(shape, position),
+            _ => [],
+        };
 
     private static IEnumerable<CsStatement> Indexed(ChainShape shape, CsExpression position)
     {

@@ -251,6 +251,9 @@ internal static class UnitRows
             Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
 
+    public static IReadOnlyDictionary<TerminalKind, UnitAnswer> OverAList() => Cells(
+        FusedSelect, kind => SelectWalks[kind] == WalkForm.Span ? WalkForm.Index : SelectWalks[kind]);
+
     private static Dictionary<OperatorKind, UnitKind> OverArrayRoot(UnitKind where, UnitKind select) =>
         Links(where, select, UnitKind.ArrayOpaqueSequence);
 

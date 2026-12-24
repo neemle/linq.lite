@@ -39,7 +39,7 @@ internal static class OracleSpaces
 
         return
         [
-            .. from root in Enum.GetValues<RootKind>()
+            .. from root in CorpusRoots.All
                from sequence in sequences
                from terminal in Enum.GetValues<TerminalKind>()
                let key = root + ":" + sequence + "." + terminal
@@ -50,7 +50,7 @@ internal static class OracleSpaces
 
     public static IReadOnlyList<string> Reach(int length) =>
     [
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from operators in Standing(length - 1)
            from terminal in Enum.GetValues<TerminalKind>()
            select root + ":" + string.Join('.', operators) + "." + terminal,
