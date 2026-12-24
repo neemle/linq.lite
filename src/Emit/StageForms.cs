@@ -28,6 +28,7 @@ internal static class StageForms
         { OperatorKind.SkipWhileIndexed, WhileForm.Skipping },
         { OperatorKind.Index, IndexForm.Instance },
         { OperatorKind.Zip, ZipForm.Instance },
+        { OperatorKind.Distinct, DistinctForm.Instance },
         { OperatorKind.SelectMany, SelectManyForm.Instance },
         { OperatorKind.SelectManyIndexed, SelectManyForm.Instance },
     };

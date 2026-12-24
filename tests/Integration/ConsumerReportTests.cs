@@ -12,7 +12,7 @@ public sealed class ConsumerReportTests
         Console.WriteLine(a.Where(x => x > 1).Where(x => x < 5).Count());
         IEnumerable<int> e = a;
         Console.WriteLine(e.Where(x => x > 1).Count());
-        Console.WriteLine(a.Where(x => x > 1).Distinct().Count());
+        Console.WriteLine(a.Where(x => x > 1).Order().Count());
         foreach (var v in a.Where(x => x > 1).Select(x => x * 2)) Console.WriteLine(v);
         Console.WriteLine((from x in a where x > 1 select x * 2).Count());
         """;

@@ -36,23 +36,23 @@ public sealed class OracleRefusalTests
     }
 
     [Theory]
-    [InlineData("Distinct")]
-    [InlineData("Where.Distinct")]
-    [InlineData("Select.Distinct")]
-    [InlineData("Where.Select.Distinct")]
-    public void ADistinctLinkIsExpectedRefusedAtTheDistinctLinkWithTheTableReason(string chain)
+    [InlineData("Order")]
+    [InlineData("Where.Order")]
+    [InlineData("Select.Order")]
+    [InlineData("Where.Select.Order")]
+    public void AnOrderLinkIsExpectedRefusedAtTheOrderLinkWithTheTableReason(string chain)
     {
         var shapes = Shapes(ChainFamily.Distinct).Count(shape => Before(shape) == chain);
 
         Assert.NotEqual(0, shapes);
-        Assert.Contains("LinkOutsideUnitTable " + chain + " Distinct " + shapes, Program.Refusals);
+        Assert.Contains("LinkOutsideUnitTable " + chain + " Order " + shapes, Program.Refusals);
     }
 
     [Theory]
     [InlineData("Count")]
     [InlineData("ToList")]
     [InlineData("Select.Sum")]
-    public void TheRestOfAChainAfterADistinctLinkIsAnotherReportEntryOverAnEnumerableRoot(string rest)
+    public void TheRestOfAChainAfterAnOrderLinkIsAnotherReportEntryOverAnEnumerableRoot(string rest)
     {
         var shapes = Shapes(ChainFamily.Distinct).Count(shape => After(shape) == rest);
         var sites = Chains(ChainFamily.Distinct).First(chain => chain.Shape.Operators.Count == 2).Sites.ToList();
@@ -60,21 +60,21 @@ public sealed class OracleRefusalTests
         Assert.NotEqual(0, shapes);
         Assert.Contains("RootTypeNotSupported " + rest + " - " + shapes, Program.Refusals);
         Assert.Equal(
-            [(RefusalReason.LinkOutsideUnitTable, "Distinct"), (RefusalReason.RootTypeNotSupported, string.Empty)],
+            [(RefusalReason.LinkOutsideUnitTable, "Order"), (RefusalReason.RootTypeNotSupported, string.Empty)],
             sites.Select(site => (site.Refusal!.Value, site.Link)));
     }
 
     [Fact]
-    public void TheChainsWriteTheDistinctCallBeforeTheirTerminal()
+    public void TheChainsWriteTheOrderCallBeforeTheirTerminal()
     {
         var source = Program.Source;
 
-        Assert.Contains(".Distinct().Count()", source, StringComparison.Ordinal);
-        Assert.Contains(".Distinct().Select(", source, StringComparison.Ordinal);
+        Assert.Contains(".Order().Count()", source, StringComparison.Ordinal);
+        Assert.Contains(".Order().Select(", source, StringComparison.Ordinal);
         Assert.Contains(".Select(", source, StringComparison.Ordinal);
         var ids = OracleRowIds.In(source).ToHashSet();
-        Assert.Contains("Distinct.List.Select.Distinct.ToList.n5", ids);
-        Assert.Contains("Distinct.Array.int-string.Select.Distinct.ToList.n5", ids);
+        Assert.Contains("Distinct.List.Select.Order.ToList.n5", ids);
+        Assert.Contains("Distinct.Array.int-string.Select.Order.ToList.n5", ids);
     }
 
     [Fact]

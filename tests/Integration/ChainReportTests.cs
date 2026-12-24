@@ -19,7 +19,7 @@ public sealed class ChainReportTests
         Console.WriteLine(a.Where(x => T.P(x)).Where(x => T.Q(x)).Count());
         IEnumerable<int> e = a;
         Console.WriteLine(e.Where(x => T.P(x)).Count());
-        Console.WriteLine(a.Where(x => T.P(x)).Distinct().Count());
+        Console.WriteLine(a.Where(x => T.P(x)).Order().Count());
         foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);
         Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());
         """;
@@ -130,17 +130,17 @@ public sealed class ChainReportTests
     }
 
     [Theory]
-    [InlineData("a.Where(" + P + ").Distinct().Count()", "Where.Distinct", "Count")]
-    [InlineData("a.Distinct().Where(" + P + ").Count()", "Distinct", "Where.Count")]
+    [InlineData("a.Where(" + P + ").Order().Count()", "Where.Order", "Count")]
+    [InlineData("a.Order().Where(" + P + ").Count()", "Order", "Where.Count")]
     public void ChainThatContainsAnotherLinqCallIsSplitThereAndEachPartIsItsOwnEntry(string expression,
-        string distinctChain, string rootChain)
+        string outsideChain, string rootChain)
     {
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + expression + ");"));
         var chains = ReportReader.Chains(run.Report);
 
         Assert.Equal(2, chains.Length);
-        var distinct = Assert.Single(chains, chain => chain.Chain == distinctChain);
-        Assert.Equal(("LinkOutsideUnitTable", "Distinct"), (distinct.Reason, distinct.Link));
+        var outside = Assert.Single(chains, chain => chain.Chain == outsideChain);
+        Assert.Equal(("LinkOutsideUnitTable", "Order"), (outside.Reason, outside.Link));
         var count = Assert.Single(chains, chain => chain.Chain == rootChain);
         Assert.Equal(("RootTypeNotSupported", string.Empty), (count.Reason, count.Link));
     }

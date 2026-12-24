@@ -117,11 +117,11 @@ public sealed class CountLinkTests
     }
 
     [Theory]
-    [InlineData("SkipWhile(x => T.P(x))", "SkipWhile")]
-    [InlineData("TakeWhile(x => T.P(x))", "TakeWhile")]
-    [InlineData("SkipLast(1)", "SkipLast")]
-    [InlineData("TakeLast(1)", "TakeLast")]
-    public void TheOtherPartitionOperatorsAreNoLinkAndSplitTheChain(string call, string name)
+    [InlineData("Chunk(1)", "Chunk")]
+    [InlineData("Order()", "Order")]
+    [InlineData("OrderBy(x => T.F(x))", "OrderBy")]
+    [InlineData("DefaultIfEmpty()", "DefaultIfEmpty")]
+    public void AnOperatorOutsideTheTableIsNoLinkAndSplitsTheChain(string call, string name)
     {
         var run = Harness.Report(Program("Console.WriteLine(a." + call + ".Count());"));
         var chains = ReportReader.Chains(run.Report);

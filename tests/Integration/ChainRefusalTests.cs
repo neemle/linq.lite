@@ -13,8 +13,8 @@ public sealed class ChainRefusalTests
     public static TheoryData<string, string> NotInterceptable => new()
     {
         { "IEnumerable root", "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());" },
-        { "Distinct link", "Console.WriteLine(a.Where(" + P + ").Distinct().Count());" },
-        { "Distinct first", "Console.WriteLine(a.Distinct().Where(" + P + ").Count());" },
+        { "Order link", "Console.WriteLine(a.Where(" + P + ").Order().Count());" },
+        { "Order first", "Console.WriteLine(a.Order().Where(" + P + ").Count());" },
         { "no terminal", "var q = a.Where(" + P + ").Select(" + F + "); foreach (var v in q) Console.WriteLine(v);" },
         { "query syntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
@@ -50,7 +50,7 @@ public sealed class ChainRefusalTests
         { "parenthesized then reused", "var q = (a.Where(" + P + ")); Console.WriteLine(q.Count() + q.Count());" },
         {
             "one link outside the table refuses the whole chain",
-            "Console.WriteLine(a.Where(" + P + ").Select(" + F + ").Distinct().Where(" + Q + ").Count());"
+            "Console.WriteLine(a.Where(" + P + ").Select(" + F + ").Order().Where(" + Q + ").Count());"
         },
     };
 

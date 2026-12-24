@@ -27,7 +27,6 @@ internal static class LeftOutChains
         ("Chunk", "Chunk(2).Count()"),
         ("CountBy", "CountBy(x => x % 2).Count()"),
         ("DefaultIfEmpty", "DefaultIfEmpty(7).Sum()"),
-        ("Distinct", "Distinct().Count()"),
         ("DistinctBy", "DistinctBy(x => x % 2).Count()"),
         ("Except", "Except(" + Inner + ").Count()"),
         ("ExceptBy", "ExceptBy(" + Inner + ", x => x).Count()"),

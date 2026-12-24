@@ -197,7 +197,7 @@ public sealed partial class StaticCallTests
     [InlineData("Enumerable.Repeat(a, 2)", "RootTypeNotSupported", "")]
     [InlineData("Enumerable.Count(from x in a select T.F(x))", "QuerySyntax", "")]
     [InlineData("Enumerable.Count(a)", "LinkOutsideUnitTable", "Count")]
-    [InlineData("Enumerable.Distinct(a.Where(" + P + "))", "LinkOutsideUnitTable", "Distinct")]
+    [InlineData("Enumerable.Order(a.Where(" + P + "))", "LinkOutsideUnitTable", "Order")]
     public void AStaticCallThatStaysOnSystemLinqKeepsItsReason(string call, string reason, string link)
     {
         var source = Program("S.Show(" + call + ");");
