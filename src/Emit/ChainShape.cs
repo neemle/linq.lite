@@ -14,13 +14,16 @@ internal sealed class ChainShape
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
+    private readonly PlanFold _fold;
+
     private CsExpression? _siteSlot;
 
-    public ChainShape(ChainPlan plan)
+    public ChainShape(ChainPlan plan, PlanFold fold)
     {
         Plan = plan;
-        Groups = PartitionGroup.Of(plan);
-        State = Folded(plan.Stages.Select(stage => stage.Operator));
+        _fold = fold;
+        Groups = fold.Groups;
+        State = fold.State;
     }
 
     public ChainPlan Plan { get; }
@@ -47,7 +50,7 @@ internal sealed class ChainShape
 
     internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
-    internal SkipTree DeadSkips => SkipTree.Of(Plan.Root, [.. Plan.Stages.Select(stage => stage.Operator)]);
+    internal SkipTree DeadSkips => _fold.DeadSkips;
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -83,7 +86,7 @@ internal sealed class ChainShape
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
 
-    public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
+    public bool MayCollapse(int stage) => _fold.EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(
         Plan.Stages.ToArray(),
@@ -273,10 +276,6 @@ internal sealed class ChainShape
         : "selector";
 
     private static bool IsCount(Stage stage) => stage.ArgumentKind == ArgumentKind.Count;
-
-    private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
-        .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
-        .Edge(Plan.Stages[stage].Operator);
 
     private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
         UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;

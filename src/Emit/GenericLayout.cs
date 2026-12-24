@@ -110,14 +110,16 @@ internal static class GenericLayout
         bool stepped)
     {
         var count = plan.Stages.Length - first;
-        var carriers = new List<ChainShape>();
+        var carriers = new ChainShape[count];
+        var fold = new PlanFold(plan);
+        ChainShape? next = null;
         for (var level = count; level >= 1; level--)
         {
             var stage = first + level - 1;
             var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
             var selects = plan.Stages.Take(stage + 1).Count(item => OperatorTraits.Maps(item.Operator));
             var last = level == count;
-            carriers.Insert(0, new ChainShape(plan)
+            next = new ChainShape(plan, fold)
             {
                 ClassName = isSelect ? "Carrier" : "Held" + stage,
                 Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
@@ -134,10 +136,11 @@ internal static class GenericLayout
                 FirstSelect = first,
                 Steps = count > 1,
                 FirstStage = level == 1 ? 0 : stage,
-                Next = carriers.FirstOrDefault(),
+                Next = next,
                 StageCount = last ? -1 : stage + 1,
                 Carriers = carriers,
-            });
+            };
+            carriers[level - 1] = next;
         }
 
         return carriers[^1];

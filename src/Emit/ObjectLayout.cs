@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit;
@@ -11,9 +10,10 @@ internal static class ObjectLayout
 
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
+        var fold = new PlanFold(plan);
         if (spec.Stages <= SingleLimit)
         {
-            return new ChainShape(plan)
+            return new ChainShape(plan, fold)
             {
                 ClassName = spec.ClassName,
                 Parameters = spec.Parameters,
@@ -24,13 +24,13 @@ internal static class ObjectLayout
             };
         }
 
-        var objects = new List<ChainShape>();
+        var objects = new ChainShape[(spec.Stages + 1) / 2];
         ChainShape? next = null;
-        for (var level = (spec.Stages + 1) / 2; level >= 1; level--)
+        for (var level = objects.Length; level >= 1; level--)
         {
             var first = 2 * (level - 1);
             var end = Math.Min(first + 2, spec.Stages);
-            next = new ChainShape(plan)
+            next = new ChainShape(plan, fold)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,
                 Parameters = spec.Parameters,
@@ -43,7 +43,7 @@ internal static class ObjectLayout
                 Next = next,
                 Carriers = objects,
             };
-            objects.Insert(0, next);
+            objects[level - 1] = next;
         }
 
         return objects[^1];

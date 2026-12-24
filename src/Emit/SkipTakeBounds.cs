@@ -56,10 +56,7 @@ internal static class SkipTakeBounds
         }
     }
 
-    public static CsExpression Kept(ChainShape shape, PartitionGroup group, int stage, string argument) =>
-        Narrow(shape, group, stage, Cs.Id(argument));
-
-    private static CsExpression Narrow(ChainShape shape, PartitionGroup group, int stage, CsExpression count)
+    public static CsExpression Narrow(ChainShape shape, PartitionGroup group, int stage, CsExpression count)
     {
         var op = shape.Plan.Stages[stage].Operator;
         var lower = Cs.Id(group.Named(Lower));

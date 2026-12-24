@@ -137,7 +137,7 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(root, links, terminal);
-        return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
+        return walked.Accepted && SkipTree.FirstLinkPast(root, links, DeadSkipBound) is { } link
             ? FoldResult.Refuse(RefusalReason.CodeSize, link)
             : walked;
     }

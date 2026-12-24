@@ -12,12 +12,13 @@ internal static class WindowBounds
 {
     public const string Min = "lower";
     public const string Max = "upper";
+    public const string Bare = "bare";
 
     private const string ClassName = "WindowBounds";
+    private const string Level = "level";
     private const string Count = "count";
     private const string First = "first";
     private const string Last = "last";
-    private const string Bare = "bare";
     private const string Length = "length";
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
@@ -84,33 +85,46 @@ internal static class WindowBounds
             yield break;
         }
 
-        foreach (var statement in CarrierRelease.Walk(owner, chain, "level"))
-        {
-            yield return statement;
-        }
-
-        CsExpression Held(int prior) => CarrierRelease
-            .Holder(owner, chain, owner.HolderLevel(prior), "level")
-            .Member(owner.Field(prior));
-        var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
-        var length = NodeFactory.NullForgiving(source).Member("Length");
         var group = shape.GroupOf(stage);
-        var earlier = group.Links.Where(link => link < stage);
-        var folded = group.Window
-            ? Fold(shape, earlier, Held, length)
-            : SkipTakeBounds.Fold(shape, group, earlier, Held);
+        var shared = CarrierBounds.Shared(owner);
+        var folded = shared
+            ? CarrierBounds.Folded(owner, group, stage, chain)
+            : WrittenOut(owner, group, stage, chain);
         foreach (var statement in folded)
         {
             yield return statement;
         }
 
+        var length = shared ? Cs.Id(CarrierBounds.Length) : RootLength(owner, chain);
         var held = group.Window
             ? Narrow(shape, stage, Cs.Id(argument), length)
-            : SkipTakeBounds.Kept(shape, group, stage, argument);
+            : SkipTakeBounds.Narrow(shape, group, stage, Cs.Id(argument));
         yield return Cs.If(Cs.Unary(CsOperator.Not, held), Cs.Body(released));
     }
 
-    private static CsExpression Narrow(ChainShape shape, int stage, CsExpression count, CsExpression length)
+    private static IEnumerable<CsStatement> WrittenOut(
+        ChainShape owner,
+        PartitionGroup group,
+        int stage,
+        CsExpression chain)
+    {
+        CsExpression Held(int prior) => CarrierRelease
+            .Holder(owner, chain, owner.HolderLevel(prior), Level)
+            .Member(owner.Field(prior));
+        var earlier = group.Links.Where(link => link < stage);
+        var folded = group.Window
+            ? Fold(owner, earlier, Held, RootLength(owner, chain))
+            : SkipTakeBounds.Fold(owner, group, earlier, Held);
+        return CarrierRelease.Walk(owner, chain, Level).Concat(folded);
+    }
+
+    private static CsExpression RootLength(ChainShape owner, CsExpression chain)
+    {
+        var source = CarrierRelease.Holder(owner, chain, 1, Level).Member(ChainShape.SourceFieldName);
+        return NodeFactory.NullForgiving(source).Member("Length");
+    }
+
+    public static CsExpression Narrow(ChainShape shape, int stage, CsExpression count, CsExpression length)
     {
         var op = shape.Plan.Stages[stage].Operator;
         var min = Cs.Id(Min);
