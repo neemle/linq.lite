@@ -73,7 +73,8 @@ internal static class SkipTakeLoop
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member("Length"));
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var more = Cs.Binary(CsOperator.AndAlso, left, inside);
-        return [Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
+        var walked = Cs.Body(ReadOnce.Into(read, body));
+        return [Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, walked)];
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression element) =>

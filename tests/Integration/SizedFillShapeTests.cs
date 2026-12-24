@@ -201,7 +201,7 @@ public sealed class SizedFillShapeTests
         Assert.Contains(
             statements.Take(at).OfType<LocalDeclarationStatementSyntax>(),
             local => local.ToString().Contains("= new ", Ordinal));
-        Assert.Single(statements.Skip(at + 1).OfType<ForEachStatementSyntax>());
+        Assert.Single(statements.Skip(at + 1), one => one is ForStatementSyntax or WhileStatementSyntax);
         Assert.DoesNotContain(statements.Take(at), one => one is CommonForEachStatementSyntax or ForStatementSyntax);
     }
 

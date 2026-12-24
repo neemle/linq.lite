@@ -10,6 +10,7 @@ internal static class BufferedCollection
 {
     private const string Scratch = "scratch";
     private const string Builder = "builder";
+    private const string Read = "read";
 
     // A list that its first link reads as a wider element has no length System.Linq sees.
     public static bool Needed(ChainShape shape) => shape.Wraps
@@ -26,8 +27,20 @@ internal static class BufferedCollection
     {
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
+        body.AddRange(Stored(shape, builder, last));
         return FusedLoop.Over(shape, body);
+    }
+
+    // The builder takes a reference to exactly its own element type, so a wider read has a local of that type.
+    public static IEnumerable<CsStatement> Stored(ChainShape shape, CsExpression builder, string current)
+    {
+        if (shape.Plan.Terminal.Viewed)
+        {
+            yield return Cs.Local(shape.ReadElement, Read, Cs.Id(current));
+            current = Read;
+        }
+
+        yield return Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(Cs.Id(current))));
     }
 
     public static IEnumerable<CsStatement> Over(
@@ -38,8 +51,8 @@ internal static class BufferedCollection
         var element = shape.ReadElement;
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
-        var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Var(Builder, create.Call(ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch))));
+        var span = ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch));
+        yield return Cs.Var(Builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), span));
         CsStatement[] guarded = [.. filled(builder), .. finished(builder)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));

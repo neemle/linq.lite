@@ -30,7 +30,7 @@ internal static class WrappedToList
         var walked = segments.Take(segments.Count - tail.Count);
         return BufferedCollection.Over(
             shape,
-            builder => walked.SelectMany(segment => Walked(shape, segment, builder)),
+            builder => walked.SelectMany(segment => Buffered(shape, segment, builder)),
             builder => tail.Count == 0
                 ? exit.Answer(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call())
                 : WrappedTerminal.Finished(shape, tail, builder, exit));
@@ -83,13 +83,18 @@ internal static class WrappedToList
     private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list) =>
         segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
-            : Walked(shape, segment, list);
+            : SegmentWalk.Of(
+                shape,
+                segment,
+                shape.Stages,
+                false,
+                current => [Cs.Statement(list.Member("Add").Call(Cs.Id(current)))]);
 
-    public static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
+    public static IEnumerable<CsStatement> Buffered(ChainShape shape, Segment segment, CsExpression builder) =>
         SegmentWalk.Of(
             shape,
             segment,
             shape.Stages,
             false,
-            current => [Cs.Statement(target.Member("Add").Call(Cs.Id(current)))]);
+            current => BufferedCollection.Stored(shape, builder, current));
 }

@@ -23,6 +23,7 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Build.targets Directory.Packages.props global.json ./
 COPY artifacts artifacts
 COPY samples/Demo samples/Demo
+COPY samples/Stack samples/Stack
 COPY tests/Oracle tests/Oracle
 COPY tests/Startup tests/Startup
 RUN ["dotnet", "/opt/tool/Neemle.LinqLite.Tools.dll", "demo-image", "restore"]

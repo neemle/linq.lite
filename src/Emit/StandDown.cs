@@ -85,7 +85,7 @@ internal static class StandDown
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,
         CsType carrier,
-        Func<ChainShape, CsExpression, CsExpression> call)
+        Func<ChainShape, CsExpression, CsStatement[]> call)
     {
         var mode = shape.SizeOptimised;
         if (!mode.Mirrored)

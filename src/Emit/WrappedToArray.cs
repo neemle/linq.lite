@@ -47,7 +47,7 @@ internal static class WrappedToArray
         var at = Arithmetic.Difference(array.Member("Length"), rest);
         return BufferedCollection.Over(
                 shape,
-                builder => segments.SelectMany(segment => WrappedToList.Walked(shape, segment, builder)),
+                builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)),
                 builder =>
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),

@@ -46,11 +46,15 @@ public sealed class CheckWorkflowCommandTests
             strategy:
               matrix:
                 arch: [x64, arm64]
+          stack:
+            strategy:
+              matrix:
+                arch: [x64, arm64]
           units-table:
             continue-on-error: true
           history:
             needs: [instr-leg, measure, measure-leg, oracle,
-        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, demo-aot]";
+        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot]";
 
     private const string Gate = "does not fail unless every job it needs succeeded";
 
@@ -113,6 +117,7 @@ public sealed class CheckWorkflowCommandTests
     [InlineData("demo-aot")]
     [InlineData("measure-leg")]
     [InlineData("instr-leg")]
+    [InlineData("stack")]
     public void AMeasuredJobThatLeavesOutAnArchitectureIsNamed(string job)
     {
         var (code, error) = Check(Good.Replace("arch: [x64, arm64]", "arch: [arm64]"));

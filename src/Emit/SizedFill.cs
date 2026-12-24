@@ -72,10 +72,11 @@ internal static class SizedFill
     {
         var index = Cs.Id(Index);
         var read = NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
-        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, read) };
+        var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(SpanFill.Write(index, Cs.Id(last)));
-        return SpanFill.Loop(Index, [Arithmetic.Next(index)], body);
+        var item = Cs.Local(shape.Element(0), FusedLoop.Item, read);
+        return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
     private static ChainShape? Sized(ChainShape shape)

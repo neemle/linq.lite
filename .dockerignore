@@ -4,6 +4,7 @@
 !Directory.Packages.props
 !global.json
 !samples/Demo
+!samples/Stack
 !artifacts
 !tests/Oracle
 !tools/Neemle.LinqLite.Tools

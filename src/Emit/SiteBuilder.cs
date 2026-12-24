@@ -128,7 +128,7 @@ internal static class SiteBuilder
 
         return
         [
-            CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
+            CarrierGiven(shape.SourceName(stage), type, name, Cs.Return(shared(Cs.Id(name)))),
             .. Uncarried(shape, stage, argument),
         ];
     }
@@ -159,7 +159,7 @@ internal static class SiteBuilder
         var guard = Mode(shape, site);
         if (!TerminalBuilder.TakesCarrier(shape))
         {
-            return method.Body([.. guard, Cs.Return(TerminalCall(shape, site, Cs.Id("source")))]).End();
+            return method.Body([.. guard, .. TerminalCall(shape, site, Cs.Id("source"))]).End();
         }
 
         var link = Cs.Id(TerminalBuilder.Link);
@@ -181,23 +181,23 @@ internal static class SiteBuilder
         .. StandDown.Terminal(shape, shape.Carrier, (compact, carrier) => TerminalCall(compact, site, carrier)),
     ];
 
-    public static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
+    public static CsStatement CarrierGiven(string source, CsType carrier, string name, params CsStatement[] answer)
     {
         var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
-        return Cs.If(test, Cs.Body(Cs.Return(call)));
+        return Cs.If(test, Cs.Body(answer));
     }
 
-    private static CsExpression TerminalCall(ChainShape shape, int site, CsExpression input)
+    private static CsStatement[] TerminalCall(ChainShape shape, int site, CsExpression input)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
         CsExpression[] passed = [input, .. arguments, Slot(shape, site, SlotStripes.Put)];
-        var first = Tagged(shape, 0).Call(passed);
+        var first = Cs.Return(Tagged(shape, 0).Call(passed));
         if (site == 0)
         {
-            return first;
+            return [first];
         }
 
-        return NodeFactory.Conditional(NodeFactory.DynamicCode(), Tagged(shape, site).Call(passed), first);
+        return [Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Tagged(shape, site).Call(passed)))), first];
     }
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(

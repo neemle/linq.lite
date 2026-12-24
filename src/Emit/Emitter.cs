@@ -76,7 +76,7 @@ public static class Emitter
 
         if (!shape.PerSite)
         {
-            return Document(shape, sites, scope);
+            return Document(sites.Count == 1 ? shape.AtOneSite() : shape, sites, scope);
         }
 
         return sites.Count == 1
@@ -111,6 +111,7 @@ public static class Emitter
     [
         .. StandDown.Declarations(shape),
         .. Failures.Declarations(shape),
+        .. Nothing.Declarations(shape),
         .. shape.Plan.Opening is { Method: "OfType" } ? ListBuilderType.Declarations(shape) : [],
         BareTerminal.Interceptors(shape, sites),
     ];
@@ -149,6 +150,7 @@ public static class Emitter
         .. StepClass.Declarations(shape.Objects),
         .. (shape.Prefix?.Objects ?? []).Concat(shape.Objects).Select(CarrierBuilder.Build),
         .. Failures.Declarations(shape),
+        .. Nothing.Declarations(shape),
         .. WindowBounds.Declarations(shape.Relisted ?? shape),
         .. SkipTakeBounds.Declarations(shape),
         .. RangeBounds.Declarations(shape),

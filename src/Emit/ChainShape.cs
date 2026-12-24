@@ -35,6 +35,7 @@ internal sealed class ChainShape
 
     private int[] _dropped = [];
     private bool _keepsRoot;
+    private bool _oneSite;
 
     private ChainShape? _terminal;
 
@@ -389,6 +390,13 @@ internal sealed class ChainShape
         return shape;
     }
 
+    public ChainShape AtOneSite()
+    {
+        var shape = (ChainShape)MemberwiseClone();
+        shape._oneSite = true;
+        return shape;
+    }
+
     public string ElementText(int position) =>
         position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
 
@@ -467,7 +475,10 @@ internal sealed class ChainShape
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
     public bool OwnFrame => !PerSite && !Compact
-        && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+        && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
+
+    // The only site of a shape is one frame: a call from it to a shared body keeps both while a lambda runs.
+    private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 
     public bool FillsAWindow =>
         Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
@@ -476,8 +487,6 @@ internal sealed class ChainShape
         && Cut == 0
         && !Wraps
         && !LeavesIndexedLists;
-
-    public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);

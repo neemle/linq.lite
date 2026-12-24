@@ -45,7 +45,7 @@ internal sealed record SteppedCursor(
         return
         [
             Cs.Local(shape.Root, ChainShape.ItemsName, source),
-            Cs.While(more, Cs.Body([read, .. body])),
+            Cs.While(more, Cs.Body(ReadOnce.Into(read, body))),
         ];
     }
 
@@ -105,7 +105,7 @@ internal sealed record SteppedCursor(
         return
         [
             Cs.If(Cs.Unary(CsOperator.Not, walking), taken),
-            Cs.While(position.Member("MoveNext").Call(), Cs.Body([read, .. body])),
+            Cs.While(position.Member("MoveNext").Call(), Cs.Body(ReadOnce.Into(read, body))),
         ];
     }
 }

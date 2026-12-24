@@ -25,10 +25,11 @@ internal static class ElementAtTerminal
         var held = shape.Plan.Root == RootKind.Listed
             ? Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length))
             : Cs.Binary(CsOperator.AndAlso, positive, inside);
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, index)) };
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(value)));
-        yield return Cs.If(held, Cs.Body([.. body]));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, index));
+        yield return Cs.If(held, Cs.Body(ReadOnce.Into(read, body)));
         foreach (var statement in exit.Missing)
         {
             yield return statement;

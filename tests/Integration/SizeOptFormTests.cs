@@ -121,7 +121,7 @@ public sealed class SizeOptFormTests
         var text = Emitter.Emit(Plan(chain, terminal)).Render();
 
         var body = Assert.Single(Named(text, terminal.ToString() + chain.Length + "Compact")).Body!;
-        Assert.Single(body.DescendantNodes().OfType<ForEachStatementSyntax>());
+        Assert.Single(body.DescendantNodes(), node => node is ForStatementSyntax or WhileStatementSyntax);
         Assert.Contains("Mode.IsValue<", body.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
     }

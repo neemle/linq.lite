@@ -55,9 +55,10 @@ internal static class WindowTerminal
             return [.. use(Element(index))];
         }
 
-        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)) };
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
-        return [.. body, .. use(Cs.Id(value))];
+        body.AddRange(use(Cs.Id(value)));
+        return ReadOnce.Into(Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)), body);
     }
 
     public static CsExpression Length(ChainShape shape) =>

@@ -43,8 +43,7 @@ public sealed class SlotAccessorPlaceTests
     }
 
     [Theory]
-    [InlineData("WS", 1)]
-    [InlineData("WSW", 1)]
+    [InlineData("WS", 2)]
     [InlineData("WSW", 3)]
     [InlineData("WSWSW", 2)]
     public void AThinMethodOfASharedLayoutNamesTheAccessorOfItsPlaceOnceInEachArm(string chain, int sites)
@@ -103,18 +102,18 @@ public sealed class SlotAccessorPlaceTests
     private static void AssertNamesOnce(MethodDeclarationSyntax thin, string expected)
     {
         var named = Calls(thin).Where(call => All.Contains(Name(call))).ToList();
-        var choice = thin.DescendantNodes().OfType<ConditionalExpressionSyntax>().SingleOrDefault();
+        var jit = thin.DescendantNodes().OfType<IfStatementSyntax>().SingleOrDefault(
+            test => test.Condition.ToString().EndsWith("IsDynamicCodeSupported", StringComparison.Ordinal));
 
         Assert.All(named, call => Assert.Equal(expected, Name(call)));
-        if (choice is null)
+        if (jit is null)
         {
             Assert.Single(named);
             return;
         }
 
         Assert.Equal(2, named.Count);
-        Assert.Single(named, call => choice.WhenTrue.Span.Contains(call.Span));
-        Assert.Single(named, call => choice.WhenFalse.Span.Contains(call.Span));
+        Assert.Single(named, call => jit.Span.Contains(call.Span));
     }
 
     private static IEnumerable<SyntaxNode> Documents(RootKind root, bool generic)

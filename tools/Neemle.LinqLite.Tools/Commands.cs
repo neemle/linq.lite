@@ -59,6 +59,8 @@ internal static class Commands
         new StartupSourcesCommand(),
         new StartupCompareCommand(),
         new StartupCommand(),
+        new StackCompareCommand(),
+        new MeasureStackCommand(),
     ];
 
     public static int Run(string[] args)
