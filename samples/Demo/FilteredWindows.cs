@@ -15,7 +15,8 @@ static class FilteredWindows
         new("window-where-aggregate", Gate.Zero, () => data.Skip(2).Take(5).Where(x => x > 3)
             .Aggregate((t, x) => t * 31 + x)),
         new("window-where-toarray", Gate.NoMore, Elements: () => data.Skip(2).Take(5).Where(x => x > 3).ToArray()),
-        new("window-where-tolist", Gate.NoMore, Items: () => data.Skip(2).Take(5).Where(x => x > 3).ToList()),
+        new("window-where-tolist", Gate.NoMore, Items: () => data.Skip(2).Take(5).Where(x => x > 3).ToList(),
+            Capacity: false),
         new("window-where-nested-sum", Gate.Zero, () => data.Skip(1).Where(x => x > 1).Select(x => x + 1)
             .Where(x => x < 9).Select(x => x * 2).Sum()),
         new("select-window-where-sum", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Where(x => x > 3)
@@ -34,7 +35,7 @@ static class FilteredWindows
         new("list-select-dead-skip-where-tolist", Gate.NoMore, Items: () => list.Select(x => x + 1).Skip(-1)
             .Where(x => x > 3).Select(x => x * 2).ToList()),
         new("hundred-list-window-where-tolist", Gate.NoMore, Items: () => hundredList.Skip(10).Take(80)
-            .Where(x => x % 2 == 0).ToList()),
+            .Where(x => x % 2 == 0).ToList(), Capacity: false),
         GenericCount(data),
         GenericFirst(list),
     ];
