@@ -207,7 +207,7 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: scripts/demo-jit.sh
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-jit
         env:
           DEMO_OUT: ${{ runner.temp }}/demo-jit
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-jit ${{ matrix.sdk }} "$RUNNER_TEMP/demo-jit"

@@ -19,7 +19,8 @@ n=$(wc -l < "$work/names" | tr -d ' ')
 dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-verify "$channel" "$dir" > "$work/verified"
 grep '^verified ' "$work/verified"
 mkdir "$work/err"
-DEMO_ERR="$work/err" DEMO_BIN="$dir/demo-jit-$channel" scripts/demo-jit.sh --measure > "$work/jit.out" ||
+DEMO_ERR="$work/err" DEMO_BIN="$dir/demo-jit-$channel" \
+  dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-jit --measure > "$work/jit.out" ||
   { cat "$work"/err/jit-*.err >&2; exit 1; }
 for m in off on; do
   env -i DOTNET_gcConcurrent=0 "$dir/demo-aot-$channel/$m/Demo" --measure \
