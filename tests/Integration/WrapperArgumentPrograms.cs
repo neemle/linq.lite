@@ -139,7 +139,7 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: a lambda after a wrapper, or an operand after a lambda.
+    // The first link the table has no edge for: a lambda after a wrapper.
     private static string Refused(string operators, IReadOnlyList<string> forms)
     {
         if (forms.Contains(Literal))
@@ -149,8 +149,7 @@ internal static class WrapperArgumentPrograms
 
         var at = Enumerable.Range(0, operators.Length).FirstOrDefault(
             link => operators[link] is 'W' or 'S'
-                ? operators[..link].Any(letter => letter is 'A' or 'P' or 'C')
-                : operators[link] == 'C' && operators[..link].Any(letter => letter is 'W' or 'S'),
+                && operators[..link].Any(letter => letter is 'A' or 'P' or 'C'),
             -1);
         return at < 0 ? "ToArray" : Method(operators[at]);
     }

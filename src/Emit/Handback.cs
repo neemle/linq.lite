@@ -22,24 +22,27 @@ internal static class Handback
         string argument,
         CsExpression chain)
     {
-        if (shape.Plan.Stages[stage].OperandRoot != RootKind.List)
+        var second = Cs.Id(argument);
+        var listed = shape.Plan.Stages[stage].OperandRoot == RootKind.List;
+        if (!listed && !shape.RunsLambdas)
         {
             yield break;
         }
 
-        var second = Cs.Id(argument);
-        var foreign = Cs.Binary(
-            CsOperator.NotEqual,
-            second.Member("GetType").Call(),
-            NodeFactory.TypeOf(shape.Delegate(stage)));
+        // An empty array operand is no part: Concat gives its first source back, which counts another way.
+        var type = shape.Delegate(stage);
+        var leaves = listed
+            ? Cs.Binary(CsOperator.NotEqual, second.Member("GetType").Call(), NodeFactory.TypeOf(type))
+            : Cs.Binary(CsOperator.Equal, NodeFactory.Cast(type, second).Member("Length"), Cs.Literal(0));
+        var prefix = Cs.Id(Prefix);
         yield return Cs.If(
-            foreign,
+            leaves,
             Cs.Body(
             [
                 .. CarrierRelease.Walk(owner, chain, Level),
                 Cs.Var(Prefix, Rebuilt(owner, stage, level => CarrierRelease.Holder(owner, chain, level, Level))),
                 .. CarrierRelease.Statements(owner, chain),
-                Cs.Return(StandDown.Called(shape, stage, Cs.Id(Prefix), second)),
+                Cs.Return(listed ? StandDown.Called(shape, stage, prefix, second) : prefix),
             ]));
     }
 
@@ -53,7 +56,7 @@ internal static class Handback
             yield break;
         }
 
-        var root = NodeFactory.Cast(Cs.Type("long"), WrappedTerminal.Length(shape));
+        var root = NodeFactory.Cast(Cs.Type("long"), DeadSkip.RootLength(shape));
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
             .Append(Cs.Literal(stages.Count(shape.IsItem)));

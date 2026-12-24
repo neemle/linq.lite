@@ -94,6 +94,25 @@ internal static class ListBuilderMembers
             .End();
     }
 
+    // The list is made for what is buffered and for `more` elements, which the caller stores behind it.
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToListWithRoom(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item)
+    {
+        var listType = Cs.Generic("global::System.Collections.Generic.List", item);
+        var list = Cs.Id("list");
+        var count = NodeFactory.Checked(Cs.Binary(CsOperator.Add, Total(), Cs.Id("more")));
+        return type.Method(listType, "ToList").Public()
+            .Parameter(Cs.Type("int"), "more", null, null)
+            .Body(
+                Cs.Var("count", count),
+                Cs.Var("list", NodeFactory.New(listType, Cs.Id("count"))),
+                Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
+                Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
+                Cs.Return(list))
+            .End();
+    }
+
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
     {
         var count = Cs.Id("count");

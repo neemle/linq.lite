@@ -22,7 +22,6 @@ internal sealed class FlatRule : IUnitRule
     {
         OperatorKind.Skip => new UnitEdge(UnitTable.WindowOver(root), root.Kind == UnitKind.ArrayRoot),
         OperatorKind.Take => new UnitEdge(UnitTable.WindowOver(root), true),
-        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(root)),
         _ => null,
     };
 

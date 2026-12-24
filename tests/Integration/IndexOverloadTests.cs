@@ -137,7 +137,7 @@ public sealed class IndexOverloadTests
     [InlineData("a.Append(1).Select((x, i) => x).Sum()", "Select")]
     [InlineData("a.Where((x, i) => i > 0).Take(1).Count()", "Take")]
     [InlineData("a.Where((x, i) => i > 0).Prepend(1).Skip(1).Sum()", "Skip")]
-    [InlineData("a.Where((x, i) => i > 0).Concat(a).Count()", "Concat")]
+    [InlineData("a.Where((x, i) => i > 0).Concat(a).Take(1).Count()", "Take")]
     public void ALinkTheTableDoesNotHoldBesideAnIndexFormRefusesTheChain(string chain, string link)
     {
         var source = ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + chain + ");");
@@ -161,7 +161,7 @@ public sealed class IndexOverloadTests
         Assert.Same(selected, selected.Next(OperatorKind.Select));
         Assert.Same(opaque, selected.Next(OperatorKind.WhereIndexed));
         Assert.Same(opaque, selected.Next(OperatorKind.SelectIndexed));
-        OperatorKind[] refused = [OperatorKind.Skip, OperatorKind.Take, OperatorKind.Concat];
+        OperatorKind[] refused = [OperatorKind.Skip, OperatorKind.Take];
         Assert.All(refused, op => Assert.Null(opaque.Next(op)));
         Assert.All(refused, op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys

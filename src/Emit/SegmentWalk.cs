@@ -33,6 +33,9 @@ internal static class SegmentWalk
         return segment.Link is { } link ? [Operand(shape, link, body)] : FusedLoop.Over(shape, body);
     }
 
+    public static bool Passes(ChainShape shape, Segment segment) =>
+        Enumerable.Range(0, shape.Stages).Skip(segment.Link + 1 ?? 0).Any(shape.IsDelegate);
+
     // A list operand is walked as a span, taken where its part starts.
     private static CsStatement Operand(ChainShape shape, int link, List<CsStatement> body)
     {

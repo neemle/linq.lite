@@ -3,8 +3,8 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Append and Prepend after Where, Select, Skip and Take: the source's lambdas run as often and in the order they do
-// under System.Linq, and an item passes none of them.
+// Append, Prepend and Concat after Where, Select, Skip and Take: the source's lambdas run as often and in the order they
+// do under System.Linq, and an item or an operand passes none of them.
 public sealed class WrapperOverIteratorTests
 {
     private const string Lists = """
@@ -36,6 +36,68 @@ public sealed class WrapperOverIteratorTests
         }
         """;
 
+    // The later operands of several Concat links are counted before the predicate runs, the second one after it.
+    private const string Operands = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        foreach (var which in new[] { 0, 1 })
+        {
+            Row(which, (a, b, c) => a.Where(x => Grown(b, c, which, x)).Concat(b).Concat(c).Count());
+            Row(which, (a, b, c) => a.Where(x => Grown(b, c, which, x)).Concat(b).Concat(c).Sum());
+            Row(which, (a, b, c) => a.Where(x => Grown(b, c, which, x)).Concat(b).Concat(c).ToList().Count);
+            Row(which, (a, b, c) => a.Where(x => Grown(b, c, which, x)).Append(1).Concat(b).Count());
+            Row(which, (a, b, c) => a.Select(x => Grown(b, c, which, x) ? 1 : 2).Concat(b).Concat(c).ToList().Count);
+            Row(which, (a, b, c) => a.Select(x => Grown(b, c, which, x) ? 1 : 2).Concat(b).ToList().Count);
+            Row(which, (a, b, c) => a.Select(x => Grown(b, c, which, x) ? 1 : 2).Concat(b).Append(1).Count());
+        }
+
+        static bool Grown(List<int> b, List<int> c, int which, int x)
+        {
+            (which == 0 ? b : c).Add(x);
+            return x > 1;
+        }
+
+        static void Row(int which, Func<int[], List<int>, List<int>, int> go)
+        {
+            var (b, c) = (new List<int> { 7 }, new List<int> { 8, 9 });
+            try { Console.Write(go(new[] { 1, 2, 3 }, b, c)); }
+            catch (Exception e) { Console.Write(e.GetType().Name); }
+            Console.WriteLine(" " + which + " " + b.Count + " " + c.Count);
+        }
+        """;
+
+    // Past the range of an int the running library counts, and no predicate has run before it does.
+    private const string Overflow = """
+        using System;
+        using System.Linq;
+
+        var most = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        if (most < 4L << 30)
+        {
+            Console.WriteLine("skipped: under 4 GB of memory");
+            return;
+        }
+
+        var calls = 0;
+        var big = new byte[Array.MaxLength];
+        var a = new byte[] { 1, 2 };
+        var small = new byte[54];
+        Row(() => a.Where(x => ++calls > 0).Concat(big).Concat(small).Count());
+        Row(() => a.Where(x => ++calls > 0).Concat(big).Concat(small).Append((byte)1).Count());
+        Row(() => a.Where(x => ++calls > 1).Concat(big).Concat(small).Append((byte)1).Count());
+        Row(() => a.Select(x => ++calls > 1).Concat(new bool[1]).Append(true).Count());
+
+        void Row(Func<int> go)
+        {
+            calls = 0;
+            try { Console.Write(go()); }
+            catch (Exception e) { Console.Write(e.GetType().Name); }
+            Console.WriteLine(" " + calls);
+        }
+        """;
+
     private const string Arguments = """
         using System;
         using System.Collections.Generic;
@@ -54,6 +116,9 @@ public sealed class WrapperOverIteratorTests
             Row(() => noList.Where(x => x > 0).Append(null).Count());
             Row(() => string.Join(",", a.Select(x => x > 1 ? "b" : null).Prepend(null).Append("c").ToList()));
             Row(() => a.Where(x => x > 1).Append(Item(3)).Count());
+            Row(() => a.Where(x => x > 1).Concat(none).Append(Item(4)).Count());
+            Row(() => none.Select(x => x + 1).Concat(none).Count());
+            Row(() => a.Select(x => x + 1).Append(Item(5)).Concat(none).Sum());
         }
 
         static int Item(int value)
@@ -77,6 +142,12 @@ public sealed class WrapperOverIteratorTests
         "KA,KP,TA,TP,KTAP,SKA,STP,KSA,KSAP",
         "KWA,TWP,KWSA,WKA,WTP,WKTA,SWKP,WSKA,WTSP,WKSA",
         "WKWA,SKWP,WKWSAP,TKWAPAP,SKSKA,WTTA",
+        "WC,WL,SC,SL,WSC,WSL,SWC,SWL,SSC",
+        "WCC,WLC,SCL,SLL,SWCLC,WSLCA,WACL,SPLC",
+        "SAC,WAC,SCA,WCA,SCAC,WLPL,WSCAPL,SACPAL",
+        "KC,TL,KSC,KSLL,KWC,WKL,WTC,WKSCL,TWLA",
+        "WE,SE,WCE,WEC,SEC,SCE,SCEL,WLE,SLEC",
+        "WAE,SAE,SEA,WEP,KSE,WKE,WSAEC,SPCE,WTSAE",
     ]);
 
     [Theory]
@@ -99,6 +170,12 @@ public sealed class WrapperOverIteratorTests
         {
             var one = state.Next(OperatorKind.Append)!;
             var many = one.Next(OperatorKind.Prepend)!;
+            var pair = state.Next(OperatorKind.Concat)!;
+            var row = pair.Next(OperatorKind.Concat)!;
+
+            Assert.Equal((UnitKind.Concat2, state), (pair.Kind, pair.Source));
+            Assert.Equal((UnitKind.ConcatN, state), (row.Kind, row.Source));
+            Assert.Equal((state.CheapCount, state.IsCollection), (pair.CheapCount, row.CheapCount));
 
             Assert.Equal((UnitKind.AppendPrepend1, state), (one.Kind, one.Source));
             Assert.Equal((UnitKind.AppendPrependN, state), (many.Kind, many.Source));
@@ -139,6 +216,8 @@ public sealed class WrapperOverIteratorTests
 
     [Theory]
     [InlineData(Lists)]
+    [InlineData(Operands)]
+    [InlineData(Overflow)]
     [InlineData(Arguments)]
     public void AChangedListANullArgumentAndANullItemAreAnsweredAsBySystemLinq(string program) =>
         Parity.Intercepted(program);

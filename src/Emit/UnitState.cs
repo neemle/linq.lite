@@ -33,9 +33,11 @@ public sealed class UnitState
             or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect => true,
         UnitKind.IteratorSelect or UnitKind.AppendPrepend1 or UnitKind.AppendPrependN
             or UnitKind.Concat2 => Source!.CheapCount,
-        UnitKind.ConcatN => Source!.IsRoot,
+        UnitKind.ConcatN => Source!.IsCollection,
         _ => false,
     };
+
+    public bool IsCollection => IsRoot || Kind == UnitKind.IListSkipTake;
 
     private bool IsRoot => Kind is UnitKind.ArrayRoot or UnitKind.ListRoot;
 
@@ -59,11 +61,12 @@ public sealed class UnitState
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    // Enumerable.Append and Prepend wrap whatever class they get, unless it is their own.
+    // Enumerable.Append, Prepend and Concat wrap whatever class they get, unless it is their own.
     internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op) ?? op switch
     {
         OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(this, true)),
         OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperOver(this, false)),
+        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(this)),
         _ => null,
     };
 

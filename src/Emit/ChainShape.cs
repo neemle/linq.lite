@@ -61,22 +61,25 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // The links before the first item or operand, as a chain of their own with the given terminal.
-    public ChainShape Leaf(TerminalKind terminal)
+    // The first links as a chain of their own with the given terminal; indices and names stay as they are.
+    public ChainShape Before(int end, TerminalKind terminal)
     {
         var copy = (ChainShape)MemberwiseClone();
-        var last = ElementText(FirstWrapper);
+        var result = TerminalForms.ResultType(terminal, ElementText(end));
         copy.Plan = Plan with
         {
-            Stages = [.. Plan.Stages.Take(FirstWrapper)],
+            Stages = [.. Plan.Stages.Take(end)],
             Terminal = Plan.Terminal.Kind == terminal
                 ? Plan.Terminal
-                : Plan.Terminal with { Kind = terminal, ResultType = TerminalForms.ResultType(terminal, last) },
+                : Plan.Terminal with { Kind = terminal, ResultType = result },
         };
         copy.StageCount = -1;
         copy.State = copy.Folded(copy.Kept());
         return copy;
     }
+
+    public UnitState StateAt(int end) => Before(end, Plan.Terminal.Kind).Kept()
+        .Aggregate(UnitTable.Start(Plan.Root), (state, op) => state.Next(op)!);
 
     private IEnumerable<OperatorKind> Kept() => Enumerable.Range(0, Plan.Stages.Length)
         .Where(stage => !Counted(stage) || Groups.Any(group => group.Links.Contains(stage)))
@@ -101,6 +104,8 @@ internal sealed class ChainShape
         stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
 
     public bool Wraps => FirstWrapper >= 0;
+
+    public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
     // From the first item or operand on, a source that is no carrier is System.Linq's own.
     public bool LeavesAtTheLink => Wraps

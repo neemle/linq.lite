@@ -43,7 +43,7 @@ internal static class TableStates
         .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
-        .. Sources.SelectMany(Items),
+        .. Sources.SelectMany(source => Items(source).Concat(Operands(source))),
     ];
 
     // The iterator sources a wrapper is tabled over: one of each class it tells apart.

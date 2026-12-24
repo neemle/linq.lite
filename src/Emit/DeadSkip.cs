@@ -16,6 +16,10 @@ internal static class DeadSkip
     public static CsExpression Length(ChainShape shape) =>
         Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
 
+    public static CsExpression RootLength(ChainShape shape) => shape.DeadSkips.Splits
+        ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.List ? "Count" : "Length")
+        : WrappedTerminal.Length(shape);
+
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)

@@ -30,7 +30,10 @@ internal static class ListBuilderType
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
         container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
         container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
-        yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
+        var kind = shape.Plan.Terminal.Kind;
+        var behind = shape.Wraps && WrappedToList.Tail(shape).Count > 0;
+        yield return Builder(container, behind ? ListBuilderMembers.ToListWithRoom : Finishes[kind])
+            .End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> InlineStruct(

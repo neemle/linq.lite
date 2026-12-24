@@ -7,12 +7,9 @@ internal sealed class AppendPrependRule : IUnitRule
         ? "AppendPrepend1Iterator"
         : "AppendPrependN";
 
-    public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
-    {
-        OperatorKind.Append or OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperNOver(state.Source!)),
-        OperatorKind.Concat when state.HoldsOnlyCollections => new UnitEdge(UnitTable.ConcatOver(state)),
-        _ => null,
-    };
+    public UnitEdge? Next(UnitState state, OperatorKind op) => op is OperatorKind.Append or OperatorKind.Prepend
+        ? new UnitEdge(UnitTable.WrapperNOver(state.Source!))
+        : null;
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => EmissionWalks.Wrapped(state, terminal);
 }

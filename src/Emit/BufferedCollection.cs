@@ -16,7 +16,10 @@ internal static class BufferedCollection
         : shape.Cut > 0;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Over(shape, builder => Walked(shape, builder), exit);
+        Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
+
+    private static CsExpression Collected(ChainShape shape, CsExpression builder) =>
+        builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
     {
@@ -29,15 +32,14 @@ internal static class BufferedCollection
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
         Func<CsExpression, IEnumerable<CsStatement>> filled,
-        TerminalExit exit)
+        Func<CsExpression, IEnumerable<CsStatement>> finished)
     {
         var element = shape.Element(shape.TerminalIndex);
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
         yield return Cs.Var(Builder, create.Call(Cs.Id(Scratch)));
-        var collected = builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
-        CsStatement[] guarded = [.. filled(builder), .. exit.Answer(collected)];
+        CsStatement[] guarded = [.. filled(builder), .. finished(builder)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));
     }
