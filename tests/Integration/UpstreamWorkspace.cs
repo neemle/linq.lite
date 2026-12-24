@@ -27,6 +27,15 @@ internal sealed class UpstreamWorkspace : IDisposable
         </Project>
         """;
 
+    private const string Report = """
+        {"runs":[{"results":[{"ruleId":"LQL0003","properties":{"customProperties":{
+        "Chains":"10","Intercepted":"4","Refused":"6","Reason.NoTerminal":"5","Reason.QuerySyntax":"1"}}}]}]}
+        """;
+
+    private const string ReportProperty = "-p:UpstreamReport=";
+
+    private static readonly string PackageProject = Path.Join("src", "Package", "Package.csproj");
+
     private readonly string folder = Directory.CreateTempSubdirectory("linqlite-upstream-").FullName;
 
     private readonly StringWriter output = new();
@@ -34,10 +43,13 @@ internal sealed class UpstreamWorkspace : IDisposable
     public UpstreamWorkspace()
     {
         Directory.CreateDirectory(Path.Join(Root, "artifacts"));
-        foreach (var name in new[] { "global.json", "Directory.Packages.props" })
+        Directory.CreateDirectory(Path.Join(Root, "src", "Package"));
+        foreach (var name in new[] { "global.json", "Directory.Packages.props", PackageProject })
         {
             File.Copy(Path.Join(RepoRoot.Find(), name), Path.Join(Root, name));
         }
+
+        File.WriteAllText(Package, "");
     }
 
     public string Root => Path.Join(folder, "repository");
@@ -47,6 +59,10 @@ internal sealed class UpstreamWorkspace : IDisposable
     public string Given => Path.Join(folder, "given");
 
     public string Glue => Path.Join(Work, "glue");
+
+    public string Package => Path.Join(Root, "artifacts", UpstreamPackageFile.Expected(Root));
+
+    public string PackageVersion => UpstreamPackageFile.Version(Root)!;
 
     public string Output => output.ToString();
 
@@ -72,6 +88,11 @@ internal sealed class UpstreamWorkspace : IDisposable
         return UpstreamLinqCommand.Execute(args, Root, context, Step);
     }
 
+    public void WriteReport()
+    {
+        Write(Path.Join(Work, "on", "report.sarif"), Report);
+    }
+
     public void Dispose()
     {
         output.Dispose();
@@ -92,6 +113,11 @@ internal sealed class UpstreamWorkspace : IDisposable
 
     private ProcessResult Default(UpstreamStep step)
     {
+        if (step.Arguments.Any(argument => argument.StartsWith(ReportProperty, StringComparison.Ordinal)))
+        {
+            WriteReport();
+        }
+
         if (step.Arguments[0] == "clone")
         {
             WriteTree(Work);

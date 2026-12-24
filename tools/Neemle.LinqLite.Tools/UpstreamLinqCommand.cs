@@ -28,8 +28,9 @@ internal sealed class UpstreamLinqCommand : ICommand
             return Refuse(context, problem);
         }
 
-        Prepare(profile, root, Path.GetFullPath(args[1]), context, run);
-        return 0;
+        return UpstreamPackageFile.Version(root) is { } package
+            ? new UpstreamMeasure(profile, root, Path.GetFullPath(args[1]), context, run).Run(package)
+            : Refuse(context, $"artifacts must hold exactly one nupkg, {UpstreamPackageFile.Expected(root)}");
     }
 
     public int Run(string[] args)
@@ -41,27 +42,5 @@ internal sealed class UpstreamLinqCommand : ICommand
     {
         context.Output.WriteLine($"upstream-linq: {message}");
         return 2;
-    }
-
-    private static UpstreamTree Prepare(
-        UpstreamProfile profile,
-        string root,
-        string work,
-        ToolContext context,
-        Func<UpstreamStep, ProcessResult> run)
-    {
-        Directory.CreateDirectory(work);
-        var folder = context.Variable(UpstreamFetch.FolderVariable);
-        var tree = new UpstreamFetch(profile.Branch, work, run).Tree(folder);
-        context.Output.WriteLine($"dotnet/runtime {profile.Branch}: {tree.RuntimeSha}");
-        context.Output.WriteLine($"dotnet/arcade {profile.Branch}: {tree.ArcadeSha}");
-        var compile = UpstreamCompileList.Read(tree.Runtime);
-        foreach (var item in compile.Skipped)
-        {
-            context.Output.WriteLine($"glue: skipped {UpstreamText.OneLine(item)}");
-        }
-
-        UpstreamGlue.Write(root, work, tree.Arcade, UpstreamPackages.For(profile, root), compile);
-        return tree;
     }
 }

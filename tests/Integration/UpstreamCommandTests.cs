@@ -59,7 +59,7 @@ public sealed class UpstreamCommandTests : IDisposable
     public void AWorkDirectoryInsideTheRepositoryIsRefused(string inside)
     {
         Refused(workspace.Run(["main", Path.Join(workspace.Root, inside)]), "inside the repository");
-        Assert.Equal(3, Directory.EnumerateFileSystemEntries(workspace.Root).Count());
+        Assert.Equal(4, Directory.EnumerateFileSystemEntries(workspace.Root).Count());
     }
 
     [Fact]
