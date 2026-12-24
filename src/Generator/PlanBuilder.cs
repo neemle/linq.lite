@@ -21,7 +21,7 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
-        if (ChainLimit.IsExceededBy(walk))
+        if (ChainLimit.IsExceededBy(model, walk, cancellationToken))
         {
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }

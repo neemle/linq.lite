@@ -17,7 +17,7 @@ public sealed class ChainLimitTests
     [Theory]
     [InlineData("-p:ReportOn=true")]
     [InlineData("-p:ReportOn=false")]
-    public void WithWarningsAsErrorsTheBuildFailsOnTheLimitWarningOfEveryLongerChainAndOnNothingElse(string report)
+    public void WithWarningsAsErrorsTheBuildFailsOnTheLimitWarningOfLongerGenericChainsAndOnNothingElse(string report)
     {
         var program = ChainLimitPrograms.Matrix();
 
@@ -91,9 +91,8 @@ public sealed class ChainLimitTests
         .Where(d => d.Id == ReportDescriptors.ChainTooLongId).Select(d => d.Line).Order();
 
     private static IEnumerable<int> OverLines(string program) => Enumerable.Range(0, ChainLimitPrograms.Sites.Count)
-        .Where(site => ChainLimitPrograms.Sites[site].Calls > ChainLimit.CallsBeforeTheLast)
+        .Where(site => ChainLimitPrograms.Sites[site].IsOver)
         .Select(site => ChainLimitPrograms.LineOf(program, site))
-        .Concat(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Over))
         .Order();
 
     private static void AssertListed(string program, IReadOnlyList<BuildDiagnostic> log)
@@ -103,12 +102,8 @@ public sealed class ChainLimitTests
             AssertEntry(log, ChainLimitPrograms.LineOf(program, site), Expected(ChainLimitPrograms.Sites[site]));
         }
 
-        foreach (var line in ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Over))
-        {
-            AssertEntry(log, line, RefusalReason.ChainTooLong);
-        }
-
-        AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Within).Single(), null);
+        Assert.All(
+            ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Within), line => AssertEntry(log, line, null));
         AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Query).Single(),
             RefusalReason.QuerySyntax);
         Assert.DoesNotContain(log, d => ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Unlisted)
@@ -117,7 +112,7 @@ public sealed class ChainLimitTests
 
     private static RefusalReason? Expected(ChainLimitSite site) => site switch
     {
-        { Calls: > ChainLimit.CallsBeforeTheLast } => RefusalReason.ChainTooLong,
+        { IsOver: true } => RefusalReason.ChainTooLong,
         { Shape.End: ChainLimitEnd.NoTerminal } => RefusalReason.NoTerminal,
         { Shape.End: ChainLimitEnd.OutsideTable } => RefusalReason.LinkOutsideUnitTable,
         _ => null,

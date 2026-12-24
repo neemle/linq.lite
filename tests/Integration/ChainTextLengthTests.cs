@@ -38,6 +38,19 @@ public sealed class ChainTextLengthTests
     }
 
     [Fact]
+    public void TheTextOfAGenericChainWithoutASelectGrowsWithItsLengthAndNotFaster()
+    {
+        int[] lengths =
+        [
+            .. new[] { Short, 2 * Short, 4 * Short }.Select(links => Emitter
+                .Emit(EmitterPlans.Generic(new string('W', links), TerminalKind.ToList)).Render().Length),
+        ];
+
+        var step = lengths[1] - lengths[0];
+        Assert.InRange(lengths[2] - lengths[1], 1.8 * step, 2.25 * step);
+    }
+
+    [Fact]
     public void ANullCheckOverManyCarriersCallsTheReleaseOfTheLastOne()
     {
         var document = Emitter.Emit(EmitterPlans.Build("WWWWWWWW", TerminalKind.CountPredicate)).Render();

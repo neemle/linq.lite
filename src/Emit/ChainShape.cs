@@ -169,11 +169,11 @@ internal sealed class ChainShape
 
     public int HolderLevel(int stage) => Carriers.Count == 0
         ? 1
-        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+        : Math.Clamp(Steps ? stage - FirstSelect + 1 : (stage / 2) + 1, 1, Carriers.Count);
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
-        : Objects.Last(carrier => carrier.FirstStage <= stage);
+        : Objects[HolderLevel(stage) - 1];
 
     public int StageCount { get; init; } = -1;
 
