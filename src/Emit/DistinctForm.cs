@@ -68,10 +68,13 @@ internal sealed class DistinctForm : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
+    // First passes a Select or a further Distinct by; Contains passes only further Distincts.
     private static bool Passes(ChainShape shape, int stage) =>
         (Passing.Contains(shape.Plan.Terminal.Kind)
-            && shape.Plan.Stages.Skip(stage + 1).All(link => link.Operator == OperatorKind.Select))
-        || (shape.Plan.Terminal.Kind == TerminalKind.Contains && stage == shape.Plan.Stages.Length - 1);
+            && shape.Plan.Stages.Skip(stage + 1).All(link =>
+                link.Operator is OperatorKind.Select or OperatorKind.Distinct))
+        || (shape.Plan.Terminal.Kind == TerminalKind.Contains
+            && shape.Plan.Stages.Skip(stage + 1).All(link => link.Operator == OperatorKind.Distinct));
 
     private static bool Collects(ChainShape shape, int stage) =>
         stage == shape.Plan.Stages.Length - 1 && Collecting.Contains(shape.Plan.Terminal.Kind);
