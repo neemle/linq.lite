@@ -8,6 +8,10 @@ internal static class CarriedPrograms
         using System.Collections.Generic;
         using System.Linq;
 
+        // The load context binds System.Linq once, in managed code that allocates, at the first method compiled that
+        // names it: inside a measured row, and not the same row in the two programs. So both bind it before any row.
+        _ = typeof(Enumerable);
+
         foreach (var n in new[] { 0, 1, 5, 5 })
         {
         @CALLS@
