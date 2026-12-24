@@ -496,7 +496,8 @@ internal sealed class ChainShape
     public bool AsksParts => Wraps && !Opened && !Segmented;
 
     // Over another collection type the one wrapper is walked, or answered by the calls its iterator makes.
-    public bool Segmented => Wraps && Upstream is null && Plan.Root is RootKind.Collection or RootKind.Listed;
+    public bool Segmented => Upstream is null && Plan.Root is RootKind.Collection or RootKind.Listed
+        && Plan.Stages.Any(stage => OperatorTraits.Joins(stage.Operator));
 
     public bool ShowsParts => RunsLambdas || TerminalForms.Builds(Plan.Terminal.Kind)
         || AlwaysShown.Contains(Plan.Terminal.Kind)
