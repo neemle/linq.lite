@@ -155,7 +155,7 @@ public sealed class ConsumerShapeTests
     }
 
     [Theory]
-    [InlineData("11", 2)]
+    [InlineData("11", 4)]
     [InlineData("10", 0)]
     public void AnOlderLanguageVersionKeepsOnSystemLinqWhatItCannotCompile(string version, int intercepted)
     {

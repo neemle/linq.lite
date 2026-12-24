@@ -27,7 +27,7 @@ internal static class StageBuilder
 
         method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             .Attribute(SiteBuilder.Inlined());
-        return method.Body([StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -63,6 +63,11 @@ internal static class StageBuilder
         var input = shape.ObjectOf(stage - 1);
         return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
+
+    // The type a later link finds its source to be when a generated link made it.
+    public static CsType InputType(ChainShape shape, int stage) => shape.Layered && stage > shape.FirstSelect
+        ? StepClass.Of(shape.SignatureText(stage))
+        : shape.ObjectOf(stage - 1).Carrier;
 
     private static IEnumerable<CsStatement> Statements(ChainShape shape, int stage, string argument)
     {

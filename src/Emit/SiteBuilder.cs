@@ -93,7 +93,7 @@ internal static class SiteBuilder
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
-        return method.Body([StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
     }
 
     private static IEnumerable<CsStatement> Handed(
@@ -144,22 +144,22 @@ internal static class SiteBuilder
         if (shape.OwnFrame)
         {
             var own = shape.AtSite(SlotCall(shape, site, SlotStripes.Put));
-            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location);
+            return TerminalBuilder.AddSiteTo(type, own, name, plan.Terminal.Location, Mode(shape, site));
         }
 
         var method = TerminalBuilder.Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
-        var guard = StandDown.Terminal(shape);
+        var guard = Mode(shape, site);
         if (!TerminalBuilder.TakesCarrier(shape))
         {
-            return method.Body(guard, Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
+            return method.Body([.. guard, Cs.Return(TerminalCall(shape, site, Cs.Id("source")))]).End();
         }
 
         var link = Cs.Id(TerminalBuilder.Link);
         return method.Body(
         [
-            guard,
+            .. guard,
             CarrierGiven("source", shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
             .. NoCarrier(shape),
         ]).End();
@@ -170,7 +170,12 @@ internal static class SiteBuilder
         : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 
-    private static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
+    private static CsStatement[] Mode(ChainShape shape, int site) =>
+    [
+        .. StandDown.Terminal(shape, shape.Carrier, (compact, carrier) => TerminalCall(compact, site, carrier)),
+    ];
+
+    public static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
     {
         var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
         return Cs.If(test, Cs.Body(Cs.Return(call)));

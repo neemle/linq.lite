@@ -28,16 +28,21 @@ internal static class ListBuilderType
         Finishes.ContainsKey(shape.Plan.Terminal.Kind) && shape.Plans.Any(plan =>
             BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList);
 
+    private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
+        && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!Uses(shape))
+        if (!Uses(shape) && !UsedCompact(shape))
         {
             yield break;
         }
 
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
-        container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
-        container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
+        var item = ListBuilderNames.Item;
+        var segment = Cs.Array(item, 1);
+        container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
+        container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.Wraps && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
         yield return Builder(container, (behind ? WithRoom : Finishes)[kind]).End().Build().Types[0];
@@ -72,6 +77,6 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Grow(type, item);
         type = finish(type, item);
         type = ListBuilderMembers.CopyTo(type, item);
-        return ListBuilderMembers.Dispose(type, item).End();
+        return ListBuilderMembers.Dispose(type).End();
     }
 }

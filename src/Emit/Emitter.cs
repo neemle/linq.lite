@@ -25,8 +25,6 @@ public static class Emitter
 
     public static FoldResult Check(ChainPlan plan) => PlanSupport.Evaluate(plan);
 
-    public static bool NeedsInlineArrays(ChainPlan plan) => ListBuilderType.Uses(ShapeOf(plan));
-
     public static CsDocument Emit(ChainPlan plan) => Emit([plan]);
 
     public static CsDocument Emit(IReadOnlyList<ChainPlan> sites)
@@ -105,7 +103,7 @@ public static class Emitter
             Scoped(
                 scope,
                 [
-                    StandDown.Declaration(),
+                    .. StandDown.Declarations(shape),
                     .. Types(shape),
                     .. SiteBuilder.Holders(shape, sites.Count),
                     .. SiteBuilder.Tags(sites.Count),
@@ -179,6 +177,8 @@ public static class Emitter
             type = StageBuilder.AddTo(type, shape, stage);
         }
 
-        return TerminalBuilder.AddTo(type, shape).End().Build().Types[0];
+        type = TerminalBuilder.AddTo(type, shape);
+        type = shape.SizeOptimised.Terminal is { } compact ? TerminalBuilder.AddTo(type, compact) : type;
+        return type.End().Build().Types[0];
     }
 }

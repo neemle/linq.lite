@@ -13,7 +13,7 @@ internal static class BufferedCollection
 
     public static bool Needed(ChainShape shape) => shape.Wraps
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
-        : shape.Cut > 0;
+        : shape.Compact || shape.Cut > 0;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
@@ -38,7 +38,7 @@ internal static class BufferedCollection
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Var(Builder, create.Call(Cs.Id(Scratch)));
+        yield return Cs.Var(Builder, create.Call(ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch))));
         CsStatement[] guarded = [.. filled(builder), .. finished(builder)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));
