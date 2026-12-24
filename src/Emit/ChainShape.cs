@@ -175,6 +175,8 @@ internal sealed class ChainShape
 
     public ChainShape AtTheTerminal => _terminal ?? this;
 
+    public bool NamesItsCarrier => Arguments is not null || _terminal is not null;
+
     public IReadOnlyList<string>? Implemented { get; init; }
 
     public IReadOnlyList<string>? Signatures { get; init; }

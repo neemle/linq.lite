@@ -38,7 +38,10 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
         return [.. open, .. carried];
     }
 
-    public bool AreBound() => TypeSupport.AreBound(_types);
+    public bool AreBound() => TypeSupport.AreBound(_types) && !HidesAParameter();
+
+    private bool HidesAParameter() =>
+        Parameters().GroupBy(parameter => parameter.Name).Any(sameName => sameName.Skip(1).Any());
 
     private ITypeSymbol Written(ITypeSymbol type)
     {

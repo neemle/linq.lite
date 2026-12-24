@@ -55,11 +55,6 @@ internal static class GenericLayout
         return upstream is null && !pulled && NamesTheCarrier(plan) ? Named(plan, part) : Selected(part, plan);
     }
 
-    public static bool ThroughInterface(ChainPlan plan) =>
-        plan.TypeParameters.Length > 0
-        && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
-        && !NamesTheCarrier(plan);
-
     private static bool Carries(ChainPlan plan) => plan.TypeParameters.Any(parameter => parameter.Carried);
 
     private static bool NamesTheCarrier(ChainPlan plan) => Carries(plan)
