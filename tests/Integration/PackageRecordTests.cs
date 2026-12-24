@@ -54,7 +54,7 @@ public sealed class PackageRecordTests(PackedPackage package) : IDisposable
         var (exit, error) = Record(nupkg);
 
         Assert.Equal(1, exit);
-        Assert.Contains("analyzers/dotnet/cs/Stray.Library.dll", error);
+        Assert.Contains("analyzers/dotnet/cs/Stray.Library.dll".Safe(), error);
         Assert.False(File.Exists(nupkg + ".sha256"), "a refused package must leave no record");
     }
 
