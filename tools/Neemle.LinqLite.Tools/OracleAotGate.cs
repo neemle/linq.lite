@@ -28,11 +28,14 @@ internal static class OracleAotGate
         }
 
         Check(sets, OracleGateChecks.Files);
+        Check(sets, set => set.All.SelectMany(OracleShardCoverage.Label).ToList());
         Check(sets, OracleGateChecks.Agreement);
         Check(sets, OracleGateChecks.Lines);
         Check(sets, OracleGateChecks.Equality);
         Check(sets, OracleGateChecks.Il);
-        OracleShardSums.Require(input.WholeGen, sets.Select(s => s.JitOn).ToList());
+        var jit = sets.Select(s => s.JitOn).ToList();
+        OracleShardSums.Require(input.WholeGen, jit);
+        OracleShardCoverage.Require(jit, OracleRecordIds.Whole(input));
         publish(Summary(input.Channel, sets));
     }
 

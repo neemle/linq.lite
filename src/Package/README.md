@@ -1,6 +1,6 @@
 # Neemle.LinqLite
 
-A build-time source generator that runs System.Linq chains without allocations. The package has no runtime library: there is no lib folder. The generator, its Emit assembly and Neemle.CSharpComposer.dll are in analyzers/dotnet/cs, and buildTransitive/Neemle.LinqLite.props adds the generated namespace Neemle.LinqLite.Generated to InterceptorsNamespaces.
+A build-time source generator that runs System.Linq chains without allocations. The package has no runtime library: there is no lib folder. The generator, its Emit assembly and Neemle.CSharpComposer.dll are in analyzers/dotnet/cs, and buildTransitive/Neemle.LinqLite.targets adds the generated namespace Neemle.LinqLite.Generated to InterceptorsNamespaces.
 
 Properties, readable by the compiler: LinqLiteEnabled (default true) turns the generator on, LinqLiteEmbedded (default false) is set by a host that embeds the emitter, so that this package stands down.
 

@@ -158,6 +158,7 @@ internal sealed class OracleArtifactFixture : IDisposable
         if (kind == "oracle-jit")
         {
             File.WriteAllText(Path.Join(folder, "report.sarif"), "{}\n");
+            File.WriteAllText(Path.Join(folder, "output-off.txt"), string.Join('\n', Lines) + "\n");
         }
         else
         {

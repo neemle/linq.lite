@@ -34,6 +34,16 @@ public static class UnitTable
 
     private static readonly FlatRule Flat = new();
 
+    private static readonly WindowRule Window = new();
+
+    private static readonly SelectWindowRule SelectWindow = new();
+
+    private static readonly EnumerableWhereRule Enumerable = new();
+
+    private static readonly AppendPrepend1Rule Wrapper = new();
+
+    private static readonly SkipTakeRule SkipTake = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -41,12 +51,53 @@ public static class UnitTable
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
+    internal static UnitState WindowOver(UnitState root) => Interner.Intern(UnitKind.IListSkipTake, Window, root);
+
+    internal static UnitState SelectWindowOver(UnitState root) =>
+        Interner.Intern(UnitKind.IListSkipTakeSelect, SelectWindow, root);
+
+    internal static UnitState WhereOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhere, Enumerable, source);
+
+    internal static UnitState WhereSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
+
+    internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+
+    internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
+        Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
+
+    // Where a generic chain with an item fails: at the item's link, or at an earlier one that the table refuses.
+    public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
+    {
+        var links = stages.ToList();
+        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        if (item < 0)
+        {
+            return null;
+        }
+
+        var state = Start(root);
+        for (var index = 0; index < item; index++)
+        {
+            if (state.Next(links[index].Operator) is not { } next)
+            {
+                return index;
+            }
+
+            state = next;
+        }
+
+        return item;
+    }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {

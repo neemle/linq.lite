@@ -7,4 +7,5 @@ public enum WalkForm
     Index,
     Enumerator,
     CountOnly,
+    LiveIndex,
 }

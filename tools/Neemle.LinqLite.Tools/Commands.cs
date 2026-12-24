@@ -24,6 +24,7 @@ internal static class Commands
         new ComplexityCommand(),
         new LayoutCommand(),
         new DockerBuildCommand(),
+        new PackageRecordCommand(),
     ];
 
     public static int Run(string[] args)

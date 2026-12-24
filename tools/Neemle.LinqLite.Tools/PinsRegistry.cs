@@ -71,7 +71,8 @@ internal sealed class PinsRegistry(HttpClient http)
 
     private (List<string> Names, string? Link) ReadPage(Uri page)
     {
-        using var response = http.Send(new HttpRequestMessage(HttpMethod.Get, page));
+        using var request = new HttpRequestMessage(HttpMethod.Get, page);
+        using var response = http.Send(request);
         response.EnsureSuccessStatusCode();
         using var document = JsonDocument.Parse(response.Content.ReadAsStream());
         var tags = document.RootElement.GetProperty("tags");

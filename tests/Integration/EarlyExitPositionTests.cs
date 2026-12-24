@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -36,13 +37,55 @@ public sealed class EarlyExitPositionTests
 
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
+    // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
+    // state, not the refused family's.
+    private static string CountOf(string id)
+    {
+        var parts = id.Split('.');
+        parts[^2] = "Count";
+        var sibling = string.Join('.', parts);
+        return OracleRecords.Off.ContainsKey(sibling) || Accepted(parts) is not { } state
+            ? sibling
+            : state.Name + ".Count." + parts[^1];
+    }
+
+    private static UnitState? Accepted(string[] parts)
+    {
+        UnitState? state = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        foreach (var link in parts[2..^2])
+        {
+            state = Enum.TryParse<OperatorKind>(link, out var op) ? state?.Next(op) : null;
+        }
+
+        return state?.Answer(TerminalKind.Count) is null ? null : state;
+    }
+
+    private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
+        .Where(WrapperShapes.Adds)
+        .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
+
+    // An item before a Where or a Select is an element the lambda sees over an empty source too.
+    private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
+        .SkipWhile(link => link is not ("Append" or "Prepend"))
+        .Any(link => link is "Where" or "Select");
+
+    private static string[] OverNothing(Record record)
+    {
+        if (!Adds(record))
+        {
+            return record.Outcomes;
+        }
+
+        var lengths = OracleRecords.Off[CountOf(record.Id)].Split('\t')[1].Split('|');
+        Assert.Equal(record.Outcomes.Length, lengths.Length);
+        return [.. record.Outcomes.Where((_, tuple) => lengths[tuple] == "0")];
+    }
+
     private static IEnumerable<(Record Record, string Counted)> Counted(IEnumerable<Record> records)
     {
         foreach (var record in records)
         {
-            var parts = record.Id.Split('.');
-            parts[^2] = "Count";
-            if (OracleRecords.Off.TryGetValue(string.Join('.', parts), out var counted))
+            if (OracleRecords.Off.TryGetValue(CountOf(record.Id), out var counted))
             {
                 yield return (record, counted.Split('\t')[1].Split('|')[0]);
             }
@@ -82,12 +125,17 @@ public sealed class EarlyExitPositionTests
     [Fact]
     public void AnEmptySourceCallsNoLambdaAndFailsOnlyInFirst()
     {
-        var empty = Exiting().Where(record => record.Entry == "n0").ToList();
+        var empty = Exiting()
+            .Where(record => record.Entry == "n0" && !HandsAnItemToALambda(record))
+            .Select(record => (Record: record, Outcomes: OverNothing(record)))
+            .Where(pair => pair.Outcomes.Length > 0)
+            .ToList();
 
         Assert.NotEmpty(empty);
-        Assert.All(empty, record => Assert.Equal(string.Empty, record.Calls));
-        Assert.All(empty, record => Assert.All(
-            record.Outcomes,
-            outcome => Assert.Equal(record.Terminal == "First", outcome == Invalid)));
+        Assert.Contains(empty, pair => Adds(pair.Record) && pair.Record.Terminal == "First");
+        Assert.All(empty, pair => Assert.Equal(string.Empty, pair.Record.Calls));
+        Assert.All(empty, pair => Assert.All(
+            pair.Outcomes,
+            outcome => Assert.Equal(pair.Record.Terminal == "First", outcome == Invalid)));
     }
 }

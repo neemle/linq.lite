@@ -10,30 +10,22 @@ internal static class SmallStackBuild
 
     public static (int ExitCode, string Log) Run(string program, bool generatorsOn)
     {
-        var path = Path.GetTempFileName();
-        try
+        var assembly = typeof(SmallStackBuild).Assembly.Location;
+        var start = new ProcessStartInfo("dotnet", [assembly, Request, generatorsOn ? "on" : "off"])
         {
-            File.WriteAllText(path, program);
-            var assembly = typeof(SmallStackBuild).Assembly.Location;
-            var start = new ProcessStartInfo(
-                Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
-                [assembly, Request, path, generatorsOn ? "on" : "off"])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            start.Environment["DOTNET_STARTUP_HOOKS"] = assembly;
-            using var child = Process.Start(start)!;
-            var output = child.StandardOutput.ReadToEndAsync();
-            var error = child.StandardError.ReadToEnd();
-            child.WaitForExit();
-            var log = output.Result + error;
-            return (child.ExitCode, log[..Math.Min(log.Length, 4000)]);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.Environment["DOTNET_STARTUP_HOOKS"] = assembly;
+        using var child = Process.Start(start)!;
+        var output = child.StandardOutput.ReadToEndAsync();
+        var error = child.StandardError.ReadToEndAsync();
+        child.StandardInput.Write(program);
+        child.StandardInput.Close();
+        child.WaitForExit();
+        var log = output.Result + error.Result;
+        return (child.ExitCode, log[..Math.Min(log.Length, 4000)]);
     }
 
     public static void RunIfRequested(string[] arguments)
@@ -44,12 +36,12 @@ internal static class SmallStackBuild
             return;
         }
 
-        var source = File.ReadAllText(arguments[at + 1]);
+        var source = Console.In.ReadToEnd();
         var exitCode = 1;
         var thread = new Thread(
             () =>
             {
-                var errors = Harness.Build(source, arguments[at + 2] == "on");
+                var errors = Harness.Build(source, arguments[at + 1] == "on");
                 foreach (var error in errors)
                 {
                     Console.WriteLine(error);

@@ -5,6 +5,8 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class OraclePlacement
 {
+    private const int MaxShards = 256;
+
     public static (IReadOnlyList<IReadOnlyList<LoadedArtifact>> Shards, IReadOnlyList<string> Problems) Place(
         IReadOnlyList<LoadedArtifact> found,
         OracleGateInput input,
@@ -29,7 +31,10 @@ internal static class OraclePlacement
     private static ShardSpec ShardOf(LoadedArtifact artifact)
     {
         var text = artifact.Fact(OracleArtifacts.ShardFact);
-        return text is null ? OracleShardLine.Whole : ShardSpec.Parse(text);
+        var shard = text is null ? OracleShardLine.Whole : ShardSpec.Parse(text);
+        return shard.Count <= MaxShards
+            ? shard
+            : throw new ToolFailure($"'{text}' declares more than {MaxShards} shards, the jobs of one matrix");
     }
 
     private static bool Accepted(

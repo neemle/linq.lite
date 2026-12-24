@@ -12,7 +12,7 @@ internal static class BufferedCollection
 
     public static bool Needed(ChainShape shape) => shape.Cut > 0;
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var element = shape.Element(shape.TerminalIndex);
         var builder = Cs.Id(Builder);
@@ -22,11 +22,9 @@ internal static class BufferedCollection
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
-        var guarded = new List<CsStatement>(FusedLoop.Over(shape, body))
-        {
-            Cs.Return(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call()),
-        };
+        var collected = builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
+        CsStatement[] guarded = [.. FusedLoop.Over(shape, body), .. exit.Answer(collected)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
-        yield return Cs.Try(Cs.Body([.. guarded]), null, Cs.Body(disposed));
+        yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));
     }
 }

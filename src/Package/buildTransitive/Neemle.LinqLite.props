@@ -2,10 +2,11 @@
   <PropertyGroup>
     <LinqLiteEnabled Condition="'$(LinqLiteEnabled)' == ''">true</LinqLiteEnabled>
     <LinqLiteEmbedded Condition="'$(LinqLiteEmbedded)' == ''">false</LinqLiteEmbedded>
-    <InterceptorsNamespaces Condition="'$(LinqLiteEnabled)' == 'true'">$(InterceptorsNamespaces);Neemle.LinqLite.Generated</InterceptorsNamespaces>
   </PropertyGroup>
   <ItemGroup>
     <CompilerVisibleProperty Include="LinqLiteEnabled" />
     <CompilerVisibleProperty Include="LinqLiteEmbedded" />
+    <CompilerVisibleProperty Include="TargetFrameworkIdentifier" />
+    <CompilerVisibleProperty Include="TargetFrameworkVersion" />
   </ItemGroup>
 </Project>

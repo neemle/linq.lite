@@ -90,10 +90,10 @@ public sealed class BuildPropertyTests
     }
 
     [Fact]
-    public void GeneratedNamespaceIsTheOneConstantAndTheSameStringAsInThePropsFile()
+    public void GeneratedNamespaceIsTheOneConstantAndTheSameStringAsInThePackageTargetsFile()
     {
-        var props = XDocument.Load(PropsPath());
-        var namespaces = props.Descendants("InterceptorsNamespaces").Single().Value.Split(';');
+        var targets = XDocument.Load(PackageBuildFile("targets"));
+        var namespaces = targets.Descendants("InterceptorsNamespaces").Single().Value.Split(';');
 
         Assert.Equal("Neemle.LinqLite.Generated", Emitter.GeneratedNamespace);
         Assert.Equal(Emitter.GeneratedNamespace, namespaces[^1]);
@@ -104,7 +104,8 @@ public sealed class BuildPropertyTests
     [Fact]
     public void PropsFileMakesBothPropertiesVisibleToTheCompilerWithTheDocumentedDefaults()
     {
-        var props = XDocument.Load(PropsPath());
+        var props = XDocument.Load(PackageBuildFile("props"));
+        var targets = XDocument.Load(PackageBuildFile("targets"));
         var visible = props.Descendants("CompilerVisibleProperty").Select(e => (string?)e.Attribute("Include"))
             .ToList();
         var enabled = props.Descendants("LinqLiteEnabled").Single();
@@ -115,9 +116,10 @@ public sealed class BuildPropertyTests
         Assert.Equal("true", enabled.Value);
         Assert.Equal("false", embedded.Value);
         Assert.Equal("'$(LinqLiteEnabled)' == 'true'",
-            (string?)props.Descendants("InterceptorsNamespaces").Single().Attribute("Condition"));
+            (string?)targets.Descendants("InterceptorsNamespaces").Single().Attribute("Condition"));
+        Assert.Empty(props.Descendants("InterceptorsNamespaces"));
     }
 
-    private static string PropsPath() => Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive",
-        "Neemle.LinqLite.props");
+    private static string PackageBuildFile(string extension) =>
+        Path.Join(RepoRoot.Find(), "src", "Package", "buildTransitive", "Neemle.LinqLite." + extension);
 }

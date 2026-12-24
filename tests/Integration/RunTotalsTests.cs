@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class RunTotalsTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "totals-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "totals-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void TheCountersOfTheAssemblyElementOfARunnerResultAreRead()
@@ -63,7 +63,7 @@ public sealed class RunTotalsTests : IDisposable
     private string Write(string xml)
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".xml");
+        var path = Path.Join(directory, Guid.NewGuid().ToString("N") + ".xml");
         File.WriteAllText(path, xml);
         return path;
     }

@@ -10,7 +10,7 @@ public sealed class UnitsTableScriptTests : IDisposable
     private const string Alpha = "| AlphaIterator | Alpha | mirrored | - | GetCount |\n";
     private const string Beta = "| BetaIterator | not mirrored | not mirrored | because | none |\n";
 
-    private readonly string root = Path.Combine(Path.GetTempPath(), "units-table-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Join(Path.GetTempPath(), "units-table-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void ATableWithOneRowPerUpstreamClassPasses()
@@ -90,7 +90,7 @@ public sealed class UnitsTableScriptTests : IDisposable
     {
         WriteUpstream("main", "AlphaIterator", "BetaIterator");
         File.AppendAllText(
-            Path.Combine(root, "upstream", "main", "Where.cs"),
+            Path.Join(root, "upstream", "main", "Where.cs"),
             "/// class GhostIterator\n// private sealed class GhostIterator\nwhere T : class\n");
 
         var (exit, _) = Run(Header + Alpha + Beta);
@@ -113,25 +113,25 @@ public sealed class UnitsTableScriptTests : IDisposable
 
     private void WriteUpstream(string branch, params string[] classes)
     {
-        var folder = Path.Combine(root, "upstream", branch);
+        var folder = Path.Join(root, "upstream", branch);
         Directory.CreateDirectory(folder);
         var body = string.Concat(classes.Select(name => "        private sealed partial class " + name + "<T>\n"));
         File.WriteAllText(
-            Path.Combine(folder, "Where.cs"),
+            Path.Join(folder, "Where.cs"),
             "namespace System.Linq\n{\n    public static partial class Enumerable\n    {\n" + body + "    }\n}\n");
     }
 
     private (int Exit, string Text) Run(string document)
     {
-        var doc = Path.Combine(root, "units.md");
+        var doc = Path.Join(root, "units.md");
         File.WriteAllText(doc, document);
         var start = new ProcessStartInfo("bash")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        start.ArgumentList.Add(Path.Combine(RepoRoot.Find(), "scripts", "check-units-table.sh"));
-        start.Environment["UPSTREAM_DIR"] = Path.Combine(root, "upstream");
+        start.ArgumentList.Add(Path.Join(RepoRoot.Find(), "scripts", "check-units-table.sh"));
+        start.Environment["UPSTREAM_DIR"] = Path.Join(root, "upstream");
         start.Environment["UNITS_DOC"] = doc;
         using var process = Process.Start(start)!;
         var error = process.StandardError.ReadToEndAsync();
