@@ -38,6 +38,10 @@ internal static class UnitRows
         { TerminalKind.Aggregate, TerminalEmission.FusedAggregate },
         { TerminalKind.AggregateSeed, TerminalEmission.FusedAggregateSeed },
         { TerminalKind.AggregateSelector, TerminalEmission.FusedAggregateSelector },
+        { TerminalKind.ToHashSet, TerminalEmission.FusedToHashSet },
+        { TerminalKind.ToDictionary, TerminalEmission.FusedToDictionary },
+        { TerminalKind.ToDictionaryElements, TerminalEmission.FusedToDictionary },
+        { TerminalKind.SequenceEqual, TerminalEmission.FusedSequenceEqual },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
@@ -90,6 +94,10 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.ToHashSet, WalkForm.Enumerator },
+        { TerminalKind.ToDictionary, WalkForm.Enumerator },
+        { TerminalKind.ToDictionaryElements, WalkForm.Enumerator },
+        { TerminalKind.SequenceEqual, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> WhereSelectWalks = new(WhereWalks)
@@ -127,6 +135,10 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.ToHashSet, WalkForm.Enumerator },
+        { TerminalKind.ToDictionary, WalkForm.Enumerator },
+        { TerminalKind.ToDictionaryElements, WalkForm.Enumerator },
+        { TerminalKind.SequenceEqual, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
@@ -159,6 +171,10 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.ToHashSet, WalkForm.Enumerator },
+        { TerminalKind.ToDictionary, WalkForm.Enumerator },
+        { TerminalKind.ToDictionaryElements, WalkForm.Enumerator },
+        { TerminalKind.SequenceEqual, WalkForm.Enumerator },
     };
 
     // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.

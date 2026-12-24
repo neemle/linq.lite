@@ -18,7 +18,7 @@ public sealed class DemoCoversWrappersTests
         var expected =
             from root in CorpusRoots.All
             let state = UnitTable.Start(root).Next(wrapper)!
-            from terminal in Enum.GetValues<TerminalKind>()
+            from terminal in TerminalForms.Tabled
             where state.Answer(terminal) is not null
             select (root == RootKind.List ? "list-" : string.Empty) + Named(wrapper.ToString()) + "-"
                 + Named(terminal.ToString());

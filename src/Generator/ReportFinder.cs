@@ -16,13 +16,23 @@ internal static class ReportFinder
         foreach (var tree in compilation.SyntaxTrees)
         {
             var model = compilation.GetSemanticModel(tree);
+            var intercepted = Severity(ReportDescriptors.InterceptedId);
+            var refused = Severity(ReportDescriptors.RefusedId);
+            var summary = Severity(ReportDescriptors.SummaryId);
             foreach (var entry in tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
                 .Where(IsCandidate)
                 .Select(node => Find(model, node, queries, cancellationToken))
                 .OfType<ChainReportEntry>())
             {
-                yield return entry;
+                yield return entry with
+                {
+                    Severity = entry.Outcome == ChainOutcome.Intercepted ? intercepted : refused,
+                    SummarySeverity = summary,
+                };
             }
+
+            ReportDiagnostic Severity(string id) =>
+                ReportSeverities.InTree(compilation, tree, id, cancellationToken);
         }
     }
 

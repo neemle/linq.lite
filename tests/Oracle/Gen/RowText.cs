@@ -7,7 +7,9 @@ internal static class RowText
 {
     public static string RowsName(string method) => "R" + method[1..];
 
-    public static bool Keeps(TerminalKind terminal) => terminal is TerminalKind.ToList or TerminalKind.ToArray;
+    public static bool Keeps(TerminalKind terminal) =>
+        terminal is TerminalKind.ToList or TerminalKind.ToArray or TerminalKind.ToHashSet
+        || TerminalForms.Keys(terminal);
 
     public static string Run(string name, ChainGroup group) =>
         ".. Trace.Both<" + ChainText.RootType(group.First) + ">(" + RowsName(name) + ", " + name + ")";

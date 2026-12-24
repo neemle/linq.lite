@@ -158,11 +158,24 @@ public static class EmissionRequirements
             TerminalEmission.ListedLastOrDefaultMatch,
             EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
         },
+        {
+            TerminalEmission.FusedReduce,
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
+        },
+        { TerminalEmission.FusedToHashSet, EmissionRequirement.None },
+        {
+            TerminalEmission.FusedSequenceEqual,
+            EmissionRequirement.FormArguments | EmissionRequirement.BoolResult
+        },
+        {
+            TerminalEmission.FusedToDictionary,
+            EmissionRequirement.FormArguments | EmissionRequirement.SteppedSelects
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
     [
-        (EmissionRequirement.PredicateArgument, plan => plan.Terminal.Arguments.Length == 1),
+        (EmissionRequirement.PredicateArgument, plan => TerminalForms.Applied(plan.Terminal).Count() == 1),
         (EmissionRequirement.IntResult, plan => IsInt(plan.Terminal.ResultType)),
         (EmissionRequirement.BoolResult, plan => IsBool(plan.Terminal.ResultType)),
         (EmissionRequirement.IntLastElement, plan => IsInt(LastElement(plan))),
@@ -171,6 +184,12 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
+        // Behind a Select at a generic site an open accumulator is stepped: over delegate links only.
+        (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
+            || AccumulatorTypes.AreClosed(plan)
+            || SteppedForm.Plain(plan)),
+        // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
+        (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan) || SteppedForm.Plain(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -180,7 +199,8 @@ public static class EmissionRequirements
         Of(emission) is { } flags && Tests.All(pair => !flags.HasFlag(pair.Flag) || pair.Test(plan));
 
     private static bool HasFormArguments(ChainPlan plan) =>
-        plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
+        plan.Terminal.Arguments.Length - (TerminalForms.Trailing(plan.Terminal) is null ? 0 : 1)
+            == TerminalForms.Declared(plan.Terminal);
 
     private static string LastElement(ChainPlan plan) =>
         plan.Terminal.SourceElement
@@ -190,7 +210,8 @@ public static class EmissionRequirements
         result == LastElement(plan) || result == LastElement(plan) + "?";
 
     private static bool IsIndex(EquatableArray<TerminalArgument> arguments) =>
-        arguments.Length == 1 && IsInt(arguments[0].TypeText);
+        arguments.Length == 1
+        && (IsInt(arguments[0].TypeText) || TerminalForms.IsIndexValue(arguments[0].TypeText));
 
     private static bool IsValue(EquatableArray<TerminalArgument> arguments, string last) =>
         arguments.Length == 1 && TypeText.RunTimeType(arguments[0].TypeText) == TypeText.RunTimeType(last);

@@ -14,7 +14,7 @@ internal static class RangeShapes
         [
             .. from root in CorpusRoots.All
                from operators in Sequences()
-               from terminal in Enum.GetValues<TerminalKind>()
+               from terminal in TerminalForms.Tabled
                from shape in new Shape(root, operators, terminal).OverOperands()
                where !known.Contains(shape.Key)
                select shape,

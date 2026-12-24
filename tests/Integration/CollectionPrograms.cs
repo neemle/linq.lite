@@ -135,7 +135,7 @@ internal static class CollectionPrograms
     private static List<(string Chain, TerminalKind Kind)> Sites(CollectionCase root) =>
     [
         .. from chain in Chains()
-           from kind in Enum.GetValues<TerminalKind>()
+           from kind in TerminalForms.Tabled
            where IsWritten(root, chain, kind)
            select (chain, kind),
     ];
@@ -167,7 +167,8 @@ internal static class CollectionPrograms
             text.Append(Link(chain[link], link));
         }
 
-        var argument = Argument(kind, chain.Length, Mapped(chain) ? "13" : root.Probe);
+        var argument = Argument(
+            kind, chain.Length, Mapped(chain) ? "13" : root.Probe, Mapped(chain) ? "int" : root.Element);
         var bound = chain.Length == 0 && Instance.Contains(kind) ? "<" + root.Element + ">" : string.Empty;
         return text + "." + TerminalForms.Method(kind) + bound + "(" + argument + ")";
     }
@@ -226,15 +227,19 @@ internal static class CollectionPrograms
         _ => OperatorKind.Skip,
     })];
 
-    private static string Argument(TerminalKind kind, int lambda, string probe) => TerminalForms.Argument(kind) switch
-    {
-        TerminalArgumentForm.Predicate => "x => H.P(" + lambda + ", x)",
-        TerminalArgumentForm.Index => "1",
-        TerminalArgumentForm.Value => probe,
-        TerminalArgumentForm.Fold => "(t, x) => H.F(" + lambda + ", t, x)",
-        TerminalArgumentForm.SeededFold => "100, (t, x) => H.G(" + lambda + ", t, x)",
-        TerminalArgumentForm.SelectedFold =>
-            "100, (t, x) => H.G(" + lambda + ", t, x), t => H.R(" + (lambda + 1) + ", t)",
-        _ => string.Empty,
-    };
+    private static string Argument(TerminalKind kind, int lambda, string probe, string element) =>
+        TerminalForms.Argument(kind) switch
+        {
+            TerminalArgumentForm.Predicate => "x => H.P(" + lambda + ", x)",
+            TerminalArgumentForm.Index => "1",
+            TerminalArgumentForm.Value => probe,
+            TerminalArgumentForm.Fold => "(t, x) => H.F(" + lambda + ", t, x)",
+            TerminalArgumentForm.SeededFold => "100, (t, x) => H.G(" + lambda + ", t, x)",
+            TerminalArgumentForm.SelectedFold =>
+                "100, (t, x) => H.G(" + lambda + ", t, x), t => H.R(" + (lambda + 1) + ", t)",
+            TerminalArgumentForm.KeySelector => "x => H.S(" + lambda + ", x)",
+            TerminalArgumentForm.ElementSelectors => "x => H.S(" + lambda + ", x), x => x",
+            TerminalArgumentForm.Second => "new " + element + "[] { " + probe + " }",
+            _ => string.Empty,
+        };
 }

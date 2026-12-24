@@ -391,7 +391,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.List, OperatorKind.Prepend)]
     public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var fold = UnitTable.Fold(root, [wrapper], terminal);
 
@@ -417,7 +417,7 @@ public sealed class WrapperUnitTests
         var joined = many.Next(OperatorKind.Concat)!;
         Assert.Equal(("Concat2[" + many.Name + "]", UnitTable.Start(root)), (joined.Name, joined.Root));
         Assert.All(
-            Enum.GetValues<TerminalKind>(),
+            TerminalForms.Tabled,
             terminal => Assert.NotNull(many.Answer(terminal)));
 
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })

@@ -8,13 +8,13 @@ namespace LinqLite.Emit;
 internal static class TerminalTest
 {
     public static IEnumerable<CsStatement> Refused(ChainShape shape, string current) =>
-        shape.Plan.Terminal.Arguments
+        TerminalForms.Applied(shape.Plan.Terminal)
             .Select(argument => Accepts(shape, argument, Cs.Id(current)))
             .Select(accepted => Cs.If(Cs.Unary(CsOperator.Not, accepted), Cs.Body(Cs.Continue())));
 
     // The same tests around an element that is in no loop.
     public static CsStatement[] Guarded(ChainShape shape, string current, CsStatement[] accepted) =>
-        shape.Plan.Terminal.Arguments.Reverse().Aggregate(
+        TerminalForms.Applied(shape.Plan.Terminal).Reverse().Aggregate(
             accepted,
             (inner, argument) => [Cs.If(Accepts(shape, argument, Cs.Id(current)), Cs.Body(inner))]);
 

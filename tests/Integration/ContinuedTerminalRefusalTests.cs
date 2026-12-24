@@ -30,8 +30,6 @@ public sealed class ContinuedTerminalRefusalTests
             "RootTypeNotSupported", "", "Where.Count" },
         { "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).First());", "TypeNotNameable", "",
             "Select.Select.First" },
-        { "Console.WriteLine(a.Where(x => T.P(x)).FirstOrDefault(-1).ToString());",
-            Outside, "FirstOrDefault", "Where.FirstOrDefault" },
         { "Console.WriteLine(a.First().ToString());", Outside, "First", "First" },
         { "Console.WriteLine(a.ToList().Count);", Outside, "ToList", "ToList" },
         { "Console.WriteLine(a.Where(x => T.P(x)).GetEnumerator().MoveNext());", "NoTerminal", "", "Where" },

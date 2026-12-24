@@ -13,18 +13,17 @@ internal static class ElementAtTerminal
             ? Indexed(shape, exit)
             : Counted(shape, exit);
 
-    public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
+    // The int the bodies read: the argument, or what a System.Index argument comes to.
+    public static string IndexName(ChainShape shape) => TerminalForms.CountsFromEnd(shape.Plan.Terminal)
+        ? IndexValueTerminal.Wanted
+        : shape.Plan.Terminal.Arguments[0].Name;
 
     public static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));
         var length = items.Member(shape.LengthMember);
-        var inside = Cs.Binary(CsOperator.LessThan, index, length);
-        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        var held = shape.Plan.Root == RootKind.Listed
-            ? Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length))
-            : Cs.Binary(CsOperator.AndAlso, positive, inside);
+        var held = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length));
         var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(value)));

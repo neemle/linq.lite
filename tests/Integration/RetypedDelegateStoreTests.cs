@@ -69,6 +69,33 @@ public sealed class RetypedDelegateStoreTests
         Assert.Equal(Harness.Classic(program).Output, generated.Output);
     }
 
+    [Theory]
+    [InlineData("SA")]
+    [InlineData("SP")]
+    [InlineData("WSA")]
+    public void AnAppendedValueIsNotReadThroughUnsafeAs(string chain)
+    {
+        var rereads = Nodes(EmitterPlans.Generic(chain, TerminalKind.Sum)).OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().StartsWith(Reread + "<", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(rereads, call => call.Expression.ToString() == Reread + "<int>");
+    }
+
+    [Fact]
+    public void AValueAppendedAtAGenericSiteCompilesAndAnswersAsSystemLinq() => Parity.Intercepted("""
+        using System;
+        using System.Linq;
+
+        int[] numbers = { 1, 2, 3 };
+        Console.WriteLine(Appended(numbers, x => x * 2));
+        Console.WriteLine(Appended(new[] { "a", "bb" }, x => x.Length));
+        Console.WriteLine(Prepended(numbers, x => x * 2));
+
+        static int Appended<T>(T[] source, Func<T, int> selector) => source.Select(selector).Append(5).Sum();
+
+        static int Prepended<T>(T[] source, Func<T, int> selector) => source.Select(selector).Prepend(5).Max();
+        """);
+
     private static List<Microsoft.CodeAnalysis.SyntaxNode> Nodes(ChainPlan plan) =>
     [
         .. CSharpSyntaxTree

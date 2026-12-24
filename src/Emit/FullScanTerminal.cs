@@ -44,17 +44,23 @@ internal static class FullScanTerminal
             : Selected(shape, cut..shape.Stages, Kept, Value, after);
         after.AddRange(exit.Answer(Cs.Id(last)));
         var answer = Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        var taken = Taken(shape, exit, open || mapsBeforeTheDispose);
         var scan = mapsBeforeTheDispose
             ? Answering(shape, cut, answer, exit)
             : SegmentWalk.Over(
                 shape,
                 cut,
                 false,
-                current => [.. TerminalTest.Refused(shape, current), .. Keeping(shape, current, open, exit)],
-                current => TerminalTest.Guarded(shape, current, Keeping(shape, current, open, exit)));
+                current => [.. TerminalTest.Refused(shape, current), .. Keeping(shape, current, open, exit, taken)],
+                current => TerminalTest.Guarded(shape, current, Keeping(shape, current, open, exit, taken)));
         foreach (var statement in scan)
         {
             yield return statement;
+        }
+
+        if (taken is not null)
+        {
+            yield return Cs.Statement(Cs.Assign(Cs.Id(Found), SkipTakeLoop.Any(taken)));
         }
 
         yield return answer;
@@ -160,15 +166,25 @@ internal static class FullScanTerminal
         var body = new List<CsStatement>();
         var current = FusedLoop.Between(shape, 0..cut, FusedLoop.Item, false, body);
         body.AddRange(TerminalTest.Refused(shape, current));
-        body.AddRange(Keeping(shape, current, false, exit));
+        body.AddRange(Keeping(shape, current, false, exit, null));
         return FusedLoop.Over(shape, body, ending: answer);
     }
 
-    private static CsStatement[] Keeping(ChainShape shape, string current, bool open, TerminalExit exit) =>
+    private static PartitionGroup? Taken(ChainShape shape, TerminalExit exit, bool mapped) =>
+        !mapped && exit.Second.Count == 0 && shape.Plan.Terminal.Arguments.Length == 0
+            ? SkipTakeLoop.Delivering(shape)
+            : null;
+
+    private static CsStatement[] Keeping(
+        ChainShape shape,
+        string current,
+        bool open,
+        TerminalExit exit,
+        PartitionGroup? taken) =>
     [
         .. exit.Second.Count > 0 ? new[] { Cs.If(Cs.Id(Found), Cs.Body([.. exit.Second])) } : [],
         Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))),
         .. open ? OpenCut.InTheScan(shape, Kept) : [],
-        Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))),
+        .. taken is null ? new[] { Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))) } : [],
     ];
 }

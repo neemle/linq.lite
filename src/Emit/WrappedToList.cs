@@ -66,13 +66,21 @@ internal static class WrappedToList
             .Concat(exit.Answer(list));
     }
 
-    public static List<CsStatement> Placed(ChainShape shape, int run, string current)
+    public static List<CsStatement> Placed(ChainShape shape, int run, string current) =>
+        [.. Stored(shape, run, current), Cs.Statement(Arithmetic.Next(Cs.Id(At)))];
+
+    private static List<CsStatement> Stored(ChainShape shape, int run, string current)
     {
         var place = NodeFactory.Index(Cs.Id(Span), Cs.Id(At));
+        if (shape.Stages == run + 1 && shape.IsDelegate(run)
+            && !OperatorTraits.Indexed(shape.Plan.Stages[run].Operator))
+        {
+            return [Cs.Statement(Cs.Assign(place, Cs.Id(shape.Local(run)).Call(Cs.Id(current))))];
+        }
+
         var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
         var value = FusedLoop.Between(shape, run..shape.Stages, current, false, body);
         body.Add(Cs.Statement(Cs.Assign(place, Cs.Id(value))));
-        body.Add(Cs.Statement(Arithmetic.Next(Cs.Id(At))));
         return body;
     }
 
@@ -82,13 +90,24 @@ internal static class WrappedToList
             .TakeWhile(segment => segment.Link is not null && !SegmentWalk.Passes(shape, segment))
             .Reverse()
             .ToList();
-        return tail.Any(segment => shape.IsSequence(segment.Link!.Value)) ? tail : [];
+        return tail.Any(segment => shape.IsSequence(segment.Link!.Value)) || FillsBehind(shape) ? tail : [];
     }
 
-    private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list) =>
-        segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
+    private static bool FillsBehind(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.ToArray
+        && shape.State?.Kind == UnitKind.AppendPrependN;
+
+    private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list)
+    {
+        if (WindowCopy.Wrapped(shape, segment))
+        {
+            var before = Segment.Of(shape.Plan).TakeWhile(one => one.Link is not null).Count();
+            return [WindowCopy.IntoList(shape, list, before)];
+        }
+
+        return segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
             : Walked(shape, segment, list);
+    }
 
     public static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
         SegmentWalk.Of(

@@ -15,6 +15,17 @@ public static class FormSignatures
     private static readonly Argument Accumulating =
         ("func", (last, accumulated, _) => Func(accumulated, last, accumulated), true);
 
+    private static readonly Argument Keying =
+        ("keySelector", (last, accumulated, _) => Func(last, accumulated), true);
+
+    private static readonly Argument Valuing = ("elementSelector", (last, _, selected) => Func(last, selected), true);
+
+    private static readonly Argument Selecting =
+        ("selector", (last, selected, _) => Func(last, selected), true);
+
+    private static readonly Argument Ordering =
+        ("comparer", (_, key, _) => Generic("IComparer", key) + "?", false);
+
     private static readonly Dictionary<TerminalArgumentForm, FormSignature> Rows = new()
     {
         { TerminalArgumentForm.None, Plain() },
@@ -33,11 +44,34 @@ public static class FormSignatures
                 ],
                 [Accumulated, Selected])
         },
+        { TerminalArgumentForm.Selector, Plain(Selecting) },
+        {
+            TerminalArgumentForm.Comparer,
+            Plain(("comparer", (last, _, _) => Generic("IComparer", last) + "?", false))
+        },
+        { TerminalArgumentForm.Key, new FormSignature([Keying], [Accumulated]) },
+        { TerminalArgumentForm.KeyOrdered, new FormSignature([Keying, Ordering], [Accumulated]) },
+        { TerminalArgumentForm.Projection, new FormSignature([Selecting], [Accumulated]) },
+        {
+            TerminalArgumentForm.Equated,
+            Plain(
+                ("value", (last, _, _) => last, false),
+                ("comparer", (last, _, _) => Generic("IEqualityComparer", last) + "?", false))
+        },
+        { TerminalArgumentForm.KeySelector, new FormSignature([Keying], [Accumulated]) },
+        { TerminalArgumentForm.ElementSelectors, new FormSignature([Keying, Valuing], [Accumulated, Selected]) },
+        { TerminalArgumentForm.Second, Plain(("second", (last, _, _) => Enumerated(last), true)) },
     };
 
     public static FormSignature Of(TerminalArgumentForm form) => Rows[form];
 
+    private static string Enumerated(string element) =>
+        "global::System.Collections.Generic.IEnumerable<" + element + ">";
+
     internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
+
+    private static string Generic(string name, string argument) =>
+        "global::System.Collections.Generic." + name + "<" + argument + ">";
 
     internal static string Sequence(RootKind root, string element) => root switch
     {

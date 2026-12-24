@@ -10,7 +10,6 @@ internal static class WrappedToArray
 {
     private const string Whole = "whole";
     private const string Rest = "rest";
-    private const int GuardedCopyMajor = 11;
 
     public static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
     {
@@ -24,7 +23,6 @@ internal static class WrappedToArray
         CsStatement[] made =
         [
             .. counting,
-            .. PastTheEnd(shape),
             Cs.Var(Whole, whole),
             .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
             Cs.Var(WrappedToList.At, Cs.Literal(0)),
@@ -59,14 +57,6 @@ internal static class WrappedToArray
                 ])
             .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
     }
-
-    private static CsStatement[] PastTheEnd(ChainShape shape) =>
-        !shape.Compact
-        && shape.Plan.Terminal.LinqMajor < GuardedCopyMajor
-        && shape.State is { Kind: UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 } copied
-        && copied.Source!.Kind == UnitKind.IListSkipTake
-            ? [WindowCopy.PastTheEnd(shape)]
-            : [];
 
     private static IEnumerable<CsStatement> Shrunk(ChainShape shape, int link, CsExpression array, CsExpression at)
     {
@@ -111,6 +101,13 @@ internal static class WrappedToArray
                 Cs.Statement(Cs.Id(shape.Local(link)).Member("CopyTo").Call(array, at)),
                 Cs.Statement(Cs.Assign(at, Arithmetic.Sum(at, length))),
             ];
+        }
+
+        if (WindowCopy.Wrapped(shape, segment))
+        {
+            var past = Cs.Statement(Cs.Assign(at, Arithmetic.Sum(at, Cs.Id(WindowTerminal.Count))));
+            var followed = shape.State!.Kind is UnitKind.Concat2 or UnitKind.ConcatN;
+            return WindowCopy.IntoArray(shape, array, at).Concat(followed ? new[] { past } : []);
         }
 
         return SegmentWalk.Of(shape, segment, shape.Stages, false, current =>

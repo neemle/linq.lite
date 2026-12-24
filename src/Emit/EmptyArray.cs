@@ -63,11 +63,22 @@ internal static class EmptyArray
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
-        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape) : Answered(shape);
+        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape)
+        : TerminalForms.Reduces(shape.Plan.Terminal.Kind) ? ReducingTerminal.Absent(shape)
+        : Answered(shape);
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (kind == TerminalKind.SequenceEqual)
+        {
+            return
+            [
+                .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+                .. SequenceEqualTerminal.Absent(shape),
+            ];
+        }
+
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [
@@ -81,9 +92,13 @@ internal static class EmptyArray
         ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
             ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()
             : Result(shape, shape.TerminalIndex - 1)),
+        ResultForm.Set or ResultForm.Dictionary => Cs.Return(NodeFactory.New(
+            TypeText.Parse(shape.Plan.Terminal.ResultType), ToHashSetTerminal.Comparers(shape))),
         ResultForm.List => Cs.Return(NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType))),
         ResultForm.Bool => Cs.Return(Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate)),
-        ResultForm.ElementOrDefault => Nothing.Answered(shape.Signature),
+        ResultForm.ElementOrDefault => TerminalForms.Fallback(shape.Plan.Terminal) is null
+            ? Nothing.Answered(shape.Signature)
+            : Cs.Return(TerminalExit.Defaulted(shape)),
         _ => Cs.Return(Cs.Literal(0)),
     };
 }

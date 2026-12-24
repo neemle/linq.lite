@@ -165,8 +165,13 @@ internal static class PlanSupport
     private static bool IsEmitted(UnitState state, ChainPlan plan) =>
         state.Answer(plan.Terminal.Kind) is { } emission
         && (EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
+        && !PositionBehindLater(plan)
         && !(state.IsWrapper && plan.TypeParameters.Length > 0
             && plan.Terminal.Kind is not (TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList));
+
+    // A System.Index position is not read behind a later operator.
+    private static bool PositionBehindLater(ChainPlan plan) => TerminalForms.CountsFromEnd(plan.Terminal)
+        && plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator));
 
     // Any over a reversed where asks the source's Last, whose result is not the bool of Any.
     private static bool Reversing(UnitState state, TerminalKind terminal) =>

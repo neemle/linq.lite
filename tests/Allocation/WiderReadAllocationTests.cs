@@ -59,7 +59,7 @@ public sealed class WiderReadAllocationTests
     ];
 
     private static readonly TerminalKind[] Kinds =
-        [.. Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.OverInt(kind))];
+        [.. TerminalForms.Tabled.Where(kind => !TerminalForms.OverInt(kind) && !TerminalForms.Builds(kind))];
 
     [Theory]
     [InlineData("-p:TieredCompilation=false")]

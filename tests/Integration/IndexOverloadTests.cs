@@ -296,7 +296,7 @@ public sealed class IndexOverloadTests
         Assert.All(wrappers, op => Assert.Same(selected, selected.Next(op)!.Source));
         var emissions = StatePaths.From(opaque).Keys
             .Where(state => !state.IsWrapper)
-            .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
+            .SelectMany(state => TerminalForms.Tabled.Select(terminal => state.Answer(terminal)))
             .OfType<TerminalEmission>()
             .Select(emission => emission.ToString())
             .Distinct()

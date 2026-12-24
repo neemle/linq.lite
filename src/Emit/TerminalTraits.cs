@@ -15,4 +15,7 @@ internal enum TerminalTraits
     SpanRaise = 64,
     OwnFrame = 128,
     Overflows = 256,
+    Reduces = 512,
+    NumberSource = 1024,
+    TestsNulls = 2048,
 }

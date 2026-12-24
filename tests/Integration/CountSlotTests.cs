@@ -107,7 +107,9 @@ public sealed class CountSlotTests
         var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.DeepSkips).ToList();
 
         Assert.Equal(CorpusRoots.All, chains.Select(chain => chain.Root).Distinct().Order());
-        Assert.Equal(Enum.GetValues<TerminalKind>(), chains.Select(chain => chain.Terminal).Distinct().Order());
+        Assert.Equal(
+            TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)),
+            chains.Select(chain => chain.Terminal).Distinct().Order());
         Assert.All(chains, chain => Assert.True(chain.Fold.Accepted));
         Assert.All(chains, chain => Assert.Null(SkipTree.Of(chain.Root, chain.Operators)));
     }

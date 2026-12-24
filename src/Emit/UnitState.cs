@@ -102,9 +102,19 @@ public sealed class UnitState
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
             : null;
 
-    internal UnitAnswer? Cell(TerminalKind terminal) => _rule.Answer(this, terminal);
+    internal UnitAnswer? Cell(TerminalKind terminal) => !TerminalForms.Reduces(terminal) ? _rule.Answer(this, terminal)
+        : IsRoot ? OverRoot(terminal)
+        : _rule.Answer(this, TerminalKind.Aggregate) is { } fold
+            ? fold with { Emission = TerminalEmission.FusedReduce }
+            : null;
 
-    public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
+    private UnitAnswer? OverRoot(TerminalKind terminal) => TerminalForms.EnumeratesRoot(terminal)
+        ? new UnitAnswer(
+            TerminalEmission.FusedReduce,
+            Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator)
+        : null;
 
-    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)?.Walk ?? OpaqueRule.Walk(this);
+    public TerminalEmission? Answer(TerminalKind terminal) => Cell(terminal)?.Emission;
+
+    public WalkForm Walk(TerminalKind terminal) => Cell(terminal)?.Walk ?? OpaqueRule.Walk(this);
 }

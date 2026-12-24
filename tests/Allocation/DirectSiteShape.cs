@@ -37,7 +37,7 @@ internal sealed record DirectSiteShape(
     private TerminalArgumentForm Form => TerminalForms.Argument(Kind);
 
     public static IEnumerable<DirectSiteShape> All() =>
-        from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
@@ -49,7 +49,7 @@ internal sealed record DirectSiteShape(
         select shape;
 
     public static IEnumerable<DirectSiteShape> BehindSelect() =>
-        from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.BehindSelect

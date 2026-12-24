@@ -52,15 +52,23 @@ internal static class GenericLayout
             var isSelect = OperatorTraits.Maps(stage.Operator);
             positions.Add(isSelect ? Parameter(++selects) : positions[^1]);
             var output = isSelect ? Output(signatures, named, stage.ResultElementType, reuses) : input;
-            var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
-            var element = counted ? Int : output;
+            var counted = TerminalForms.OverNumber(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
+            var element = counted ? Number(plan) : output;
             signatures.Add(output);
-            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
+            var argument = Argument(stage, isSelect || !counted ? input : Number(plan), element);
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element, Consumed = null });
         }
 
         return (signatures, positions, stages);
     }
+
+    private static string Number(ChainPlan plan) =>
+        TerminalForms.OverInt(plan.Terminal.Kind) ? Int : plan.Stages[^1].ResultElementType;
+
+    public static bool ThroughInterface(ChainPlan plan) =>
+        plan.TypeParameters.Length > 0
+        && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
+        && !NamesTheCarrier(plan);
 
     private static bool Reuses(ChainPlan plan) =>
         plan.Stages.Length > Emitter.ShortChain && !NamesTheCarrier(plan);
@@ -110,7 +118,7 @@ internal static class GenericLayout
 
     private static ChainShape Named(ChainPlan plan, PartSpec part)
     {
-        var last = TerminalForms.OverInt(plan.Terminal.Kind) ? Int : part.Signatures[^1];
+        var last = TerminalForms.OverNumber(plan.Terminal.Kind) ? Number(plan) : part.Signatures[^1];
         var spelled = Spelled(plan, last);
         return Carried(Prefixed(part, false), SelectForm.Named).NamedAtTheTerminal(
             spelled,
@@ -157,8 +165,10 @@ internal static class GenericLayout
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
-        ResultType = TerminalForms.ResultType(terminal.Kind, last),
-        Arguments = Arguments(terminal, last, FormSignatures.Accumulated, FormSignatures.Selected),
+        ResultType = TerminalForms.Result(terminal.Kind) == ResultForm.Declared ? terminal.ResultType
+            : TerminalForms.Fallback(terminal) is null ? TerminalForms.ResultType(terminal.Kind, last)
+            : last,
+        Arguments = Arguments(terminal, last, Open(terminal), FormSignatures.Selected),
         SourceElement = terminal.SourceElement is null ? null : last,
     };
 
@@ -166,14 +176,25 @@ internal static class GenericLayout
         Terminal terminal,
         string last,
         string accumulated,
-        string selected) => EquatableArray.From(terminal.Arguments.Zip(
-            FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
-            (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) }));
+        string selected) => TerminalForms.CountsFromEnd(terminal) ? terminal.Arguments : EquatableArray.From(terminal
+            .Arguments.Zip(
+                FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
+                (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) })
+            .Concat(TerminalForms.Trailing(terminal) is { } given
+                ? [given with { TypeText = TerminalForms.TrailingType(terminal.Kind, last, accumulated) }]
+                : []));
+
+    private static string Open(Terminal terminal) =>
+        TerminalForms.Argument(terminal.Kind) == TerminalArgumentForm.Selector
+            ? Reductions.Accumulated(terminal)
+            : FormSignatures.Accumulated;
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
-        ResultType = bound.ResultType,
-        Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
+        ResultType = TerminalForms.Result(bound.Kind) == ResultForm.ElementOrDefault
+            ? positional.ResultType
+            : bound.ResultType,
+        Arguments = Arguments(positional, last, Reductions.Accumulated(bound), bound.ResultType),
     };
 
     private static ChainShape WhereOnly(ChainPlan plan, IReadOnlyList<string> signatures) => ObjectLayout.Of(

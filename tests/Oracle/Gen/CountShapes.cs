@@ -22,7 +22,7 @@ internal static class CountShapes
     [
         .. from root in CorpusRoots.All
            from operators in Chains.Concat(Selected(root))
-           from terminal in Enum.GetValues<TerminalKind>()
+           from terminal in TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind))
            select new Shape(root, operators, terminal),
     ];
 

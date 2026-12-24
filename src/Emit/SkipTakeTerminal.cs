@@ -55,7 +55,8 @@ internal static class SkipTakeTerminal
         && Sums(shape.Plan, groups[^1].Links);
 
     private static bool Sums(ChainPlan plan, IReadOnlyList<int> links) =>
-        links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip) + plan.Terminal.Arguments.Length
+        links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip)
+            + TerminalForms.Applied(plan.Terminal).Count()
             > SummedInOneNesting;
 
     private static bool OverSequence(ChainShape shape) => shape.State?.SkipTake?.Source?.Kind switch

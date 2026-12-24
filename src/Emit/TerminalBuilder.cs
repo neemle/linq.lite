@@ -63,6 +63,9 @@ internal static class TerminalBuilder
         { TerminalEmission.FusedAggregate, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSeed, FoldTerminal.Statements },
         { TerminalEmission.FusedAggregateSelector, FoldTerminal.Statements },
+        { TerminalEmission.FusedToHashSet, ToHashSetTerminal.Statements },
+        { TerminalEmission.FusedToDictionary, ToDictionaryTerminal.Statements },
+        { TerminalEmission.FusedSequenceEqual, SequenceEqualTerminal.Statements },
         { TerminalEmission.SkipTakeLast, FullScanTerminal.Matching },
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
@@ -88,6 +91,7 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedContains, PartTerminal.Contains },
         { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
         { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
+        { TerminalEmission.FusedReduce, ReducingTerminal.Statements },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -368,6 +372,11 @@ internal static class TerminalBuilder
         group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
 
     public static IEnumerable<CsStatement> Answer(ChainShape shape, TerminalExit exit) =>
+        TerminalForms.CountsFromEnd(shape.Plan.Terminal)
+            ? IndexValueTerminal.Statements(shape, exit, Positioned)
+            : Positioned(shape, exit);
+
+    private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
         : shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)

@@ -26,6 +26,22 @@ internal sealed class ChainShape
         TerminalEmission.WrappedContains,
     ];
 
+    private static readonly HashSet<TerminalKind> AlwaysShown =
+    [
+        TerminalKind.Contains,
+        TerminalKind.ContainsComparer,
+        TerminalKind.LastPredicate,
+        TerminalKind.LastOrDefaultPredicate,
+    ];
+
+    private static readonly HashSet<TerminalKind> ShownOverAList =
+    [
+        TerminalKind.Single,
+        TerminalKind.SingleOrDefault,
+        TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+    ];
+
     private PlanFold _fold;
 
     private CsExpression? _siteSlot;
@@ -391,13 +407,9 @@ internal sealed class ChainShape
 
     public bool AsksParts => Wraps && !Opened;
 
-    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind switch
-    {
-        TerminalKind.Contains or TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate => true,
-        TerminalKind.Single or TerminalKind.SingleOrDefault
-            or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault => Plan.Root == RootKind.List,
-        _ => false,
-    };
+    public bool ShowsParts => RunsLambdas || TerminalForms.Builds(Plan.Terminal.Kind)
+        || AlwaysShown.Contains(Plan.Terminal.Kind)
+        || (Plan.Root == RootKind.List && ShownOverAList.Contains(Plan.Terminal.Kind));
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
@@ -555,7 +567,7 @@ internal sealed class ChainShape
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
-    public IEnumerable<TerminalArgument> CheckedArguments => Plan.Terminal.Arguments
+    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.Applied(Plan.Terminal)
         .Zip(TerminalSignature.Arguments, (argument, row) => (argument, row.Checked))
         .Where(pair => pair.Checked)
         .Select(pair => pair.argument);
@@ -587,7 +599,7 @@ internal sealed class ChainShape
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
 
-    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverInt(Plan.Terminal.Kind)
+    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverNumber(Plan.Terminal.Kind)
         ? [SignatureText(TerminalIndex), .. TerminalSignature.TypeParameters]
         : [];
 

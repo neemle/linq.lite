@@ -62,7 +62,7 @@ internal static class TableStates
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
             .Sum(op => op == OperatorKind.Concat || Concatenates(state) ? 2 : 1)
-        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
+        + (TerminalForms.Tabled.Count(terminal => state.Answer(terminal) is not null)
             * (Concatenates(state) ? 2 : 1)));
 
     private static bool Concatenates(UnitState state) =>
