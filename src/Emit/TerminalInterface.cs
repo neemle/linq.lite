@@ -64,6 +64,9 @@ internal static class TerminalInterface
         ? []
         : FormSignatures.Of(TerminalForms.Argument(shape.Plan.Terminal.Kind)).TypeParameters;
 
-    private static IEnumerable<string> Bound(ChainShape shape) =>
-        new[] { shape.Plan.Terminal.Arguments[0].TypeText, shape.Plan.Terminal.ResultType }.Take(Free(shape).Count());
+    private static IEnumerable<string> Bound(ChainShape shape) => shape.Plan.Terminal.Arguments
+        .Take(1)
+        .Select(argument => argument.TypeText)
+        .Append(shape.Plan.Terminal.ResultType)
+        .Take(Free(shape).Count());
 }
