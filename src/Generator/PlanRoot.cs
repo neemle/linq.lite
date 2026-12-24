@@ -19,6 +19,8 @@ internal sealed record PlanRoot(
 {
     private const string ListMetadataName = "System.Collections.Generic.List`1";
 
+    public bool ThroughSequence { get; init; }
+
     public static PlanRoot? Of(ITypeSymbol? type, Compilation compilation) => type switch
     {
         IArrayTypeSymbol { IsSZArray: true } array => new PlanRoot(RootKind.Array, array.ElementType),

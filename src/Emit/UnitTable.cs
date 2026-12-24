@@ -190,10 +190,19 @@ public static class UnitTable
     public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
     {
         var links = stages.ToList();
-        return terminal.Viewed || links.Exists(stage => stage.Viewed)
+        return (terminal.Viewed || links.Exists(stage => stage.Viewed)) && !IsWiderJoin(root, links, terminal)
             ? WiderRead(root, links, terminal)
             : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
     }
+
+    // Count and ToList of the one join over a list of a derived element; an array of one is read as the wider array.
+    private static bool IsWiderJoin(RootKind root, List<Stage> links, Terminal terminal) =>
+        root == RootKind.List
+        && links.Count == 1
+        && Adds(links[0].Operator)
+        && links[0].OperandRoot != RootKind.Collection
+        && !terminal.Viewed
+        && terminal.Kind is TerminalKind.Count or TerminalKind.ToList;
 
     private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
     {
@@ -212,7 +221,7 @@ public static class UnitTable
             state = edge.Next;
         }
 
-        if (!plain || links.Count == 0 || PlanFold.Read(state, terminal) is not { } read)
+        if (!plain || Unread(root, links, terminal) || PlanFold.Read(state, terminal) is not { } read)
         {
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
         }
@@ -222,6 +231,10 @@ public static class UnitTable
                 RefusalReason.LinkOutsideUnitTable, links.FindLastIndex(link => link.Operator == OperatorKind.Skip))
             : FoldResult.Accept(read);
     }
+
+    // A terminal straight on the root reads a wider element of a list only, and not at a position from the end.
+    private static bool Unread(RootKind root, List<Stage> links, Terminal terminal) =>
+        links.Count == 0 && (root != RootKind.List || TerminalForms.CountsFromEnd(terminal));
 
     private static bool IsPlain(RootKind root, List<Stage> links) => root is RootKind.Array or RootKind.List
         && links.TakeWhile(link => !link.Viewed)

@@ -27,11 +27,12 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        if (Root(model, walk, cancellationToken, out var unrooted) is not { } root)
+        if (Root(model, walk, cancellationToken, out var unrooted) is not { } found)
         {
             return unrooted!;
         }
 
+        var root = SequenceRoot.Of(model, walk, found, cancellationToken);
         var types = new PlanTypes(model.Compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         for (var index = 0; index < walk.Links.Length - 1; index++)
@@ -154,6 +155,11 @@ internal static class PlanBuilder
             return (type!.WithNullableAnnotation(NullableAnnotation.None), generated.Kind, at, OperandShape.Open);
         }
 
+        if (!ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made))
+        {
+            return Widened(model.Compilation, type, call.Method.TypeArguments[0]);
+        }
+
         if (PlanRoot.Of(type, model.Compilation) is { } operand)
         {
             var read = WiderArray.Read(model.Compilation, operand, made);
@@ -165,9 +171,7 @@ internal static class PlanBuilder
             }
         }
 
-        return ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made)
-            ? (call.Parameters[0].Type, RootKind.Collection, null, ShapeOf(type))
-            : null;
+        return (call.Parameters[0].Type, RootKind.Collection, null, ShapeOf(type));
     }
 
     private static OperandShape ShapeOf(ITypeSymbol? operand) => operand switch
@@ -176,6 +180,33 @@ internal static class PlanBuilder
         { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Array } => OperandShape.Closed,
         _ => OperandShape.Open,
     };
+
+    // The operand of a join read wider: an array is one of the element read, a List<T> keeps its own type.
+    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
+        Widened(
+        Compilation compilation,
+        ITypeSymbol? type,
+        ITypeSymbol consumed)
+    {
+        if (PlanRoot.Of(type, compilation) is not { } operand)
+        {
+            return null;
+        }
+
+        var read = WiderArray.Read(compilation, operand, consumed);
+        var own = (type!.WithNullableAnnotation(NullableAnnotation.None), (RootKind?)operand.Kind,
+            (EmitLocation?)null, OperandShape.Open);
+        if (ElementSpelling.IsSame(compilation, read.Element, consumed))
+        {
+            return read == operand
+                ? own
+                : (compilation.CreateArrayTypeSymbol(consumed), operand.Kind, null, OperandShape.Open);
+        }
+
+        return operand.Kind == RootKind.List && WiderArray.Widens(compilation, operand.Element, consumed)
+            ? own
+            : null;
+    }
 
     private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
         ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
@@ -231,6 +262,7 @@ internal static class PlanBuilder
             root.Location)
         {
             Language = LanguageForms.Of(compilation),
+            ThroughSequence = root.ThroughSequence,
         };
     }
 

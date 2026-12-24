@@ -16,6 +16,9 @@ public static class OperatorTraits
 
     public static bool Indexed(OperatorKind op) => Indexing.Contains(op);
 
+    public static bool Joins(OperatorKind op) =>
+        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
     // A link no count is moved across: every element it is given runs the maps in front of it.
     public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op);
 

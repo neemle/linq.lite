@@ -663,6 +663,28 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void ACountBehindSelectsOverAClassThatSaysNoCountIsCountedByTheWalk() => Parity.Intercepted("""
+        using System;
+        using System.Collections;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        Console.WriteLine(new Bag().Select(x => { Console.Write(x); return x; }).Count());
+        Console.WriteLine(new Bag().Select(x => x + "!").Select(x => { Console.Write(x); return x; }).Count());
+
+        sealed class Bag : IEnumerable<string>
+        {
+            public IEnumerator<string> GetEnumerator()
+            {
+                yield return "a";
+                yield return "b";
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+        """);
+
+    [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {
         var chains = ReportReader.Chains(Harness.Report("""
