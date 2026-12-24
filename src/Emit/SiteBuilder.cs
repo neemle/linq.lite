@@ -37,6 +37,7 @@ internal static class SiteBuilder
                 type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
             }
 
+            type = OpeningCall.AddTo(type, sites[site], site);
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);

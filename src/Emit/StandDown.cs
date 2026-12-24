@@ -27,6 +27,9 @@ internal static class StandDown
 
     public static CsStatement Link(ChainShape shape, int stage) => Standing(Returned(shape, stage));
 
+    public static CsStatement Opening(string method, string element) =>
+        Standing(Return(method, [element], [Cs.Id("source")]));
+
     public static CsStatement Returned(ChainShape shape, int stage)
     {
         var op = shape.Plan.Stages[stage].Operator;

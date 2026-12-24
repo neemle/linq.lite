@@ -12,7 +12,8 @@ public sealed record CollectionCase(
     string[] Changes,
     string Declarations,
     CollectionRoot Sample,
-    TerminalKind[]? Bare = null)
+    TerminalKind[]? Bare = null,
+    SourceCall? Opening = null)
 {
     public override string ToString() => Name;
 }

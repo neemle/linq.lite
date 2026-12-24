@@ -28,7 +28,8 @@ internal static class PlanBuilder
 
         var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
         var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
-        if (PlanRoot.At(walk.Root, rootType, LinqCall.Bind(first), model.Compilation) is not { } root)
+        var opened = OpenedRoot.Of(model, walk.Root, cancellationToken);
+        if ((opened ?? PlanRoot.At(walk.Root, rootType, LinqCall.Bind(first), model.Compilation)) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
@@ -149,7 +150,8 @@ internal static class PlanBuilder
             new EquatableArray<Stage>(stages),
             terminal,
             new EquatableArray<TypeParameter>(parameters.Value),
-            root.Collection);
+            root.Collection,
+            root.Opening);
     }
 
     private static PlanAttempt Checked(

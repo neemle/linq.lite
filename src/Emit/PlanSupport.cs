@@ -55,6 +55,12 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0);
         }
 
+        var links = plan.Stages.Select(stage => stage.Operator).ToList();
+        if (plan.Opening?.FailingLink(links, plan.Terminal.Kind) is { } asked)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, asked);
+        }
+
         var listed = collection.IsExact ? null : Folded(plan, RootKind.Listed);
         return listed is { Accepted: false } ? listed : Folded(plan, plan.Root);
     }

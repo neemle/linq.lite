@@ -16,7 +16,7 @@ public sealed class CollectionRootTests
 
         Assert.Null(result.Failure);
         Assert.Equal(
-            CollectionPrograms.Sites(root).Sum(site => site.Chain.Length + 1),
+            CollectionPrograms.Sites(root).Sum(site => site.Chain.Length + (root.Opening is null ? 1 : 2)),
             Parity.InterceptorCount(result));
     }
 
@@ -204,6 +204,36 @@ public sealed class CollectionRootTests
             """);
 
         Assert.Equal(2 + 2 + 2 + 1, Parity.InterceptorCount(result));
+    }
+
+    [Theory]
+    [InlineData("new int[,] { { 1, 2 } }.Cast<long>().Count()")]
+    [InlineData("new object[,] { { 1, 2 } }.Cast<int>().Where(x => x > 1).Count()")]
+    [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Skip(1).First()")]
+    [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Any()")]
+    [InlineData("new object?[,] { { 1, null } }.OfType<int?>().Count()")]
+    public void ACastThatMayThrowOrAnAnswerItsIteratorKnowsStaysOnSystemLinq(string call)
+    {
+        var source = "using System;\nusing System.Linq;\n"
+            + "try { Console.WriteLine(" + call + "); } catch (InvalidCastException e) { Console.WriteLine(e.GetType()); }\n";
+
+        Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
+    {
+        var chains = ReportReader.Chains(Harness.Report("""
+            using System;
+            using System.Linq;
+
+            var a = new string[,] { { "a", "b" }, { "c", "d" } };
+            Console.WriteLine(a.Cast<object>().Where(x => x is string).Count());
+            Console.WriteLine(a.OfType<string>().Last());
+            """).Report);
+
+        Assert.Equal(["Where.Count", "Last"], chains.Select(chain => chain.Chain));
+        Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
     }
 
     [Fact]

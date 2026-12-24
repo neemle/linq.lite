@@ -43,7 +43,7 @@ internal static class SkipTakeTerminal
             },
         };
         var source = shape.Source();
-        return source.State!.Kind == UnitKind.CollectionRoot
+        return source.State!.Kind == UnitKind.CollectionRoot && shape.Plan.Opening is not { Method: "OfType" }
             ? exit.Answer(CollectionLoop.Count(source))
             : AccumulatingTerminal.Statements(source, exit);
     }

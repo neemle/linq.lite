@@ -217,6 +217,52 @@ internal static class CollectionCases
         Lists,
         new CollectionRoot("List<{0}>", string.Empty, CollectionWalk.Interface, "Count", true, true));
 
+    private const string Based = """
+        static class Based
+        {
+            public static int[,] Of(params int[] values)
+            {
+                var all = (int[,])Array.CreateInstance(typeof(int), [2, values.Length / 2], [-1, 5]);
+                for (var at = 0; at < values.Length; at++)
+                    all[at / (values.Length / 2) - 1, at % (values.Length / 2) + 5] = values[at];
+                return all;
+            }
+        }
+        """;
+
+    private static readonly string[] Planes =
+    [
+        "() => new[,] { { 1, 2, 3 }, { 4, 5, 6 } }", "() => new[,] { { 3 } }", "() => new int[0, 3]",
+        "() => new int[2, 0]", "() => Based.Of(1, 2, 3, 4, 5, 6)", "() => null!",
+    ];
+
+    private static readonly string[] Cubes =
+        ["() => new[,,] { { { 1, 2 }, { 3, 4 } }, { { 5, 6 }, { 7, 8 } } }", "() => new int[2, 0, 4]"];
+
+    private static readonly string[] Mixed =
+    [
+        "() => new object?[,] { { 1, \"x\", 2 }, { null, 4, 5L }, { 6, 7, 8 } }",
+        "() => new object?[,] { { null, \"x\" } }", "() => new object?[0, 0]",
+    ];
+
+    private static CollectionCase Grid(string type, string method, bool filters, string[] makers, string change) => new(
+        type + "." + method,
+        type,
+        "int",
+        "3",
+        makers,
+        [change],
+        Based,
+        new CollectionRoot(type, string.Empty, CollectionWalk.Grid, "Length", true, false),
+        null,
+        new SourceCall(method, new Location(1, string.Empty, string.Empty), type[..type.IndexOf('[')], filters));
+
     public static IReadOnlyList<CollectionCase> All { get; } =
-        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived];
+    [
+        HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived,
+        Grid("int[,]", "Cast", false, Planes, "a => a[a.GetLowerBound(0), a.GetUpperBound(1)] = 100"),
+        Grid("int[,]", "OfType", false, Planes, "a => a[a.GetUpperBound(0), a.GetUpperBound(1)] = 100"),
+        Grid("int[,,]", "Cast", false, Cubes, "a => a[1, 0, 1] = 100"),
+        Grid("object?[,]", "OfType", true, Mixed, "a => a[1, 1] = \"late\""),
+    ];
 }

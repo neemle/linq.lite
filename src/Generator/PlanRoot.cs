@@ -10,7 +10,8 @@ internal sealed record PlanRoot(
     ITypeSymbol Element,
     CollectionRoot? Collection = null,
     IReadOnlyList<ITypeSymbol>? Written = null,
-    IReadOnlyList<ITypeSymbol>? Others = null)
+    IReadOnlyList<ITypeSymbol>? Others = null,
+    SourceCall? Opening = null)
 {
     private const string ListMetadataName = "System.Collections.Generic.List`1";
 

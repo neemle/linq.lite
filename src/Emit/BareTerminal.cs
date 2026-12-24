@@ -26,7 +26,8 @@ internal static class BareTerminal
         && (OwnTerminal.Answers(plan) || Walks(root, plan.Terminal.Kind));
 
     private static bool Walks(CollectionRoot root, TerminalKind kind) =>
-        !Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind));
+        root.Walk == CollectionWalk.Grid
+        || (!Counted.Contains(kind) && (root.IsExact || !Exact.Contains(kind)));
 
     public static CsTypeDeclaration Interceptors(ChainShape shape, IReadOnlyList<ChainPlan> sites)
     {
@@ -34,6 +35,7 @@ internal static class BareTerminal
         for (var site = 0; site < sites.Count; site++)
         {
             var name = SiteBuilder.ThinName(shape.TerminalMethod, site);
+            type = OpeningCall.AddTo(type, sites[site], site);
             type = AddSite(type, shape, name, sites[site].Terminal.Location);
         }
 

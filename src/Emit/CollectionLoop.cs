@@ -19,6 +19,7 @@ internal static class CollectionLoop
         return root.Walk switch
         {
             CollectionWalk.Index => [ByIndex(shape, left, body)],
+            CollectionWalk.Grid => GridLoop.Over(shape, left, body),
             CollectionWalk.Interface => [ThroughInterface(shape, left, body, ending)],
             CollectionWalk.Enumerator when root.IsExact => [Direct(shape, left, body)],
             CollectionWalk.Enumerator => [ByType(shape, left, body, ending)],

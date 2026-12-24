@@ -161,6 +161,11 @@ internal static class CollectionPrograms
     public static string Expression(string receiver, CollectionCase root, string chain, TerminalKind kind)
     {
         var text = new StringBuilder(receiver);
+        if (root.Opening is { } opening)
+        {
+            text.Append("." + opening.Method + "<" + root.Element + ">()");
+        }
+
         for (var link = 0; link < chain.Length; link++)
         {
             text.Append(chain[link] switch
@@ -182,6 +187,11 @@ internal static class CollectionPrograms
 
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
     {
+        if (root.Opening?.FailingLink(Operators(chain), kind) is not null)
+        {
+            return false;
+        }
+
         if (TerminalForms.OverInt(kind) && root.Element != "int" && !Mapped(chain))
         {
             return false;
@@ -195,7 +205,7 @@ internal static class CollectionPrograms
             }
 
             return BareTerminal.Answers(new ChainPlan(RootKind.Collection, root.Element, [],
-                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample));
+                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample, root.Opening));
         }
 
         return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array, RootKind.List }

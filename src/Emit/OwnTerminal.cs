@@ -36,6 +36,14 @@ internal static class OwnTerminal
         { TerminalKind.SingleOrDefault, Closed(ListedTerminal.Single) },
     };
 
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfCells = new()
+    {
+        { TerminalKind.Count, shape => [Cs.Return(Size(shape))] },
+        { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
+        { TerminalKind.ToArray, Closed(GridLoop.ToArray) },
+        { TerminalKind.ToList, Closed(GridLoop.ToList) },
+    };
+
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
     public static bool Answers(ChainPlan plan) => Table(plan).ContainsKey(plan.Terminal.Kind);
@@ -50,6 +58,7 @@ internal static class OwnTerminal
         {
             { Root: RootKind.Listed, Collection.IsExact: true } => OfView,
             { Collection.Walk: CollectionWalk.Index } => OfText,
+            { Opening: { Method: "Cast" } } => OfCells,
             { Collection: { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } } => OfExact,
             _ => None,
         };

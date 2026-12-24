@@ -105,7 +105,12 @@ public static class Emitter
             Scoped(scope, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites)));
 
     private static IEnumerable<CsTypeDeclaration> Bare(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
-        [StandDown.Declaration(), .. Failures.Declarations(shape), BareTerminal.Interceptors(shape, sites)];
+    [
+        StandDown.Declaration(),
+        .. Failures.Declarations(shape),
+        .. shape.Plan.Opening is { Method: "OfType" } ? ListBuilderType.Declarations(shape) : [],
+        BareTerminal.Interceptors(shape, sites),
+    ];
 
     private static IEnumerable<CsTypeDeclaration> Carried(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
     [

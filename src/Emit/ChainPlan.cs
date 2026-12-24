@@ -6,4 +6,5 @@ public sealed record ChainPlan(
     EquatableArray<Stage> Stages,
     Terminal Terminal,
     EquatableArray<TypeParameter> TypeParameters,
-    CollectionRoot? Collection = null);
+    CollectionRoot? Collection = null,
+    SourceCall? Opening = null);
