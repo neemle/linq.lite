@@ -30,6 +30,9 @@ public static class Harness
     public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute([source], buildProperties, withReport: true);
 
+    public static ReportRun ReportDiscardingOutput(string source) =>
+        Execute([source], null, withReport: true, keepOutput: false);
+
     public static GeneratedRun Generate(IReadOnlyList<string> sources, string root = "")
     {
         var properties = Properties(null);
@@ -140,11 +143,11 @@ public static class Harness
     }
 
     private static ReportRun Execute(IReadOnlyList<string> sources,
-        IReadOnlyDictionary<string, string>? buildProperties, bool withReport)
+        IReadOnlyDictionary<string, string>? buildProperties, bool withReport, bool keepOutput = true)
     {
         using var image = new MemoryStream();
         var (emitted, report) = EmitGenerated(sources, buildProperties, withReport, image);
-        return new ReportRun(Ran(emitted, image), report);
+        return new ReportRun(Ran(emitted, image, keepOutput), report);
     }
 
     // The compilation lives in a frame of its own, here and in EmitClassic, so that it can be collected while the
@@ -222,14 +225,15 @@ public static class Harness
             string.Empty, null));
     }
 
-    private static HarnessResult Ran((bool Success, HarnessResult Result) emitted, MemoryStream image)
+    private static HarnessResult Ran((bool Success, HarnessResult Result) emitted, MemoryStream image,
+        bool keepOutput = true)
     {
         if (!emitted.Success)
         {
             return emitted.Result;
         }
 
-        var program = ProgramRunner.Run(image);
+        var program = ProgramRunner.Run(image, keepOutput);
         return emitted.Result with { Output = program.Output, Error = program.Error, Failure = program.Failure };
     }
 
