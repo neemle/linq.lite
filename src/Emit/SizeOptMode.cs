@@ -9,7 +9,7 @@ internal sealed class SizeOptMode
 {
     private static readonly SizeOptMode Left = new(false, false, null, []);
 
-    private static readonly SizeOptMode Wrapped = new(true, false, null, []);
+    private static readonly SizeOptMode Unchanged = new(true, false, null, []);
 
     private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal, IReadOnlyCollection<int> open)
     {
@@ -33,9 +33,14 @@ internal sealed class SizeOptMode
 
     public static SizeOptMode Of(ChainShape shape)
     {
+        if (IsBareCollection(shape.Plan))
+        {
+            return Unchanged;
+        }
+
         if (shape.Wraps)
         {
-            return WrapsARoot(shape.Plan) ? Wrapped : Left;
+            return WrapsARoot(shape.Plan) ? Unchanged : Left;
         }
 
         return shape.Upstream is null && !shape.Pulled && !shape.NamesItsCarrier && !Unread(shape.Plan)
@@ -60,6 +65,9 @@ internal sealed class SizeOptMode
         int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];
         return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
     }
+
+    private static bool IsBareCollection(ChainPlan plan) =>
+        plan is { Stages.Length: 0, Collection: not null, Opening: null };
 
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Stages[0].OperandRoot != RootKind.Collection

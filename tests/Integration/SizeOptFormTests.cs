@@ -234,6 +234,20 @@ public sealed class SizeOptFormTests
     }
 
     [Theory]
+    [InlineData(TerminalKind.Count)]
+    [InlineData(TerminalKind.First)]
+    [InlineData(TerminalKind.Sum)]
+    [InlineData(TerminalKind.ToList)]
+    public void ABareTerminalOverACollectionDoesNotReadTheSwitch(TerminalKind terminal)
+    {
+        var plan = Plan(string.Empty, terminal) with { Root = RootKind.Collection, Collection = Set() };
+
+        var text = Emitter.Emit(plan).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
     [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
     [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
@@ -258,6 +272,14 @@ public sealed class SizeOptFormTests
         Assert.Contains(
             "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
     }
+
+    private static CollectionRoot Set() => new(
+        "global::System.Collections.Generic.HashSet<" + CollectionRoot.ElementMark + ">",
+        string.Empty,
+        CollectionWalk.Enumerator,
+        "Count",
+        false,
+        true);
 
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()

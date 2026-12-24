@@ -261,7 +261,7 @@ internal static class SizeOptPrograms
         return Called(made, End(chain, end));
     }
 
-    private static string Link(char letter, string chain, int at)
+    public static string Link(char letter, string chain, int at)
     {
         var number = IsNumber(chain, at);
         var seen = "Note.Of(\"" + letter + at + "\", x)";
@@ -276,7 +276,7 @@ internal static class SizeOptPrograms
         };
     }
 
-    private static string End(string chain, string end)
+    public static string End(string chain, string end)
     {
         var number = IsNumber(chain, chain.Length);
         return end
