@@ -13,15 +13,15 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
 
+        if (plan.TypeParameters.Length > 0 && UnitTable.OpenItemLink(plan.Root, plan.Stages) is { } item)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, item);
+        }
+
         var fold = UnitTable.Fold(plan.Root, plan.Stages.Select(s => s.Operator), plan.Terminal.Kind);
         if (!fold.Accepted)
         {
             return fold;
-        }
-
-        if (GenericItemLink(plan) is { } item)
-        {
-            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, item);
         }
 
         var text = UnderstoodFailingLink(plan);
@@ -36,13 +36,6 @@ internal static class PlanSupport
         }
 
         return fold;
-    }
-
-    // An item of an open type has no unit yet.
-    private static int? GenericItemLink(ChainPlan plan)
-    {
-        var item = plan.Stages.ToList().FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
-        return plan.TypeParameters.Length > 0 && item >= 0 ? item : null;
     }
 
     private static int? UnderstoodFailingLink(ChainPlan plan)

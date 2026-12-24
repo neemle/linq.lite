@@ -37,14 +37,14 @@ internal static class PlanBuilder
         {
             if (AddStage(model, walk.Links[index], types, stages, cancellationToken) is { } stopped)
             {
-                return stopped;
+                return Earliest(walk, root.Kind, types, stages, stopped);
             }
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
         if (terminal is null)
         {
-            return refusal!;
+            return Earliest(walk, root.Kind, types, stages, refusal!);
         }
 
         return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
@@ -186,22 +186,31 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
-        if (OpenItem(types, stages) is { } item && (fold.Accepted || item < fold.FailingLink))
-        {
-            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, item));
-        }
-
-        return fold.Accepted
-            ? null
-            : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
+        return OpenItem(walk, root, types, stages)
+            ?? (fold.Accepted
+                ? null
+                : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
 
-    // At a generic call site an item link has no edge, whatever follows it.
-    private static int? OpenItem(List<ITypeSymbol> types, IReadOnlyList<Stage> stages)
-    {
-        var item = stages.ToList().FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
-        return item >= 0 && TypeParameterReader.Read(types) is { IsEmpty: false } ? item : null;
-    }
+    // An item link at a generic call site comes before whatever a later link is refused for.
+    private static PlanAttempt Earliest(
+        ChainWalk walk,
+        RootKind root,
+        List<ITypeSymbol> types,
+        IReadOnlyList<Stage> stages,
+        PlanAttempt later) =>
+        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenItem(walk, root, types, stages) is { } item
+            ? item
+            : later;
+
+    private static PlanAttempt? OpenItem(
+        ChainWalk walk,
+        RootKind root,
+        List<ITypeSymbol> types,
+        IReadOnlyList<Stage> stages) =>
+        TypeParameterReader.Read(types) is { IsEmpty: false } && UnitTable.OpenItemLink(root, stages) is { } index
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
+            : null;
 
     private static PlanAttempt OutsideTree(
         SemanticModel model,

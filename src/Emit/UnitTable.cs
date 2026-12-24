@@ -70,6 +70,31 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
+    // An item of an open type has no unit yet, so at a generic call site its link fails, unless a link before it has
+    // failed already. The emitter and the front end both ask here.
+    public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
+    {
+        var state = Start(root);
+        var index = 0;
+        foreach (var stage in stages)
+        {
+            if (stage.ArgumentKind == ArgumentKind.Item)
+            {
+                return index;
+            }
+
+            if (state.Next(stage.Operator) is not { } next)
+            {
+                return null;
+            }
+
+            state = next;
+            index++;
+        }
+
+        return null;
+    }
+
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
         var state = Start(root);
