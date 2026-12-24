@@ -13,7 +13,7 @@ internal sealed class EnumerableWhereRule : IUnitRule
         (UnitKind.IEnumerableWhere, OperatorKind.Select) => new UnitEdge(UnitTable.WhereSelectOver(state.Source!)),
         (_, OperatorKind.Select) => new UnitEdge(state),
         (_, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
-        _ => null,
+        _ => SkipTakeRule.Over(state, op),
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>

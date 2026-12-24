@@ -6,33 +6,60 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Every partition link is a Skip that a count can make no link at all: the terminal picks the body outside the loop.
 internal static class DeadSkip
 {
     private const string Root = "root";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        shape.MayDropEverySkip ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        shape.DeadSkips.Splits ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+
+    public static CsExpression Length(ChainShape shape) =>
+        Cs.Id(shape.DeadSkips.Splits ? Root : ChainShape.ItemsName).Member("Length");
 
     public static IEnumerable<CsStatement> Choosing(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
-        if (!shape.MayDropEverySkip)
+        var tree = shape.DeadSkips;
+        return tree.Splits ? [Chosen(shape, tree, [], answered)] : answered(shape);
+    }
+
+    private static CsStatement Chosen(
+        ChainShape shape,
+        SkipTree node,
+        IReadOnlyList<int> dropped,
+        Func<ChainShape, IEnumerable<CsStatement>> answered) => Cs.If(
+        Dead(shape, node.Run),
+        Cs.Body(Arm(shape, node.Dead!, [.. dropped, .. node.Run], answered)),
+        Cs.Block(Arm(shape, node.Live!, dropped, answered)));
+
+    private static CsStatement[] Arm(
+        ChainShape shape,
+        SkipTree tree,
+        IReadOnlyList<int> dropped,
+        Func<ChainShape, IEnumerable<CsStatement>> answered)
+    {
+        if (tree.Splits)
         {
-            return answered(shape);
+            return [Chosen(shape, tree, dropped, answered)];
         }
 
-        var bare = shape.Without(shape.Groups.SelectMany(group => group.Links));
-        var none = Cs.Binary(CsOperator.Equal, Cs.Id(SkipTakeBounds.Lower), Cs.Literal(0));
-        var held = Cs.Id(Root);
-        return
-        [
-            Cs.If(
-                none,
-                Cs.Body([Items(bare, held), .. answered(bare)]),
-                Cs.Block([Items(shape, held), .. answered(shape)])),
-        ];
+        var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
+        return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
+    }
+
+    private static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
+    {
+        if (shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run)) is { } whole)
+        {
+            var lower = Cs.Id(whole.Named(SkipTakeBounds.Lower));
+            return Cs.Binary(CsOperator.Equal, lower, Cs.Literal(0));
+        }
+
+        return run
+            .Select(link => (CsExpression)Cs.Binary(
+                CsOperator.LessThanOrEqual, Cs.Id(shape.Local(link)), Cs.Literal(0)))
+            .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>

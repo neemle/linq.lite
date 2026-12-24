@@ -25,6 +25,13 @@ internal sealed class SkipTakeRule : IUnitRule
 
     public static bool Bounded(UnitState state) => state.Parameters.Length > 0;
 
+    public static UnitEdge? Over(UnitState source, OperatorKind op) => op switch
+    {
+        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
+        OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
+        _ => null,
+    };
+
     public string? ReferenceClass(UnitState state) => "IEnumerableSkipTakeIterator";
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch

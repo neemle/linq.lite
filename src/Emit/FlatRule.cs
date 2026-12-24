@@ -35,18 +35,13 @@ internal sealed class FlatRule : IUnitRule
             SplitsAnswers = true,
         },
         (UnitKind.ListSelect, OperatorKind.Take) => Window(UnitTable.ListRoot, true, false),
-        _ => Filtered(source) ? SkipTaken(UnitTable.Of(source), op) : null,
+        _ => Filtered(source) ? SkipTakeRule.Over(UnitTable.Of(source), op) : null,
     };
 
     private static bool Filtered(UnitKind kind) => kind
-        is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect;
-
-    private static UnitEdge? SkipTaken(UnitState source, OperatorKind op) => op switch
-    {
-        OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
-        OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
-        _ => null,
-    };
+        is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect
+        or UnitKind.ArrayIEnumerableWhere or UnitKind.ListIEnumerableWhere
+        or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect;
 
     private static UnitEdge Window(UnitState root, bool mayCollapse, bool mayKeepSource) =>
         new(UnitTable.SelectWindowOver(root), mayCollapse, mayKeepSource);

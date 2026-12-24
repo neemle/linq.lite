@@ -43,9 +43,7 @@ internal sealed class ChainShape
 
     internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
-    public bool MayDropEverySkip => Plan.Stages.All(stage => stage.Operator != OperatorKind.Take)
-        && Array.FindIndex([.. Plan.Stages], IsCount) is var first and >= 0
-        && EdgeAt(first) is { SplitsAnswers: true };
+    internal SkipTree DeadSkips => SkipTree.Of(Plan.Root, [.. Plan.Stages.Select(stage => stage.Operator)]);
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -238,7 +236,7 @@ internal sealed class ChainShape
         .Edge(Plan.Stages[stage].Operator);
 
     private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
-        UnitTable.Fold(Plan.Root, operators, Plan.Terminal.Kind).State;
+        UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 
