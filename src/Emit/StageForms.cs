@@ -29,6 +29,10 @@ internal static class StageForms
         { OperatorKind.Index, IndexForm.Instance },
         { OperatorKind.Zip, ZipForm.Instance },
         { OperatorKind.Distinct, DistinctForm.Instance },
+        { OperatorKind.Chunk, ChunkForm.Instance },
+        { OperatorKind.DefaultIfEmpty, DefaultIfEmptyForm.Instance },
+        { OperatorKind.DefaultIfEmptyValue, DefaultIfEmptyForm.Instance },
+        { OperatorKind.Reverse, PassedForm.Instance },
         { OperatorKind.SelectMany, SelectManyForm.Instance },
         { OperatorKind.SelectManyIndexed, SelectManyForm.Instance },
     };

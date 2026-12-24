@@ -14,7 +14,7 @@ internal static class SizedFill
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (Sized(shape.Relisted ?? shape) is not { } sized)
+        if (Sized(ComposedTerminal.Source(shape) ?? shape.Relisted ?? shape) is not { } sized)
         {
             return type;
         }

@@ -7,6 +7,8 @@ namespace LinqLite.Generator;
 internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, TerminalKind? Terminal)
 {
     public ArgumentKind Argument => Parameters.Length == 0 ? ArgumentKind.None
+        : Operator is OperatorKind.Chunk ? ArgumentKind.Size
+        : Operator is OperatorKind.DefaultIfEmptyValue ? ArgumentKind.Fallback
         : Operator is { } op && OperatorTraits.Later(op) ? LaterCalls.Kind(Declared(Method).Parameters[1].Type)
         : KindOf(Method);
 

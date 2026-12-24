@@ -62,6 +62,8 @@ public static class UnitTable
 
     private static readonly WalkedIteratorRule Walked = new();
 
+    private static readonly ComposedRule Composed = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -116,6 +118,12 @@ public static class UnitTable
 
     internal static UnitState SelectManyOver(UnitState source) =>
         Interner.Intern(UnitKind.SelectManySequence, Walked, source);
+
+    internal static UnitState DefaultedOver(UnitState source) =>
+        Interner.Intern(UnitKind.DefaultedSequence, Composed, source);
+
+    internal static UnitState ReversedOver(UnitState source) =>
+        Interner.Intern(UnitKind.ReversedSequence, Composed, source);
 
     internal static UnitState SelectedOver(UnitState source) => source.Kind switch
     {
@@ -181,6 +189,14 @@ public static class UnitTable
     private static bool Adds(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
+    // DefaultIfEmpty and Reverse are read only where the terminal follows them.
+    private static int? Trailing(List<OperatorKind> links)
+    {
+        var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
+            or OperatorKind.DefaultIfEmptyValue or OperatorKind.Reverse);
+        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : null;
+    }
+
     private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)
     {
         var added = links.FindIndex(Adds);
@@ -191,7 +207,8 @@ public static class UnitTable
             return Math.Max(later, range);
         }
 
-        var fanned = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed);
+        var fanned = links.FindIndex(
+            op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed or OperatorKind.Chunk);
         if (fanned >= 0 && links.FindIndex(fanned, op => op is OperatorKind.Skip or OperatorKind.Take) is var counted
             && counted >= 0)
         {
@@ -199,7 +216,7 @@ public static class UnitTable
         }
 
         var held = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed
-            or OperatorKind.Zip or OperatorKind.Distinct);
+            or OperatorKind.Zip or OperatorKind.Distinct or OperatorKind.Chunk);
         if (held >= 0 && links.FindIndex(held, Adds) is var joined && joined >= 0)
         {
             return joined;
@@ -269,7 +286,7 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && Unjoined(root, links, walked.State!) is { } link
+        return walked.Accepted && (Trailing(links) ?? Unjoined(root, links, walked.State!)) is { } link
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
             : walked;
     }

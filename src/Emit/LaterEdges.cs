@@ -1,10 +1,19 @@
+using System.Collections.Generic;
+
 namespace LinqLite.Emit;
 
 // The states a later operator leads to. The unit table's state walk (Next) does not see these edges.
 internal static class LaterEdges
 {
+    private static readonly HashSet<UnitKind> Filtered =
+    [
+        UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect, UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect, UnitKind.ListWhere, UnitKind.ListSelect, UnitKind.ListWhereSelect,
+        UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableWhereSelect,
+    ];
+
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
-        state.OverACollection || state.HasWrapper ? null : To(state, op);
+        state.OverACollection || state.HasWrapper || state.IsComposed ? null : To(state, op);
 
     private static UnitEdge Yielded(UnitState state) => new(state.Kind switch
     {
@@ -13,12 +22,25 @@ internal static class LaterEdges
         _ => UnitTable.OpaqueOver(state),
     });
 
+    private static readonly HashSet<OperatorKind> Yielding =
+    [
+        OperatorKind.TakeWhile, OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhile, OperatorKind.SkipWhileIndexed,
+        OperatorKind.Index, OperatorKind.Zip, OperatorKind.Chunk,
+    ];
+
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
-        OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed
-            or OperatorKind.SkipWhile or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip => Yielded(state),
+        _ when Yielding.Contains(op) => Yielded(state),
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct => new UnitEdge(UnitTable.DistinctOver(state)),
+        _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
+    };
+
+    private static UnitEdge? Composed(UnitState state, OperatorKind op) => op switch
+    {
+        OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue =>
+            new UnitEdge(UnitTable.DefaultedOver(state)),
+        OperatorKind.Reverse => new UnitEdge(UnitTable.ReversedOver(state)),
         _ => null,
     };
 }

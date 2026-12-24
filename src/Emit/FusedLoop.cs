@@ -107,7 +107,9 @@ internal static class FusedLoop
         CsStatement? ending = null)
     {
         var left = SkipTakeLoop.Left(shape);
-        return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+        return ChunkForm.Drives(shape) && shape.Plan.Root == RootKind.Array ? ChunkForm.OverArray(shape, body)
+            : ChunkForm.Drives(shape) ? ChunkForm.OverList(shape, body)
+            : shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body);

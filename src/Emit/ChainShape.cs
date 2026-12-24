@@ -379,6 +379,8 @@ internal sealed class ChainShape
 
     public bool IsItem(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Item;
 
+    public bool IsSize(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Size;
+
     public int FirstWrapper => Array.FindIndex(
         Plan.Stages.ToArray(),
         stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);

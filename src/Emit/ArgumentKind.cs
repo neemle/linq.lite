@@ -10,4 +10,6 @@ public enum ArgumentKind
     None,
     Operand,
     Comparer,
+    Size,
+    Fallback,
 }
