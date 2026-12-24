@@ -2,34 +2,42 @@ using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Oracle;
 
-internal sealed record CliArguments(string? Path, ShardSpec? Shard)
+internal sealed record CliArguments(string? Path, ShardSpec? Shard, string? Ids)
 {
     private const string ShardOption = "--shard";
 
-    private const string Usage = "usage: [<program file>] [--shard <index>/<count>]";
+    private const string IdsOption = "--ids";
+
+    private const string Usage = "usage: [<program file>] [--shard <index>/<count>] [--ids <file>]";
 
     public static CliArguments Parse(string[] args)
     {
         var rest = args.ToList();
-        var at = rest.IndexOf(ShardOption);
-        var shard = at < 0 ? null : TakeShard(rest, at);
+        var shard = Take(rest, ShardOption);
+        var ids = Take(rest, IdsOption);
         if (rest.Count > 1 || rest.Any(argument => argument.StartsWith("--", StringComparison.Ordinal)))
         {
             throw new ToolFailure(Usage);
         }
 
-        return new CliArguments(rest.FirstOrDefault(), shard);
+        return new CliArguments(rest.FirstOrDefault(), shard is null ? null : ShardSpec.Parse(shard), ids);
     }
 
-    private static ShardSpec TakeShard(List<string> rest, int at)
+    private static string? Take(List<string> rest, string option)
     {
+        var at = rest.IndexOf(option);
+        if (at < 0)
+        {
+            return null;
+        }
+
         if (at == rest.Count - 1)
         {
             throw new ToolFailure(Usage);
         }
 
-        var shard = ShardSpec.Parse(rest[at + 1]);
+        var value = rest[at + 1];
         rest.RemoveRange(at, 2);
-        return shard;
+        return value;
     }
 }
