@@ -198,7 +198,7 @@ internal static class CollectionPrograms
                 new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample));
         }
 
-        return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array }
+        return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array, RootKind.List }
             .All(kindOfRoot => UnitTable.Fold(kindOfRoot, Operators(chain), kind).Accepted);
     }
 

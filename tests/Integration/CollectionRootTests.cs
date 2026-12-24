@@ -207,7 +207,7 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
-    public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
+    public void AHashSetOfTheConsumersOwnIsReadAsTheTypeItIs()
     {
         const string source = """
             using System;
@@ -222,6 +222,8 @@ public sealed class CollectionRootTests
             }
             """;
 
-        Parity.Untouched(source);
+        var result = Parity.Intercepted(source);
+
+        Assert.DoesNotContain(result.GeneratedSources, text => text.Contains("HashSet", StringComparison.Ordinal));
     }
 }

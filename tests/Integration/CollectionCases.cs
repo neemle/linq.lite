@@ -191,6 +191,32 @@ internal static class CollectionCases
         string.Empty,
         new CollectionRoot("ArraySegment<{0}>", string.Empty, CollectionWalk.Segment, "Count", true, true));
 
+    private const string Lists = """
+        class Mine : List<int>;
+
+        class Own : Mine, IList<int>
+        {
+            int ICollection<int>.Count => base.Count == 0 ? 0 : base.Count - 1;
+
+            int IList<int>.this[int index] { get => base[index] * 10 + 7; set => base[index] = value; }
+
+            IEnumerator<int> IEnumerable<int>.GetEnumerator() => H.Walk("own", [6, 2, 5]);
+        }
+        """;
+
+    public static CollectionCase Derived { get; } = new(
+        "DerivedList",
+        "Mine",
+        "int",
+        "3",
+        [
+            "() => new Mine { 1, 2, 3, 4, 5, 6, 7 }", "() => new Mine { 3 }", "() => new Mine()",
+            "() => new Own { 1, 2, 3, 4 }", "() => new Own()", "() => null!",
+        ],
+        ["a => a.Add(100)", "a => a.RemoveAt(0)", "a => a.Clear()"],
+        Lists,
+        new CollectionRoot("List<{0}>", string.Empty, CollectionWalk.Interface, "Count", true, true));
+
     public static IReadOnlyList<CollectionCase> All { get; } =
-        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment];
+        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived];
 }

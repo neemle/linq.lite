@@ -22,13 +22,38 @@ internal sealed record PlanRoot(
         _ => null,
     };
 
-    public static PlanRoot? At(ExpressionSyntax expression, ITypeSymbol? type, Compilation compilation) =>
-        Of(type, compilation)
-        ?? (type is INamedTypeSymbol named ? CollectionRoots.Of(named, IsCreated(expression), compilation) : null);
+    public static PlanRoot? At(
+        ExpressionSyntax expression,
+        ITypeSymbol? type,
+        LinqCall? first,
+        Compilation compilation)
+    {
+        if (Of(type, compilation) is { } plain)
+        {
+            return plain;
+        }
 
-    public PlanRoot Through(IMethodSymbol? first) =>
+        return type is not INamedTypeSymbol named ? null
+            : ListOf(named, compilation) is { } list ? DerivedList.Of(list.TypeArguments[0], first)
+            : CollectionRoots.Of(named, IsCreated(expression), compilation)?.Through(first);
+    }
+
+    private static INamedTypeSymbol? ListOf(INamedTypeSymbol type, Compilation compilation)
+    {
+        for (var current = type.BaseType; current is not null; current = current.BaseType)
+        {
+            if (IsList(current, compilation))
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    private PlanRoot Through(LinqCall? first) =>
         Collection is { Walk: CollectionWalk.Immutable } && first is not null
-        && LinqCall.IsImmutable(first.ContainingType)
+        && LinqCall.IsImmutable(first.Method.ContainingType)
             ? this with { Kind = RootKind.Array }
             : this;
 
