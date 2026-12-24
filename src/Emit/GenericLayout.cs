@@ -24,14 +24,14 @@ internal static class GenericLayout
             signatures.Add(output);
             if (stage.ArgumentKind == ArgumentKind.Count)
             {
-                stages.Add(stage with { ResultElementType = element });
+                stages.Add(stage with { ResultElementType = element, Consumed = null });
                 continue;
             }
 
             var argument = isSelect
                 ? FormSignatures.Link(stage.Operator, input, element)
                 : FormSignatures.Link(stage.Operator, counted ? Int : input, "bool");
-            stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
+            stages.Add(stage with { ArgumentType = argument, ResultElementType = element, Consumed = null });
         }
 
         var positional = plan with

@@ -205,7 +205,11 @@ internal sealed class ChainShape
         Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
     public CsType SignatureArgument(int stage) =>
-        IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
+        IsSequence(stage) ? ConsumedSequence(stage) : SignatureDelegate(stage);
+
+    public string ConsumedText(int stage) => Plan.Stages[stage].Consumed ?? SignatureText(stage);
+
+    public CsType ConsumedSequence(int stage) => Cs.Generic("IEnumerable", TypeText.Parse(ConsumedText(stage)));
 
     public bool NeedsCast(int stage) =>
         Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);

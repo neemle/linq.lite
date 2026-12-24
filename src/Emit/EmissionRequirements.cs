@@ -161,7 +161,8 @@ public static class EmissionRequirements
         plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
 
     private static string LastElement(ChainPlan plan) =>
-        plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+        plan.Terminal.SourceElement
+        ?? (plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType);
 
     private static bool IsLastOrNullable(string result, ChainPlan plan) =>
         result == LastElement(plan) || result == LastElement(plan) + "?";

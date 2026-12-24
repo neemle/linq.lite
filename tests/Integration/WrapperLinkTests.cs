@@ -82,8 +82,6 @@ public sealed class WrapperLinkTests
         "a.Concat(default!)",
         "a.Concat([1])",
         "objects.Concat(words)",
-        "words.Concat(holes)",
-        "holes.Concat(words)",
         "words.Concat(objects)",
     ]);
 
@@ -159,6 +157,24 @@ public sealed class WrapperLinkTests
         var expected = new Stage(
             OperatorKind.Concat, ArgumentKind.Sequence, element + "[]", element, Nowhere, RootKind.Array);
         Assert.Equal(expected, Assert.Single(stages));
+    }
+
+    [Theory]
+    [InlineData("words.Concat(holes)", "string?[]", "string?", "string?")]
+    [InlineData("holes.Concat(words)", "string[]", "string?", null)]
+    [InlineData("words.Concat<string?>(words)", "string[]", "string?", "string?")]
+    public void AnOperandOrARootThatDiffersInAnnotationsIsAStageThatReadsTheElementOfTheLink(
+        string chain, string operand, string element, string? consumed)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        var expected = new Stage(
+            OperatorKind.Concat, ArgumentKind.Sequence, operand, element, Nowhere, RootKind.Array, consumed);
+        Assert.Equal(expected, Assert.Single(stages));
+        Parity.Intercepted(Program(
+            "foreach (var x in " + chain + ".ToList()) Console.WriteLine(x ?? \"null\");\n"
+            + "Console.WriteLine(" + chain + ".Count());"));
     }
 
     [Theory]

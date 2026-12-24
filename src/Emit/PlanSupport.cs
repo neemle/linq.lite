@@ -43,13 +43,16 @@ internal static class PlanSupport
         for (var index = 0; index < plan.Stages.Length; index++)
         {
             var stage = plan.Stages[index];
-            if (!TypeText.IsUnderstood(stage.ArgumentType) || !TypeText.IsUnderstood(stage.ResultElementType))
+            string[] texts = [stage.ArgumentType, stage.ResultElementType, stage.Consumed ?? stage.ResultElementType];
+            if (!texts.All(TypeText.IsUnderstood))
             {
                 return index;
             }
         }
 
-        if (!TypeText.IsUnderstood(plan.Terminal.ResultType) || !ArgumentsUnderstood(plan))
+        if (!TypeText.IsUnderstood(plan.Terminal.ResultType)
+            || !TypeText.IsUnderstood(plan.Terminal.SourceElement ?? plan.Terminal.ResultType)
+            || !ArgumentsUnderstood(plan))
         {
             return plan.Stages.Length;
         }

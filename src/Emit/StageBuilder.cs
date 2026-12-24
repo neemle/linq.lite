@@ -40,7 +40,7 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+            : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
         method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {

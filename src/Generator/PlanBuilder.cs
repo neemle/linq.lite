@@ -70,17 +70,24 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
-        var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
-        if (LinkArgument(model, link, call, element, cancellationToken) is not { } argument)
+        var (made, consumed) = (types[types.Count - 1], call.Method.TypeArguments[0]);
+        if (LinkArgument(model, link, call, made, cancellationToken) is not { } argument)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
         var result = call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
+        types.Add(consumed);
         types.Add(argument.Type);
         types.Add(result);
-        var text = TypeFormat.Text(argument.Type);
-        stages.Add(new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot));
+        stages.Add(new Stage(
+            op,
+            call.Argument,
+            TypeFormat.Text(argument.Type),
+            TypeFormat.Text(result),
+            location,
+            argument.OperandRoot,
+            ElementSpelling.Respelled(consumed, made)));
         return null;
     }
 
@@ -88,10 +95,10 @@ internal static class PlanBuilder
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
-        string element,
+        ITypeSymbol made,
         CancellationToken cancellationToken)
     {
-        if (TypeFormat.Text(call.Method.TypeArguments[0]) != element)
+        if (!ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made))
         {
             return null;
         }
@@ -102,7 +109,8 @@ internal static class PlanBuilder
         }
 
         var type = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
-        return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
+        return PlanRoot.Of(type, model.Compilation) is { } operand
+            && ElementSpelling.IsSame(model.Compilation, operand.Element, made)
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
             : null;
     }
@@ -254,7 +262,8 @@ internal static class PlanBuilder
         }
 
         var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
-        if (!Fits(model.Compilation, kind, bound, types[^1]))
+        var made = types[^1];
+        if (!(bound is null ? TypeFormat.Text(made) == "int" : ElementSpelling.IsSame(model.Compilation, bound, made)))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
@@ -272,7 +281,8 @@ internal static class PlanBuilder
         ITypeSymbol? bound,
         List<ITypeSymbol> types)
     {
-        if (bound is null || !TerminalForms.SpellsSource(kind))
+        var made = types[^1];
+        if (bound is null || (!TerminalForms.SpellsSource(kind) && ElementSpelling.Respelled(bound, made) is null))
         {
             return null;
         }
@@ -280,18 +290,6 @@ internal static class PlanBuilder
         types.Add(bound);
         types.AddRange(method.TypeArguments.Skip(1));
         return TypeFormat.Text(bound);
-    }
-
-    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)
-    {
-        if (bound is null)
-        {
-            return TypeFormat.Text(last) == "int";
-        }
-
-        return TerminalForms.SpellsSource(kind)
-            ? compilation.ClassifyCommonConversion(bound, last).IsIdentity
-            : TypeFormat.Text(bound) == TypeFormat.Text(last);
     }
 
     private static EquatableArray<TerminalArgument> Arguments(LinqCall call) => EquatableArray.From(

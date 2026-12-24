@@ -30,7 +30,7 @@ internal static class StandDown
     public static CsStatement Returned(ChainShape shape, int stage)
     {
         var op = shape.Plan.Stages[stage].Operator;
-        var input = shape.SignatureText(stage);
+        var input = shape.ConsumedText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
         var passed = new[] { shape.SourceName(stage), shape.ArgumentName(stage) };
         return Return(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
