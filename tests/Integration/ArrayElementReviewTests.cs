@@ -57,10 +57,9 @@ public sealed class ArrayElementReviewTests
         OffAndOn.Run(program, "-p:UseSizeOptimizedLinq=true");
     }
 
-    // HELD, the second row: LINQ-449 holds the redesign of the carrier layout that this row waits for.
     [Theory]
     [InlineData(true)]
-    [InlineData(false, Skip = "HELD by LINQ-449: a first call makes one carrier per pair of stages")]
+    [InlineData(false)]
     public void ArrayMaterializationRespectsTheAllocationBudget(bool size)
     {
         const string throwing = """

@@ -14,8 +14,36 @@ internal static class CountState
 
     private const string Live = "live";
 
+    private static readonly HashSet<TerminalEmission> LowerAlone =
+    [
+        TerminalEmission.AnyCheapLength,
+        TerminalEmission.FirstFound,
+        TerminalEmission.FirstOrDefaultFound,
+        TerminalEmission.SkipTakeCount,
+        TerminalEmission.SkipTakeAny,
+        TerminalEmission.SkipTakeFirst,
+        TerminalEmission.SkipTakeFirstOrDefault,
+        TerminalEmission.IteratorSelectAny,
+        TerminalEmission.IteratorSelectFirst,
+        TerminalEmission.IteratorSelectFirstOrDefault,
+    ];
+
     public static IEnumerable<(CsType Type, string Name)> Fields(ChainShape owner) =>
         Values(owner).Where(value => Owns(owner, value.Stage)).Select(value => (value.Type, "_" + value.Name));
+
+    public static bool Narrows(ChainShape shape, int stage) =>
+        Skips(shape, stage)
+        || shape.GroupOf(stage) is var group && (ReadsUpper(shape, group)
+            || group.Links.Any(link => link > stage && Skips(shape, link)));
+
+    private static bool KeepsUpper(ChainShape shape, PartitionGroup group) => ReadsUpper(shape, group)
+        || group.Links.Any(link => !Skips(shape, link) && Narrows(shape, link));
+
+    private static bool ReadsUpper(ChainShape shape, PartitionGroup group) =>
+        DeadSkip.Leaves(shape).Any(leaf => leaf.Groups.Any(kept => kept.Number == group.Number)
+            && !(leaf.Groups[^1].Number == group.Number
+                && (leaf.IsWindow || leaf.IsSkipTake || leaf.IsIteratorSelect)
+                && LowerAlone.Contains(leaf.Emission!.Value)));
 
     public static IEnumerable<CsStatement> Copied(
         ChainShape prefix,
@@ -27,7 +55,7 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Select(value => Cs.Local(
+        Values(shape).Where(value => !Unread(shape, value.Name)).Select(value => Cs.Local(
             value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
     public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
@@ -51,27 +79,42 @@ internal static class CountState
         var group = shape.GroupOf(stage);
         var held = Reached(owner, chain, owner.HolderLevel(group.Position));
         var (lower, upper) = (held.Member("_" + group.Named(Lower)), held.Member("_" + group.Named(Upper)));
-        if (stage == group.Position)
-        {
-            yield return Cs.Statement(Cs.Assign(lower, group.Window ? Cs.Literal(0) : Cs.Literal(0L)));
-            yield return Cs.Statement(
-                Cs.Assign(upper, group.Window ? Cs.Literal(int.MaxValue) : Cs.Literal(long.MaxValue)));
-        }
-
+        var keepsUpper = KeepsUpper(shape, group);
         var count = Cs.Id(argument);
-        foreach (var statement in Counted(shape, owner, stage, count, chain))
+        IEnumerable<CsStatement> started = stage == group.Position
+            ? Started(group, lower, keepsUpper ? upper : null)
+            : [];
+        CsStatement[] before = [.. started, .. Counted(shape, owner, stage, count, chain)];
+        if (!Narrows(shape, stage))
         {
-            yield return statement;
+            return before;
         }
 
         var source = NodeFactory.NullForgiving(Reached(owner, chain, 1).Member(ChainShape.SourceFieldName));
+        var bounds = (lower, keepsUpper ? upper : Unbounded(group), count);
         var kept = group.Window
-            ? WindowBounds.Narrow(shape, stage, (lower, upper, count), source.Member("Length"))
-            : SkipTakeBounds.Narrow(shape, stage, (lower, upper, count));
-        yield return stage > 0 && shape.MayCollapse(stage) && shape.Plan.Stages[stage].Operator == OperatorKind.Skip
+            ? WindowBounds.Narrow(shape, stage, bounds, source.Member("Length"))
+            : SkipTakeBounds.Narrow(shape, stage, bounds);
+        var narrowed = stage > 0 && shape.MayCollapse(stage) && Skips(shape, stage)
             ? Cs.If(Cs.Unary(CsOperator.Not, kept), Collapsed(shape, owner, stage, chain))
             : Cs.Statement(kept);
+        return [.. before, narrowed];
     }
+
+    private static IEnumerable<CsStatement> Started(PartitionGroup group, CsExpression lower, CsExpression? upper)
+    {
+        yield return Cs.Statement(Cs.Assign(lower, group.Window ? Cs.Literal(0) : Cs.Literal(0L)));
+        if (upper is not null)
+        {
+            yield return Cs.Statement(Cs.Assign(upper, Unbounded(group)));
+        }
+    }
+
+    private static CsExpression Unbounded(PartitionGroup group) =>
+        group.Window ? Cs.Literal(int.MaxValue) : Cs.Literal(long.MaxValue);
+
+    private static bool Skips(ChainShape shape, int stage) =>
+        shape.Plan.Stages[stage].Operator == OperatorKind.Skip;
 
     public static CsBody Collapsed(ChainShape shape, ChainShape owner, int stage, CsExpression chain) =>
         Cs.Body([.. CarrierRelease.Statements(owner, chain), Cs.Return(EmptyArray.Result(shape, stage))]);
@@ -110,7 +153,10 @@ internal static class CountState
         {
             var type = Cs.Type(group.Window ? "int" : "long");
             yield return (group.Position, type, group.Named(Lower));
-            yield return (group.Position, type, group.Named(Upper));
+            if (KeepsUpper(shape, group))
+            {
+                yield return (group.Position, type, group.Named(Upper));
+            }
         }
 
         foreach (var first in Tracked(shape).Take(1))
@@ -118,6 +164,9 @@ internal static class CountState
             yield return (first, Cs.Type("int"), Live);
         }
     }
+
+    private static bool Unread(ChainShape shape, string name) =>
+        shape.Groups.Any(group => group.Named(Upper) == name && !ReadsUpper(shape, group));
 
     private static bool Owns(ChainShape owner, int stage) => stage >= owner.FirstStage && stage < owner.Stages;
 

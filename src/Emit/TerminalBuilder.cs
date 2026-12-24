@@ -127,6 +127,12 @@ internal static class TerminalBuilder
             return [.. carried, .. Statements(shape, link, slot)];
         }
 
+        if (shape.LeavesAtTheLink)
+        {
+            var foreign = Cs.Return(ForeignList.Terminal(shape, source));
+            return [.. ForeignList.Carried(source, shape.Carrier, Link, foreign), .. Statements(shape, link, slot)];
+        }
+
         if (!arrays)
         {
             return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)), slot);
@@ -140,7 +146,6 @@ internal static class TerminalBuilder
         ];
     }
 
-    // The interceptor has tested the source and hands on the carrier it is.
     public static bool TakesCarrier(ChainShape shape) =>
         EmptyArray.InInterceptor(shape) || shape.LeavesAtTheLink;
 
@@ -177,8 +182,10 @@ internal static class TerminalBuilder
             : Instance(type, shape, body);
     }
 
+    // The static body is for optimised code: without optimisation it would only be one more frame of a throw.
     private static bool Walks(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List
+        shape.Plan.Optimized
+        && shape.Plan.Root != RootKind.List
         && shape.Upstream is null
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);

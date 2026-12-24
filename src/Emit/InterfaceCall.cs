@@ -12,25 +12,25 @@ internal static class InterfaceCall
 
     private const string Fused = "fused";
 
-    private const string Result = "result";
-
-    private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
-
     // Compiled optimised from its first call, a method that ends in a call jumps there and leaves no frame.
     private static bool Jumps(ChainShape shape) =>
-        shape.Plan.Optimized && TerminalForms.OwnFrame(shape.Plan.Terminal.Kind);
+        shape.Plan.Optimized && TerminalForms.ThrowsFromItsLoop(shape.Plan.Terminal.Kind);
+
+    private static bool RaisesInIt(ChainShape shape) => shape.Plan.Optimized
+        && (TerminalForms.Raises(shape.Plan.Terminal.Kind) || Failures.IsIndexed(shape.Plan.Terminal.Kind));
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
         MethodBuilder<TypeBuilder<FileBuilder>> method,
-        ChainShape shape) => Jumps(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
+        ChainShape shape) =>
+        Jumps(shape) || RaisesInIt(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
 
-    public static CsAttribute Compiled(ChainShape shape) => Jumps(shape) && shape.Declared is null
+    public static CsAttribute Compiled(ChainShape shape) => Jumps(shape)
         ? SiteBuilder.Impl("AggressiveInlining", JumpOption)
         : SiteBuilder.Inlined();
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression source)
     {
-        var type = TerminalInterface.Type(shape);
+        var type = TerminalInterface.Called(shape);
         if (shape.TakesReturned)
         {
             var carried = ForeignList.Carried(source, type, Fused, StandDown.Returned(shape));
@@ -53,37 +53,7 @@ internal static class InterfaceCall
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape, CsExpression carrier)
     {
-        var arguments = shape.Plan.Terminal.Arguments.Zip(shape.Signature.Arguments, Passed);
-        var call = carrier.Member(TerminalInterface.Method(shape)).Call([.. arguments]);
-        if (shape.Declared is not { } declared)
-        {
-            return [Cs.Return(call)];
-        }
-
-        return [Cs.Var(Result, call), Cs.Return(Finished(shape, declared))];
-    }
-
-    private static CsExpression Finished(ChainShape shape, Terminal declared)
-    {
-        var computed = shape.Plan.Terminal.ResultType;
-        if (!shape.DefersSelector)
-        {
-            return Reinterpreted(Result, computed, declared.ResultType);
-        }
-
-        var accumulator = Reinterpreted(Result, computed, declared.Arguments[0].TypeText);
-        return Cs.Id(declared.Arguments[2].Name).Call(accumulator);
-    }
-
-    private static CsExpression Passed(TerminalArgument taken, TerminalArgument declared) =>
-        taken.TypeText == declared.TypeText
-            ? Cs.Id(declared.Name)
-            : Reinterpreted(declared.Name, declared.TypeText, taken.TypeText);
-
-    private static CsExpression Reinterpreted(string name, string from, string to)
-    {
-        var method = NodeFactory.TypeReference(Cs.Type(Unsafe)).Member("As");
-        var typed = method with { TypeArguments = new Values<CsType>([TypeText.Parse(from), TypeText.Parse(to)]) };
-        return typed.Call(NodeFactory.Ref(Cs.Id(name)));
+        var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
+        return [Cs.Return(carrier.Member(TerminalInterface.Method(shape)).Call([.. arguments]))];
     }
 }

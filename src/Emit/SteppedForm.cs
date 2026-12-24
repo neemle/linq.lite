@@ -14,8 +14,8 @@ internal static class SteppedForm
     public const string Next = "Next";
     private const string Value = "value";
     private const string Stepped = "stepped";
-    private const string Done = "done";
     private const string Index = "_index";
+    private const string Counting = "_counting";
 
     private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
         [(true, false, true), (true, false, false), (true, true, false)];
@@ -23,6 +23,7 @@ internal static class SteppedForm
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, TerminalParts>>
         Terminals = new()
     {
+        { TerminalEmission.FusedSum, AccumulatingTerminal.Parts },
         { TerminalEmission.FusedCountPredicate, PredicateTerminal.Parts },
         { TerminalEmission.FusedAnyPredicate, PredicateTerminal.Parts },
         { TerminalEmission.FusedAllPredicate, PredicateTerminal.Parts },
@@ -32,22 +33,36 @@ internal static class SteppedForm
     };
 
     public static bool Chosen(bool layered, ChainPlan plan) =>
-        TerminalForms.OwnFrame(plan.Terminal.Kind)
+        TerminalForms.ThrowsFromItsLoop(plan.Terminal.Kind)
         && Walks(plan)
         && Rows.Contains((layered, AccumulatorTypes.AreClosed(plan), plan.Optimized));
 
     public static bool Walks(ChainPlan plan) =>
-        plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count);
+        plan.Stages.All(stage => stage.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count);
 
     public static CsType Of(CsType element) => Cs.Generic(Interface, element);
 
-    public static CsType Type(ChainShape shape) => Of(Element(shape));
+    public static CsType Type(ChainShape shape) => OverInt(shape) ? Cs.Type(Interface) : Of(Element(shape));
 
     public static CsExpression Counter(int stage) => Cs.Id(TerminalBuilder.Chain).Member(Index + stage);
 
     public static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        type = SteppedCursor.Of(shape).Fields(type, shape);
+        foreach (var cursor in SteppedCursor.All(shape))
+        {
+            type = cursor.Fields(type, shape);
+        }
+
+        foreach (var counter in SkipTakeLoop.Fields(shape))
+        {
+            type = type.Field(Cs.Type("int"), counter).Internal().End();
+        }
+
+        if (shape.SkipTakeGroups.Any())
+        {
+            type = type.Field(Cs.Type("bool"), Counting).Internal().End();
+        }
+
         foreach (var stage in Counted(shape))
         {
             type = type.Field(Cs.Type("int"), Index + stage).Internal().Initialize(Cs.Literal(-1)).End();
@@ -58,19 +73,26 @@ internal static class SteppedForm
 
     public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) =>
     [
-        .. SteppedCursor.Of(shape).Cleared(chain),
+        .. SteppedCursor.All(shape).SelectMany(cursor => cursor.Cleared(chain)),
+        .. shape.SkipTakeGroups.Any()
+            ? new[] { Cs.Statement(Cs.Assign(chain.Member(Counting), Cs.Literal(false))) }
+            : [],
         .. Counted(shape).Select(stage => Cs.Statement(Cs.Assign(chain.Member(Index + stage), Cs.Literal(-1)))),
     ];
 
     private static IEnumerable<int> Counted(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
         .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator));
 
-    public static CsTypeDeclaration Declaration(ChainShape shape) =>
-        Cs.Document(Emitter.Version).Interface(Interface).Modifier("file")
-            .Generic(shape.SignatureText(shape.TerminalIndex))
-            .Method(Cs.Type("bool"), Next).Parameter(Element(shape), Value, "out").End()
+    public static CsTypeDeclaration Declaration(ChainShape shape)
+    {
+        var type = Cs.Document(Emitter.Version).Interface(Interface).Modifier("file");
+        type = OverInt(shape) ? type : type.Generic(shape.SignatureText(shape.TerminalIndex));
+        return type.Method(Cs.Type("bool"), Next).Parameter(Element(shape), Value, "out").End()
             .Method(Cs.Type("void"), StepClass.Release).End()
             .End().Build().Types[0];
+    }
+
+    public static bool Declares(ChainShape shape) => OverInt(shape) || (!shape.Pulled && shape.Upstream is null);
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -121,19 +143,9 @@ internal static class SteppedForm
     private static CsStatement[] Looped(ChainShape shape, CsExpression stepped, CsStatement release)
     {
         var parts = Terminals[shape.Emission!.Value](shape, TerminalExit.Of(shape));
-        var done = Cs.Id(Done);
-        var more = stepped.Member(Next).Call(NodeFactory.Out(Cs.Id(Value)));
-        var loop = Cs.While(more, Cs.Body(parts.Element(Value)));
-        var ended = Cs.Statement(Cs.Assign(done, Cs.Literal(true)));
-        var left = Cs.If(Cs.Unary(CsOperator.Not, done), Cs.Body(release));
-        return
-        [
-            .. parts.Before,
-            Cs.Local(Cs.Type("bool"), Done, Cs.Literal(false)),
-            Cs.Local(Element(shape), Value, NodeFactory.NullForgiving(NodeFactory.Default())),
-            Cs.Try(Cs.Body(loop, ended), null, Cs.Body(left)),
-            .. parts.After,
-        ];
+        var value = NodeFactory.Out(NodeFactory.Declaration(Element(shape), Value));
+        var loop = Cs.While(stepped.Member(Next).Call(value), Cs.Body(parts.Element(Value)));
+        return [.. parts.Before, Cs.Try(Cs.Body(loop), null, Cs.Body(release)), .. parts.After];
     }
 
     private static IEnumerable<CsStatement> Stepping(ChainShape shape)
@@ -145,16 +157,15 @@ internal static class SteppedForm
             yield return statement;
         }
 
-        foreach (var statement in TerminalBuilder.Loaded(shape))
+        CsExpression Holder(int level) => TerminalBuilder.Holder(shape, level);
+        var source = NodeFactory.NullForgiving(Holder(1).Member(ChainShape.SourceFieldName));
+        yield return DeadSkip.Source(shape, source);
+        foreach (var statement in TerminalBuilder.Loaded(shape).Concat(CountState.Loaded(shape, Holder)))
         {
             yield return statement;
         }
 
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
-        body.Add(Cs.Return(Cs.Literal(true)));
-        foreach (var statement in SteppedCursor.Of(shape).Loop(shape, TerminalBuilder.Holder(shape, 1), body))
+        foreach (var statement in DeadSkip.Choosing(shape, Walked))
         {
             yield return statement;
         }
@@ -163,5 +174,26 @@ internal static class SteppedForm
         yield return Cs.Return(Cs.Literal(false));
     }
 
-    private static CsType Element(ChainShape shape) => TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
+    private static IEnumerable<CsStatement> Walked(ChainShape shape)
+    {
+        var body = new List<CsStatement>();
+        var current = FusedLoop.Stages(shape, false, body);
+        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
+        body.Add(Cs.Return(Cs.Literal(true)));
+        var walk = SteppedCursor.Of(shape).Loop(shape, SkipTakeLoop.Left(shape), body);
+        CsStatement[] counters = [.. SkipTakeLoop.Counters(shape)];
+        if (counters.Length == 0)
+        {
+            return walk;
+        }
+
+        var counting = Cs.Id(TerminalBuilder.Chain).Member(Counting);
+        var set = Cs.Statement(Cs.Assign(counting, Cs.Literal(true)));
+        return [Cs.If(Cs.Unary(CsOperator.Not, counting), Cs.Body([.. counters, set])), .. walk];
+    }
+
+    private static CsType Element(ChainShape shape) => TypeText.Parse(
+        OverInt(shape) ? shape.ElementText(shape.TerminalIndex) : shape.SignatureText(shape.TerminalIndex));
+
+    private static bool OverInt(ChainShape shape) => TerminalForms.OverInt(shape.Plan.Terminal.Kind);
 }

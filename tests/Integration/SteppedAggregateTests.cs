@@ -7,7 +7,12 @@ namespace LinqLite.Integration.Tests;
 // Seeded Aggregate over an accumulator of a type parameter behind a Select answers as System.Linq (LINQ-354).
 public sealed class SteppedAggregateTests
 {
-    private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "SWS", "SWWW", "WWWWS", "WSWSW"];
+    // W Where, S Select, K Skip(1), D Skip(0), T Take(3).
+    private static readonly string[] Layouts =
+    [
+        "S", "WS", "SW", "SS", "SWS", "SWWW", "WWWWS", "WSWSW",
+        "SK", "ST", "KS", "DS", "TKS", "WSK", "WKS", "WDS", "SWT", "SKWT", "SWKTS", "TSWK",
+    ];
 
     private static readonly (string Type, string Ints, string Strings)[] Roots =
     [
@@ -112,14 +117,22 @@ public sealed class SteppedAggregateTests
         return (source, links, index);
     }
 
+    private static string Stage(char link, bool mapped) => link switch
+    {
+        'W' => ".Where(" + (mapped ? "p" : "w") + ")",
+        'S' => ".Select(" + (mapped ? "m" : "s") + ")",
+        'K' => ".Skip(1)",
+        'D' => ".Skip(0)",
+        _ => ".Take(3)",
+    };
+
     private static string Method(int index, string layout, string root, bool selects)
     {
         var chain = new StringBuilder("a");
         var mapped = false;
         foreach (var link in layout)
         {
-            var stage = link == 'W' ? ".Where(" + (mapped ? "p" : "w") : ".Select(" + (mapped ? "m" : "s");
-            chain.Append(stage).Append(')');
+            chain.Append(Stage(link, mapped));
             mapped |= link == 'S';
         }
 

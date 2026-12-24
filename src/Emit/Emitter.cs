@@ -137,7 +137,7 @@ public static class Emitter
 
     private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
     {
-        if (shape.ThroughInterface && !(shape.Stepped && (shape.Pulled || shape.Upstream is not null)))
+        if (TerminalInterface.Declares(shape))
         {
             yield return TerminalInterface.Declaration(shape);
         }

@@ -34,7 +34,7 @@ internal static class FoldTerminal
         return new TerminalParts(
             [Cs.Local(TypeText.Parse(seed.TypeText), shape.Accumulator, Cs.Id(seed.Name))],
             current => [Folded(func, accumulator, current)],
-            [.. exit.Answer(shape.DefersSelector ? accumulator : Finished(shape, accumulator))]);
+            [.. exit.Answer(Finished(shape, accumulator))]);
     }
 
     private static TerminalParts Unseeded(ChainShape shape, TerminalExit exit)

@@ -48,6 +48,9 @@ internal static class DeadSkip
         return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
     }
 
+    public static IEnumerable<ChainShape> Leaves(ChainShape shape) => shape.DeadSkips.Leaves([])
+        .Select(dropped => dropped.Count == 0 ? shape : shape.Without(dropped));
+
     private static CsStatement Items(ChainShape shape, CsExpression source) =>
         shape.IteratesSpan && !shape.WalksWindow
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))

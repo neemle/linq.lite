@@ -42,16 +42,14 @@ internal sealed record DirectSiteShape(
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
         from generic in new[] { false, true }
-        where !generic || !layout.Contains('S') || Stepped(kind, layout)
+        where !generic || !layout.Contains('S') || NamesItsAccumulator(kind)
         from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
         where shape.Fits
         select shape;
 
-    // Compiled with optimisation, a closed accumulator is converted after the carrier's call: the frame stays there.
-    public static IEnumerable<DirectSiteShape> BehindSelect(bool unoptimised) =>
+    public static IEnumerable<DirectSiteShape> BehindSelect() =>
         from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
-        where unoptimised || !NamesItsAccumulator(kind)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.BehindSelect
@@ -59,9 +57,6 @@ internal sealed record DirectSiteShape(
         select new DirectSiteShape(kind, outcome, list, layout, true, element, NamesItsAccumulator(kind)) into shape
         where shape.Fits
         select shape;
-
-    private static bool Stepped(TerminalKind kind, string layout) =>
-        NamesItsAccumulator(kind) && !layout.Contains('K');
 
     private static bool NamesItsAccumulator(TerminalKind kind) =>
         FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0;

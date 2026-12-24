@@ -22,6 +22,6 @@ public sealed class DirectSiteThrowComparisonTests
         bool unoptimised,
         params string[] properties) =>
         ThrowComparison.Holds(
-            [.. DirectSiteShape.BehindSelect(unoptimised).Select(shape => shape.Row(unoptimised))],
+            [.. DirectSiteShape.BehindSelect().Select(shape => shape.Row(unoptimised))],
             properties);
 }

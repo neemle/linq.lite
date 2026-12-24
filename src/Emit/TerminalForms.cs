@@ -32,7 +32,7 @@ public static class TerminalForms
 
     private const TerminalTraits Failing = TerminalTraits.Raises;
 
-    private const TerminalTraits Integer = TerminalTraits.IntSource;
+    private const TerminalTraits Adding = TerminalTraits.IntSource | TerminalTraits.Overflows;
 
     private const TerminalTraits Smaller = TerminalTraits.KeepsSmaller;
 
@@ -48,7 +48,7 @@ public static class TerminalForms
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
-        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Integer) },
+        { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Adding) },
         { TerminalKind.ToList, ("ToList", None, ResultForm.List, Plain) },
         { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Calling) },
         { TerminalKind.AnyPredicate, ("Any", Predicate, ResultForm.Bool, Calling) },
@@ -123,6 +123,11 @@ public static class TerminalForms
     internal static bool SpanRaise(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.SpanRaise);
 
     public static bool OwnFrame(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.OwnFrame);
+
+    // The loop itself throws, so System.Linq has its public method alone below the raise.
+    public static bool Overflows(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Overflows);
+
+    public static bool ThrowsFromItsLoop(TerminalKind kind) => OwnFrame(kind) || Overflows(kind);
 
     internal static CsOperator Replacing(TerminalKind kind) =>
         Row(kind).Traits.HasFlag(TerminalTraits.KeepsSmaller) ? CsOperator.LessThan : CsOperator.GreaterThan;

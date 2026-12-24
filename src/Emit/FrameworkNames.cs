@@ -23,7 +23,7 @@ public static class FrameworkNames
         "System.NotSupportedException", "System.ReadOnlySpan`1",
         "System.Runtime.CompilerServices.ExtensionAttribute", "System.Runtime.CompilerServices.InlineArrayAttribute",
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
-        "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",
+        "System.Runtime.CompilerServices.RuntimeFeature",
         "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
         "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
         "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",
@@ -33,7 +33,7 @@ public static class FrameworkNames
 
     public static IReadOnlyList<string> Compiled { get; } =
     [
-        "System.Runtime.InteropServices.MemoryMarshal",
+        "System.Runtime.InteropServices.MemoryMarshal", "System.Runtime.CompilerServices.Unsafe",
 
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",

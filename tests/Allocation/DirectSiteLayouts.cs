@@ -7,8 +7,8 @@ internal static class DirectSiteLayouts
 {
     private const int Long = 4;
 
-    // Behind a Select at a generic site: one stage, a Where before it, and several levels.
-    public static readonly string[] BehindSelect = ["S", "WS", "SWSW"];
+    // Behind a Select at a generic site: one stage, a Where or an index form before it, counts, several levels.
+    public static readonly string[] BehindSelect = ["S", "WS", "XS", "SK", "KS", "SWK", "SWSW"];
 
     public static List<string> Of(RootKind root)
     {

@@ -12,6 +12,9 @@ internal static class SkipTakeLoop
     private const string Remaining = "remaining";
     private const string Position = "position";
 
+    private static readonly (OperatorKind Operator, string Name)[] Kept =
+        [(OperatorKind.Skip, Pending), (OperatorKind.Take, Remaining)];
+
     public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => shape.SkipTakeGroups
         .Where(group => group.Position == stage)
         .SelectMany(group => Counting(shape, group));
@@ -22,7 +25,7 @@ internal static class SkipTakeLoop
     public static CsExpression? Left(ChainShape shape, int behind = -1) => shape.SkipTakeGroups
         .Where(group => group.Position > behind && Holds(shape, group, OperatorKind.Take))
         .Select(group => (CsExpression)Cs.Binary(
-            CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0)))
+            CsOperator.NotEqual, Counter(shape, group, Remaining), Cs.Literal(0)))
         .Aggregate((CsExpression?)null, (all, one) =>
             all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
 
@@ -35,7 +38,7 @@ internal static class SkipTakeLoop
     {
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            var pending = Cs.Id(group.Named(Pending));
+            var pending = Counter(shape, group, Pending);
             yield return Cs.If(
                 Cs.Binary(CsOperator.NotEqual, pending, Cs.Literal(0)),
                 Cs.Body(Cs.Statement(Cs.PostDecrement(pending)), Cs.Continue()));
@@ -43,22 +46,36 @@ internal static class SkipTakeLoop
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            yield return Cs.Statement(Cs.PostDecrement(Cs.Id(group.Named(Remaining))));
+            yield return Cs.Statement(Cs.PostDecrement(Counter(shape, group, Remaining)));
         }
     }
+
+    public static IEnumerable<string> Fields(ChainShape shape) => shape.SkipTakeGroups.SelectMany(group => Kept
+        .Where(counter => Holds(shape, group, counter.Operator))
+        .Select(counter => "_" + group.Named(counter.Name)));
+
+    private static CsExpression Counter(ChainShape shape, PartitionGroup group, string name) => shape.Stepped
+        ? Cs.Id(TerminalBuilder.Chain).Member("_" + group.Named(name))
+        : Cs.Id(group.Named(name));
+
+    private static CsStatement Set(ChainShape shape, PartitionGroup group, string name, CsExpression value) =>
+        shape.Stepped
+            ? Cs.Statement(Cs.Assign(Counter(shape, group, name), value))
+            : Cs.Var(group.Named(name), value);
 
     private static IEnumerable<CsStatement> Declared(ChainShape shape, PartitionGroup group)
     {
         var lower = Cs.Id(group.Named(SkipTakeBounds.Lower));
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            yield return Cs.Var(group.Named(Pending), Clamped(lower));
+            yield return Set(shape, group, Pending, Clamped(lower));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
         {
             var width = Cs.Binary(CsOperator.Subtract, Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            yield return Cs.Var(group.Named(Remaining), Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1))));
+            yield return Set(
+                shape, group, Remaining, Clamped(Cs.Binary(CsOperator.Add, width, Cs.Literal(1))));
         }
     }
 

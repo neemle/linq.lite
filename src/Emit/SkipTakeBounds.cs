@@ -21,6 +21,7 @@ internal static class SkipTakeBounds
     {
         var operators = shape.SkipTakeGroups
             .SelectMany(group => group.Links)
+            .Where(link => CountState.Narrows(shape, link))
             .Select(link => shape.Plan.Stages[link].Operator)
             .ToList();
         if (operators.Count == 0)

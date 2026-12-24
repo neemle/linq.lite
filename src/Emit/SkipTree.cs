@@ -22,6 +22,10 @@ internal sealed class SkipTree
 
     public IEnumerable<IReadOnlyList<int>> Runs() => Splits ? [Run, .. Dead!.Runs(), .. Live!.Runs()] : [];
 
+    public IEnumerable<IReadOnlyList<int>> Leaves(IReadOnlyList<int> dropped) => Splits
+        ? [.. Dead!.Leaves([.. dropped, .. Run]), .. Live!.Leaves(dropped)]
+        : [dropped];
+
     public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
         Of(UnitTable.Start(root), operators);
 

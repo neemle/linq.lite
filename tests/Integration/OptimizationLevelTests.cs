@@ -18,6 +18,10 @@ public sealed class OptimizationLevelTests
     [InlineData("T", "a.Where(p).Select(f).Any(p)")]
     [InlineData("T", "a.Select(f).Where(p).All(p)")]
     [InlineData("T", "a.Select(f).Aggregate(g)!")]
+    [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
+    [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1, t => t)")]
+    [InlineData("T", "a.Select(f).Skip(1).Aggregate(1L, (t, x) => t + 1)")]
+    [InlineData("T", "a.Select(f).Select(x => 1).Sum()")]
     public void AnInterceptorThatEndsInTheCarriersCallIsCompiledOptimizedAndHoldsNoLoop(string open, string chain)
     {
         var terminal = Terminal(Text(open, chain, OptimizationLevel.Release));
@@ -41,10 +45,7 @@ public sealed class OptimizationLevelTests
 
         Assert.Contains("IStepped<", stepped, StringComparison.Ordinal);
         Assert.Contains("IFused", fused, StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "AggressiveOptimization",
-            Terminal(fused).AttributeLists.ToString(),
-            StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsafe", fused, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -71,13 +72,29 @@ public sealed class OptimizationLevelTests
     [InlineData("int", "a.Where(p).Count(p)")]
     [InlineData("int", "a.Select(f).Aggregate(g)")]
     [InlineData("T", "a.Where(p).Count(p)")]
-    [InlineData("T", "a.Select(f).Count()")]
-    [InlineData("T", "a.Select(f).First(p)!")]
-    [InlineData("T", "a.Select(f).ToArray().Length")]
+    [InlineData("T", "a.Skip(1).Select(f).First()!")]
+    [InlineData("T", "a.Select(f).Any()")]
     [InlineData("T", "a.Select(f).Aggregate(a[0], (t, x) => t)!")]
     public void EveryOtherSiteHasOneTextAtBothLevels(string open, string chain)
     {
         Assert.Equal(Text(open, chain, OptimizationLevel.Debug), Text(open, chain, OptimizationLevel.Release));
+    }
+
+    [Theory]
+    [InlineData("a.Select(f).Count()")]
+    [InlineData("a.Select(f).First(p)!")]
+    [InlineData("a.Where(p).Select(f).ElementAt(1)!")]
+    [InlineData("a.Select(f).ToArray().Length")]
+    public void WithoutOptimizationTheCarriersOwnMethodHoldsTheLoopAndNoStaticBodyIsAFrameMore(string chain)
+    {
+        const string test = "RuntimeFeature.IsDynamicCodeSupported";
+
+        Assert.Contains(test, Text("T", chain, OptimizationLevel.Release), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Methods(Text("T", chain, OptimizationLevel.Debug)),
+            method => method.Modifiers.ToString().Contains("static", StringComparison.Ordinal)
+                && !method.Identifier.Text.EndsWith("Fill", StringComparison.Ordinal)
+                && method.DescendantNodes().Any(Loops));
     }
 
     [Theory]

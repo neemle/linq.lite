@@ -79,9 +79,7 @@ internal static class GenericLayout
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
-        ResultType = TerminalForms.Result(bound.Kind) == ResultForm.Selected
-            ? bound.Arguments[0].TypeText
-            : bound.ResultType,
+        ResultType = bound.ResultType,
         Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
     };
 
@@ -98,14 +96,14 @@ internal static class GenericLayout
             part = part with { Prefix = ObjectLayout.Of(plan, before) };
         }
 
-        if (FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0)
-        {
-            return Carried(part, null, false);
-        }
-
         if (part.Pulled || SteppedForm.Chosen(true, bound))
         {
             return Carried(part, plan.Terminal, true);
+        }
+
+        if (FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0)
+        {
+            return Carried(part, null, false);
         }
 
         var closed = plan with { Terminal = Closed(plan.Terminal, bound.Terminal, signatures[^1]) };

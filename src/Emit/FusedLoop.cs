@@ -11,7 +11,7 @@ internal static class FusedLoop
     public const string Item = "item";
 
     private const string Enumerator = "enumerator";
-    private const string Size = "size";
+    public const string Size = "size";
     private const string Index = "index";
     private const string Position = "position";
 
@@ -40,7 +40,7 @@ internal static class FusedLoop
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }
-            else if (discardLast && stage == end - 1)
+            else if (discardLast && !Enumerable.Range(stage + 1, end - stage - 1).Any(shape.IsDelegate))
             {
                 body.Add(Cs.Statement(call));
             }
@@ -120,7 +120,7 @@ internal static class FusedLoop
 
     // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
     private static bool EndsInTheSelector(ChainShape shape) =>
-        shape.OwnFrame
+        (shape.OwnFrame || shape.ThroughInterface)
         && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Selected
         && shape.Plan.Root == RootKind.List
         && !shape.IteratesSpan;

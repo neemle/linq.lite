@@ -32,7 +32,8 @@ internal static class WindowBounds
             type = Skip(type, measured);
         }
 
-        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Take))
+        if (group.Links.Any(link => shape.Plan.Stages[link].Operator == OperatorKind.Take
+            && CountState.Narrows(shape, link)))
         {
             type = Take(type, measured);
         }

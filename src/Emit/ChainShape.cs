@@ -16,6 +16,8 @@ internal sealed class ChainShape
 
     private CsExpression? _siteSlot;
 
+    private SkipTree? _deadSkips;
+
     public ChainShape(ChainPlan plan, ChainShape? upstream = null)
     {
         Plan = plan;
@@ -52,7 +54,7 @@ internal sealed class ChainShape
 
     internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
-    internal SkipTree DeadSkips => SkipTree.Of(Start, [.. Plan.Stages.Select(stage => stage.Operator)]);
+    internal SkipTree DeadSkips => _deadSkips ??= SkipTree.Of(Start, [.. Plan.Stages.Select(stage => stage.Operator)]);
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -81,6 +83,9 @@ internal sealed class ChainShape
     public bool IsSequence(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Sequence;
 
     public bool Wraps => Plan.Stages.Any(Adds);
+
+    public bool OnlyMaps => Upstream is null && Plan.Stages.All(stage =>
+        OperatorTraits.Maps(stage.Operator) && !OperatorTraits.Indexed(stage.Operator));
 
     public bool WrapsTheRoot => Plan.Stages.Take(1).Any(Adds);
 
@@ -129,9 +134,6 @@ internal sealed class ChainShape
     public Terminal? Declared { get; init; }
 
     public Terminal Signature => Declared ?? Plan.Terminal;
-
-    public bool DefersSelector =>
-        !Stepped && Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
 
     public bool HoldsTheCursor => Stepped && ThroughInterface;
 
@@ -252,7 +254,8 @@ internal sealed class ChainShape
 
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
-    public bool OwnFrame => !PerSite && (TerminalForms.OwnFrame(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+    public bool OwnFrame =>
+        !PerSite && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
 
     public bool FillsAWindow =>
         Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
