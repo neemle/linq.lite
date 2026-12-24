@@ -10,12 +10,13 @@ internal static class CompilationSupport
 {
     public static RefusalReason? Refusal(SemanticModel model, SyntaxNode site, CancellationToken cancellationToken)
     {
-        if (((CSharpCompilation)model.Compilation).LanguageVersion < LanguageVersion.CSharp11)
+        if (((CSharpCompilation)model.Compilation).LanguageVersion < LanguageVersion.CSharp7_3)
         {
             return RefusalReason.LanguageVersionNotSupported;
         }
 
         return SeesVar(model, site.SpanStart) || ReservedNames.Taken(model.Compilation, cancellationToken)
+            || LanguageForms.TakesAttribute(model.Compilation)
             ? RefusalReason.ReservedNameTaken
             : null;
     }

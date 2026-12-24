@@ -76,7 +76,7 @@ internal static class StandDown
     public static CsExpression Called(ChainShape shape, int stage, CsExpression source, CsExpression argument)
     {
         var op = shape.Plan.Stages[stage].Operator;
-        var input = shape.SignatureText(stage);
+        var input = shape.ConsumedText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
         return Call(OperatorTraits.Method(op), types, [source, argument]);
     }

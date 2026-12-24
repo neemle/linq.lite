@@ -10,6 +10,7 @@ public static class UnitTable
 
     public const int BodyBound = 81;
 
+    // Past this many links the tree of the whole chain is not grown: the trees up to each filter answer for it.
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -33,6 +34,12 @@ public static class UnitTable
     public static UnitState ListIEnumerableWhere => Of(UnitKind.ListIEnumerableWhere);
 
     public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
+
+    private static readonly HashSet<UnitKind> OverArrays =
+    [
+        UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect, UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect, UnitKind.ArrayIEnumerableSelect, UnitKind.ArrayOpaqueSequence,
+    ];
 
     private static readonly UnitInterner Interner = new();
 
@@ -116,6 +123,10 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
+    internal static UnitState? Viewed(UnitState state) =>
+        state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
+        : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
+
     // At a generic site an item or an operand stands on the root or behind an index form, and only one follows it.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
@@ -125,10 +136,8 @@ public static class UnitTable
         for (var index = 0; index < links.Count; index++)
         {
             var op = links[index].Operator;
-            var behind = index > 0 && Adds(links[index - 1].Operator);
-            if ((behind && !OperatorTraits.Indexed(op))
-                || (index > 0 && Adds(op) && !IsSequence(state.Kind))
-                || CollectionLinks.Leaves(start, state, op))
+            if (links[index].Viewed || CollectionLinks.Leaves(start, state, op)
+                || (index > 0 && Parts(links[index - 1].Operator, op, state)))
             {
                 return index;
             }
@@ -143,6 +152,9 @@ public static class UnitTable
 
         return null;
     }
+
+    private static bool Parts(OperatorKind before, OperatorKind op, UnitState state) =>
+        (Adds(before) && !OperatorTraits.Indexed(op)) || (Adds(op) && !IsSequence(state.Kind));
 
     private static bool IsSequence(UnitKind kind) =>
         kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence;
@@ -163,6 +175,37 @@ public static class UnitTable
         return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
             ? links.LastIndexOf(OperatorKind.Skip)
             : null;
+    }
+
+    public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
+    {
+        var links = stages.ToList();
+        return terminal.Viewed || links.Exists(stage => stage.Viewed)
+            ? WiderRead(root, links, terminal)
+            : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
+    }
+
+    // From the link that reads a sequence as one of a wider element on, a chain holds Where and Select alone.
+    private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
+    {
+        var state = Start(root);
+        var wider = false;
+        var plain = root is RootKind.Array or RootKind.List;
+        for (var index = 0; index < links.Count; index++)
+        {
+            wider |= links[index].Viewed;
+            var held = !wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate);
+            if (!held || state.Edge(LinkStep.Of(links[index])) is not { } edge)
+            {
+                return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
+            }
+
+            state = edge.Next;
+        }
+
+        return plain && links.Count > 0 && PlanFold.Read(state, terminal) is { } read
+            ? FoldResult.Accept(read)
+            : FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
     }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)

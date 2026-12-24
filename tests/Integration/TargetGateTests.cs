@@ -18,8 +18,8 @@ public sealed class TargetGateTests
             "Console.WriteLine(a.Where(x => T.P(x)).Count());\nConsole.WriteLine(a.Select(x => T.F(x)).Sum());");
 
     private static readonly string LongChain =
-        ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(a"
-            + string.Concat(Enumerable.Repeat(".Where(x => x > 0)", ChainLimit.CallsBeforeTheLast + 1))
+        ChainPrograms.Wrap(ChainPrograms.Array(3), "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
+            + string.Concat(Enumerable.Repeat(".Select(x => x)", ChainLimit.CallsBeforeTheLast + 1))
             + ".Count());");
 
     private static readonly CSharpCompilationOptions Off = new(OutputKind.ConsoleApplication);

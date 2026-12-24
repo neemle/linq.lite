@@ -13,7 +13,8 @@ internal static class FromEndTerminal
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(Index);
         var item = Cs.Id(FusedLoop.Item);
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, index)) };
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, index));
+        var body = new List<CsStatement> { read };
         FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
         body.Add(Cs.Statement(Cs.Assign(item, NodeFactory.Index(items, index))));
         var last = FusedLoop.Between(shape, shape.Cut..shape.Stages, FusedLoop.Item, false, body);

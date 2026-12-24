@@ -21,7 +21,7 @@ internal static class WindowLoop
         var more = Cs.Binary(CsOperator.LessThanOrEqual, position, Cs.Id(Last));
         return
         [
-            Cs.Var(Last, end),
+            NodeFactory.Int(Last, end),
             Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), [Read(shape, position), .. body]),
         ];
     }

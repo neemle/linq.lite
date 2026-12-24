@@ -42,13 +42,13 @@ internal sealed class ChainWalk
         var current = end;
         while (true)
         {
-            if (Receiver(current) is not { } receiver)
+            if (LinkSource.Of(model, current, cancellationToken) is not { } source)
             {
                 links.Reverse();
                 return new ChainWalk(current.Expression, links.ToImmutable(), false);
             }
 
-            if (receiver is InvocationExpressionSyntax next && IsOperatorCall(model, next, cancellationToken))
+            if (source is InvocationExpressionSyntax next && IsOperatorCall(model, next, cancellationToken))
             {
                 links.Add(next);
                 current = next;
@@ -56,7 +56,7 @@ internal sealed class ChainWalk
             }
 
             links.Reverse();
-            return new ChainWalk(receiver, links.ToImmutable(), !IsConditionallyBound(receiver));
+            return new ChainWalk(source, links.ToImmutable(), true);
         }
     }
 
@@ -64,45 +64,9 @@ internal sealed class ChainWalk
         SemanticModel model,
         InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        call.Expression is MemberBindingExpressionSyntax
+        call.Expression is MemberBindingExpressionSyntax or SimpleNameSyntax
             or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
         && Operators.TryGetValue(LinkName.Of(call), out var argument)
-        && (argument == ArgumentKind.Delegate || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
-
-    public static InvocationExpressionSyntax? ConsumerOf(ExpressionSyntax expression) =>
-        expression.Parent is MemberAccessExpressionSyntax member
-        && member.Parent is InvocationExpressionSyntax outer
-        && outer.Expression == member
-        && Receiver(outer) == expression
-            ? outer
-            : null;
-
-    private static ExpressionSyntax? Receiver(InvocationExpressionSyntax call) =>
-        call.Expression is MemberAccessExpressionSyntax member && member.IsKind(SyntaxKind.SimpleMemberAccessExpression)
-            ? member.Expression
-            : null;
-
-    private static bool IsConditionallyBound(ExpressionSyntax expression)
-    {
-        var current = expression;
-        while (true)
-        {
-            switch (current)
-            {
-                case MemberBindingExpressionSyntax or ElementBindingExpressionSyntax:
-                    return true;
-                case InvocationExpressionSyntax invocation:
-                    current = invocation.Expression;
-                    break;
-                case MemberAccessExpressionSyntax member:
-                    current = member.Expression;
-                    break;
-                case ElementAccessExpressionSyntax element:
-                    current = element.Expression;
-                    break;
-                default:
-                    return false;
-            }
-        }
-    }
+        && ((argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
+            || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
 }

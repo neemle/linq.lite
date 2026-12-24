@@ -35,6 +35,8 @@ internal static class PlanSources
     public static string Render(PlanDocument document) =>
         Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint)).Render();
 
+    public static SourceDocument Attribute() => new(HintNames.Attribute, Emitter.SharedAttribute().Render());
+
     public static void Add(SourceProductionContext context, SourceDocument document) =>
         context.AddSource(document.Hint, SourceText.From(document.Text, Encoding.UTF8));
 

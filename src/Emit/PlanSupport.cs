@@ -8,7 +8,12 @@ internal static class PlanSupport
 
     public static FoldResult Evaluate(ChainPlan plan)
     {
-        if (!CanCarry(plan.ElementType))
+        if (plan.Language != LanguageForm.Current && !HasOlderForm(plan))
+        {
+            return FoldResult.Refuse(RefusalReason.LanguageVersionNotSupported, Root);
+        }
+
+        if (!TypeText.IsUnderstood(plan.ElementType))
         {
             return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
         }
@@ -47,7 +52,8 @@ internal static class PlanSupport
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
         ? CollectionLinks.OpenOperand(plan)
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
-            ?? CollectionLinks.OpenPart(plan) ?? (EndsOpen(plan) ? plan.Stages.Length : null);
+            ?? CollectionLinks.OpenPart(plan)
+            ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);
 
     // Behind an index form of a generic site an added item or operand answers Count, Sum and ToList.
     private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
@@ -61,6 +67,19 @@ internal static class PlanSupport
             .FirstOrDefault(pair => pair.stage.ArgumentKind == ArgumentKind.Range, (null!, -1)).index;
         return range >= 0 && GenericLayout.Steps(plan) ? range : null;
     }
+
+    // Before C# 11: an array or a list with the links and operands whose code is compiled at every older version.
+    private static bool HasOlderForm(ChainPlan plan) =>
+        plan.Root is RootKind.Array or RootKind.List
+        && plan.TypeParameters.All(parameter => !parameter.Carried)
+        && !ChainParts.Of(plan).Skip(1).Any()
+        && !MixesIndexes(plan)
+        && plan.Stages.All(stage =>
+            stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection);
+
+    private static bool MixesIndexes(ChainPlan plan) =>
+        plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator))
+        && plan.Stages.Any(stage => stage.ArgumentKind != ArgumentKind.Delegate);
 
     private static FoldResult Folded(ChainPlan plan)
     {
@@ -90,20 +109,23 @@ internal static class PlanSupport
     }
 
     private static FoldResult Folded(ChainPlan plan, RootKind root) =>
-        UnitTable.Fold(root, plan.Stages.Select(stage => stage.Operator), plan.Terminal.Kind);
+        UnitTable.Fold(root, plan.Stages, plan.Terminal);
 
     private static int? UnderstoodFailingLink(ChainPlan plan)
     {
         for (var index = 0; index < plan.Stages.Length; index++)
         {
             var stage = plan.Stages[index];
-            if (!TypeText.IsUnderstood(stage.ArgumentType) || !TypeText.IsUnderstood(stage.ResultElementType))
+            string[] texts = [stage.ArgumentType, stage.ResultElementType, stage.Consumed ?? stage.ResultElementType];
+            if (!texts.All(TypeText.IsUnderstood))
             {
                 return index;
             }
         }
 
-        if (!TypeText.IsUnderstood(plan.Terminal.ResultType) || !ArgumentsUnderstood(plan))
+        if (!TypeText.IsUnderstood(plan.Terminal.ResultType)
+            || !TypeText.IsUnderstood(plan.Terminal.SourceElement ?? plan.Terminal.ResultType)
+            || !ArgumentsUnderstood(plan))
         {
             return plan.Stages.Length;
         }
@@ -118,28 +140,4 @@ internal static class PlanSupport
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
-
-    private static bool CanCarry(string elementType) =>
-        TypeText.IsUnderstood(elementType) && !elementType.Contains('(') && !HasMultiDimensionalArray(elementType);
-
-    private static bool HasMultiDimensionalArray(string text)
-    {
-        var inBrackets = false;
-        foreach (var c in text)
-        {
-            switch (c)
-            {
-                case '[':
-                    inBrackets = true;
-                    break;
-                case ']':
-                    inBrackets = false;
-                    break;
-                case ',' when inBrackets:
-                    return true;
-            }
-        }
-
-        return false;
-    }
 }

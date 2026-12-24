@@ -43,7 +43,7 @@ internal static class StageBuilder
             ? method.Parameter(taken.Type, taken.Name)
             : ImmutableSource.Taken(shape, stage)
                 ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
-                : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+                : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
         method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
@@ -108,7 +108,7 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
+    // Before a carrier stage 0 checks its arguments, then behind an index link the List<T> type (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))

@@ -79,7 +79,9 @@ public sealed class UnitState
         ? FromTheStart()
         : _rule.Next(this, op) ?? (Wrappable ? Wrapped(op) : null);
 
-    internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
+    internal UnitEdge? Edge(LinkStep step) => step.Viewed
+        ? UnitTable.Viewed(this)?.Edge(step with { Viewed = false })
+        : !step.FromEnd ? Edge(step.Operator)
         : FromTheStart() is { } window ? new UnitEdge(UnitTable.RangedOver(CheaplyCounted ? window.Next : this))
         : null;
 

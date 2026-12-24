@@ -60,7 +60,9 @@ internal static class EmptyArray
 
     private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
-        ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
+        ResultForm.Array => shape.Plan.Terminal.Viewed
+            ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()
+            : Result(shape, shape.TerminalIndex - 1),
         ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
         ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
         ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),

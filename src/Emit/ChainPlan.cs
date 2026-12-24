@@ -1,3 +1,5 @@
+using System.Linq;
+
 namespace LinqLite.Emit;
 
 public sealed record ChainPlan(
@@ -10,4 +12,8 @@ public sealed record ChainPlan(
     SourceCall? Opening = null)
 {
     public bool Optimized { get; init; } = true;
+
+    public LanguageForm Language { get; init; }
+
+    public bool Views => Terminal.Viewed || Stages.Any(stage => stage.Viewed);
 }

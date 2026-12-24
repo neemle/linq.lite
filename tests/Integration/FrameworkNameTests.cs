@@ -11,6 +11,7 @@ public sealed class FrameworkNameTests
 {
     private static readonly string[] Chains =
     [
+        "STSTSK", "WWWWWW", "WTSTSK",
         .. EmitterPlans.Chains, "", "K", "SK", "KW", "KWS", "SKW", "SKWS", "KK", "A", "P",
         "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
         "R", "WR",
@@ -55,7 +56,8 @@ public sealed class FrameworkNameTests
         // An import is guarded when the names written without a namespace are looked for in it.
         var imports = nodes.OfType<UsingDirectiveSyntax>().Where(import => import.Alias is null)
             .Select(import => import.Name!.ToString().Replace("global::", string.Empty, StringComparison.Ordinal))
-            .Where(imported => !FrameworkNames.Rivals.Contains(imported + ".var"))
+            .Where(imported => !FrameworkNames.Rivals.Any(name =>
+                name.StartsWith(imported + ".", StringComparison.Ordinal)))
             .Select(imported => "import " + imported);
 
         return names.Concat(attributes).Concat(imports);
@@ -178,17 +180,17 @@ public sealed class FrameworkNameTests
     }
 
     // Two sites of one shape where the shape is shared, so the code that only a later site has is written too.
-    private static IEnumerable<string> Documents() =>
+    internal static IEnumerable<string> Documents(LanguageForm language = LanguageForm.Current) =>
         from root in CorpusRoots.All
         from terminal in Enum.GetValues<TerminalKind>()
         from chain in Chains
-        from plan in Plans(chain, terminal).Select(plan => plan with { Root = root })
+        from plan in Plans(chain, terminal).Select(plan => plan with { Root = root, Language = language })
         where Emitter.Check(plan).Accepted
         select Emitter.ShareKey(plan) is null
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
 
-    // A root element of a tuple is refused, so the tuple is what a Select returns: 2 to 8 elements, named or not.
+    // The tuple is what a Select returns: 2 to 8 elements, named or not.
     private static IEnumerable<string> TupleDocuments() =>
         from length in Enumerable.Range(2, 7)
         from named in new[] { false, true }

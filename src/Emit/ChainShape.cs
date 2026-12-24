@@ -26,6 +26,8 @@ internal sealed class ChainShape
         TerminalEmission.WrappedContains,
     ];
 
+    private PlanFold _fold;
+
     private CsExpression? _siteSlot;
     private SizeOptForm? _form;
     private SizeOptMode? _sizeOptimised;
@@ -44,16 +46,17 @@ internal sealed class ChainShape
 
     private HashSet<int>? _uppersRead;
 
-    public ChainShape(ChainPlan plan, ChainShape? upstream = null)
+    public ChainShape(ChainPlan plan, PlanFold fold, ChainShape? upstream = null)
     {
         Plan = plan;
+        _fold = fold;
         Upstream = upstream;
-        Groups = PartitionGroup.Of(plan);
-        State = Folded();
-        DeadSkips = Tree();
+        Groups = fold.Groups;
+        State = fold.State;
+        DeadSkips = fold.DeadSkips;
         Opened = Wraps && (upstream is not null || (plan.TypeParameters.Length > 0 && plan.Stages.Length > 1)
-            || Enumerable.Range(1, plan.Stages.Length).Any(link => StateAt(link)?.Kind == UnitKind.OpaqueSequence));
-        Uniform = Ranged && UnitTable.OverBound(plan.Root, [.. plan.Stages.Select(stage => stage.Operator)]);
+            || fold.HoldsASequence);
+        Uniform = fold.Uniform;
     }
 
     // More bodies than the bound: the terminal keeps one for every mix that has a range from the end.
@@ -202,8 +205,9 @@ internal sealed class ChainShape
         ? [this, With(link, RangeForm.Counted)]
         : [this, With(link, RangeForm.KeepsLast), With(link, RangeForm.HoldsBack)];
 
-    internal UnitState? StateAt(int link) =>
-        UnitTable.Follow(Start, Enumerable.Range(0, link).Except(_dropped).Select(StepOf));
+    internal UnitState? StateAt(int link) => Forms.Count == 0 && _dropped.Length == 0
+        ? _fold.StateAt(link)
+        : UnitTable.Follow(Start, Enumerable.Range(0, link).Except(_dropped).Select(StepOf));
 
     private SkipTree? Tree() => SkipTree.Of(Start, [.. Enumerable.Range(0, Plan.Stages.Length).Select(StepOf)]);
 
@@ -276,6 +280,7 @@ internal sealed class ChainShape
                 ? Plan.Terminal
                 : Plan.Terminal with { Kind = terminal, ResultType = result, Arguments = [.. arguments] },
         };
+        copy._fold = new PlanFold(copy.Plan, Upstream is not null);
         copy._keepsRoot = KeepsRoot;
         copy.StageCount = -1;
         copy.State = copy.Folded();
@@ -317,12 +322,15 @@ internal sealed class ChainShape
 
             var copy = Copy();
             copy.Plan = Plan with { Root = RootKind.Listed };
-            copy.Groups = PartitionGroup.Of(copy.Plan);
+            copy._fold = new PlanFold(copy.Plan, Upstream is not null);
+            copy.Groups = copy._fold.Groups;
             copy.State = copy.Folded();
             copy.DeadSkips = copy.Tree();
             return copy.State!.Walk(Plan.Terminal.Kind) == WalkForm.Enumerator ? null : copy;
         }
     }
+
+    public bool WalksItsRoot => Upstream is null && Plan.Root != RootKind.Collection;
 
     public bool WalksCollection => Upstream is null
         && Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
@@ -374,12 +382,18 @@ internal sealed class ChainShape
     public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true };
 
     public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator)));
+        && Plan.Stages.Take(1).Any(stage => stage.Viewed || OperatorTraits.Indexed(stage.Operator)));
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => _form?.Cut
-        ?? (IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1);
+    public int Cut => _form?.Cut ?? (IsStaged || Plan.Terminal.Viewed ? Stages
+        : Math.Max(Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1, LastView));
+
+    private int LastView => Array.FindLastIndex(Plan.Stages.ToArray(), stage => stage.Viewed);
+
+    public CsType ReadElement => Plan.Terminal is { Viewed: true, SourceElement: { } read }
+        ? TypeText.Parse(read)
+        : Element(TerminalIndex);
 
     public IReadOnlyList<int> Undecided => _form?.Undecided ?? [];
 
@@ -466,11 +480,11 @@ internal sealed class ChainShape
 
     public int HolderLevel(int stage) => Carriers.Count == 0
         ? 1
-        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+        : Math.Clamp(Steps ? stage - FirstSelect + 1 : (stage / Carriers[0].Stages) + 1, 1, Carriers.Count);
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
-        : Objects.Last(carrier => carrier.FirstStage <= stage);
+        : Objects[HolderLevel(stage) - 1];
 
     public int StageCount { get; internal set; } = -1;
 
@@ -518,7 +532,11 @@ internal sealed class ChainShape
         : TypeText.Parse(SignatureText(stage));
 
     public CsType SignatureArgument(int stage) =>
-        IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
+        IsSequence(stage) ? ConsumedSequence(stage) : SignatureDelegate(stage);
+
+    public string ConsumedText(int stage) => Plan.Stages[stage].Consumed ?? SignatureText(stage);
+
+    public CsType ConsumedSequence(int stage) => Cs.Generic("IEnumerable", TypeText.Parse(ConsumedText(stage)));
 
     public bool NeedsCast(int stage) =>
         Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);
@@ -536,7 +554,7 @@ internal sealed class ChainShape
 
     public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0)) : Plan.Root switch
     {
-        RootKind.Array => Cs.Array(Element(0)),
+        RootKind.Array => TypeSpelling.ArrayOf(Element(0)),
         RootKind.List => Cs.Generic("global::System.Collections.Generic.List", Element(0)),
         RootKind.Listed => Indexed,
         _ => Plan.Collection!.Type(ElementText(0)),
@@ -572,7 +590,8 @@ internal sealed class ChainShape
 
     private bool FillsAWhole => Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
         && Cut == 0
-        && !Wraps;
+        && !Wraps
+        && !LeavesIndexedLists;
 
     public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
@@ -608,10 +627,11 @@ internal sealed class ChainShape
     // The state behind one more link as this plan reads it.
     internal UnitState? Followed(UnitState state, int link) => state.Edge(StepOf(link))?.Next;
 
-    private LinkStep StepOf(int stage) => new(Plan.Stages[stage].Operator, Form(stage) != RangeForm.FromStart);
+    private LinkStep StepOf(int stage) =>
+        LinkStep.Of(Plan.Stages[stage]) with { FromEnd = Form(stage) != RangeForm.FromStart };
 
     private UnitState? Folded() =>
-        StateAt(Plan.Stages.Length) is { } state && state.Answer(Plan.Terminal.Kind) is not null ? state : null;
+        PlanFold.Read(StateAt(Plan.Stages.Length), Plan.Terminal);
 
     internal UnitState Start => Upstream is null
         ? UnitTable.Start(Plan.Root)

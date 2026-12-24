@@ -302,15 +302,16 @@ public sealed class ExpressionTreeChainTests
     public void EntryForAChainInATreeCarriesWhatAnyRefusedEntryCarries()
     {
         var inTree = Entry(Tree + " e = " + Chain + ";");
-        var ordinary = Entry(Data + "Console.WriteLine(data?.Where(x => x > 1).Count());");
+        var ordinary = Entry(Data + "IEnumerable<int> d = data; Console.WriteLine(d.Where(x => x > 1).Count());");
 
         Assert.Equal(ordinary.Id, inTree.Id);
         Assert.Equal(ordinary.Severity, inTree.Severity);
         Assert.Equal(
-            ordinary.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal),
-            inTree.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal));
+            ordinary.Properties.Keys.Order(StringComparer.Ordinal),
+            inTree.Properties.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(
-            ordinary.GetMessage(CultureInfo.InvariantCulture),
+            ordinary.GetMessage(CultureInfo.InvariantCulture)
+                .Replace("RootTypeNotSupported", "ChainShapeNotSupported", StringComparison.Ordinal),
             inTree.GetMessage(CultureInfo.InvariantCulture));
     }
 

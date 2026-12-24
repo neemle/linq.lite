@@ -11,9 +11,10 @@ internal static class BufferedCollection
     private const string Scratch = "scratch";
     private const string Builder = "builder";
 
+    // A list that its first link reads as a wider element has no length System.Linq sees.
     public static bool Needed(ChainShape shape) => shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
-        : shape.Compact || shape.Cut > 0 || shape.Upstream is not null || shape.Plan.Root == RootKind.Collection;
+        : shape.Compact || shape.Cut > 0 || shape.LeavesIndexedLists || !shape.WalksItsRoot;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
@@ -34,7 +35,7 @@ internal static class BufferedCollection
         Func<CsExpression, IEnumerable<CsStatement>> filled,
         Func<CsExpression, IEnumerable<CsStatement>> finished)
     {
-        var element = shape.Element(shape.TerminalIndex);
+        var element = shape.ReadElement;
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");

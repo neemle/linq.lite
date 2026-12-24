@@ -11,8 +11,6 @@ internal static class ChainLimitPrograms
 
     private const int Far = 8 * Limit;
 
-    public const string Over = "/*over*/";
-
     public const string Within = "/*within*/";
 
     public const string Query = "/*query*/";
@@ -122,8 +120,8 @@ internal static class ChainLimitPrograms
     }
 
     public static string Single(string before) =>
-        "int[] data = [1, 2, 3];\n" + before + "\nConsole.WriteLine(data" + Links("W", Limit + 1) + ".Count());\n\n"
-            + Support;
+        "Body(new[] { 1, 2, 3 });\n" + before + "\nstatic void Body<TItem>(TItem[] data) => Console.WriteLine(data"
+            + Links("WS", Limit + 1) + ".Count());\n\n" + Support;
 
     public static IReadOnlyList<int> LinesMarked(string program, string marker) =>
     [
@@ -170,10 +168,10 @@ internal static class ChainLimitPrograms
         var plain = string.Concat(Enumerable.Repeat(".Where(x => x > 0)", Limit + 1));
         var own = string.Concat(Enumerable.Repeat(".Where(1)", Limit + 1));
         return "int[] data = [1, 2, 3];\nint[]? none = null;\n"
-            + "T.Run(\"null source\", () => none!" + wheres + ".Count()); " + Over + "\n"
+            + "T.Run(\"null source\", () => none!" + wheres + ".Count()); " + Within + "\n"
             + "T.Run(\"null source within\", () => none!" + Links("W", Limit) + ".Count()); " + Within + "\n"
-            + "T.Run(\"null lambda\", () => data" + wheres + ".Where((Func<int, bool>)null!).Count()); " + Over + "\n"
-            + "T.Run(\"throwing lambda\", () => data" + wheres + ".Select(x => x / (x - 2)).Count()); " + Over + "\n"
+            + "T.Run(\"null lambda\", () => data" + wheres + ".Where((Func<int, bool>)null!).Count()); " + Within + "\n"
+            + "T.Run(\"throwing lambda\", () => data" + wheres + ".Select(x => x / (x - 2)).Count()); " + Within + "\n"
             + "T.Run(\"query root\", () => (from x in data select x)" + wheres + ".Count()); " + Query + "\n"
             + "T.Run(\"own fluent\", () => new Own()" + plain + ".Count()); " + Unlisted + "\n"
             + "T.Run(\"queryable\", () => data.AsQueryable()" + plain + ".Count()); " + Unlisted + "\n"

@@ -71,11 +71,12 @@ internal sealed class SizeOptMode
         && plan.Stages[0].OperandRoot != RootKind.Collection
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // Another collection, a range, and a count behind an index link: SizeOptObject has no class for them.
+    // Another collection, a range, a wider read, a count behind an index link: SizeOptObject has no class for them.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
-        return plan.Root is not (RootKind.Array or RootKind.List)
+        return plan.Views
+            || plan.Root is not (RootKind.Array or RootKind.List)
             || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
