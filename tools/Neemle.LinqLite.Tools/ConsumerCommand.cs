@@ -17,7 +17,7 @@ internal sealed class ConsumerCommand(
 
     public int Execute(string[] args, string root)
     {
-        if (args.Length < 5)
+        if (args.Length < 5 || args[3] is not ("true" or "false"))
         {
             throw new ToolUsage("usage: consumer <project> <assembly> <name> <true|false> <out> [build args]");
         }

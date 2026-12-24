@@ -5,7 +5,7 @@ using System.Threading;
 
 namespace Neemle.LinqLite.Tools;
 
-internal sealed class UpstreamSources(HttpClient http, string baseUrl, TimeSpan pause)
+internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan pause)
 {
     private const string Folder = "src/libraries/System.Linq/src/System/Linq";
 

@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -21,6 +22,15 @@ internal static class ProcessCalls
         var result = new ProcessResult(0, output.Result, errors.Result);
         process.WaitForExit();
         return result with { ExitCode = process.ExitCode };
+    }
+
+    public static void Require(Func<ProcessCall, ProcessResult> run, string file, params string[] arguments)
+    {
+        var code = run(new ProcessCall(file, arguments) { Inherited = true }).ExitCode;
+        if (code != 0)
+        {
+            throw new ToolFailure($"{file} {string.Join(' ', arguments)} failed with exit code {code}");
+        }
     }
 
     private static Process Start(ProcessCall call)

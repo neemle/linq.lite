@@ -37,13 +37,10 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - if: matrix.language == 'csharp'
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk 10.0.x
+      - if: matrix.language == 'csharp'
         name: Emit the interceptor code of this commit into emitted/
-        run: |
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk 10.0.x
-          dotnet pack src/Package -c Release -warnaserror -o artifacts
-          git clean -q -X -d -f src
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- consumer samples/Demo Demo on true "$RUNNER_TEMP/emit"
-          cp -R "$RUNNER_TEMP/emit/gen" emitted
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- emit-for-scan "$RUNNER_TEMP/emit"
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           languages: ${{ matrix.language }}

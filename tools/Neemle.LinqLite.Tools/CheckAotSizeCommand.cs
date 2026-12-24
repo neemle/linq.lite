@@ -27,6 +27,11 @@ internal sealed class CheckAotSizeCommand(ToolContext? context = null, TextWrite
         var lines = File.ReadAllLines(args[1]);
         var off = Bytes(lines, $"{channel} off:", args[1]);
         var on = Bytes(lines, $"{channel} on:", args[1]);
+        if (off == 0)
+        {
+            throw new ToolFailure($"{channel} off: bytes=0 in {args[1]}, there is no ratio to print");
+        }
+
         StepSummary.Publish(Table(channel, off, on), context ?? ToolContext.Process);
         return 0;
     }

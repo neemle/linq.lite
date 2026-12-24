@@ -274,7 +274,8 @@ public sealed class PruneRunsCommandTests
     [Theory]
     [InlineData("{\"id\":101,\"status\":\"completed\",\"workflow_id\":10,\"name\":\"CI\"}")]
     [InlineData("{\"created_at\":\"2026-12-22\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,\"name\":\"\"}")]
-    [InlineData("{\"created_at\":\"2026-13-22T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10}")]
+    [InlineData("{\"created_at\":\"2026-13-22T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
+        + "\"name\":\"CI\"}")]
     [InlineData("{\"created_at\":\"2026-02-30T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
         + "\"name\":\"CI\"}")]
     [InlineData("{\"created_at\":\"2100-02-29T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"

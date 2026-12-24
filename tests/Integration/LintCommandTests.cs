@@ -38,20 +38,15 @@ public sealed class LintCommandTests
     }
 
     [Theory]
-    [InlineData("bash")]
-    [InlineData("shellcheck")]
-    public void AHookThatAShellCheckRejectsExitsOne(string tool)
+    [InlineData("#!/usr/bin/env bash")]
+    [InlineData("true")]
+    public void AHookThatIsNotOneDotnetCallExitsOne(string head)
     {
-        var root = Repository(".githooks/pre-commit", "true");
-        var asked = new List<string>();
-        var command = new LintCommand(call =>
-        {
-            asked.Add(call.File);
-            return new ProcessResult(call.File == tool ? 1 : 0, "", "");
-        });
+        var root = Repository(".githooks/pre-commit", head);
+        using var error = new StringWriter();
 
-        Assert.Equal(1, command.Execute(root));
-        Assert.Equal(tool, asked[^1]);
+        Assert.Equal(1, new LintCommand(output: TextWriter.Null, error: error).Execute(root));
+        Assert.Contains("pre-commit: a git hook is one dotnet call", error.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

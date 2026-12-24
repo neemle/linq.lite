@@ -37,6 +37,8 @@ public sealed class CheckWorkflowCommandTests
 
     private const string Measured = "-- measure-alloc 10 demo";
 
+    private const string Step = "run: dotnet run --project tools/T -c Release " + Measured;
+
     [Fact]
     public void TheWorkflowOfTheRepositoryPasses()
     {
@@ -91,6 +93,63 @@ public sealed class CheckWorkflowCommandTests
         Assert.Contains(script + ": a shell script", error, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("run: |\n          dotnet test")]
+    [InlineData("run: sudo swapon /swap-tests")]
+    [InlineData("run: dotnet test; rm x")]
+    [InlineData("run: dotnet test && rm x")]
+    [InlineData("run: dotnet test > out")]
+    [InlineData("run: dotnet test `id`")]
+    [InlineData("run: dotnet test $(id)")]
+    [InlineData("run: >-\n          dotnet test\n\n          rm x")]
+    [InlineData("run: >-\n          dotnet test\n            rm x")]
+    [InlineData("run: dotnet test\n          | tee x")]
+    [InlineData("run:")]
+    [InlineData("shell: bash")]
+    public void AStepThatIsNotOneDotnetCommandExitsOne(string step)
+    {
+        var (code, error) = Check(Good.Replace(Step, step));
+
+        Assert.Equal(1, code);
+        Assert.Contains("of .github/workflows/ci.yml: a step is one dotnet command", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("run: dotnet test \"$RUNNER_TEMP/x\" ${{ matrix.a || 'b' }}")]
+    [InlineData("run: >-\n          dotnet run --project tools/T --\n          measure-alloc 10 demo")]
+    [InlineData("run: dotnet test\n          --no-build")]
+    public void OneDotnetCommandMayUseVariablesAndSpanLines(string step)
+    {
+        Assert.Equal((0, ""), Check(Good.Replace(Step, step)));
+    }
+
+    [Theory]
+    [InlineData(".githooks/pre-commit", "#!/usr/bin/env bash\n", ".githooks/pre-commit: a git hook is one dotnet call")]
+    [InlineData(".githooks/pre-push", "exit 0\n", ".githooks/pre-push: a git hook is one dotnet call")]
+    [InlineData("tools/run", "#!/bin/sh\n", "tools/run: a shell script")]
+    [InlineData("build", "#!/usr/bin/env zsh\n", "build: a shell script")]
+    [InlineData("docker/a.Dockerfile", "FROM x\nRUN set -eu; ls\n", "line 2 of docker/a.Dockerfile: a RUN line is")]
+    [InlineData("a.Dockerfile", "RUN dotnet build\n", "line 1 of a.Dockerfile: a RUN line is")]
+    [InlineData("a.Dockerfile", "RUN [\"sh\", \"-c\", \"ls\"]\n", "line 1 of a.Dockerfile")]
+    [InlineData("a.Dockerfile", "RUN [\"apk\", \"del\", \"x\"]\n", "line 1 of a.Dockerfile")]
+    [InlineData("a.Dockerfile", "RUN ['dotnet']\n", "line 1 of a.Dockerfile")]
+    [InlineData("a.Dockerfile", "SHELL [\"/bin/bash\", \"-c\"]\n", "line 1 of a.Dockerfile")]
+    public void ShellInAHookAScriptOrAnImageExitsOneAndIsNamed(string path, string content, string problem)
+    {
+        var (code, error) = Check(Good, path, content);
+
+        Assert.Equal(1, code);
+        Assert.Contains(problem, error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(".githooks/pre-commit", "#!/usr/bin/env -S dotnet run --project tools/T -- pre-commit\n")]
+    [InlineData("a.Dockerfile", "RUN [\"dotnet\", \"x\"]\nRUN [\"apk\", \"add\", \"zlib\"]\n")]
+    public void ADotnetHookAndExecFormImageStepsPass(string path, string content)
+    {
+        Assert.Equal((0, ""), Check(Good, path, content));
+    }
+
     [Fact]
     public void ARootWithoutTheWorkflowFails()
     {
@@ -99,14 +158,14 @@ public sealed class CheckWorkflowCommandTests
         Assert.Throws<ToolFailure>(() => Run(root));
     }
 
-    private static (int Code, string Error) Check(string workflow, string? script = null)
+    private static (int Code, string Error) Check(string workflow, string? script = null, string content = "true\n")
     {
         var root = Directory.CreateTempSubdirectory("workflow").FullName;
         Assert.Equal(0, ProcessRunner.Capture("git", ["-C", root, "init", "-q"]).ExitCode);
         DemoReportFixture.Write(root, ".github/workflows/ci.yml", workflow);
         if (script is not null)
         {
-            DemoReportFixture.Write(root, script, "true\n");
+            DemoReportFixture.Write(root, script, content);
         }
 
         return Run(root);

@@ -42,6 +42,13 @@ internal static class Commands
         new DemoAotCommand(),
         new OracleAotCommand(),
         new MeasureAllocCommand(),
+        new DemoImageCommand(),
+        new AddSwapCommand(),
+        new InstallValgrindCommand(),
+        new OracleWholeCommand(),
+        new EmitForScanCommand(),
+        new GoalVerdictCommand(),
+        new PreCommitCommand(),
     ];
 
     public static int Run(string[] args)

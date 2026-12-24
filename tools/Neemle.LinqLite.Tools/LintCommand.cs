@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -38,13 +37,6 @@ internal sealed class LintCommand(
 
     public int Execute(string root)
     {
-        var hooks = Path.Join(root, ".githooks");
-        var shell = Directory.Exists(hooks) ? Directory.GetFiles(hooks).Order(StringComparer.Ordinal) : null;
-        if (shell?.Any(file => !Passes("bash", ["-n", file]) || !Passes("shellcheck", [file])) == true)
-        {
-            return 1;
-        }
-
         if (new CheckWorkflowCommand(Errors).Execute(root) != 0)
         {
             return 1;
@@ -55,11 +47,6 @@ internal sealed class LintCommand(
                 + "tests/Allocation and samples/Demo")
             ? 0
             : 1;
-    }
-
-    private bool Passes(string file, string[] arguments)
-    {
-        return Call(new ProcessCall(file, arguments) { Inherited = true }).ExitCode == 0;
     }
 
     private bool Clean(string root, IEnumerable<string> search, string problem)

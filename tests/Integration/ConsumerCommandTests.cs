@@ -89,6 +89,19 @@ public sealed class ConsumerCommandTests
         Assert.Contains(problem, usage.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("True")]
+    [InlineData("on")]
+    [InlineData("")]
+    public void AGeneratorSwitchOtherThanTrueOrFalseIsAUsageError(string enabled)
+    {
+        var root = Root(Package);
+
+        Assert.Throws<ToolUsage>(() => Run(
+            root, _ => throw new InvalidOperationException("built"),
+            "samples/Demo", "Demo", "on", enabled, Path.Join(root, "out")));
+    }
+
     [Fact]
     public void TooFewArgumentsAreAUsageError()
     {

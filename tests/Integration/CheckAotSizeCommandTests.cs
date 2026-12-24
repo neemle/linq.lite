@@ -33,6 +33,14 @@ public sealed class CheckAotSizeCommandTests
     }
 
     [Fact]
+    public void AnOffSizeOfZeroFailsBecauseThereIsNoRatio()
+    {
+        var failure = Assert.Throws<ToolFailure>(() => Run("10.0.x", "10.0 off: bytes=0", "10.0 on: bytes=5"));
+
+        Assert.Contains("off: bytes=0", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMissingArgumentIsAUsageErrorAndAMissingLogFails()
     {
         using var error = new StringWriter();

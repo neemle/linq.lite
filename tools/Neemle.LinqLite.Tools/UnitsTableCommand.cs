@@ -49,7 +49,7 @@ internal sealed class UnitsTableCommand(
         try
         {
             using var http = client is null ? new HttpClient { Timeout = TimeSpan.FromSeconds(60) } : client();
-            new UpstreamSources(http, baseUrl, pause ?? Pause).Fetch(branches, scratch);
+            new UpstreamDownload(http, baseUrl, pause ?? Pause).Fetch(branches, scratch);
             return check.Run(scratch);
         }
         catch (HttpRequestException failure)

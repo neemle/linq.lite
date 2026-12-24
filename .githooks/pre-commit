@@ -1,6 +1,2 @@
-#!/usr/bin/env bash
+#!/usr/bin/env -S dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- pre-commit
 # Runs the same lint and style commands as CI.
-set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
-dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- lint
-dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- style

@@ -8,4 +8,5 @@
 **/bin
 **/obj
 !tests/Oracle
+!tools/Neemle.LinqLite.Tools
 tests/Oracle/Gen
