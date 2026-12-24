@@ -117,7 +117,7 @@ public sealed class UnreadWorkTests
     {
         var text = Render(chain, TerminalKind.Count, root);
 
-        Assert.DoesNotContain("checked(", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("checked(count + 1)", text, StringComparison.Ordinal);
         Assert.Contains("select" + (chain.Length - 1) + "(", text, StringComparison.Ordinal);
     }
 

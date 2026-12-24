@@ -25,7 +25,8 @@ public sealed class ReleaseSingleSuccessTests
         get
         {
             var data = new TheoryData<string>();
-            foreach (var name in ReleaseShapes.Batches().Where(name => Terminals.Contains(name.Split('.')[2])))
+            var single = ReleaseShapes.Batches().Where(name => Terminals.Contains(name.Split('.')[2]));
+            foreach (var name in single.Where(name => Answering(name).Length > 0))
             {
                 data.Add(name);
             }
@@ -38,8 +39,7 @@ public sealed class ReleaseSingleSuccessTests
     [MemberData(nameof(Batches))]
     public void ASingleThatAnswersLeavesEveryCarrierFreeWithNothingKept(string batch)
     {
-        // A window over one element has no single survivor to give; WindowTests answers Single over windows.
-        var shapes = ReleaseShapes.Batch(batch).Where(shape => !shape.Windowed).ToArray();
+        var shapes = Answering(batch);
         var source = Source(shapes);
 
         var classic = Harness.Classic(source);
@@ -62,6 +62,11 @@ public sealed class ReleaseSingleSuccessTests
         Assert.All(carriers, line => Assert.NotEqual("0", line.Split(' ')[2]));
         Assert.DoesNotContain(lines, line => line.StartsWith("~LEAK", StringComparison.Ordinal));
     }
+
+    // A window over one element and a chain with an added one have no single survivor to give; other tests answer
+    // Single over them.
+    private static ReleaseShape[] Answering(string batch) =>
+        [.. ReleaseShapes.Batch(batch).Where(shape => !shape.Windowed && !shape.Adds)];
 
     private static string[] Outcomes(string output) =>
         [.. output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith('~'))];
