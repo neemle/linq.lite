@@ -60,7 +60,6 @@ internal static class FarStripes
             .Field(Cs.Nullable(Cs.TypeParameter(Carried)), Held).Internal().End()
             .End().Build().Types[0];
 
-    // No class constraint: a reflection walk of the consumer's assembly may close a generic class over any type.
     private static CsTypeDeclaration CellsType()
     {
         var type = Cs.Document(Emitter.Version).Class(Cells).Modifier("file").Static().Generic(Carried);
@@ -92,7 +91,6 @@ internal static class FarStripes
         ];
     }
 
-    // A strong handle never dies, so a collectible carrier keeps the one slot; a stripe another thread won does too.
     private static CsStatement[] Planted()
     {
         var home = Cs.Return(NodeFactory.RefValue(Cs.Id(Home)));
@@ -117,7 +115,6 @@ internal static class FarStripes
         ];
     }
 
-    // Not a zero: before C# 9 the handle is a System.IntPtr, which no number converts to.
     private static CsExpression None() => NodeFactory.Default();
 
     private static CsType Address() => Cs.Type(FrameworkNames.NativeInteger);

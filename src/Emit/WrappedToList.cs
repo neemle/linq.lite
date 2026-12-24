@@ -25,6 +25,11 @@ internal static class WrappedToList
 
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
     {
+        if (GrownList.Applies(shape))
+        {
+            return GrownList.Statements(shape, exit);
+        }
+
         var segments = Segment.Of(shape.Plan);
         var tail = Tail(shape);
         var walked = segments.Take(segments.Count - tail.Count);
@@ -83,12 +88,15 @@ internal static class WrappedToList
     private static IEnumerable<CsStatement> Added(ChainShape shape, Segment segment, CsExpression list) =>
         segment.Link is { } link && shape.IsSequence(link) && !SegmentWalk.Passes(shape, segment)
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
-            : SegmentWalk.Of(
-                shape,
-                segment,
-                shape.Stages,
-                false,
-                current => [Cs.Statement(list.Member("Add").Call(Cs.Id(current)))]);
+            : Walked(shape, segment, list);
+
+    public static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
+        SegmentWalk.Of(
+            shape,
+            segment,
+            shape.Stages,
+            false,
+            current => [Cs.Statement(target.Member("Add").Call(Cs.Id(current)))]);
 
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, Segment segment, CsExpression builder) =>
         SegmentWalk.Of(

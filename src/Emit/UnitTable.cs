@@ -118,7 +118,6 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // No window or where iterator of a derived element is one of the wider: behind the read it is only enumerated.
     internal static UnitState? Viewed(UnitState state) =>
         state.Kind == UnitKind.ArrayRoot ? null
         : state.Source is not null ? OpaqueOver(state)

@@ -162,8 +162,15 @@ internal static class SizeOptPrograms
             }
 
             private static string Text(object? value) => value is IEnumerable items and not string
-                ? value.GetType().Name + " " + string.Join(",", items.Cast<object?>())
+                ? value.GetType().Name + Room(value) + " " + string.Join(",", items.Cast<object?>())
                 : value?.ToString() ?? "null";
+
+            private static string Room(object value) => value switch
+            {
+                List<int> numbers => " of " + numbers.Capacity,
+                List<string> texts => " of " + texts.Capacity,
+                _ => string.Empty,
+            };
 
             private sealed class Odd : List<int>, IEnumerable<int>, IList<int>
             {

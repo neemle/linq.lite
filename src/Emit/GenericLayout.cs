@@ -57,7 +57,6 @@ internal static class GenericLayout
         return (signatures, positions, stages);
     }
 
-    // Past the short chain an element type behind a Select keeps the parameter it already has.
     private static string Output(
         List<string> signatures,
         Dictionary<CsType, string> named,
@@ -84,7 +83,6 @@ internal static class GenericLayout
         && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
         && !NamesTheCarrier(plan);
 
-    // An accumulator or a result never reaches the carrier, so one that is carried hides nothing.
     public static bool HidesACarriedType(ChainPlan plan) => ThroughInterface(plan)
         && Elements(plan).SelectMany(TypeText.Names)
             .Any(name => plan.TypeParameters.Any(parameter => parameter.Carried && parameter.Name == name));

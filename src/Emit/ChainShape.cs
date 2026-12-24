@@ -186,7 +186,6 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // An interceptor names one parameter per position, as the intercepted call does, whatever its carriers reuse.
     public ChainShape ForLinks()
     {
         if (_positions is null)

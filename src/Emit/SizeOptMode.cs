@@ -62,7 +62,7 @@ internal sealed class SizeOptMode
 
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Stages[0].OperandRoot != RootKind.Collection
-        && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
+        && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum;
 
     private static bool Unread(ChainPlan plan)
     {
@@ -105,6 +105,7 @@ internal sealed class SizeOptMode
     {
         TerminalKind.ToArray =>
             BufferedCollection.Needed(shape) || shape.Emission != TerminalEmission.FusedToArray,
+        TerminalKind.ToList when shape.Emission == TerminalEmission.WindowToList => false,
         var kind when SizeOptGrowth.Defers(kind) && !shape.IsWindow => Deferred(shape) == Deferred(other),
         _ => true,
     };
