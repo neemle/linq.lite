@@ -32,11 +32,19 @@ internal sealed class DemoSources
                 continue;
             }
 
-            var chain = Array.FindIndex(lines, site, line => !line.EndsWith('('));
+            var chain = Chain(lines, site);
             return new DemoScenario(name, $"{file}:{chain + 1}", Calls(lines, chain));
         }
 
         return null;
+    }
+
+    // The chain is the body of the scenario's lambda: on the line of its arrow, or on the line behind it.
+    private static int Chain(string[] lines, int site)
+    {
+        var arrow = Array.FindIndex(
+            lines, site, line => !line.EndsWith('(') && line.Contains("=>", StringComparison.Ordinal));
+        return arrow >= 0 && lines[arrow].EndsWith("=>", StringComparison.Ordinal) ? arrow + 1 : arrow;
     }
 
     private static List<string> Calls(string[] lines, int chain)
