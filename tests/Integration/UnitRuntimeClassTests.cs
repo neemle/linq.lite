@@ -110,7 +110,7 @@ public sealed class UnitRuntimeClassTests
         }
 
         private static bool Named(UnitState state, IEnumerable<int> built) =>
-            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
+            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence
                 ? Class(built).StartsWith('<')
                 : state.ReferenceClass == Class(built);
 
@@ -146,6 +146,11 @@ public sealed class UnitRuntimeClassTests
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),
+            _ => Indexed(source, op),
+        };
+
+        private IEnumerable<int> Indexed(IEnumerable<int> source, OperatorKind op) => op switch
+        {
             OperatorKind.WhereIndexed => source.Where((x, i) => x > 0),
             OperatorKind.SelectIndexed => source.Select((x, i) => x + 1),
             _ => Cut(source, op),

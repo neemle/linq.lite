@@ -14,13 +14,28 @@ internal static class SegmentWalk
         int end,
         bool discardLast,
         Func<string, IEnumerable<CsStatement>> use,
-        Func<string, IEnumerable<CsStatement>>? straight = null) =>
-        Segment.Of(shape.Plan).SelectMany(segment => Of(
+        Func<string, IEnumerable<CsStatement>>? straight = null,
+        Func<int, CsStatement?>? whole = null) => !shape.AsksParts
+        ? Fused(shape, end, discardLast, use, whole)
+        : Segment.Of(shape.Plan).SelectMany(segment => Of(
             shape,
             segment,
             end,
             discardLast,
             segment.Link is { } link && shape.IsItem(link) ? straight ?? use : use));
+
+    private static IEnumerable<CsStatement> Fused(
+        ChainShape shape,
+        int end,
+        bool discardLast,
+        Func<string, IEnumerable<CsStatement>> use,
+        Func<int, CsStatement?>? whole)
+    {
+        var body = new List<CsStatement>();
+        var current = FusedLoop.Between(shape, 0..end, FusedLoop.Item, discardLast, body);
+        body.AddRange(use(current));
+        return FusedLoop.Over(shape, body, whole);
+    }
 
     public static IEnumerable<CsStatement> Of(
         ChainShape shape,

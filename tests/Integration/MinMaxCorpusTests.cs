@@ -9,6 +9,8 @@ public sealed class MinMaxCorpusTests
 {
     private const string Invalid = "!System.InvalidOperationException";
 
+    private static readonly string[] Filters = ["Where", "WhereIndexed"];
+
     private sealed record Row(string Entry, string[] Operators, string Result);
 
     [Theory]
@@ -22,7 +24,8 @@ public sealed class MinMaxCorpusTests
         Assert.NotEqual(0, rows.Count(row => row.Entry == "n0" && row.Result == Invalid));
         Assert.NotEqual(0, rows.Count(row => row.Entry == "n1" && row.Result != Invalid));
         Assert.NotEqual(0, rows.Count(row => row.Entry == "repeated" && row.Result != Invalid));
-        var rejected = rows.Count(row => row.Entry != "n0" && row.Operators.Contains("Where") && row.Result == Invalid);
+        var rejected = rows.Count(
+            row => row.Entry != "n0" && row.Operators.Intersect(Filters).Any() && row.Result == Invalid);
         Assert.NotEqual(0, rejected);
         var text = extreme.ToString(CultureInfo.InvariantCulture);
         var reached = rows.Count(row => row.Entry == "extremes" && row.Result.EndsWith(text, StringComparison.Ordinal));
@@ -36,7 +39,7 @@ public sealed class MinMaxCorpusTests
     {
         var places =
             from row in Rows(terminal)
-            where !row.Result.StartsWith('!') && row.Operators.All(part => part == "Where")
+            where !row.Result.StartsWith('!') && row.Operators.All(Filters.Contains)
             let values = Corpus.Entries.Single(entry => entry.Name == row.Entry).Values
             where values is { Count: > 2 }
             select Place(values, row.Result);
@@ -64,7 +67,7 @@ public sealed class MinMaxCorpusTests
            where parts[1] is "Array" or "List" && parts.Length > 3 && parts[^2] == terminal
            select new Row(
                parts[^1],
-               [.. parts.Skip(2).SkipLast(2).Where(part => part is "Where" or "Select")],
+               parts[2..^2],
                pair.Value.Split('\t')[1].Split('|')[0]),
     ];
 }

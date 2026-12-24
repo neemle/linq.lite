@@ -57,7 +57,7 @@ public sealed class CountLinkTests
 
     [Theory]
     [MemberData(nameof(Counts))]
-    public void ARefusedCountChainPrintsWhatSystemLinqPrintsForEveryFormOfTheCount(bool overList, string count)
+    public void ACountChainPrintsWhatSystemLinqPrintsForEveryFormOfTheCount(bool overList, string count)
     {
         var chain = Root(overList) + ".Where(C.Where(x => T.P(x))).Skip(" + count + ")"
             + ".Select(C.Select(x => T.F(x))).Sum()";
@@ -148,7 +148,7 @@ public sealed class CountLinkTests
     [Theory]
     [InlineData(OperatorKind.Skip)]
     [InlineData(OperatorKind.Take)]
-    public void TheCheckAcceptsACountAtEveryPositionOfAWhereAndSelectChain(OperatorKind operation)
+    public void TheCheckHoldsACountAtEveryPlaceOfEveryChain(OperatorKind operation)
     {
         foreach (var chain in EmitterPlans.Chains)
         {

@@ -6,26 +6,33 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatingTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
-    {
-        var accumulator = Cs.Id(shape.Accumulator);
-        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        var walked = SegmentWalk.Over(shape, shape.Stages, Counts(shape), current => [Added(shape, current)]);
-        foreach (var statement in walked)
-        {
-            yield return statement;
-        }
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
+        Counts(shape) && shape.OnlyMaps
+            ? Mapped(shape, exit)
+            : Parts(shape, exit).Fused(shape, Counts(shape), link => Whole(shape, link));
 
-        foreach (var statement in exit.Answer(accumulator))
-        {
-            yield return statement;
-        }
+    // System.Linq calls the selectors and answers the length it read before the first one.
+    private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
+    {
+        var body = new List<CsStatement>();
+        FusedLoop.Stages(shape, true, body);
+        var length = shape.ReadsByIndex
+            ? Cs.Id(FusedLoop.Size)
+            : Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
+        return [.. FusedLoop.Over(shape, body), .. exit.Answer(length)];
     }
 
-    private static CsStatement Added(ChainShape shape, string current)
+    public static TerminalParts Parts(ChainShape shape, TerminalExit exit) => new(
+        [Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0))],
+        current => [Added(shape, Counts(shape) ? Cs.Literal(1) : Cs.Id(current))],
+        [.. exit.Answer(Cs.Id(shape.Accumulator))]);
+
+    private static CsStatement? Whole(ChainShape shape, int link) =>
+        Counts(shape) ? Added(shape, WrappedLoop.Length(shape, link)) : null;
+
+    private static CsStatement Added(ChainShape shape, CsExpression addend)
     {
         var accumulator = Cs.Id(shape.Accumulator);
-        var addend = Counts(shape) ? Cs.Literal(1) : Cs.Id(current);
         return Cs.Statement(Cs.Assign(accumulator,
             NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
     }

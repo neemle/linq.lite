@@ -408,7 +408,8 @@ public sealed class ConcatUnitTests
             [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
         foreach (var other in refused)
         {
-            Assert.Equal(1, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
+            var behind = OperatorTraits.Indexed(other) ? -1 : 1;
+            Assert.Equal(behind, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
         foreach (var first in Enum.GetValues<OperatorKind>())

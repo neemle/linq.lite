@@ -11,7 +11,7 @@ internal static class StageBuilder
     private const string Chain = "chain";
     private const string Prefix = "prefix";
     private const string Level = "level";
-    private const string Up = "up";
+    private const string Up = StepClass.Up;
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -54,7 +54,7 @@ internal static class StageBuilder
     }
 
     public static bool TakesInput(ChainShape shape, int stage) =>
-        EmptyArray.InInterceptor(shape) || (stage > 0 && shape.LeavesAtTheLink);
+        EmptyArray.InInterceptor(shape) || (!shape.PerSite && stage > 0 && shape.LeavesAtTheLink);
 
     public static (CsType Type, string Name) Input(ChainShape shape, int stage)
     {
@@ -90,7 +90,7 @@ internal static class StageBuilder
         }
 
         return stage == 0
-            ? First(shape.RootLevel, argument)
+            ? shape.Upstream is null ? First(shape.RootLevel, argument) : Continued(shape.RootLevel, argument)
             : Conversion(shape, shape.RootLevel, stage, argument);
     }
 
@@ -139,7 +139,7 @@ internal static class StageBuilder
 
         if (EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, shape.FromSource(Cs.Id("source")));
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, shape.FromSource(Cs.Id(shape.SourceName(0))));
         }
 
         if (EmptyArray.OverArray(shape))
@@ -150,6 +150,14 @@ internal static class StageBuilder
 
     private static IEnumerable<CsStatement> First(ChainShape shape, string argument)
     {
+        if (shape.PerSite && shape.LeavesAtTheLink)
+        {
+            foreach (var statement in ForeignList.Link(shape, 0, argument))
+            {
+                yield return statement;
+            }
+        }
+
         if (!EmptyArray.InInterceptor(shape))
         {
             foreach (var statement in Entered(shape, argument))
@@ -169,12 +177,26 @@ internal static class StageBuilder
 
         var chain = Cs.Id(Chain);
         yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), root));
-        if (shape.Holds(0))
+        foreach (var statement in Stored(shape, shape, chain, 0, argument))
         {
-            yield return Store(shape, chain, 0, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
+    }
+
+    private static IEnumerable<CsStatement> Continued(ChainShape shape, string argument)
+    {
+        var chain = Cs.Id(Chain);
+        return
+        [
+            .. StepClass.Taken(shape, 0, argument, shape.Root),
+            StepClass.NullCheck(argument),
+            .. Acquire(shape),
+            Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Id(Up))),
+            Store(shape, chain, 0, argument),
+            Cs.Return(chain),
+        ];
     }
 
     private static IEnumerable<CsStatement> Later(ChainShape shape, ChainShape owner, int stage, string argument)
@@ -190,13 +212,25 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        if (owner.Holds(stage))
+        foreach (var statement in Stored(shape, owner, chain, stage, argument))
         {
-            yield return Store(owner, chain, stage, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
+
+    public static IEnumerable<CsStatement> Stored(
+        ChainShape shape,
+        ChainShape owner,
+        CsExpression chain,
+        int stage,
+        string argument) =>
+        shape.Counted(stage) && !shape.AsWritten ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        : shape.Counted(stage) && shape.Uniform
+            ? RangeState.Narrowed(shape, owner, stage, argument, chain).Append(Store(owner, chain, stage, argument))
+        : shape.Holds(stage) ? [Store(owner, chain, stage, argument)]
+        : [];
 
     private static IEnumerable<CsStatement> Successor(
         ChainShape shape,
@@ -224,13 +258,23 @@ internal static class StageBuilder
                 Cs.Statement(Cs.Assign(next, NodeFactory.New(target.Carrier))),
                 Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
                 Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
-        if (target.Holds(stage))
+        foreach (var statement in Opened(shape, target, next, stage, argument))
         {
-            yield return Store(target, next, stage, argument);
+            yield return statement;
         }
 
         yield return Cs.Return(next);
     }
+
+    private static IEnumerable<CsStatement> Opened(
+        ChainShape shape,
+        ChainShape target,
+        CsExpression next,
+        int stage,
+        string argument) => shape.Uniform
+        ? Stored(shape, target, next, stage, argument)
+        : target.Holds(stage) ? [Store(target, next, stage, argument)]
+        : [];
 
     private static IEnumerable<CsStatement> Conversion(ChainShape shape, ChainShape root, int stage, string argument)
     {
@@ -252,7 +296,12 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(
             chain.Member(ChainShape.SourceFieldName),
             Holder(1).Member(ChainShape.SourceFieldName)));
-        for (var copied = 0; copied < stage; copied++)
+        foreach (var statement in CountState.Copied(prefix, Holder, chain))
+        {
+            yield return statement;
+        }
+
+        foreach (var copied in Enumerable.Range(0, stage).Where(copied => shape.AsWritten || !prefix.Counted(copied)))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
@@ -267,7 +316,7 @@ internal static class StageBuilder
         yield return Cs.Return(chain);
     }
 
-    private static IEnumerable<CsStatement> Admitted(
+    public static IEnumerable<CsStatement> Admitted(
         ChainShape shape,
         ChainShape owner,
         int stage,
@@ -278,10 +327,12 @@ internal static class StageBuilder
             ?
             [
                 ArgumentChecks.Releasing(owner, chain, argument),
-                .. Handback.Link(shape, owner, stage, argument, chain),
+                .. shape.AsksParts ? Handback.Link(shape, owner, stage, argument, chain) : [],
             ]
-        : shape.Counted(stage) && shape.MayCollapse(stage)
-            ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        : shape.Counted(stage) && shape.AsWritten
+            ? shape.MayCollapse(stage) ? WindowBounds.Collapsing(shape, owner, stage, argument, chain) : []
+        : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
+            ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
 
     private static IEnumerable<CsStatement> Taken(
@@ -297,9 +348,10 @@ internal static class StageBuilder
         }
 
         var source = Cs.Id(shape.SourceName(stage));
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))
+            var returned = StandDown.Returned(shape, stage);
+            foreach (var statement in ForeignList.Carried(source, owner.Carrier, name, returned))
             {
                 yield return statement;
             }
@@ -325,22 +377,17 @@ internal static class StageBuilder
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
-        var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
-            : shape.NeedsCast(stage) ? Retyped(shape, stage, Cs.Id(argument))
+        var value = !shape.IsDelegate(stage) && shape.NeedsCast(stage) ? Retyped(shape, stage, argument)
+            : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
+            : shape.NeedsCast(stage) ? Reread(shape.Delegate(stage), Cs.Id(argument))
             : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
-    private static CsExpression Retyped(ChainShape shape, int stage, CsExpression argument)
-    {
-        var type = shape.Delegate(stage);
-        if (!shape.IsDelegate(stage))
-        {
-            return NodeFactory.Cast(type, NodeFactory.Cast(Cs.Type("object"), argument));
-        }
+    private static CsExpression Retyped(ChainShape shape, int stage, string argument) => shape.IsSequence(stage)
+        ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
+        : InterfaceCall.Reinterpreted(argument, shape.SignatureText(stage), shape.Plan.Stages[stage].ArgumentType);
 
-        var unsafeType = Cs.Type("global::System.Runtime.CompilerServices.Unsafe");
-        var method = NodeFactory.TypeReference(unsafeType).Member("As");
-        return (method with { TypeArguments = new Values<CsType>([type]) }).Call(argument);
-    }
+    private static CsExpression Reread(CsType type, CsExpression argument) => NodeFactory
+        .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(argument);
 }

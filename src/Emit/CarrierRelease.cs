@@ -25,6 +25,11 @@ internal static class CarrierRelease
     }
 
     public static IEnumerable<CsStatement> Whole(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.Level > 1 && shape.Upstream is null
+            ? Flattened(shape, chain, slot)
+            : Direct(shape, chain, slot);
+
+    private static IEnumerable<CsStatement> Flattened(ChainShape shape, CsExpression chain, CsExpression slot) =>
         [.. Walk(shape, chain, Held), .. Flatten(shape, level => Holder(shape, chain, level, Held), slot)];
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -73,6 +78,14 @@ internal static class CarrierRelease
 
     private static IEnumerable<CsStatement> Direct(ChainShape shape, CsExpression chain, CsExpression slot)
     {
+        if (shape is { Level: 1, Upstream: not null })
+        {
+            var part = chain.Member(ChainShape.SourceFieldName);
+            yield return Cs.If(
+                Cs.Binary(CsOperator.NotEqual, part, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(part.Member(StepClass.Release).Call())));
+        }
+
         foreach (var statement in Fields(shape, chain))
         {
             yield return statement;

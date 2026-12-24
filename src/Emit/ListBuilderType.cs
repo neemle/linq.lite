@@ -25,8 +25,8 @@ internal static class ListBuilderType
     };
 
     public static bool Uses(ChainShape shape) =>
-        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && shape.Plans.Any(plan =>
-            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList);
+        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && (shape.Uniform || shape.Plans.Any(plan =>
+            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
 
     private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
         && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);
@@ -44,7 +44,7 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
-        var behind = shape.Wraps && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
+        var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
         yield return Builder(container, (behind ? WithRoom : Finishes)[kind]).End().Build().Types[0];
     }
 

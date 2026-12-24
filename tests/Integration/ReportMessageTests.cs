@@ -6,18 +6,12 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportMessageTests
 {
-    private const string Open = """
-
-        static class Folds
-        {
-            public static T Last<T>(T[] a, T seed) => a.Skip(1).Select(x => x).Aggregate(seed, (t, x) => x);
-        }
-        """;
-
     private const int OverTheLimit = ChainLimit.CallsBeforeTheLast + 1;
 
     private static readonly string[] ProvenByConsumerBuilds =
         ["LanguageVersionNotSupported", "LocationNotInterceptable"];
+
+    private static readonly string[] OfAPlanBuiltByHandOnly = ["TerminalNotEmitted"];
 
     private static readonly string[] OfNoNameableType = ["RootElementNotSupported", "TypeTextNotSupported"];
 
@@ -31,8 +25,6 @@ public sealed class ReportMessageTests
                 + "Console.WriteLine(e);",
             "Refused [ChainShapeNotSupported] Where.Count"
         },
-        { "LinkOutsideUnitTable", "Console.WriteLine(a.Skip(1).Where((x, i) => T.P(x) && i >= 0).Count());",
-            "Refused [LinkOutsideUnitTable] Skip.Where.Count at link Where" },
         {
             "LinkOutsideUnitTable",
             "var kept = a.Where(x => T.P(x)).Distinct();",
@@ -46,16 +38,6 @@ public sealed class ReportMessageTests
             "Refused [TypeNotNameable] Select.Select.Count" },
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
             "Refused [ReservedNameTaken] Where.Count" },
-        {
-            "TerminalNotEmitted",
-            "Console.WriteLine(Folds.Last(a, 0));" + Open,
-            "Refused [TerminalNotEmitted] Skip.Select.Aggregate at link Aggregate"
-        },
-        {
-            "CodeSize",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x)).Skip(1)", 3)) + ".Count());",
-            "Refused [CodeSize] Where.Skip.Where.Skip.Where.Skip.Count at link Skip"
-        },
         {
             "ChainTooLong",
             "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
@@ -82,6 +64,6 @@ public sealed class ReportMessageTests
 
         Assert.Equal(
             Enum.GetNames<RefusalReason>().Order(),
-            tested.Concat(ProvenByConsumerBuilds).Concat(OfNoNameableType).Order());
+            tested.Concat(ProvenByConsumerBuilds).Concat(OfAPlanBuiltByHandOnly).Concat(OfNoNameableType).Order());
     }
 }

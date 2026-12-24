@@ -29,15 +29,15 @@ internal static class PlanSupport
             return fold;
         }
 
+        if (SteppedRange(plan) is { } range)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, range);
+        }
+
         var text = UnderstoodFailingLink(plan);
         if (text is not null)
         {
             return FoldResult.Refuse(RefusalReason.TypeTextNotSupported, text.Value);
-        }
-
-        if (GenericLayout.HidesACarriedType(plan))
-        {
-            return FoldResult.Refuse(RefusalReason.TypeNotNameable, Root);
         }
 
         if (!IsEmitted(fold.State!, plan))
@@ -49,22 +49,34 @@ internal static class PlanSupport
     }
 
     // The link a generic site refuses, or an operand of another collection type behind a link.
-    private static int? OpenLink(ChainPlan plan)
-    {
-        if (plan.TypeParameters.Length == 0)
-        {
-            return CollectionLinks.OpenOperand(plan);
-        }
+    private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
+        ? CollectionLinks.OpenOperand(plan)
+        : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
+            ?? CollectionLinks.OpenPart(plan)
+            ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);
 
-        return UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
-            ?? (plan.Terminal.Viewed ? plan.Stages.Length : null);
+    private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
+        && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
+        && !EmissionWalks.Answered(plan.Terminal.Kind);
+
+    private static int? SteppedRange(ChainPlan plan)
+    {
+        var range = plan.Stages.Select((stage, index) => (stage, index))
+            .FirstOrDefault(pair => pair.stage.ArgumentKind == ArgumentKind.Range, (null!, -1)).index;
+        return range >= 0 && GenericLayout.Steps(plan) ? range : null;
     }
 
     private static bool HasOlderForm(ChainPlan plan) =>
         plan.Root is RootKind.Array or RootKind.List
         && plan.TypeParameters.All(parameter => !parameter.Carried)
+        && !ChainParts.Of(plan).Skip(1).Any()
+        && !MixesIndexes(plan)
         && plan.Stages.All(stage =>
             stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection);
+
+    private static bool MixesIndexes(ChainPlan plan) =>
+        plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator))
+        && plan.Stages.Any(stage => stage.ArgumentKind != ArgumentKind.Delegate);
 
     private static FoldResult Folded(ChainPlan plan)
     {

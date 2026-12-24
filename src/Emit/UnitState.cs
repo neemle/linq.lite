@@ -23,7 +23,10 @@ public sealed class UnitState
     public bool IsWrapper =>
         Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
 
-    public bool HasWrapper => IsWrapper || Source is { HasWrapper: true };
+    // An index form reads a wrapper as it reads any source, so none stands behind it.
+    public bool HasWrapper => IsWrapper || (Kind != UnitKind.OpaqueSequence && Source is { HasWrapper: true });
+
+    public bool IsOpen => Source is { } source && (source.Kind == UnitKind.OpaqueSequence || source.IsOpen);
 
     public bool HoldsOnlyCollections => IsRoot || (IsWrapper && Source!.HoldsOnlyCollections);
 
@@ -58,7 +61,7 @@ public sealed class UnitState
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
-    private bool OverACollection => Source?.OverACollection ?? Kind
+    internal bool OverACollection => Source?.OverACollection ?? Kind
         is UnitKind.CollectionRoot or UnitKind.CollectionSelect or UnitKind.IndexedRoot or UnitKind.IndexedSelect;
 
     private bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
@@ -71,7 +74,6 @@ public sealed class UnitState
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    // Enumerable.Append, Prepend and Concat wrap whatever class they get, unless it is their own.
     internal UnitEdge? Edge(OperatorKind op) => op == OperatorKind.TakeRange
         ? FromTheStart()
         : _rule.Next(this, op) ?? (Wrappable ? Wrapped(op) : null);
@@ -79,7 +81,7 @@ public sealed class UnitState
     internal UnitEdge? Edge(LinkStep step) => step.Viewed
         ? UnitTable.Viewed(this)?.Edge(step with { Viewed = false })
         : !step.FromEnd ? Edge(step.Operator)
-        : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(CheaplyCounted ? window.Next : this))
+        : FromTheStart() is { } window ? new UnitEdge(UnitTable.RangedOver(CheaplyCounted ? window.Next : this))
         : null;
 
     private UnitEdge? Wrapped(OperatorKind op) => op switch
@@ -90,7 +92,7 @@ public sealed class UnitState
         _ => null,
     };
 
-    private UnitEdge? FromTheStart() => !BehindAnIndex && !OverACollection
+    private UnitEdge? FromTheStart() => !OverACollection
         && _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
@@ -100,5 +102,5 @@ public sealed class UnitState
 
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 
-    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)!.Value.Walk;
+    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)?.Walk ?? OpaqueRule.Walk(this);
 }

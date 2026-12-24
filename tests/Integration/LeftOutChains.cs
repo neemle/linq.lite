@@ -102,14 +102,6 @@ internal static class LeftOutChains
         new("an Aggregate that reads the elements as a base type",
             "Console.WriteLine(a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x));",
             RefusalReason.LinkOutsideUnitTable, "Aggregate"),
-        new("generic site: an index Select behind a Select",
-            "static int Go<T>(T[] s, Func<T, T> f, Func<T, int, T> y) => s.Select(f).Select(y).Count(); "
-            + "Console.WriteLine(Go(a, " + F + ", (x, i) => x + i));",
-            RefusalReason.LinkOutsideUnitTable, "Select"),
-        new("generic site: a Select over an index form behind a Select",
-            "static int Go<T>(T[] s, Func<T, T> f, Func<T, int, bool> p) => s.Select(f).Where(p).Select(f).Count(); "
-            + "Console.WriteLine(Go(a, " + F + ", (x, i) => i > 0));",
-            RefusalReason.LinkOutsideUnitTable, "Select"),
         new("generic site: a seeded Aggregate of the element type over an index form behind a Select",
             "static T Go<T>(T[] s, Func<T, int, bool> p, Func<T, T> f, T seed, Func<T, T, T> g) => "
             + "s.Where(p).Select(f).Aggregate(seed, g); "
@@ -143,31 +135,16 @@ internal static class LeftOutChains
             "static int Go<T>(T[] s) => s" + string.Concat(Enumerable.Repeat(".Select(x => x)", 66)) + ".Count(); "
             + "Console.WriteLine(Go(a));",
             RefusalReason.ChainTooLong, string.Empty),
-        new("a third Skip that a count can drop",
-            "Console.WriteLine(" + Kept + ".Skip(1).Where(" + P + ").Skip(1).Where(" + P + ").Skip(1).Count());",
-            RefusalReason.CodeSize, "Skip"),
     ];
 
-    private static readonly OperatorKind[] IndexForms = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
-
-    private static readonly OperatorKind[] Ranged = [OperatorKind.TakeRange];
+    private static readonly OperatorKind[] Wrappers =
+        [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
 
     // A state behind an index form with the links that do not leave it, and a state no index form leaves; [] marks a
     // state over another one.
     private static readonly (string State, OperatorKind[] Links)[] Cells =
     [
-        ("OpaqueSequence", Ranged),
-        ("IEnumerableSelect", Ranged),
-        ("IListSkipTake[]", IndexForms),
-        ("IListSkipTakeSelect[]", IndexForms),
-        ("IEnumerableWhere[]", IndexForms),
-        ("IEnumerableWhereSelect[]", IndexForms),
-        ("IEnumerableSkipTake[]", IndexForms),
-        ("IteratorSelect[]", IndexForms),
-        ("AppendPrepend1[]", IndexForms),
-        ("AppendPrependN[]", IndexForms),
-        ("Concat2[]", IndexForms),
-        ("ConcatN[]", IndexForms),
+        ("IEnumerableSelect", Wrappers),
     ];
 
     public static IEnumerable<(string State, OperatorKind Link)> ListedCells =>

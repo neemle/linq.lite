@@ -16,7 +16,9 @@ internal static class GrownToListTerminal
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, false, body);
         body.Add(Cs.Statement(list.Member("Add").Call(Cs.Id(current))));
-        foreach (var statement in FusedLoop.Over(shape, body).Concat(exit.Answer(list)))
+        CsStatement Whole(int link) =>
+            Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))));
+        foreach (var statement in FusedLoop.Over(shape, body, Whole).Concat(exit.Answer(list)))
         {
             yield return statement;
         }

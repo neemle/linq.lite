@@ -49,6 +49,26 @@ public sealed class CarriedTypeTests
         [.. CarriedRow.Over([.. Mapping, .. Straight]).Where(row => row.Chain.Contains("Select(")), .. Mapped]);
 
     [Theory]
+    [MemberData(nameof(Names))]
+    public void ARootTypeHiddenByASelectIsInterceptedAndAnswersAsSystemLinq(string name) => AssertIntercepted(
+        Kind(name), [.. Behind("Select(x => H.Made((int)x.V)).")]);
+
+    [Theory]
+    [MemberData(nameof(NamedRoots))]
+    public void AnIntermediateTypeHiddenByASecondSelectIsInterceptedAndAnswersAsSystemLinq(string name) =>
+        AssertIntercepted(
+            Named.Single(kind => kind.Name == name),
+            [
+                .. Behind("Select(x => new { W = x }).Select(y => H.Made(y.W.V))."),
+                .. Behind("Where(x => H.Hit(x.V != 2)).Select(x => new { x.V, S = \"s\" }).Select(y => y.V)."),
+            ]);
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ACarriedAccumulatorBehindSkipTakeOrAnIndexLinkWhereTheRootIsHiddenIsIntercepted(string name) =>
+        AssertIntercepted(Kind(name), [.. CarriedRow.Windowed]);
+
+    [Theory]
     [MemberData(nameof(NamedRoots))]
     public void ACarriedAccumulatorOrResultBehindASelectIsInterceptedAndAnswersAsSystemLinq(string name) =>
         AssertIntercepted(Named.Single(kind => kind.Name == name), [.. Folded]);
@@ -83,6 +103,22 @@ public sealed class CarriedTypeTests
             select new CarriedRow(root, chain);
 
         AssertIntercepted(Kind(name), [.. rows, .. direct]);
+    }
+
+    [Fact]
+    public void AnItemOrAnOperandAheadOfAnIndexedSelectIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var rows =
+            from root in CorpusRoots.All
+            from chain in new[]
+            {
+                "Append(H.Made(one)).Select((x, i) => x.V + i).ToList()",
+                "Concat(a).Select((x, i) => x).Where(x => H.Hit(x.V > 1)).ToArray()",
+                "Concat(H.Listed(all)).Select((x, i) => x.V + i).Count()",
+            }
+            select new CarriedRow(root, chain);
+
+        AssertIntercepted(CarriedKind.AnonymousOfOneProperty, [.. rows]);
     }
 
     [Fact]
@@ -182,6 +218,10 @@ public sealed class CarriedTypeTests
         from path in new[] { string.Empty, "Where(x => x.V != 2).", "Skip(1)." }
         from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Contains(new Hidden(3))" }
         select new CarriedRow(root, path + "Select(x => new Hidden(x.V)).Where(x => H.Hit(x.V > 1))." + call);
+
+    private static IEnumerable<CarriedRow> Behind(string path) => CarriedRow.Behind(path).Concat(
+        CorpusRoots.All.Select(root => new CarriedRow(
+            root, path + "Aggregate(1, (t, v) => t * 3 + v, t => t > 9 ? throw new FormatException() : t)")));
 
     private static IEnumerable<CarriedRow> Folded =>
         from root in CorpusRoots.All

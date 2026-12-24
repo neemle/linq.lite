@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -6,17 +7,17 @@ namespace LinqLite.Emit;
 // What the operators of a plan fold to, computed once and shared by every carrier of its layout.
 internal sealed class PlanFold
 {
-    private readonly RootKind _root;
     private readonly LinkStep[] _steps;
     private readonly UnitState?[] _states;
-    private SkipTree? _deadSkips;
+    private readonly Lazy<SkipTree?> _deadSkips;
+    private readonly Lazy<bool> _uniform;
 
-    public PlanFold(ChainPlan plan)
+    public PlanFold(ChainPlan plan, bool pulls = false)
     {
-        _root = plan.Root;
         _steps = [.. plan.Stages.Select(LinkStep.Of)];
         _states = new UnitState?[_steps.Length + 1];
-        _states[0] = UnitTable.Start(plan.Root);
+        var start = pulls ? UnitTable.Of(UnitKind.ListOpaqueSequence) : UnitTable.Start(plan.Root);
+        _states[0] = start;
         for (var stage = 0; stage < _steps.Length; stage++)
         {
             _states[stage + 1] = _states[stage]?.Edge(_steps[stage])?.Next;
@@ -24,13 +25,20 @@ internal sealed class PlanFold
 
         Groups = PartitionGroup.Of(plan);
         State = Read(_states[^1], plan.Terminal);
+        _deadSkips = new Lazy<SkipTree?>(() => SkipTree.Of(start, _steps));
+        _uniform = new Lazy<bool>(() => plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
+            && UnitTable.OverBound(plan.Root, [.. plan.Stages.Select(stage => stage.Operator)]));
     }
 
     public IReadOnlyList<PartitionGroup> Groups { get; }
 
     public UnitState? State { get; }
 
-    public SkipTree DeadSkips => _deadSkips ??= SkipTree.Of(_root, _steps);
+    public SkipTree? DeadSkips => _deadSkips.Value;
+
+    public bool Uniform => _uniform.Value;
+
+    public bool HoldsASequence => _states.Skip(1).Any(state => state?.Kind == UnitKind.OpaqueSequence);
 
     public UnitState? StateAt(int stage) => _states[stage];
 

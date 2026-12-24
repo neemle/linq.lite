@@ -9,6 +9,8 @@ internal sealed class AppendPrependRule : IUnitRule
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
     {
+        OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(UnitTable.OpaqueOver(state)),
+        _ when state.IsOpen => null,
         OperatorKind.Append or OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperNOver(state.Source!)),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),

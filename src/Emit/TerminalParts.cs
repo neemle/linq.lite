@@ -12,6 +12,9 @@ internal sealed record TerminalParts(
     CsStatement[] After,
     Func<string, CsStatement[]>? Straight = null)
 {
-    public IEnumerable<CsStatement> Fused(ChainShape shape) =>
-        Before.Concat(SegmentWalk.Over(shape, shape.Stages, false, Element, Straight)).Concat(After);
+    public IEnumerable<CsStatement> Fused(
+        ChainShape shape,
+        bool discardLast = false,
+        Func<int, CsStatement?>? whole = null) => Before
+        .Concat(SegmentWalk.Over(shape, shape.Stages, discardLast, Element, Straight, whole)).Concat(After);
 }

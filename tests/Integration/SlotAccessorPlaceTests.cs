@@ -48,7 +48,7 @@ public sealed class SlotAccessorPlaceTests
     [InlineData("WSWSW", 2)]
     public void AThinMethodOfASharedLayoutNamesTheAccessorOfItsPlaceOnceInEachArm(string chain, int sites)
     {
-        foreach (var kind in Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.OwnFrame(kind)))
+        foreach (var kind in Enum.GetValues<TerminalKind>().Where(kind => !TerminalForms.ThrowsFromItsLoop(kind)))
         {
             var plan = EmitterPlans.Build(chain, kind);
             var thin = Methods(Parse(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render()))
@@ -66,6 +66,24 @@ public sealed class SlotAccessorPlaceTests
                 AssertNamesOnce(thin[place], expected);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("WS", 2)]
+    [InlineData("S", 3)]
+    public void EverySiteOfASumHoldsItsOwnLoop(string chain, int sites)
+    {
+        var plan = EmitterPlans.Build(chain, TerminalKind.Sum);
+        var thin = Methods(Parse(Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render()))
+            .Where(method => method.AttributeLists.ToString()
+                .Contains("InterceptsLocation", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Equal(sites * (chain.Length + 1), thin.Count);
+        Assert.All(
+            thin.Where((_, place) => place % (chain.Length + 1) == chain.Length),
+            terminal => Assert.Contains(terminal.DescendantNodes(), node =>
+                node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax));
     }
 
     [Theory]

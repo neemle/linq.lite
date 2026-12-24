@@ -16,10 +16,12 @@ public static class OperatorTraits
 
     public static bool Indexed(OperatorKind op) => Indexing.Contains(op);
 
+    // A link no count is moved across: every element it is given runs the maps in front of it.
+    public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op);
+
     public static bool Cuts(OperatorKind op, OperatorKind count) => op == count
         || (op == OperatorKind.TakeRange && count is OperatorKind.Skip or OperatorKind.Take);
 
-    // The System.Linq method a link is written as: an overload has the name of its form.
     public static string Method(OperatorKind op) =>
         op == OperatorKind.TakeRange ? nameof(OperatorKind.Take)
         : !Indexed(op) ? op.ToString()

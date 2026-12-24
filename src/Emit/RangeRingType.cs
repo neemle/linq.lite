@@ -36,21 +36,25 @@ internal static class RangeRingType
 
     public static CsType Of(CsType element) => Cs.Generic(Name, element);
 
+    public static CsExpression SlotOf(CsType element, int link) =>
+        NodeFactory.GenericName(Slots, [element]).Member(Slot + link);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var links = shape.Plans.SelectMany(plan => plan.Forms)
-            .Where(form => form.Value is RangeForm.KeepsLast or RangeForm.HoldsBack)
-            .Select(form => form.Key).Distinct().Order().ToList();
+        var links = shape.Uniform
+            ? [.. shape.RangeLinks]
+            : shape.Plans.SelectMany(plan => plan.Forms)
+                .Where(form => form.Value is RangeForm.KeepsLast or RangeForm.HoldsBack)
+                .Select(form => form.Key).Distinct().Order().ToList();
         if (links.Count == 0)
         {
             yield break;
         }
 
-        var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static();
+        var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static().Generic("T");
         foreach (var link in links)
         {
-            var held = Cs.Nullable(TypeSpelling.ArrayOf(shape.Element(link)));
-            slots = slots.Field(held, Slot + link).Internal().Static().End();
+            slots = slots.Field(Cs.Nullable(Cs.Array(Element)), Slot + link).Internal().Static().End();
         }
 
         yield return slots.End().Build().Types[0];

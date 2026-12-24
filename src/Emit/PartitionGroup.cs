@@ -25,7 +25,7 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
                 links.Add((link, cuts));
             }
 
-            cuts += Separates(stage) || forms.ContainsKey(link) ? 1 : 0;
+            cuts += OperatorTraits.Bars(stage.Operator) || forms.ContainsKey(link) ? 1 : 0;
         }
 
         return
@@ -36,7 +36,4 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
                 number == 0 && group.Key == 0 && plan.Root != RootKind.Collection)),
         ];
     }
-
-    private static bool Separates(Stage stage) =>
-        OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator);
 }

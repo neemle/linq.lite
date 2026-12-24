@@ -84,7 +84,6 @@ internal static class TypeSupport
     private static bool IsUnsafe(Compilation compilation) =>
         compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
 
-    // Nothing behind a pointer is carried, so the generated file has to name it as it is.
     private static bool IsWritten(ITypeSymbol type, Compilation compilation) =>
         IsBound(type, compilation) && IsSpelled(type, compilation) && !NamesDiagnosed(type, compilation);
 

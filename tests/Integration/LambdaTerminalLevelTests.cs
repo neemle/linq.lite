@@ -7,10 +7,12 @@ namespace LinqLite.Integration.Tests;
 // The lambda terminals behind a Select at a generic site answer as System.Linq whatever level compiles them.
 public sealed class LambdaTerminalLevelTests
 {
-    private static readonly string[] Layouts = ["S", "WS", "SW", "SSW", "WSWS"];
+    // W Where, S Select, K Skip(1), T Take(4).
+    private static readonly string[] Layouts =
+        ["S", "WS", "SW", "SSW", "WSWS", "SK", "KS", "ST", "WSK", "SKW", "WTS", "SWKT"];
 
     private static readonly string[] Terminals =
-        ["Count(q)", "Any(q)", "All(q)", "Aggregate(f)", "Aggregate(7L, g)", "Aggregate(7L, g, r)"];
+        ["Sum()", "Count(q)", "Any(q)", "All(q)", "Aggregate(f)", "Aggregate(7L, g)", "Aggregate(7L, g, r)"];
 
     private const string Program = """
         using System;
@@ -116,8 +118,8 @@ public sealed class LambdaTerminalLevelTests
         """;
 
     [Theory]
-    [InlineData(OptimizationLevel.Debug, false, " class Stepped<")]
-    [InlineData(OptimizationLevel.Debug, true, " class Stepped<")]
+    [InlineData(OptimizationLevel.Debug, false, "IStepped")]
+    [InlineData(OptimizationLevel.Debug, true, "IStepped")]
     [InlineData(OptimizationLevel.Release, false, "IFused")]
     [InlineData(OptimizationLevel.Release, true, "IFused")]
     public void EveryLambdaTerminalBehindASelectAnswersAsSystemLinqAtBothLevels(
@@ -174,7 +176,13 @@ public sealed class LambdaTerminalLevelTests
         var mapped = false;
         foreach (var link in layout)
         {
-            chain.Append(link == 'W' ? mapped ? ".Where(p)" : ".Where(w)" : mapped ? ".Select(m)" : ".Select(s)");
+            chain.Append(link switch
+            {
+                'W' => mapped ? ".Where(p)" : ".Where(w)",
+                'S' => mapped ? ".Select(m)" : ".Select(s)",
+                'K' => ".Skip(1)",
+                _ => ".Take(4)",
+            });
             mapped |= link == 'S';
         }
 

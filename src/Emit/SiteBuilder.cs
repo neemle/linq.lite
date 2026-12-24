@@ -106,7 +106,8 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink && shape.FirstWrapper == 0
+        Func<CsExpression, CsExpression> shared) =>
+        shape.LeavesAtTheLink && (shape.Opened ? stage : shape.FirstWrapper) == 0
         ?
         [
             .. ForeignList.Link(shape, stage, argument),
@@ -127,7 +128,8 @@ internal static class SiteBuilder
         var (type, name) = StageBuilder.Input(shape, stage);
         if (stage == 0)
         {
-            return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
+            IEnumerable<CsStatement> left = shape.LeavesAtTheLink ? ForeignList.Link(shape, stage, argument) : [];
+            return [.. left, .. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
 
         return
@@ -139,7 +141,7 @@ internal static class SiteBuilder
 
     // No carrier is the empty array of a collapsed link or a sequence System.Linq returned, which System.Linq answers.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
-        shape.LeavesIndexedLists ? [StandDown.Returned(shape, stage)]
+        shape.TakesReturned ? [StandDown.Returned(shape, stage)]
         : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.Applies(shape))
             ? [ForeignList.Later(shape, stage)]
         : EmptyArray.PassedOn(shape, stage, argument);
@@ -176,8 +178,8 @@ internal static class SiteBuilder
     }
 
     private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
-        shape.LeavesIndexedLists ? [StandDown.Returned(shape)]
-        : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
+        shape.TakesReturned ? [StandDown.Returned(shape)]
+        : shape.LeavesAtTheLink ? ForeignList.Terminal(shape, Cs.Id("source"))
         : EmptyArray.Absent(shape);
 
     private static CsStatement[] Mode(ChainShape shape, int site) =>

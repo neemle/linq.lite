@@ -12,30 +12,86 @@ internal static class SkipTakeLoop
     private const string Remaining = "remaining";
     private const string Position = "position";
 
-    public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => shape.SkipTakeGroups
-        .Where(group => group.Position == stage)
-        .SelectMany(group => Counting(shape, group));
+    public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => Placed(shape)
+        .Where(placed => placed.Stage == stage)
+        .SelectMany(placed => shape.Stepped
+            ? CountedDown(shape, placed.Group, placed.Here)
+            : Counting(shape, placed.Group, placed.Suffix));
 
-    public static IEnumerable<CsStatement> Counters(ChainShape shape) =>
-        shape.SkipTakeGroups.SelectMany(group => Declared(shape, group));
+    public static IEnumerable<CsStatement> Counters(ChainShape shape) => Passing(shape)
+        .Concat(Placed(shape).SelectMany(placed => Declared(shape, placed.Group, placed.Suffix, placed.Here)));
 
-    public static CsExpression? Left(ChainShape shape) => shape.SkipTakeGroups
-        .Where(group => Holds(shape, group, OperatorKind.Take))
-        .Select(group => (CsExpression)Cs.Binary(
-            CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0)))
-        .Aggregate((CsExpression?)null, (all, one) =>
-            all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
+    public static IEnumerable<CsStatement> Passing(ChainShape shape)
+    {
+        foreach (var group in shape.SkipTakeGroups)
+        {
+            var places = shape.Places(group);
+            for (var at = 0; at < places.Count - 1; at++)
+            {
+                var dead = DeadSkip.Dead(shape, places[at].Skips);
+                yield return Cs.Var(Open(group, places[at]), And(at == 0 ? null : Opened(group, places[at - 1]), dead));
+            }
+        }
+    }
+
+    private static string Open(PartitionGroup group, SkipPlace place) => group.Named("open") + "At" + place.Stage;
+
+    private static CsExpression Opened(PartitionGroup group, SkipPlace place) => Cs.Id(Open(group, place));
+
+    public static CsExpression? Left(ChainShape shape, int behind = -1) => Placed(shape)
+        .Where(placed => placed.Stage > behind && Holds(shape, placed.Group, OperatorKind.Take))
+        .Where(placed => !shape.Stepped || placed.Stage == placed.Group.Position)
+        .Select(placed => (CsExpression)(shape.Stepped
+            ? Cs.Binary(CsOperator.GreaterThanOrEqual, CountState.Held(shape, placed.Group).Upper, Cs.Literal(0))
+            : Cs.Binary(CsOperator.NotEqual, Cs.Id(placed.Group.Named(Remaining) + placed.Suffix), Cs.Literal(0))))
+        .Aggregate((CsExpression?)null, And);
+
+    private static CsExpression And(CsExpression? all, CsExpression one) =>
+        all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one);
+
+    private static IEnumerable<(PartitionGroup Group, int Stage, string Suffix, CsExpression? Here)> Placed(
+        ChainShape shape) =>
+        from counts in shape.SkipTakeGroups
+        let places = shape.Places(counts)
+        from at in Enumerable.Range(0, places.Count)
+        let suffix = places.Count == 1 ? string.Empty : "At" + places[at].Stage
+        select (counts, places[at].Stage, suffix, Here(counts, places, at));
+
+    private static CsExpression? Here(PartitionGroup group, IReadOnlyList<SkipPlace> places, int at)
+    {
+        var before = at == 0 ? null : Opened(group, places[at - 1]);
+        return at == places.Count - 1
+            ? before
+            : And(before, Cs.Unary(CsOperator.Not, Opened(group, places[at])));
+    }
 
     public static CsStatement[] Over(ChainShape shape, CsExpression left, List<CsStatement> body) =>
-        shape.Plan.Root == RootKind.Array
+        shape.Plan.Root == RootKind.Array && shape.Upstream is null
             ? ByIndex(shape, left, body)
             : FusedLoop.ByEnumerator(shape, left, body);
 
-    private static IEnumerable<CsStatement> Counting(ChainShape shape, PartitionGroup group)
+    private static IEnumerable<CsStatement> CountedDown(ChainShape shape, PartitionGroup group, CsExpression? here)
+    {
+        var (lower, upper) = CountState.Held(shape, group);
+        var taken = Cs.Statement(Arithmetic.Previous(upper));
+        if (Holds(shape, group, OperatorKind.Skip))
+        {
+            yield return Cs.If(
+                And(here, Cs.Binary(CsOperator.NotEqual, lower, Cs.Literal(0))),
+                Cs.Body(Cs.Statement(Arithmetic.Previous(lower)), taken, Cs.Continue()));
+        }
+
+        if (Holds(shape, group, OperatorKind.Take))
+        {
+            yield return here is null ? taken : Cs.If(here, Cs.Body(taken));
+        }
+    }
+
+    private static IEnumerable<CsStatement> Counting(ChainShape shape, PartitionGroup group, string suffix)
     {
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            var pending = Cs.Id(group.Named(Pending));
+            var pending = Cs.Id(group.Named(Pending) + suffix);
             yield return Cs.If(
                 Cs.Binary(CsOperator.NotEqual, pending, Cs.Literal(0)),
                 Cs.Body(Cs.Statement(Arithmetic.Previous(pending)), Cs.Continue()));
@@ -43,24 +99,32 @@ internal static class SkipTakeLoop
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            yield return Cs.Statement(Arithmetic.Previous(Cs.Id(group.Named(Remaining))));
+            yield return Cs.Statement(Arithmetic.Previous(Cs.Id(group.Named(Remaining) + suffix)));
         }
     }
 
-    private static IEnumerable<CsStatement> Declared(ChainShape shape, PartitionGroup group)
+    private static IEnumerable<CsStatement> Declared(
+        ChainShape shape,
+        PartitionGroup group,
+        string suffix,
+        CsExpression? here)
     {
+        CsExpression Chosen(CsExpression value, int otherwise) =>
+            here is null ? value : NodeFactory.Conditional(here, value, Cs.Literal(otherwise));
+
         var lower = Cs.Id(group.Named(SkipTakeBounds.Lower));
         if (Holds(shape, group, OperatorKind.Skip))
         {
             yield return shape.Plan.Root is RootKind.Array or RootKind.List
-                ? NodeFactory.Int(group.Named(Pending), Clamped(lower))
-                : Cs.Var(group.Named(Pending), lower);
+                ? NodeFactory.Int(group.Named(Pending) + suffix, Chosen(Clamped(lower), 0))
+                : Cs.Var(group.Named(Pending) + suffix, Chosen(lower, 0));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
         {
             var width = Arithmetic.Difference(Cs.Id(group.Named(SkipTakeBounds.Upper)), lower);
-            yield return Cs.Var(group.Named(Remaining), Clamped(Arithmetic.Sum(width, Cs.Literal(1))));
+            var held = Clamped(Arithmetic.Sum(width, Cs.Literal(1)));
+            yield return Cs.Var(group.Named(Remaining) + suffix, Chosen(held, int.MaxValue));
         }
     }
 

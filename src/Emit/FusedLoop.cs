@@ -11,8 +11,7 @@ internal static class FusedLoop
     public const string Item = "item";
 
     public const string Enumerator = "enumerator";
-
-    private const string Size = "size";
+    public const string Size = "size";
     private const string Index = "index";
     private const string Position = "position";
 
@@ -26,31 +25,48 @@ internal static class FusedLoop
         bool discardLast,
         List<CsStatement> body)
     {
+        if (shape.IsStaged)
+        {
+            return StagedRange.Between(shape, start, discardLast, body);
+        }
+
         var current = start;
         var end = stages.End.Value;
         for (var stage = First(shape, stages.Start.Value); stage < end; stage++)
         {
             body.AddRange(SkipTakeLoop.Stage(shape, stage));
-            if (!shape.IsDelegate(stage))
-            {
-                current = RangeRing.Behind(shape, stage, current, body);
-                continue;
-            }
+            current = shape.IsDelegate(stage)
+                ? Linked(shape, stage, current, discardLast && !Reads(shape, stage + 1, end), body)
+                : RangeRing.Behind(shape, stage, current, body);
+        }
 
-            var call = Called(shape, stage, current, body);
-            if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
-            {
-                body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
-            }
-            else if (discardLast && stage == end - 1)
-            {
-                body.Add(Cs.Statement(call));
-            }
-            else
-            {
-                current = "value" + stage;
-                body.Add(Cs.Local(shape.Element(stage + 1), current, call));
-            }
+        return current;
+    }
+
+    private static bool Reads(ChainShape shape, int from, int end) => Enumerable.Range(from, end - from)
+        .Any(stage => shape.IsDelegate(stage) || shape.Form(stage) == RangeForm.HoldsBack);
+
+    // The lambda of one link over the value the links before it left.
+    public static string Linked(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
+    {
+        if (!shape.IsDelegate(stage))
+        {
+            return current;
+        }
+
+        var call = Called(shape, stage, current, body);
+        if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
+        {
+            body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
+        }
+        else if (discard)
+        {
+            body.Add(Cs.Statement(call));
+        }
+        else
+        {
+            current = "value" + stage;
+            body.Add(Cs.Local(shape.Element(stage + 1), current, call));
         }
 
         return current;
@@ -59,24 +75,32 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,
         List<CsStatement> body,
-        CsStatement? ending = null) => RangeRing.Over(shape, body, ending);
+        Func<int, CsStatement?>? whole = null,
+        CsStatement? ending = null) => shape.IsStaged ? StagedRange.Over(shape, body)
+        : shape.Opened ? Counted(shape).Concat(WrappedLoop.Over(shape, body, whole))
+        : RangeRing.Over(shape, body, ending);
+
+    private static int First(ChainShape shape, int start) => shape.Fed is { } fed && start <= fed ? fed + 1 : start;
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape) =>
         Indexes(shape).Concat(SkipTakeLoop.Counters(shape));
 
-    private static int First(ChainShape shape, int start) => shape.Fed is { } fed && start <= fed ? fed + 1 : start;
-
     public static IEnumerable<CsStatement> Sourced(
         ChainShape shape,
         List<CsStatement> body,
-        CsStatement? ending)
+        CsStatement? ending) =>
+        RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(OverRoot(shape, body, ending));
+
+    public static IEnumerable<CsStatement> OverRoot(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending = null)
     {
         var left = SkipTakeLoop.Left(shape);
-        return RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(
-            shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+        return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
             : left is null ? Walked(shape, body)
-            : SkipTakeLoop.Over(shape, left, body));
+            : SkipTakeLoop.Over(shape, left, body);
     }
 
     private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)
@@ -87,36 +111,46 @@ internal static class FusedLoop
             return lambda.Call(Cs.Id(current));
         }
 
-        var index = Cs.Id(Index + stage);
+        var index = shape.Stepped ? SteppedForm.Counter(stage) : Cs.Id(Index + stage);
         var next = NodeFactory.Checked(Cs.Binary(CsOperator.Add, index, Cs.Literal(1)));
         body.Add(Cs.Statement(Cs.Assign(index, next)));
         return lambda.Call(Cs.Id(current), index);
     }
 
-    private static IEnumerable<CsStatement> Indexes(ChainShape shape) => Enumerable.Range(0, shape.Stages)
+    public static IEnumerable<CsStatement> Indexes(ChainShape shape) => Enumerable.Range(0, shape.Stages)
         .Where(stage => stage > (shape.Fed ?? -1) && OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
         .Select(stage => Cs.Local(Cs.Type("int"), Index + stage, Cs.Literal(-1)));
 
-    public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body) =>
-    [
-        Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
-        Enumerated(shape, left, body),
-    ];
+    public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        return shape.Upstream is not null
+            ? [Pulling(shape, items, left, body)]
+            : [Cs.Var(Enumerator, items.Member("GetEnumerator").Call()), Enumerated(shape, left, body)];
+    }
 
     public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
-        var next = enumerator.Member("MoveNext").Call();
-        var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
+        var more = Limited(left, enumerator.Member("MoveNext").Call());
         return Cs.While(more, Cs.Body(ReadOnce.Stepping(read, body, shape.SkipTakeGroups.Any())));
     }
 
-    // foreach copies the span and puts a try around the List<T> enumerator, where a returned element is one more local.
+    public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
+    {
+        var pulled = SteppedForm.Pulled(part, SteppedForm.EndOf(part), shape.Element(0), Item);
+        return Cs.While(left ?? Cs.Literal(true), Cs.Body([.. pulled, .. body]));
+    }
+
+    public static CsExpression Limited(CsExpression? left, CsExpression next) =>
+        left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
+
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
         shape.ReadsByIndex ? ByIndex(shape, body)
-        : shape.Plan.Root == RootKind.List && !shape.IteratesSpan ? ByEnumerator(shape, null, body)
+        : shape.Upstream is not null || (shape.Plan.Root == RootKind.List && !shape.IteratesSpan)
+            ? ByEnumerator(shape, null, body)
         : [Each(shape, Cs.Id(ChainShape.ItemsName).Member("Length"), body)];
 
     private static CsStatement[] ByIndex(ChainShape shape, List<CsStatement> body)

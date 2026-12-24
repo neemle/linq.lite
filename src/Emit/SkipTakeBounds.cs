@@ -9,8 +9,8 @@ namespace LinqLite.Emit;
 // The first and last index of a skip-take, in long: the reference nests a second iterator where an int would wrap.
 internal static class SkipTakeBounds
 {
-    public const string Lower = "lower";
-    public const string Upper = "upper";
+    public const string Lower = CountState.Lower;
+    public const string Upper = CountState.Upper;
     public const string Near = "near";
 
     private const string ClassName = "SkipTakeBounds";
@@ -21,8 +21,9 @@ internal static class SkipTakeBounds
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var compact = shape.SizeOptimised.Terminal?.Choices!.Forms.SelectMany(form => form.Groups) ?? [];
-        var links = shape.Plans.SelectMany(plan => plan.SkipTakeGroups).Concat(compact.Where(group => !group.Window))
-            .SelectMany(group => group.Links).ToList();
+        var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
+        var links = groups.Concat(compact.Where(group => !group.Window)).SelectMany(group => group.Links)
+            .Where(link => shape.AsWritten || CountState.Narrows(shape, link)).ToList();
         if (links.Count == 0)
         {
             yield break;
@@ -40,6 +41,18 @@ internal static class SkipTakeBounds
         }
 
         yield return type.End().Build().Types[0];
+    }
+
+    public static CsExpression Narrow(
+        ChainShape shape,
+        int stage,
+        (CsExpression Lower, CsExpression Upper, CsExpression Count) held)
+    {
+        var op = shape.Plan.Stages[stage].Operator;
+        CsExpression[] arguments = op == OperatorKind.Skip
+            ? [NodeFactory.Ref(held.Lower), held.Upper, held.Count]
+            : [held.Lower, NodeFactory.Ref(held.Upper), held.Count];
+        return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 
     public static IEnumerable<CsStatement> Fold(
@@ -87,13 +100,17 @@ internal static class SkipTakeBounds
             Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Near), lower))));
     }
 
-    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count)
+    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count) =>
+        Narrow((Cs.Id(group.Named(Lower)), Cs.Id(group.Named(Upper))), op, count);
+
+    public static CsExpression Narrow(
+        (CsExpression Lower, CsExpression Upper) held,
+        OperatorKind op,
+        CsExpression count)
     {
-        var lower = Cs.Id(group.Named(Lower));
-        var upper = Cs.Id(group.Named(Upper));
         CsExpression[] arguments = op == OperatorKind.Skip
-            ? [NodeFactory.Ref(lower), upper, count]
-            : [lower, NodeFactory.Ref(upper), count];
+            ? [NodeFactory.Ref(held.Lower), held.Upper, count]
+            : [held.Lower, NodeFactory.Ref(held.Upper), count];
         return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 

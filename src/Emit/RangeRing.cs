@@ -82,7 +82,7 @@ internal static class RangeRing
         }
 
         var released = links.Select(link => Cs.Statement(
-            Named(Ring, link).Member(RangeRingType.Release).Call(NodeFactory.Ref(Slot(link)))));
+            Named(Ring, link).Member(RangeRingType.Release).Call(NodeFactory.Ref(Slot(shape, link)))));
         return
         [
             .. links.SelectMany(link => Opened(shape, link)),
@@ -95,7 +95,7 @@ internal static class RangeRing
         var range = Cs.Id(shape.Local(link));
         var start = range.Member("Start").Member("Value");
         var taken = Cs.Statement(
-            Named(Ring, link).Member(RangeRingType.Take).Call(NodeFactory.Ref(Slot(link))));
+            Named(Ring, link).Member(RangeRingType.Take).Call(NodeFactory.Ref(Slot(shape, link))));
         yield return Cs.Local(RangeRingType.Of(shape.Element(link)), Ring + link, NodeFactory.Default());
         if (shape.Form(link) == RangeForm.KeepsLast)
         {
@@ -111,8 +111,7 @@ internal static class RangeRing
             Cs.Body(taken));
     }
 
-    private static CsExpression Slot(int link) =>
-        Cs.Id(RangeRingType.Slots).Member(RangeRingType.Slot + link);
+    private static CsExpression Slot(ChainShape shape, int link) => RangeRingType.SlotOf(shape.Element(link), link);
 
     private static CsExpression Named(string stem, int link) => Cs.Id(stem + link);
 }

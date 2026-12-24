@@ -41,7 +41,8 @@ internal static class CarrierBounds
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        foreach (var group in shape.Groups.Where(group => group.Links.Any(link => IsReadAbove(shape, link))))
+        var read = shape.AsWritten && shape.RangeLinks.Count == 0 ? shape.Groups : [];
+        foreach (var group in read.Where(group => group.Links.Any(link => IsReadAbove(shape, link))))
         {
             type = Measures(shape, group) ? Measured(type, shape) : type;
             type = shape.HolderLevel(group.Position) <= shape.Level ? Bounded(type, shape, group) : type;
@@ -52,7 +53,7 @@ internal static class CarrierBounds
 
     private static bool IsReadAbove(ChainShape shape, int link)
     {
-        if (link == 0 || link >= shape.Objects[^1].Stages || shape.RangeLinks.Count > 0 || !shape.MayCollapse(link))
+        if (link == 0 || link >= shape.Objects[^1].Stages || !shape.MayCollapse(link))
         {
             return false;
         }
@@ -97,7 +98,7 @@ internal static class CarrierBounds
             NodeFactory.Ref(Cs.Id(group.Named(SkipTakeBounds.Upper))),
         ];
         return Measures(shape, group)
-            ? [.. bounds, NodeFactory.Ref(Cs.Id(WindowBounds.Bare)), Cs.Id(Length)]
+            ? [.. bounds, Cs.Id(Length)]
             : bounds;
     }
 
@@ -122,7 +123,7 @@ internal static class CarrierBounds
             .Parameter(bound, group.Named(SkipTakeBounds.Upper), "ref");
         if (Measures(shape, group))
         {
-            method = method.Parameter(Cs.Type("bool"), WindowBounds.Bare, "ref").Parameter(Cs.Type("int"), Length);
+            method = method.Parameter(Cs.Type("int"), Length);
         }
 
         return method.Body([.. Narrowed(shape, group, shape.Stages, NodeFactory.This())]).End();

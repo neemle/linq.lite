@@ -2,38 +2,30 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
+// Chains with more Skips that a count can drop than get a body each: they share bodies between equal answers.
 internal static class CountShapes
 {
-    public static List<Shape> Refused() =>
+    private const OperatorKind W = OperatorKind.Where;
+    private const OperatorKind S = OperatorKind.Select;
+    private const OperatorKind K = OperatorKind.Skip;
+    private const OperatorKind T = OperatorKind.Take;
+
+    private static readonly OperatorKind[][] Chains =
     [
-        .. from root in CorpusRoots.All
-           from operators in Chains()
-           from terminal in Terminals(operators.Length)
-           let shape = new Shape(root, operators, terminal)
-           where !shape.Fold.Accepted
-           select shape,
+        [W, K, W, K, W, K],
+        [W, S, K, S, K, S, K],
+        [W, K, S, K, W, K, S],
+        [W, K, S, K, S, T, W, K],
     ];
 
-    private static IEnumerable<OperatorKind[]> Chains()
-    {
-        var operators = Enum.GetValues<OperatorKind>()
-            .Where(op => !WrapperShapes.Adds(op) && !OperatorTraits.Indexed(op))
-            .ToList();
-        var single = operators.Select(op => new[] { op });
-        var pairs = from first in operators
-                    from second in operators
-                    select new[] { first, second };
-        return single.Concat(pairs).Where(chain => chain.Any(ArgumentSlots.Holds))
-            .Concat(PastTheBound());
-    }
+    public static List<Shape> Deep() =>
+    [
+        .. from root in CorpusRoots.All
+           from operators in Chains.Concat(Selected(root))
+           from terminal in Enum.GetValues<TerminalKind>()
+           select new Shape(root, operators, terminal),
+    ];
 
-    private static IEnumerable<OperatorKind[]> PastTheBound()
-    {
-        OperatorKind[] twice = [OperatorKind.Where, OperatorKind.Skip, OperatorKind.Where, OperatorKind.Skip];
-        yield return [.. twice, OperatorKind.Where, OperatorKind.Skip];
-        yield return [OperatorKind.Select, OperatorKind.Skip, .. twice];
-    }
-
-    private static TerminalKind[] Terminals(int links) =>
-        links == 1 ? Enum.GetValues<TerminalKind>() : [TerminalKind.ToList];
+    private static OperatorKind[][] Selected(RootKind root) =>
+        root == RootKind.List ? [[S, K, W, K, W, K], [S, K, S, K, W, K, S, K, W]] : [];
 }

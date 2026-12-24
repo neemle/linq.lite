@@ -400,10 +400,15 @@ public sealed class WrapperUnitTests
 
         foreach (var other in Unlinked)
         {
-            Assert.Equal(1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
-            Assert.Equal(2, UnitTable.Fold(root, [wrapper, OperatorKind.Where, other], TerminalKind.Count).FailingLink);
+            var indexed = OperatorTraits.Indexed(other);
             Assert.Equal(
-                2, UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
+                indexed ? -1 : 1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(
+                indexed ? -1 : 2,
+                UnitTable.Fold(root, [wrapper, OperatorKind.Where, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(
+                indexed ? -1 : 2,
+                UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
         }
 
         var many = UnitTable.Start(root).Next(wrapper)!.Next(OperatorKind.Append)!;

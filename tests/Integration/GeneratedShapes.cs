@@ -73,9 +73,9 @@ internal static partial class GeneratedShapes
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
     private static bool KeepsItsSlotInTheType(SyntaxNode root) =>
-        root.DescendantNodes().OfType<TypeDeclarationSyntax>()
+        root.DescendantNodes().OfType<InterfaceDeclarationSyntax>()
             .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal)
-                || type.Identifier.Text == "Stepped");
+                || type.Identifier.Text.StartsWith("IStepped", StringComparison.Ordinal));
 
     private static string SharedPart(SyntaxNode root)
     {

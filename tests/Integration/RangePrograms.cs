@@ -10,12 +10,23 @@ internal static class RangePrograms
     public static readonly string[] Alone = ["R", "SR", "KR", "TR", "KTR", "SKR", "KSR", "STR", "TKSR"];
 
     public static readonly string[] Followed =
-        ["RW", "RS", "RWS", "RSW", "RSS", "SRS", "SRW", "KRW", "RWK", "RWT", "RSWK", "RWKS", "RWKWK", "KSRWSW"];
+    [
+        "RW", "RS", "RWS", "RSW", "RSS", "SRS", "SRW", "KRW", "RWK", "RWT", "RSWK", "RWKS", "RWKWK", "KSRWSW", "RY",
+        "RX", "SRY", "WRY",
+    ];
+
+    // More bodies than the bound: E, B and F are fixed ranges from the end, from the end alone and from the start.
+    public static readonly string[] Staged =
+    [
+        "RRRRR", "WRRRRR", "SRSERBRFR", "WFWRWBWERS", "RTREKSBRWRS", "KRWFTEKSBRS", "WKRSTRSERWKBR", "SFSESBSRSF",
+        "WRSKSRSTRRR", "WERSKSBSKSRR", "WWRKRRRR", "WSRRRRR", "WWRTRRRR", "SSRKRRRRRR",
+        "RRRRRY", "WRRRRRX", "RFFFEKT", "WRFFFEKTS", "RFFFESKST",
+    ];
 
     public static readonly string[] Uncounted =
     [
         "WR", "WSR", "WKR", "WSKR", "WKSR", "WRW", "WRS", "WRSK", "WKRT", "WRR", "WRWR", "RR", "RK", "RSK", "RKR",
-        "RWR",
+        "RWR", "XR", "YR", "YSKR", "XKRT",
     ];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
@@ -147,6 +158,11 @@ internal static class RangePrograms
         'S' => ".Select(x => H.M(" + at + ", x))",
         'W' => ".Where(x => H.W(" + at + ", x))",
         'R' => ".Take(range)",
+        'X' => ".Where((x, i) => H.W(" + at + ", x + i))",
+        'Y' => ".Select((x, i) => H.M(" + at + ", x * 10 + i))",
+        'E' => ".Take(^6..)",
+        'B' => ".Take(..^1)",
+        'F' => ".Take(0..8)",
         _ => (letter == 'K' ? ".Skip" : ".Take") + "(count)",
     };
 }

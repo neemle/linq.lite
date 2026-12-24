@@ -22,6 +22,31 @@ public sealed class CarriedAllocationTests
     public void ASelectToAnAnonymousTypeAllocatesNoMoreThanSystemLinq() => AssertNoMore(
         CarriedKind.Class, [.. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip)]);
 
+    [Fact]
+    public void ATypeHiddenByASelectAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.Class,
+        [
+            .. CarriedRow.Behind("Select(x => x.V)."),
+            .. CarriedRow.Behind("Select(x => new { W = x }).Select(y => y.W.V)."),
+        ]);
+
+    [Fact]
+    public void ACarriedAccumulatorBehindSkipTakeOrAnIndexLinkAllocatesNoMoreThanSystemLinq() =>
+        AssertNoMore(CarriedKind.PrivateStruct, [.. CarriedRow.Windowed]);
+
+    [Fact]
+    public void AChainOverAnObsoleteStructAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.ObsoleteStruct, [.. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip)]);
+
+    [Fact]
+    public void AChainOverDynamicAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.Dynamic,
+        [
+            .. from root in new[] { RootKind.Array, RootKind.List }
+            from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Any(x => H.Hit(true))" }
+            select new CarriedRow(root, "Where(x => H.Hit(true))." + call),
+        ]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);

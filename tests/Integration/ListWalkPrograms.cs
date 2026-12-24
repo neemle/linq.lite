@@ -167,13 +167,16 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // One Append (A), Prepend (P) or Concat (C) over the list. Its item or operand is taken at the link, after the
-    // source is read, and changes the list there as a lambda does. Only the terminals with a unit are intercepted,
-    // never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P", "C"];
+    // Append (A), Prepend (P) and Concat (C) over the list or behind an index link (X). The item is taken at the link,
+    // after the source is read, and changes the list there as a lambda does. O is a Concat of the walked list itself.
+    // Only the terminals with a unit are intercepted, never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C", "O", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
 
     private static readonly string[] Indexes =
-        ["X", "XS", "XK", "XT", "XZ", "XKT", "XSK", "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK"];
+        [
+            "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX", "XK", "XT", "XZ", "XKT", "XSK",
+            "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK",
+        ];
 
     private static readonly Dictionary<char, string> Counts = new()
     {
@@ -197,9 +200,9 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
-        'C' => OperatorKind.Concat,
-        'K' or 'Z' or 'N' => OperatorKind.Skip,
-        _ => OperatorKind.Take,
+        'C' or 'O' => OperatorKind.Concat,
+        'T' => OperatorKind.Take,
+        _ => OperatorKind.Skip,
     };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
@@ -250,18 +253,19 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
-    private static string? KeepingTheElement(string chain, int link) =>
-        Counts.TryGetValue(chain[link], out var count) ? count
-        : Wrappers.Contains(chain) ? Wrapping(chain[link], link)
-        : chain[link] switch
+    private static string? Kept(char link, int at)
+    {
+        var item = "H.S<int, int>(" + at + ", 7)";
+        return link switch
         {
-            'W' => ".Where(x => H.W(" + link + ", x))",
-            'X' => ".Where((x, i) => H.W(" + link + ", x))",
-            _ => null,
+            'A' or 'P' => "." + Operator(link) + "(" + item + ")",
+            'C' => ".Concat(new[] { " + item + " })",
+            'O' => ".Concat(H.O(" + at + "))",
+            'W' => ".Where(x => H.W(" + at + ", x))",
+            'X' => ".Where((x, i) => H.W(" + at + ", x))",
+            _ => Counts.GetValueOrDefault(link),
         };
-
-    private static string Wrapping(char wrapper, int link) => "." + Operator(wrapper) + "("
-        + (wrapper == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)") + ")";
+    }
 
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
@@ -271,9 +275,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (KeepingTheElement(chain, link) is { } call)
+            if (Kept(chain[link], link) is { } kept)
             {
-                expression.Append(call);
+                expression.Append(kept);
                 continue;
             }
 

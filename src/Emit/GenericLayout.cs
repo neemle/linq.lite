@@ -10,7 +10,19 @@ internal static class GenericLayout
 
     public static ChainShape Of(ChainPlan plan)
     {
-        var (signatures, positions, stages) = Placed(plan);
+        ChainPlan[] parts = [.. ChainParts.Of(plan)];
+        ChainShape? upstream = null;
+        foreach (var part in parts[..^1])
+        {
+            upstream = Laid(part, upstream, true);
+        }
+
+        return Laid(parts[^1], upstream, false);
+    }
+
+    private static ChainShape Laid(ChainPlan plan, ChainShape? upstream, bool pulled)
+    {
+        var (signatures, positions, stages) = Placed(plan, upstream is null && !pulled && Reuses(plan));
         var positional = plan with
         {
             ElementType = Parameter(0),
@@ -19,25 +31,18 @@ internal static class GenericLayout
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        if (first < 0)
-        {
-            return WhereOnly(positional, signatures);
-        }
-
-        var shape = NamesTheCarrier(plan)
-            ? Named(plan, positional, signatures, first)
-            : Selected(positional, plan.Terminal, signatures, first, SteppedForm.Chosen(true, plan));
+        var shape = Formed(plan, new PartSpec(positional, signatures, first, upstream, pulled));
         return positions.SequenceEqual(signatures) ? shape : shape.LinkedBy(positions);
     }
 
-    // The parameters the carriers use and those an interceptor names, position by position, and the stages over them.
-    private static (List<string> Signatures, List<string> Positions, List<Stage> Stages) Placed(ChainPlan plan)
+    private static (List<string> Signatures, List<string> Positions, List<Stage> Stages) Placed(
+        ChainPlan plan,
+        bool reuses)
     {
         var signatures = new List<string> { Parameter(0) };
         var positions = new List<string> { Parameter(0) };
         var named = new Dictionary<CsType, string> { [TypeText.RunTimeType(plan.ElementType)] = Parameter(0) };
         var stages = new List<Stage>();
-        var reuses = plan.Stages.Length > Emitter.ShortChain && !NamesTheCarrier(plan);
         var selects = 0;
         var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
             .LastOrDefault(pair => OperatorTraits.Maps(pair.stage.Operator), (null!, -1)).index;
@@ -56,6 +61,9 @@ internal static class GenericLayout
 
         return (signatures, positions, stages);
     }
+
+    private static bool Reuses(ChainPlan plan) =>
+        plan.Stages.Length > Emitter.ShortChain && !NamesTheCarrier(plan);
 
     private static string Output(
         List<string> signatures,
@@ -78,30 +86,33 @@ internal static class GenericLayout
         return parameter;
     }
 
-    public static bool ThroughInterface(ChainPlan plan) =>
-        plan.TypeParameters.Length > 0
-        && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
-        && !NamesTheCarrier(plan);
+    private static ChainShape Formed(ChainPlan plan, PartSpec part)
+    {
+        if (part.First < 0)
+        {
+            return WhereOnly(part.Plan, part.Signatures);
+        }
 
-    public static bool HidesACarriedType(ChainPlan plan) => ThroughInterface(plan)
-        && Elements(plan).SelectMany(TypeText.Names)
-            .Any(name => plan.TypeParameters.Any(parameter => parameter.Carried && parameter.Name == name));
+        return part.Upstream is null && !part.Pulled && NamesTheCarrier(plan)
+            ? Named(plan, part)
+            : Selected(part, plan);
+    }
 
     private static bool Carries(ChainPlan plan) => plan.TypeParameters.Any(parameter => parameter.Carried);
 
     private static bool NamesTheCarrier(ChainPlan plan) => Carries(plan)
+        && !ChainParts.Of(plan).Skip(1).Any()
         && Elements(plan)
             .All(text => text == plan.Stages[^1].ResultElementType || AccumulatorTypes.IsClosed(plan, text));
 
     private static IEnumerable<string> Elements(ChainPlan plan) =>
         plan.Stages.Select(stage => stage.ResultElementType).Prepend(plan.ElementType);
 
-    private static ChainShape Named(ChainPlan plan, ChainPlan positional, List<string> signatures, int first)
+    private static ChainShape Named(ChainPlan plan, PartSpec part)
     {
-        var prefix = Prefixed(positional, signatures, first);
-        var last = TerminalForms.OverInt(plan.Terminal.Kind) ? Int : signatures[^1];
+        var last = TerminalForms.OverInt(plan.Terminal.Kind) ? Int : part.Signatures[^1];
         var spelled = Spelled(plan, last);
-        return Carried(positional, SelectForm.Named, signatures, prefix, first).NamedAtTheTerminal(
+        return Carried(Prefixed(part, false), SelectForm.Named).NamedAtTheTerminal(
             spelled,
             [
                 spelled.ElementType,
@@ -130,9 +141,15 @@ internal static class GenericLayout
         };
     }
 
+    // A part that is pulled through MoveNext, or a walk whose steps the interceptor folds, is stepped.
+    public static bool Steps(ChainPlan plan) => plan.TypeParameters.Length > 0
+        && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator))
+        && !NamesTheCarrier(plan)
+        && (ChainParts.Of(plan).Skip(1).Any() || SteppedForm.Chosen(true, plan));
+
     private static string Argument(Stage stage, string input, string output) => stage.ArgumentKind switch
     {
-        ArgumentKind.Count => stage.ArgumentType,
+        ArgumentKind.Count or ArgumentKind.Range => stage.ArgumentType,
         ArgumentKind.Item => input,
         ArgumentKind.Sequence => FormSignatures.Sequence(stage.OperandRoot!.Value, input),
         _ => FormSignatures.Link(stage.Operator, input, OperatorTraits.Maps(stage.Operator) ? output : "bool"),
@@ -155,66 +172,70 @@ internal static class GenericLayout
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {
-        ResultType = TerminalForms.Result(bound.Kind) == ResultForm.Selected
-            ? bound.Arguments[0].TypeText
-            : bound.ResultType,
+        ResultType = bound.ResultType,
         Arguments = Arguments(positional, last, bound.Arguments[0].TypeText, bound.ResultType),
     };
 
-    private static ChainShape WhereOnly(ChainPlan plan, List<string> signatures) => ObjectLayout.Of(
+    private static ChainShape WhereOnly(ChainPlan plan, IReadOnlyList<string> signatures) => ObjectLayout.Of(
         plan,
         new ObjectSpec("Carrier", [Parameter(0)], signatures, false, plan.Stages.Length, [Parameter(0)]));
 
-    private static ChainShape Selected(
-        ChainPlan plan,
-        Terminal bound,
-        List<string> signatures,
-        int first,
-        bool stepped)
+    private static ChainShape Selected(PartSpec part, ChainPlan bound)
     {
-        var prefix = Prefixed(plan, signatures, first);
+        var plan = part.Plan;
+        var stepped = part.Pulled || SteppedForm.Chosen(true, bound);
+        part = Prefixed(part, stepped);
         if (stepped)
         {
-            return Carried(plan, SelectForm.ByElement(plan.Terminal), signatures, prefix, first);
+            return Carried(part, SelectForm.ByElement(plan.Terminal));
         }
 
-        if (FormSignatures.Of(TerminalForms.Argument(bound.Kind)).TypeParameters.Count == 0)
+        if (FormSignatures.Of(TerminalForms.Argument(bound.Terminal.Kind)).TypeParameters.Count == 0)
         {
-            return Carried(plan, SelectForm.Fused(null), signatures, prefix, first);
+            return Carried(part, SelectForm.Fused(null));
         }
 
-        var closed = plan with { Terminal = Closed(plan.Terminal, bound, signatures[^1]) };
-        return Carried(closed, SelectForm.Fused(plan.Terminal), signatures, prefix, first);
+        var closed = plan with { Terminal = Closed(plan.Terminal, bound.Terminal, part.Signatures[^1]) };
+        return Carried(part with { Plan = closed }, SelectForm.Fused(plan.Terminal));
     }
 
-    private static ChainShape? Prefixed(ChainPlan plan, List<string> signatures, int first) => first > 0
-        ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
-        : null;
-
-    private static ChainShape Carried(
-        ChainPlan plan,
-        SelectForm form,
-        List<string> signatures,
-        ChainShape? prefix,
-        int first)
+    private static PartSpec Prefixed(PartSpec part, bool stepped)
     {
-        var count = plan.Stages.Length - first;
-        var carriers = new ChainShape[count];
-        var fold = new PlanFold(plan);
-        ChainShape? next = null;
-        for (var level = count; level >= 1; level--)
+        if (part.First == 0)
         {
-            var stage = first + level - 1;
+            return part;
+        }
+
+        var before = new ObjectSpec(
+            "Prefix", [Parameter(0)], part.Signatures, true, part.First, [Parameter(0)], stepped);
+        return part with { Prefix = ObjectLayout.Of(part.Plan, before) };
+    }
+
+    private static ChainShape Carried(PartSpec part, SelectForm form)
+    {
+        var (plan, first) = (part.Plan, part.First);
+        int[] held =
+        [
+            .. Enumerable.Range(first, plan.Stages.Length - first)
+                .Where(stage => !PartitionGroup.Partitions(plan.Stages[stage])),
+        ];
+        var carriers = new ChainShape[held.Length];
+        var fold = new PlanFold(plan, part.Upstream is not null);
+        ChainShape? next = null;
+        for (var level = held.Length; level >= 1; level--)
+        {
+            var stage = held[level - 1];
             var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
-            var reused = signatures.Take(stage + 1).Contains(signatures[stage + 1]);
-            var last = level == count;
-            next = new ChainShape(plan, fold)
+            var reused = part.Signatures.Take(stage + 1).Contains(part.Signatures[stage + 1]);
+            var last = level == held.Length;
+            next = new ChainShape(plan, fold, part.Upstream)
             {
                 ClassName = !isSelect ? "Held" + stage : reused ? "Carrier" + stage : "Carrier",
-                Parameters = [.. signatures.Take(stage + 2).Distinct()],
-                Implemented = [signatures[stage + 1]],
-                Signatures = signatures,
-                Prefix = prefix,
+                Parameters = [.. part.Signatures.Take(stage + 2).Distinct()],
+                Implemented = [part.Signatures[stage + 1]],
+                Signatures = part.Signatures,
+                Prefix = part.Prefix,
+                Pulled = part.Pulled,
                 ThroughInterface = last && form.ThroughInterface,
                 Declared = form.Declared,
                 Stepped = form.Stepped,
@@ -223,10 +244,10 @@ internal static class GenericLayout
                 LevelStage = stage,
                 Kind = isSelect ? LevelKind.Select : LevelKind.Held,
                 FirstSelect = first,
-                Steps = count > 1,
+                Steps = plan.Stages.Length - first > 1,
                 FirstStage = level == 1 ? 0 : stage,
                 Next = next,
-                StageCount = last ? -1 : stage + 1,
+                StageCount = last ? -1 : held[level],
                 Carriers = carriers,
             };
             carriers[level - 1] = next;

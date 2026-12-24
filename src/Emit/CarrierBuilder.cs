@@ -66,15 +66,21 @@ internal static class CarrierBuilder
         return Parents(shape).Aggregate(type, (header, parent) => header.Base(parent));
     }
 
-    private static IEnumerable<CsType> Parents(ChainShape shape)
-    {
-        IEnumerable<CsType> own = shape.Steps
-            ? [StepClass.Type(shape)]
-            : shape.ImplementedTexts.Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text)));
-        return shape.HoldsTheCursor ? own.Skip(shape.Steps ? 1 : 0).Prepend(SteppedForm.Type(shape))
-            : shape.ThroughInterface ? own.Append(TerminalInterface.Type(shape))
-            : own;
-    }
+    private static IEnumerable<CsType> Parents(ChainShape shape) =>
+    [
+        .. shape.Steps ? [Stepping(shape)] : Implemented(shape),
+        .. shape.ThroughInterface ? new[] { TerminalInterface.Type(shape) } : [],
+    ];
+
+    private static CsType Stepping(ChainShape shape) => shape.HoldsTheCursor && SteppedForm.EndsInItsStep(shape)
+        ? SteppedForm.StepType(shape)
+        : StepClass.Type(shape);
+
+    private static IEnumerable<CsType> Implemented(ChainShape shape) =>
+    [
+        .. shape.HoldsTheCursor ? new[] { SteppedForm.EndType } : [],
+        .. shape.ImplementedTexts.Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text))),
+    ];
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -88,11 +94,16 @@ internal static class CarrierBuilder
             type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
         }
 
-        type = shape.HoldsTheCursor ? SteppedCursor.Of(shape).Fields(type, shape) : type;
+        type = shape.HoldsTheCursor ? SteppedForm.Fields(type, shape) : type;
 
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
             type = Held(type, shape, stage);
+        }
+
+        foreach (var (bound, name) in CountState.Fields(shape))
+        {
+            type = type.Field(bound, name).Internal().End();
         }
 
         return Links(type, shape);
@@ -101,7 +112,7 @@ internal static class CarrierBuilder
     // An item is held in exactly its element type: a '?' would make another type of a value element.
     private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
-        if (!shape.Holds(stage))
+        if (!shape.Holds(stage) || (shape.Counted(stage) && !shape.AsWritten))
         {
             return type;
         }

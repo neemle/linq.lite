@@ -71,14 +71,8 @@ public static class EmissionRequirements
         { TerminalEmission.FusedMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.FusedMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.FusedAggregate, EmissionRequirement.FormArguments },
-        {
-            TerminalEmission.FusedAggregateSeed,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
-        },
-        {
-            TerminalEmission.FusedAggregateSelector,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
-        },
+        { TerminalEmission.FusedAggregateSeed, EmissionRequirement.FormArguments },
+        { TerminalEmission.FusedAggregateSelector, EmissionRequirement.FormArguments },
         { TerminalEmission.WindowCount, EmissionRequirement.IntResult },
         { TerminalEmission.WindowSingle, EmissionRequirement.LastElementResult },
         { TerminalEmission.WindowSingleOrDefault, EmissionRequirement.NullableLastElementResult },
@@ -177,10 +171,6 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
-        // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip, Take or an index link.
-        (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
-            || AccumulatorTypes.AreClosed(plan)
-            || SteppedForm.Walks(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

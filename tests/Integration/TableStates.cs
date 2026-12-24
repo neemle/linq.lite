@@ -48,6 +48,8 @@ internal static class TableStates
         .. Sources.SelectMany(source => Items(source).Concat(Operands(source))),
         .. Items(UnitTable.ArrayRoot).Concat(Operands(UnitTable.ArrayRoot)).SelectMany(Mapped),
         .. Items(UnitTable.ListRoot).Concat(Operands(UnitTable.ListRoot)).SelectMany(Mapped),
+        .. Indexed(UnitTable.ArrayRoot),
+        .. Indexed(UnitTable.ListRoot),
     ];
 
     // The iterator sources a wrapper is tabled over: one of each class it tells apart.
@@ -77,6 +79,21 @@ internal static class TableStates
         .. Items(root.Next(OperatorKind.Concat)!),
         .. Operands(root.Next(OperatorKind.Append)!),
     ];
+
+    // An index form over each structural source, and what stands behind the first of them.
+    private static IEnumerable<UnitState> Indexed(UnitState root)
+    {
+        var skipped = root.Next(OperatorKind.Where)!.Next(OperatorKind.Skip)!;
+        UnitState[] sources =
+        [
+            root.Next(OperatorKind.Skip)!, root.Next(OperatorKind.Select)!.Next(OperatorKind.Skip)!, skipped,
+            skipped.Next(OperatorKind.Select)!, root.Next(OperatorKind.Append)!,
+            root.Next(OperatorKind.Append)!.Next(OperatorKind.Append)!, .. Operands(root),
+        ];
+        UnitState[] opaque = [.. sources.Select(source => source.Next(OperatorKind.WhereIndexed)!)];
+        return opaque.Append(opaque[0].Next(OperatorKind.Select)!)
+            .Concat(Filtered(opaque[0])).Concat(SkipTakes(opaque[0]));
+    }
 
     private static UnitState[] Items(UnitState source) =>
     [

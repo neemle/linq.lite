@@ -15,6 +15,12 @@ internal static class SkipTakeTerminal
 
     private const int SummedInOneNesting = 2;
 
+    private static readonly HashSet<TerminalKind> Positioned =
+    [
+        TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+    ];
+
     private static readonly Dictionary<
         TerminalEmission,
         Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>> Answers = new()
@@ -41,8 +47,16 @@ internal static class SkipTakeTerminal
     public static bool Nests(ChainShape shape) => OverSequence(shape)
         && shape.Emission != TerminalEmission.SkipTakeCount
         && Answers.ContainsKey(shape.Emission!.Value)
-        && shape.Groups[^1].Links.Count(link => shape.Plan.Stages[link].Operator == OperatorKind.Skip)
-            + shape.Plan.Terminal.Arguments.Length > SummedInOneNesting;
+        && Sums(shape.Plan, shape.Groups[^1].Links);
+
+    public static bool MayNest(ChainShape shape) => Positioned.Contains(shape.Plan.Terminal.Kind)
+        && (shape.Upstream is not null || shape.Plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator)))
+        && PartitionGroup.Of(shape.Plan) is { Count: > 0 } groups
+        && Sums(shape.Plan, groups[^1].Links);
+
+    private static bool Sums(ChainPlan plan, IReadOnlyList<int> links) =>
+        links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip) + plan.Terminal.Arguments.Length
+            > SummedInOneNesting;
 
     private static bool OverSequence(ChainShape shape) => shape.State?.SkipTake?.Source?.Kind switch
     {

@@ -1,9 +1,8 @@
-using System;
 using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Up to three stages are one object, more are pairs of at most 48 bytes; an item wider than 8 bytes stands alone.
+// Up to three stages are one carrier, more are pairs, an item over 8 bytes alone; a count belongs to the one before.
 internal static class ObjectLayout
 {
     public const int SingleLimit = 3;
@@ -12,9 +11,14 @@ internal static class ObjectLayout
 
     public static ChainShape Of(ChainPlan plan, ObjectSpec spec)
     {
+        int[] held =
+        [
+            .. Enumerable.Range(0, spec.Stages)
+                .Where(stage => plan.Stages[stage].ArgumentKind != ArgumentKind.Count),
+        ];
         var fold = new PlanFold(plan);
-        var size = GroupSize(new ChainShape(plan, fold), spec.Stages);
-        if (spec.Stages <= (size == PairSize ? SingleLimit : size))
+        var size = GroupSize(new ChainShape(plan, fold), held);
+        if (held.Length <= (size == PairSize ? SingleLimit : size))
         {
             return new ChainShape(plan, fold)
             {
@@ -23,16 +27,17 @@ internal static class ObjectLayout
                 Implemented = spec.Implemented,
                 Signatures = spec.Signatures,
                 PerSite = spec.PerSite,
+                Stepped = spec.Stepped,
                 StageCount = spec.Stages == plan.Stages.Length ? -1 : spec.Stages,
             };
         }
 
-        var objects = new ChainShape[(spec.Stages + size - 1) / size];
+        var objects = new ChainShape[(held.Length + size - 1) / size];
         ChainShape? next = null;
         for (var level = objects.Length; level >= 1; level--)
         {
-            var first = size * (level - 1);
-            var end = Math.Min(first + size, spec.Stages);
+            var first = level == 1 ? 0 : held[size * (level - 1)];
+            var end = next?.FirstStage ?? spec.Stages;
             next = new ChainShape(plan, fold)
             {
                 ClassName = level == 1 ? spec.ClassName : spec.ClassName + level,
@@ -40,6 +45,7 @@ internal static class ObjectLayout
                 Implemented = spec.Implemented ?? Outputs(plan, first, end),
                 Signatures = spec.Signatures,
                 PerSite = spec.PerSite,
+                Stepped = spec.Stepped,
                 Level = level,
                 FirstStage = first,
                 StageCount = end,
@@ -52,10 +58,10 @@ internal static class ObjectLayout
         return objects[^1];
     }
 
-    private static int GroupSize(ChainShape shape, int stages)
+    private static int GroupSize(ChainShape shape, int[] stages)
     {
-        var held = Enumerable.Range(0, stages).Where(shape.Holds).ToList();
-        return held.Count == 0 ? stages
+        var held = stages.Where(shape.Holds).ToList();
+        return stages.Length > 0 && held.Count == 0 ? stages.Length
             : held.Any(stage => IsWide(shape.Plan.Stages[stage])) ? 1
             : PairSize;
     }

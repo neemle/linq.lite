@@ -14,7 +14,7 @@ public sealed class OracleExhaustiveTests
 
     private static readonly string[] Fixed =
         [
-            "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals",
             "Ranges",
             "WrapperOrders",
         ];

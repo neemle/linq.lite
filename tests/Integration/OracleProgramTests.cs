@@ -36,7 +36,7 @@ public sealed class OracleProgramTests
         var plain = new[]
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals", "Ranges",
             "WrapperOrders",
         };
         var expected = ((TableStates.Cells + plain.Sum(family => Selected(program, family))) * perShape)
@@ -46,7 +46,7 @@ public sealed class OracleProgramTests
         var rowed = new[]
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Bare", "Distinct", "Typed", "Cycle",
-            "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals", "Ranges",
+            "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals", "Ranges",
             "WrapperOrders",
         };
         var methods = (TableStates.Cells * perShape) + rowed.Sum(family => Selected(program, family));

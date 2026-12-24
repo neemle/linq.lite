@@ -1,4 +1,4 @@
-// Index overloads at generic call sites: an index Where held behind a Select, and an index Select as the first Select.
+// Index overloads at generic call sites: held behind a Select, first, and where a Select composes nothing.
 static class GenericIndexChains
 {
     public static Scenario[] All(int[] data, List<int> list, string[] words) =>
@@ -7,6 +7,7 @@ static class GenericIndexChains
         HeldStringWhereCount(words, x => x, (x, i) => x.Length > i),
         IndexedSelectWhereSum(data, (x, i) => x + i, x => x > 6),
         IndexedSelectToList(list, (x, i) => x - i),
+        SelectIndexedSelectSelectSum(data, x => x * 2, (x, i) => x + i, x => x + 1),
     ];
 
     private static Scenario HeldWhereCount<T>(T[] a, Func<T, T> f, Func<T, int, bool> p) =>
@@ -20,4 +21,8 @@ static class GenericIndexChains
 
     private static Scenario IndexedSelectToList<T>(List<T> a, Func<T, int, int> f) =>
         new("generic-list-indexed-select-tolist", Gate.NoMore, Items: () => a.Select(f).ToList());
+
+    private static Scenario SelectIndexedSelectSelectSum<T>(
+        T[] a, Func<T, T> f, Func<T, int, T> y, Func<T, int> g) =>
+        new("generic-select-indexed-select-select-sum", Gate.Zero, () => a.Select(f).Select(y).Select(g).Sum());
 }

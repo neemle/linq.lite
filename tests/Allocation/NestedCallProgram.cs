@@ -34,7 +34,7 @@ internal static class NestedCallProgram
 
     public static readonly string[] Shapes = ["SWSW", "WWWWSW", "SSWW"];
 
-    private const string Support = """
+    internal const string Support = """
         static class Cost
         {
             public static string Outcome(Func<object?> call)

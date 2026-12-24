@@ -25,9 +25,9 @@ public sealed class WrapperEarlierTransitionAttackTests
                     T[] items,
                     T item,
                     IEnumerable<T> other) =>
-                    items.Where(x => true)
+                    items.Select(x => x)
+                        .Where((x, i) => true)
                         .Take(1)
-                        .Select((x, i) => x)
                         .{{operation}}(item)
                         .Concat(other)
                         .Count();
@@ -40,9 +40,9 @@ public sealed class WrapperEarlierTransitionAttackTests
             ReportReader.Chains(Harness.Report(source).Report));
 
         Assert.Equal(
-            "Where.Take.Select." + operation + ".Concat.Count",
+            "Select.Where.Take." + operation + ".Concat.Count",
             entry.Chain);
         Assert.Equal("LinkOutsideUnitTable", entry.Reason);
-        Assert.Equal("Select", entry.Link);
+        Assert.Equal(operation, entry.Link);
     }
 }

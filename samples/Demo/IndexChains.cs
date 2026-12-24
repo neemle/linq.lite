@@ -24,6 +24,11 @@ static class IndexChains
         new("hundred-list-indexed-select-toarray", Gate.NoMore, Elements: () => hundredList.Select((x, i) => x + i)
             .Where(x => x < 10).ToArray()),
         .. SelectAfter(data, list, noneList),
+        new("page-indexed-select-sum", Gate.Zero, () => data.Skip(2).Take(5).Select((x, i) => x + i).Sum()),
+        new("append-indexed-select-tolist", Gate.NoMore, Items: () => data.Append(7).Select((x, i) => x - i)
+            .ToList()),
+        new("indexed-where-append-tolist", Gate.NoMore, Items: () => data.Where((x, i) => x > i).Append(7).ToList()),
+        new("list-indexed-where-concat-count", Gate.Zero, () => list.Where((x, i) => x > i).Concat(data).Count()),
         .. CountAfter(data, list),
     ];
 

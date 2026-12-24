@@ -46,6 +46,16 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         { TerminalKind.AggregateSelector, "Aggregate(1, (t, x) => t * 3 + x.V, t => \"r\" + t)" },
     };
 
+    private static readonly string[] Numbers =
+    [
+        "Count()", "Count(v => H.Hit(v > 2))", "Any()", "Any(v => H.Hit(v > 2))", "All(v => H.Hit(v < 4))",
+        "Sum()", "Min()", "Max()", "ToList()", "ToArray()", "First()", "First(v => H.Hit(v > 9))",
+        "FirstOrDefault()", "Last()", "LastOrDefault(v => H.Hit(v > 2))", "Single()",
+        "SingleOrDefault(v => H.Hit(v == 3))", "ElementAt(1)", "ElementAtOrDefault(9)", "Contains(3)",
+        "Aggregate((t, v) => t * 3 + v)", "Aggregate(1, (t, v) => t * 3 + v)",
+        "Aggregate(1, (t, v) => t * 3 + v, t => \"r\" + t)",
+    ];
+
     private static readonly TerminalKind[] Covering =
         [TerminalKind.Count, TerminalKind.ToList, TerminalKind.LastOrDefault];
 
@@ -62,6 +72,25 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         from terminal in path.Length == 1 ? Every : Covering
         where UnitTable.Fold(root, path, terminal).Accepted
         select new CarriedRow(root, Text(path, terminal));
+
+    public static IEnumerable<CarriedRow> Windowed =>
+        from root in new[] { RootKind.Array, RootKind.List }
+        from link in new[]
+        {
+            "Skip(1).", "Take(3).", "Skip(1).Take(2).", "Where((v, i) => H.Hit(i != 1)).", "Select((v, i) => v + i).",
+        }
+        from call in new[]
+        {
+            "Aggregate(H.Made(new { S = 0 }), (t, v) => H.Made(new { S = t.S + v }))",
+            "Aggregate(H.Made(new { S = 0 }), (t, v) => new { S = t.S + v }, t => H.Made(new { R = t.S }))",
+            "Aggregate(0, (t, v) => t + v, t => new { R = H.Made(t) })",
+        }
+        select new CarriedRow(root, "Select(x => (int)x.V)." + link + call);
+
+    public static IEnumerable<CarriedRow> Behind(string path) =>
+        from root in new[] { RootKind.Array, RootKind.List }
+        from call in Numbers
+        select new CarriedRow(root, path + call);
 
     private static bool AddsAnIndexedSelect(OperatorKind before, OperatorKind link) =>
         OperatorTraits.Maps(link) && OperatorTraits.Maps(before)

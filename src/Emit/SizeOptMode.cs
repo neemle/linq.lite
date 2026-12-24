@@ -38,9 +38,10 @@ internal sealed class SizeOptMode
             return WrapsARoot(shape.Plan) ? Wrapped : Left;
         }
 
-        return !shape.NamesItsCarrier && !Unread(shape.Plan) && new SizeOptGrowth(shape.Plan).Grown() is { } tree
-            ? Read(shape, tree)
-            : Left;
+        return shape.Upstream is null && !shape.Pulled && !shape.NamesItsCarrier && !Unread(shape.Plan)
+            && new SizeOptGrowth(shape.Plan).Grown() is { } tree
+                ? Read(shape, tree)
+                : Left;
     }
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
@@ -90,7 +91,7 @@ internal sealed class SizeOptMode
 
     private static bool Same(ChainShape shape, SizeOptTree tree)
     {
-        if (tree.Test is not null || tree.AsksForTypes(shape.Plan) || shape.DeadSkips.Splits)
+        if (tree.Test is not null || tree.AsksForTypes(shape.Plan) || shape.DeadSkips is not { Splits: false })
         {
             return false;
         }

@@ -49,9 +49,12 @@ internal sealed class FlatRule : IUnitRule
         (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Skip) =>
             Window(Root(source.Kind), false, true) with { SplitsAnswers = true },
         (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Take) => Window(Root(source.Kind), true, false),
-        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => SkipTakeRule.OverSequence(source, op),
+        (UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence, _) => Sequenced(source, op),
         _ => SkipTakeRule.Over(source, op),
     };
+
+    private static UnitEdge? Sequenced(UnitState source, OperatorKind op) =>
+        SkipTakeRule.OverSequence(source, op) ?? OpaqueRule.Added(source, op);
 
     private static UnitState Root(UnitKind select) =>
         UnitTable.Of(select == UnitKind.ListSelect ? UnitKind.ListRoot : UnitKind.IndexedRoot);

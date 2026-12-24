@@ -61,7 +61,7 @@ internal static class Handback
                 ]);
         }
 
-        if (!MayPassTheRange(shape))
+        if (!shape.AsksParts || !MayPassTheRange(shape))
         {
             yield break;
         }

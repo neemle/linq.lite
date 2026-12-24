@@ -139,7 +139,16 @@ internal static class EmissionWalks
             : Enumerated(state, terminal);
     }
 
-    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
+    public static bool Answered(TerminalKind terminal) =>
+        terminal is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
+
+    // Behind an index form over a structural state only Count, Sum and ToList are answered.
+    public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) => !state.IsOpen
+        ? Closed(state, terminal)
+        : Answered(terminal) ? Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state))
+        : null;
+
+    private static UnitAnswer? Closed(UnitState state, TerminalKind terminal)
     {
         if (!state.HoldsOnlyCollections)
         {

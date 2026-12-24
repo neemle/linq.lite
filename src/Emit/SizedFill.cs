@@ -79,20 +79,9 @@ internal static class SizedFill
         return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
-    private static ChainShape? Sized(ChainShape shape)
-    {
-        var dropped = new List<int>();
-        for (var tree = shape.DeadSkips; tree.Splits; tree = tree.Dead!)
-        {
-            dropped.AddRange(tree.Run);
-        }
-
-        var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
-        return leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
-            && !BufferedCollection.Needed(leaf)
-            ? leaf
-            : null;
-    }
+    private static ChainShape? Sized(ChainShape shape) => DeadSkip.Leaves(shape).FirstOrDefault(leaf =>
+        leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+        && !BufferedCollection.Needed(leaf));
 
     private static CsType Source(ChainShape shape) => shape.Plan.Root == RootKind.Listed
         ? shape.Root
