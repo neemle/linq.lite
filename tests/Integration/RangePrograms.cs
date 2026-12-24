@@ -19,7 +19,8 @@ internal static class RangePrograms
     public static readonly string[] Staged =
     [
         "RRRRR", "WRRRRR", "SRSERBRFR", "WFWRWBWERS", "RTREKSBRWRS", "KRWFTEKSBRS", "WKRSTRSERWKBR", "SFSESBSRSF",
-        "WRSKSRSTRRR", "WERSKSBSKSRR",
+        "WRSKSRSTRRR", "WERSKSBSKSRR", "WWRKRRRR", "WSRRRRR", "WWRTRRRR", "SSRKRRRRRR",
+        "RRRRRY", "WRRRRRX",
     ];
 
     public static readonly string[] Uncounted =
