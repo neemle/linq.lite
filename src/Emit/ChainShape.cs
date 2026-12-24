@@ -28,11 +28,23 @@ internal sealed class ChainShape
 
     public bool CheapLength => Emission == TerminalEmission.AnyCheapLength;
 
+    public bool IsWindow => State?.Kind == UnitKind.IListSkipTake;
+
+    public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
+
+    // A count stage holds an int in the carrier: it has no delegate and is no stage of the loop.
+    public bool Counted(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Count;
+
+    public bool MayCollapse(int stage) => UnitTable.Start(Plan.Root) is var root
+        && Plan.Stages.Take(stage).Aggregate(root, (state, link) => state.Next(link.Operator)!)
+            .Edge(Plan.Stages[stage].Operator) is { MayCollapse: true };
+
     public int Cut => Array.FindLastIndex(Plan.Stages.ToArray(), stage => OperatorTraits.Filters(stage.Operator)) + 1;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
-    public IEnumerable<int> LoadedStages => Enumerable.Range(0, CheapLength ? 0 : Stages);
+    public IEnumerable<int> LoadedStages =>
+        Enumerable.Range(0, Stages).Where(stage => !CheapLength || Counted(stage));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -121,9 +133,10 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || Counted(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
 
-    public bool NeedsCast(int stage) => Signatures is not null && ElementText(stage + 1) != SignatureText(stage + 1);
+    public bool NeedsCast(int stage) =>
+        Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
@@ -139,6 +152,10 @@ internal sealed class ChainShape
     public CsType Root => Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
+
+    public CsType Items => IsWindow && Plan.Root == RootKind.List
+        ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
+        : Root;
 
     public CsType Carrier => IsGeneric
         ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])
@@ -166,8 +183,9 @@ internal sealed class ChainShape
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];
 
-    public string ArgumentName(int stage) =>
-        OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate" : "selector";
+    public string ArgumentName(int stage) => Counted(stage) ? "count"
+        : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
+        : "selector";
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

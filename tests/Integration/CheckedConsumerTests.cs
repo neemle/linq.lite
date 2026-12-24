@@ -60,4 +60,99 @@ public sealed class CheckedConsumerTests
         Assert.DoesNotContain("OverflowException", generated.Output, StringComparison.Ordinal);
         Assert.Contains("System.ArgumentOutOfRangeException index", generated.Output, StringComparison.Ordinal);
     }
+
+    private const string Windows = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 1, 2, 3 };
+        List<int> list = new() { 1, 2, 3 };
+        int[] counts = { int.MinValue, -1, 0, 1, 2, int.MaxValue - 1, int.MaxValue };
+
+        foreach (var a in counts)
+        {
+            foreach (var b in counts)
+            {
+                var of = " " + a + " " + b;
+                T.Run("skip skip" + of, () => array.Skip(a).Skip(b).Count());
+                T.Run("skip take" + of, () => array.Skip(a).Take(b).Sum());
+                T.Run("take skip" + of, () => list.Take(a).Skip(b).Count());
+                T.Run("take take" + of, () => list.Take(a).Take(b).Sum());
+                T.Run("skip take skip" + of, () => string.Join(",", array.Skip(a).Take(b).Skip(a).ToArray()));
+                T.Run("skip skip take" + of, () => string.Join(",", list.Skip(a).Skip(a).Take(b).ToList()));
+                T.Run("skip take at" + of, () => list.Skip(a).Take(b).ElementAtOrDefault(a));
+                T.Run("skip take last" + of, () => list.Skip(a).Take(b).LastOrDefault(x => x > 0));
+                T.Run("generic" + of, () => G.Count(array, a, b));
+            }
+        }
+
+        List<int> odd = new Odd { 1, 2, 3 };
+        T.Run("odd count last", () => odd.Skip(1).Last());
+        T.Run("odd count sum", () => odd.Skip(1).Sum());
+
+        class Odd : List<int>, ICollection<int>
+        {
+            int ICollection<int>.Count => int.MinValue;
+        }
+
+        static class G
+        {
+            public static int Count<T>(T[] source, int a, int b) => source.Skip(a).Take(b).Skip(a).Count();
+        }
+
+        static class T
+        {
+            public static void Run<R>(string label, Func<R> go)
+            {
+                try { Console.WriteLine(label + " = " + go()); }
+                catch (Exception e)
+                {
+                    Console.WriteLine(label + " ! " + e.GetType().FullName + " " + (e as ArgumentException)?.ParamName);
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public void WrappingWindowBoundsGiveWhatSystemLinqGivesInAConsumerBuiltWithOverflowChecking()
+    {
+        var classic = ConsumerBuild.Run(Windows, "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(Windows, "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=true");
+
+        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
+        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        Assert.NotEmpty(generated.GeneratedFiles);
+        Assert.Equal(classic.Output, generated.Output);
+        Assert.DoesNotContain("OverflowException", generated.Output, StringComparison.Ordinal);
+    }
+
+    // Review provenance: LINQ-244, FULL pass, round 1.
+    [Fact]
+    public void OverflowingSkipBoundsCollapseInACheckedConsumer()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            try
+            {
+                Console.WriteLine(new[] { 1 }.Skip(int.MaxValue).Skip(1).Count());
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine(e.GetType().Name);
+            }
+            """;
+
+        var classic = ConsumerBuild.Run(program,
+            "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(program,
+            "-p:CheckForOverflowUnderflow=true", "-p:LinqLiteEnabled=true");
+
+        Assert.Equal(0, classic.ExitCode);
+        Assert.Equal(0, generated.ExitCode);
+        Assert.NotEmpty(generated.GeneratedFiles);
+        Assert.Equal(classic.Output, generated.Output);
+    }
 }

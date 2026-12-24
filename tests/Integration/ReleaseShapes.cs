@@ -16,9 +16,17 @@ internal static class ReleaseShapes
     public static bool OverInt(string terminal) => terminal is "Sum" or "Min" or "Max";
 
     public static IEnumerable<string> Sequences() =>
-        from length in Enumerable.Range(1, LongestChain)
+        Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows());
+
+    // Every sequence of Skip (K) and Take (T) up to three links, then for each of their edges the first sequence of
+    // four and of five links that ends with it (Decision on LINQ-242, item 12).
+    private static IEnumerable<string> Windows() =>
+        Spelled(Enumerable.Range(1, 3), 'K', 'T').Concat(["KKKK", "KKKT", "KKKKK", "KKKKT"]);
+
+    private static IEnumerable<string> Spelled(IEnumerable<int> lengths, char first, char second) =>
+        from length in lengths
         from bits in Enumerable.Range(0, 1 << length)
-        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? first : second));
 
     public static IEnumerable<ReleaseShape> All() =>
         from generic in new[] { false, true }

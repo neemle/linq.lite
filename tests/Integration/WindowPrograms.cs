@@ -1,0 +1,127 @@
+using System.Text;
+using LinqLite.Emit;
+
+namespace LinqLite.Integration.Tests;
+
+// Chains of Skip (K) and Take (T) over an array and a list, run for every pair of counts of a corpus that holds the
+// values at which the reference changes its answer: zero and below, the length, and the sums that overflow int.
+internal static class WindowPrograms
+{
+    public static readonly string[] Chains = ["K", "T", "KK", "KT", "TK", "TT", "KTK", "TKT", "KTKT", "TKTKT"];
+
+    private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+        + "using System.Text;\n\n";
+
+    private const string Runtime = """
+        static class H
+        {
+            public static readonly StringBuilder Trace = new();
+
+            public static bool P(int x)
+            {
+                Trace.Append(" p").Append(x);
+                return x % 3 == 0;
+            }
+
+            public static int F(int total, int x)
+            {
+                Trace.Append(" f").Append(total).Append(',').Append(x);
+                return unchecked(total * 3 + x) % 1009;
+            }
+
+            public static int R(int total)
+            {
+                Trace.Append(" r").Append(total);
+                return total + 1000;
+            }
+
+            public static void Every(Action<string, int[], int, int> run)
+            {
+                foreach (var length in new[] { 0, 1, 2, 5 })
+                {
+                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
+                    var counts = new[]
+                    {
+                        int.MinValue, -1, 0, 1, 2, length - 1, length, length + 1, int.MaxValue - 1, int.MaxValue,
+                    }.Distinct().ToArray();
+                    foreach (var first in counts)
+                        foreach (var second in counts)
+                            run(length + " " + first + " " + second, source, first, second);
+                }
+            }
+
+            public static void Write(string label, Func<object?> go)
+            {
+                Trace.Clear();
+                string outcome;
+                try { outcome = "= " + Show(go()); }
+                catch (Exception e)
+                {
+                    outcome = "! " + e.GetType().Name + " " + (e as ArgumentException)?.ParamName;
+                }
+
+                Console.WriteLine(label + " " + outcome + Trace);
+            }
+
+            private static string Show(object? value) => value switch
+            {
+                null => "null",
+                IEnumerable<int> items => "[" + string.Join(",", items) + "]",
+                _ => value.ToString()!,
+            };
+        }
+        """;
+
+    private static readonly Dictionary<TerminalArgumentForm, string[]> Arguments = new()
+    {
+        { TerminalArgumentForm.None, [string.Empty] },
+        { TerminalArgumentForm.Predicate, ["H.P"] },
+        { TerminalArgumentForm.Index, ["int.MinValue", "-1", "0", "1", "4", "int.MaxValue"] },
+        { TerminalArgumentForm.Value, ["3", "100"] },
+        { TerminalArgumentForm.Fold, ["H.F"] },
+        { TerminalArgumentForm.SeededFold, ["100, H.F"] },
+        { TerminalArgumentForm.SelectedFold, ["100, H.F, H.R"] },
+    };
+
+    public static int Calls(TerminalKind kind) => Arguments[TerminalForms.Argument(kind)].Length;
+
+    public static (string Chain, bool OverList)[] Sites() =>
+        [.. from overList in new[] { false, true } from chain in Chains select (chain, overList)];
+
+    public static string Source(TerminalKind kind)
+    {
+        var sites = Sites();
+        var text = new StringBuilder(Header);
+        for (var index = 0; index < sites.Length; index++)
+        {
+            var copy = sites[index].OverList ? "new List<int>(source)" : "source";
+            text.Append("H.Every((label, source, first, second) => S" + index + ".Run(label, " + copy
+                + ", first, second));\n");
+        }
+
+        text.Append('\n').Append(Runtime).Append('\n');
+        for (var index = 0; index < sites.Length; index++)
+        {
+            text.Append(Declaration(index, kind, sites[index].Chain, sites[index].OverList));
+        }
+
+        return text.ToString();
+    }
+
+    private static string Declaration(int index, TerminalKind kind, string chain, bool overList)
+    {
+        var links = string.Concat(chain.Select((letter, at) =>
+            (letter == 'K' ? ".Skip(" : ".Take(") + (at % 2 == 0 ? "first" : "second") + ")"));
+        var label = (overList ? "list." : "array.") + chain + " ";
+        var text = new StringBuilder("static class S" + index + "\n{\n    public static void Run(string label, "
+            + (overList ? "List<int>" : "int[]") + " a, int first, int second)\n    {\n");
+        var call = "." + TerminalForms.Method(kind) + "(";
+        foreach (var argument in Arguments[TerminalForms.Argument(kind)])
+        {
+            text.Append("        H.Write(\"" + label + "\" + label + \" " + argument.Replace("H.", string.Empty)
+                + "\", () => a" + links + call + argument + "));\n");
+        }
+
+        return text.Append("    }\n}\n").ToString();
+    }
+}

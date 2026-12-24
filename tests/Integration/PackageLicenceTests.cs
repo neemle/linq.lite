@@ -26,7 +26,7 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
     public void ThePackageRootHoldsTheRepositoryLicenceText()
     {
         var packed = Lf(package.Text("LICENSE"));
-        var repository = Lf(File.ReadAllText(Path.Combine(RepoRoot.Find(), "LICENSE")));
+        var repository = Lf(File.ReadAllText(Path.Join(RepoRoot.Find(), "LICENSE")));
 
         Assert.Equal(repository, packed);
         Assert.Contains("Permission is hereby granted, free of charge", packed);
@@ -44,7 +44,7 @@ public sealed class PackageLicenceTests(PackedPackage package) : IClassFixture<P
         Assert.Contains(Field(spec, "id") + " " + version, notice);
         Assert.Contains(Field(spec, "projectUrl"), notice);
         Assert.Contains(Field(spec, "license"), notice);
-        Assert.Contains(Lf(File.ReadAllText(Path.Combine(composer, "LICENSE"))).Trim(), notice);
+        Assert.Contains(Lf(File.ReadAllText(Path.Join(composer, "LICENSE"))).Trim(), notice);
     }
 
     [Fact]

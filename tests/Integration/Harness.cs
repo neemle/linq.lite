@@ -95,6 +95,38 @@ public static class Harness
     public static IncrementalRun RerunReport(IReadOnlyList<string> before, IReadOnlyList<string> after) =>
         Rerun(before, after, withReport: true);
 
+    public static ImmutableArray<GeneratorRunResult> TrackReport(IReadOnlyList<string> sources,
+        IReadOnlyDictionary<string, string>? buildProperties, params CSharpCompilationOptions[] runs)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile(sources, parseOptions);
+        GeneratorDriver driver = Driver(properties, parseOptions, withReport: true, trackSteps: true);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var options in runs)
+        {
+            driver = driver.RunGenerators(compilation.WithOptions(options));
+            results.Add(driver.GetRunResult().Results[1]);
+        }
+
+        return results.ToImmutable();
+    }
+
+    public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        GeneratorDriver driver = Driver(properties, parseOptions);
+        var results = ImmutableArray.CreateBuilder<GeneratorRunResult>();
+        foreach (var sources in versions)
+        {
+            driver = driver.RunGenerators(Compile(sources, parseOptions));
+            results.Add(driver.GetRunResult().Results[0]);
+        }
+
+        return results.ToImmutable();
+    }
+
     private static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after, bool withReport)
     {
         var properties = Properties(null);

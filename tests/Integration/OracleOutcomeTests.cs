@@ -11,6 +11,8 @@ public sealed class OracleOutcomeTests
 
     private static readonly string[] Reentrant = ["Recursive", "Configuring"];
 
+    private static readonly string[] CountLinks = ["Skip", "Take"];
+
     private static readonly string[] EarlyExits =
     [
         "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate",
@@ -42,7 +44,8 @@ public sealed class OracleOutcomeTests
         string Calls,
         string Id,
         string[] Inner,
-        bool Swept = false);
+        bool Swept,
+        bool Counted);
 
     private static IEnumerable<Row> Rows() => OracleRecords.Off
         .Where(pair => pair.Key.Split('.')[1] is "Array" or "List")
@@ -58,11 +61,16 @@ public sealed class OracleOutcomeTests
         var rounds = parts[0] is "Twice" or "Recursive" or "Configuring" ? 2 : 1;
         var operators = outer.SkipLast(1).Where(part => part is "Where" or "Select").ToArray();
         var inner = parts.SkipWhile(part => part != "around").Where(part => part is "Where" or "Select").ToArray();
-        var swept = SweptKinds.Contains(outer[^1]) && rounds == 1 && parts[0] != "Nested";
+        var counted = outer.Any(CountLinks.Contains);
+        var swept = counted || SweptByArgument(parts[0], outer[^1]);
         var segments = fields[1].Split('|').Take(swept ? int.MaxValue : rounds).ToArray();
         var calls = swept ? string.Join(' ', fields[2].Split(' ').Where(call => call != "#")) : fields[2];
-        return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept);
+        return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted);
     }
+
+    // One round runs a swept terminal once per argument; a reentrant or nested family does not sweep it.
+    private static bool SweptByArgument(string family, string terminal) =>
+        SweptKinds.Contains(terminal) && family is not ("Twice" or "Recursive" or "Configuring" or "Nested");
 
     private static string Expected(Row row, string name) => name switch
     {
@@ -131,10 +139,68 @@ public sealed class OracleOutcomeTests
     {
         var operatorName = row.Entry == "throwPredicate" ? "Where" : "Select";
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
+        if (row.Counted)
+        {
+            AssertCountedThrowRow(row, operatorName, bare);
+            return;
+        }
+
         var early = EarlyExits.Contains(row.Terminal);
         Assert.True(early || Thrown(row, operatorName, bare), row.Id);
         AssertQuietLater(row);
         Assert.True(Held(row, operatorName) || bare || MayFindTwo(row) || !row.Segments.Contains(Invalid), row.Id);
+    }
+
+    // A count can leave nothing to a lambda or to the terminal, so a counted row is judged run by run.
+    private static void AssertCountedThrowRow(Row row, string operatorName, bool bare)
+    {
+        if (Held(row, operatorName))
+        {
+            AssertArmedRuns(row, operatorName);
+        }
+        else if (!bare)
+        {
+            AssertAsUnarmed(row);
+        }
+    }
+
+    // Every run whose lambda of that operator gets the armed value throws; one does where it is the first.
+    private static void AssertArmedRuns(Row row, string operatorName)
+    {
+        var value = "(" + OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1] + ")";
+        var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
+        var reaching = runs.Where(run => run.Calls.Split(' ').Any(call =>
+            call.StartsWith(operatorName, StringComparison.Ordinal)
+            && call.EndsWith(value, StringComparison.Ordinal))).ToList();
+
+        Assert.True(reaching.All(run => run.Outcome == Invalid), row.Id);
+        if (EarlyExits.Contains(row.Terminal))
+        {
+            return;
+        }
+
+        if (row.Operators[0] == operatorName)
+        {
+            Assert.True(reaching.Count > 0, row.Id);
+        }
+        else if (row.Terminal is not ("Min" or "Max" or "Aggregate"))
+        {
+            Assert.True(runs.All(run => run.Outcome != Invalid), row.Id);
+        }
+    }
+
+    // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts.
+    private static void AssertAsUnarmed(Row row)
+    {
+        var plain = row.Id[..^row.Entry.Length] + "n5";
+        var counts = OracleSweeps.Tuples(row.Id).Select(tuple => string.Join(',', tuple)).ToList();
+        var all = OracleSweeps.Tuples(plain).Select(tuple => string.Join(',', tuple)).ToList();
+        var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
+        var unarmed = OracleSweeps.Of(OracleRecords.Off[plain]);
+        var each = runs.Count / counts.Count;
+        var expected = counts.SelectMany(tuple => unarmed.Skip(all.IndexOf(tuple) * each).Take(each));
+
+        Assert.Equal(expected, runs);
     }
 
     private static void AssertQuietLater(Row row)
@@ -164,11 +230,29 @@ public sealed class OracleOutcomeTests
         foreach (var row in rows.Where(row => TerminalThrowFamilies.Contains(row.Family)))
         {
             var first = row.Entry == "throwTerminal" || row.Terminal == "CountPredicate";
-            var reached = first && TakesLambda(row) && row.Operators.All(op => op == "Select");
-            Assert.True(!reached || row.Segments[0] == Invalid, row.Id);
+            if (first && TakesLambda(row) && row.Operators.All(op => op == "Select"))
+            {
+                AssertTerminalThrows(row);
+            }
         }
 
         Assert.All(rows.Where(Plain), row => Assert.DoesNotContain(Invalid, row.Segments));
+    }
+
+    // The armed terminal call throws in every run that has the elements for it; unseeded folds need one more.
+    private static void AssertTerminalThrows(Row row)
+    {
+        if (!row.Counted)
+        {
+            Assert.True(row.Segments[0] == Invalid, row.Id);
+            return;
+        }
+
+        var needed = (row.Entry == "throwTerminal" ? 1 : 2) + (row.Terminal == "Aggregate" ? 1 : 0);
+        var left = OracleSweeps.Left(row.Id, row.Segments.Length);
+
+        Assert.True(left.Any(elements => elements >= needed), row.Id);
+        Assert.True(row.Segments.Zip(left).All(run => run.Second < needed || run.First == Invalid), row.Id);
     }
 
     private static bool Plain(Row row) =>

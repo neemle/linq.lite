@@ -11,7 +11,7 @@ public sealed class CountRefusalPrecedenceAttackTests
     [InlineData("a", "Take")]
     [InlineData("new List<int>(a)", "Skip")]
     [InlineData("new List<int>(a)", "Take")]
-    public void BoundCountLinkFailsBeforeAnonymousIntermediateNeedsEmission(
+    public void TheLinkWithNoEdgeFailsBeforeAnonymousIntermediateNeedsEmission(
         string root, string operation)
     {
         var source = ChainPrograms.Wrap(
@@ -25,7 +25,7 @@ public sealed class CountRefusalPrecedenceAttackTests
         Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
         Assert.Equal(operation + ".Select.Count", entry.Chain);
         Assert.Equal(
-            ("LinkOutsideUnitTable", operation),
+            ("LinkOutsideUnitTable", "Select"),
             (entry.Reason, entry.Link));
     }
 }

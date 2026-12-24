@@ -17,6 +17,13 @@ internal static class GenericLayout
         foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
         {
             var input = signatures[^1];
+            if (stage.ArgumentKind == ArgumentKind.Count)
+            {
+                signatures.Add(input);
+                stages.Add(stage with { ResultElementType = input });
+                continue;
+            }
+
             var isSelect = OperatorTraits.Maps(stage.Operator);
             var output = isSelect ? Parameter(++selects) : input;
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;

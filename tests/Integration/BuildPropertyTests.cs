@@ -118,6 +118,6 @@ public sealed class BuildPropertyTests
             (string?)props.Descendants("InterceptorsNamespaces").Single().Attribute("Condition"));
     }
 
-    private static string PropsPath() => Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive",
+    private static string PropsPath() => Path.Join(RepoRoot.Find(), "src", "Package", "buildTransitive",
         "Neemle.LinqLite.props");
 }

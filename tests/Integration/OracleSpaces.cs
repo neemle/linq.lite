@@ -7,6 +7,12 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
+    // Written out, not read from the unit table. Append, Prepend and Concat have no edge, so no family is over them;
+    // Skip and Take are in the sequences up to three links, and longer ones are over the two that take a delegate.
+    private static readonly OperatorKind[] Delegating = [OperatorKind.Where, OperatorKind.Select];
+
+    private static readonly OperatorKind[] Counted = [OperatorKind.Skip, OperatorKind.Take];
+
     public static IReadOnlySet<OperatorKind> Filtering { get; } =
         new HashSet<OperatorKind> { OperatorKind.Where };
 
@@ -16,10 +22,11 @@ internal static class OracleSpaces
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
+        OperatorKind[] operators = length <= 3 ? [.. Delegating, .. Counted] : Delegating;
         IEnumerable<string> sequences = [string.Empty];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extended).ToList();
+            sequences = sequences.SelectMany(prefix => Extended(prefix, operators)).ToList();
         }
 
         return
@@ -32,6 +39,18 @@ internal static class OracleSpaces
                select key,
         ];
     }
+
+    // Only the window over a root takes Skip and Take, and it takes nothing else. The first sequence, in operator
+    // order, of a length that reaches it is all Skip, so a Reach family is that prefix followed by each of the two,
+    // with every terminal.
+    public static IReadOnlyList<string> Reach(int length) =>
+    [
+        .. from root in Enum.GetValues<RootKind>()
+           from last in Counted
+           from terminal in Enum.GetValues<TerminalKind>()
+           let sequence = string.Join('.', Enumerable.Repeat(OperatorKind.Skip, length - 1).Append(last))
+           select root + ":" + sequence + "." + terminal,
+    ];
 
     public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
     [
@@ -52,17 +71,14 @@ internal static class OracleSpaces
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
 
-    private static IEnumerable<string> Extended(string prefix) => UnitTable.States
-        .SelectMany(state => Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
-        .Distinct()
-        .Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
+    private static IEnumerable<string> Extended(string prefix, IEnumerable<OperatorKind> operators) =>
+        operators.Select(op => prefix.Length == 0 ? op.ToString() : prefix + "." + op);
 
     private static List<Domain> Path(Domain start, Shape shape)
     {
         var path = new List<Domain> { start };
-        foreach (var op in shape.Operators)
+        foreach (var step in shape.Operators.Select(op => Mapping.Contains(op) ? 1 : 0))
         {
-            var step = Mapping.Contains(op) ? 1 : 0;
             path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
         }
 

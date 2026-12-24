@@ -7,7 +7,7 @@ public sealed class ShardRunTests : IDisposable
 {
     private static readonly string Prefix = typeof(Fnv1a64Tests).FullName + ".";
 
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "shard-run-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "shard-run-" + Guid.NewGuid().ToString("N"));
 
     [Theory]
     [InlineData(ShardRun.DefaultBudget)]

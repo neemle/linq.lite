@@ -139,13 +139,24 @@ internal static class ListWalkPrograms
         }
         """;
 
-    public static IEnumerable<string> Chains() =>
-        from length in Enumerable.Range(1, LongestChain)
-        from bits in Enumerable.Range(0, 1 << length)
-        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+    // Windows of Skip (K) and Take (T): their terminal lambdas change the list under the window's own walk.
+    private static readonly string[] Windows = ["K", "T", "KK", "KT", "TK", "TT"];
 
-    public static OperatorKind[] Operators(string chain) =>
-        [.. chain.Select(link => link == 'W' ? OperatorKind.Where : OperatorKind.Select)];
+    public static IEnumerable<string> Chains() =>
+        (from length in Enumerable.Range(1, LongestChain)
+         from bits in Enumerable.Range(0, 1 << length)
+         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
+        .Concat(Windows);
+
+    public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
+
+    private static OperatorKind Operator(char link) => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'K' => OperatorKind.Skip,
+        _ => OperatorKind.Take,
+    };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
     [
@@ -201,6 +212,12 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
+            if (chain[link] is 'K' or 'T')
+            {
+                expression.Append(chain[link] == 'K' ? ".Skip(1)" : ".Take(3)");
+                continue;
+            }
+
             if (chain[link] == 'W')
             {
                 expression.Append(".Where(x => H.W(" + link + ", x))");

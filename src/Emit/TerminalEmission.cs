@@ -37,4 +37,12 @@ public enum TerminalEmission
     FusedAggregate,
     FusedAggregateSeed,
     FusedAggregateSelector,
+    WindowCount,
+    WindowSingle,
+    WindowSingleOrDefault,
+    WindowLastMatch,
+    WindowLastOrDefaultMatch,
+    WindowToList,
+    WindowToArray,
+    WindowContains,
 }

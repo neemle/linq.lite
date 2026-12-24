@@ -290,12 +290,16 @@ public sealed class WrapperLinkTests
         var before = Program("Console.WriteLine(a.Append(1).Concat(b).Count());");
         var after = before.Replace("Append(1).Concat(b)", "Append(2).Concat(maybe!)", StringComparison.Ordinal);
 
-        var run = Harness.Rerun([before], [after]);
+        // A run with no document to render tracks no step, so a chain of another file is intercepted.
+        var run = Harness.Rerun([before, Intercepted], [after, Intercepted]);
 
         Assert.All(
             run.Reasons(TrackingNames.Collected),
             reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
     }
+
+    private const string Intercepted = "using System.Linq;\n\n"
+        + "static class Kept { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
 
     private static void AssertRefused(string chain, string text, string link)
     {

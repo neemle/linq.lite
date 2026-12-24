@@ -51,11 +51,11 @@ internal static class ConsumerBuild
                 return new ConsumerResult(build.ExitCode, build.Text, string.Empty, [], ReadErrorLog(directory));
             }
 
-            var dll = Directory.EnumerateFiles(Path.Combine(directory, "bin"), "Consumer.dll",
+            var dll = Directory.EnumerateFiles(Path.Join(directory, "bin"), "Consumer.dll",
                 SearchOption.AllDirectories).Single();
             var run = Dotnet(directory, [dll]);
-            var generated = Directory.Exists(Path.Combine(directory, "generated"))
-                ? Directory.EnumerateFiles(Path.Combine(directory, "generated"), "*.cs",
+            var generated = Directory.Exists(Path.Join(directory, "generated"))
+                ? Directory.EnumerateFiles(Path.Join(directory, "generated"), "*.cs",
                     SearchOption.AllDirectories).Select(File.ReadAllText).ToList()
                 : [];
             return new ConsumerResult(run.ExitCode, build.Text, run.Text, generated, ReadErrorLog(directory));
@@ -68,19 +68,19 @@ internal static class ConsumerBuild
 
     private static void Write(string directory, string program)
     {
-        File.WriteAllText(Path.Combine(directory, "Consumer.csproj"), Project
-            .Replace("{PROPS}", Path.Combine(RepoRoot.Find(), "src", "Package", "buildTransitive",
+        File.WriteAllText(Path.Join(directory, "Consumer.csproj"), Project
+            .Replace("{PROPS}", Path.Join(RepoRoot.Find(), "src", "Package", "buildTransitive",
                 "Neemle.LinqLite.props"))
             .Replace("{TFM}", "net" + Environment.Version.Major + ".0")
             .Replace("{BIN}", AppContext.BaseDirectory));
-        File.WriteAllText(Path.Combine(directory, "Program.cs"), program);
-        File.WriteAllText(Path.Combine(directory, "report.globalconfig"), ReportConfig);
-        File.Copy(Path.Combine(RepoRoot.Find(), "global.json"), Path.Combine(directory, "global.json"));
+        File.WriteAllText(Path.Join(directory, "Program.cs"), program);
+        File.WriteAllText(Path.Join(directory, "report.globalconfig"), ReportConfig);
+        File.Copy(Path.Join(RepoRoot.Find(), "global.json"), Path.Join(directory, "global.json"));
     }
 
     private static string ReadErrorLog(string directory)
     {
-        var path = Path.Combine(directory, "build.sarif");
+        var path = Path.Join(directory, "build.sarif");
         return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
     }
 

@@ -79,7 +79,7 @@ public sealed class ReportMessageTests
     [Fact]
     public void DefensiveReasonsAreDocumentedAsDefensive()
     {
-        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "interception.md"));
+        var text = File.ReadAllText(Path.Join(RepoRoot.Find(), "docs", "interception.md"));
 
         foreach (var reason in Defensive)
         {

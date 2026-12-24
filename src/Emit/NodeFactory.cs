@@ -53,6 +53,12 @@ internal static class NodeFactory
     public static CsExpression Checked(CsExpression value) =>
         new(ExpressionKind.Checked, string.Empty, new Values<CsExpression>([value]));
 
+    public static CsExpression Unchecked(CsExpression value) =>
+        new(ExpressionKind.Unchecked, string.Empty, new Values<CsExpression>([value]));
+
+    // A consumer may check arithmetic, and the reference's (uint) tests take negative values.
+    public static CsExpression Unsigned(CsExpression value) => Unchecked(Cast(Cs.Type("uint"), value));
+
     public static CsExpression NullForgiving(CsExpression value) =>
         new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
 
