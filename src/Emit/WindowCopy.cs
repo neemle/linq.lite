@@ -23,8 +23,8 @@ internal static class WindowCopy
         var array = Cs.Id(shape.Accumulator);
         var empty = EmptyArray.Result(shape, shape.TerminalIndex - 1);
         yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)), Cs.Body(Cs.Return(empty)));
-        yield return Cs.Local(
-            Cs.Array(element, 1), shape.Accumulator, NodeFactory.NewArray(element, Cs.Id(Count)));
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, Cs.Id(Count)));
         foreach (var statement in Into(shape, array))
         {
             yield return statement;

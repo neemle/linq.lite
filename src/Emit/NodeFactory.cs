@@ -12,7 +12,11 @@ internal static class NodeFactory
         new(ExpressionKind.New, string.Empty, new Values<CsExpression>(arguments)) { Type = type };
 
     public static CsExpression NewArray(CsType element, CsExpression length) =>
-        new(ExpressionKind.Array, string.Empty, new Values<CsExpression>([length])) { Type = element, ArrayRank = 1 };
+        new(ExpressionKind.Array, string.Empty, new Values<CsExpression>([length]))
+        {
+            Type = Created(element),
+            ArrayRank = 1,
+        };
 
     public static CsExpression Ref(CsExpression value) =>
         new(ExpressionKind.Argument, string.Empty, new Values<CsExpression>([value]))
@@ -92,4 +96,39 @@ internal static class NodeFactory
     public static CsNamespace Namespace(string name, IEnumerable<string> imports, params CsTypeDeclaration[] types) =>
         new(name, new Values<CsNode>(
             [.. imports.Select(import => (CsNode)new CsUsing("global::" + import)), .. types]));
+
+    // The element as `new T[n]` can spell it, with the run-time type unchanged: `new T[]?[n]` does not parse, so the
+    // annotations of the element's own ranks stay on the declared type alone, and `new (` opens a target-typed new.
+    private static CsType Created(CsType type)
+    {
+        var ranks = new List<int>();
+        while (Unannotated(type) is { Form: TypeForm.Array } array)
+        {
+            // One group of ranks renders last to first from here; an annotation ends the group.
+            var group = new Stack<int>();
+            for (type = array; type is { Form: TypeForm.Array, Element: { } inner }; type = inner)
+            {
+                group.Push(type.Rank);
+            }
+
+            ranks.AddRange(group);
+        }
+
+        return ranks.Aggregate(Named(type), Cs.Array);
+    }
+
+    private static CsType Unannotated(CsType type) =>
+        type is { Form: TypeForm.Nullable, Element: { Form: TypeForm.Array } array } ? array : type;
+
+    private static CsType Named(CsType type) => type switch
+    {
+        { Form: TypeForm.Tuple } => ValueTuple([.. type.Elements.Select(element => element.Type)]),
+        { Form: TypeForm.Nullable, Element: { Form: TypeForm.Tuple } tuple } => Cs.Nullable(Named(tuple)),
+        _ => type,
+    };
+
+    // Seven elements and a rest, as the compiler spells a longer tuple.
+    private static CsType ValueTuple(CsType[] elements) => Cs.Generic(
+        "global::System.ValueTuple",
+        elements.Length <= 7 ? elements : [.. elements[..7], ValueTuple(elements[7..])]);
 }
