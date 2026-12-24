@@ -126,6 +126,20 @@ public sealed class SizeOptFormTests
         Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
     }
 
+    // A Take behind a Skip builds one object whether the Skip skips or not, so the call is asked nothing.
+    [Theory]
+    [InlineData(7)]
+    [InlineData(22)]
+    public void ARunOfSkipsWithATakeBehindItDoesNotMakeAChainTooLargeForASecondBody(int runs)
+    {
+        var plan = Plan(string.Concat(Enumerable.Repeat("vKT", runs)), TerminalKind.Count);
+
+        var tree = new SizeOptGrowth(plan).Grown()!;
+
+        Assert.Null(tree.Test);
+        Assert.Equal(runs, Assert.Single(tree.Forms).Groups.Count);
+    }
+
     [Theory]
     [InlineData(6, true)]
     [InlineData(7, false)]
