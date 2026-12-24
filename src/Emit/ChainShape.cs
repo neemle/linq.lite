@@ -333,7 +333,8 @@ internal sealed class ChainShape
     {
         get
         {
-            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || CountedTerminal.Answered(Plan))
+            if (Compact || Plan is not { Root: RootKind.Collection, Collection.IsExact: false }
+                || CountedTerminal.Answered(Plan))
             {
                 return null;
             }

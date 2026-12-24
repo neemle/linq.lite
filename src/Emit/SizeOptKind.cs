@@ -3,6 +3,7 @@ namespace LinqLite.Emit;
 internal enum SizeOptKind
 {
     Root,
+    Sequence,
     SizeOptIListWhere,
     SizeOptIListSelect,
     IEnumerableWhere,

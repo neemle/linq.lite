@@ -24,7 +24,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             .Select(stage => (Stage: stage, Value: ValueTypes.Known(plan.Stages[stage].ResultElementType)))
             .Where(pair => pair.Value is not null)
             .ToImmutableDictionary(pair => pair.Stage, pair => pair.Value == true);
-        var tree = From(0, SizeOptObject.Root, [], known);
+        var tree = From(0, SizeOptObject.Over(plan.Root), [], known);
         return _grown > GrowthBound ? null : tree;
     }
 

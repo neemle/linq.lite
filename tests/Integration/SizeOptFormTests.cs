@@ -248,23 +248,36 @@ public sealed class SizeOptFormTests
     }
 
     [Theory]
-    [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
-    [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
-    [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
-    public void AChainOverAnyOtherCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(
-        string type,
-        RootKind root,
-        TerminalKind terminal)
+    [InlineData("W", TerminalKind.Count, 0)]
+    [InlineData("Wv", TerminalKind.Sum, 0)]
+    [InlineData("W", TerminalKind.ToList, 1)]
+    [InlineData("vv", TerminalKind.Last, 1)]
+    public void AChainOverACollectionLeavesOnlyAListToSystemLinqAndHasASecondBodyWhereItReadsOtherwise(
+        string chain,
+        TerminalKind terminal,
+        int second)
+    {
+        var plan = Plan(chain, terminal) with { Root = RootKind.Collection, Collection = Set() };
+
+        var text = Emitter.Emit(plan).Render();
+
+        Assert.Equal(second, Named(text, terminal.ToString() + chain.Length + "Compact").Count());
+        Assert.Contains("as global::System.Collections.Generic.IList<int>", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(TerminalKind.ToList)]
+    public void AChainOverAnIndexedCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(TerminalKind terminal)
     {
         var held = new CollectionRoot(
-            "global::System.Collections.Generic." + type + "<" + CollectionRoot.ElementMark + ">",
+            "global::System.Collections.Generic.IList<" + CollectionRoot.ElementMark + ">",
             string.Empty,
-            root == RootKind.Listed ? CollectionWalk.Interface : CollectionWalk.Enumerator,
+            CollectionWalk.Interface,
             "Count",
-            root == RootKind.Listed,
+            true,
             true);
 
-        var text = Emitter.Emit(Plan("W", terminal) with { Root = root, Collection = held }).Render();
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = RootKind.Listed, Collection = held }).Render();
 
         Assert.Empty(Named(text, terminal + "1Compact"));
         Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);

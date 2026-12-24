@@ -15,6 +15,8 @@ public sealed class SizeOptAllocationTests
             "System.Linq.Enumerable.IsSizeOptimized", out var on) && on));
         int[] array = [.. Enumerable.Range(1, 40)];
         List<int> list = [.. array];
+        HashSet<int> set = [.. array];
+        Queue<int> queue = new(array);
         var raise = false;
         Func<int, bool> p = x => x % 3 != 0;
         Func<int, int> f = x => raise && x == 30 ? throw new InvalidOperationException() : x + 1;
@@ -78,6 +80,21 @@ public sealed class SizeOptAllocationTests
 
     private static readonly string[] Free = ["Count", "Any", "First", "Last", "ElementAt", "Single"];
 
+    // Over a collection that is no list: the bare terminals, and each link the compact library builds as the default.
+    private static readonly (string Fluent, string Static)[] OverCollection =
+    [
+        ("@", "@"),
+        ("@.Where(p)", "Enumerable.Where(@, p)"),
+        ("@.Select(f)", "Enumerable.Select(@, f)"),
+        ("@.Where(p).Select(f)", "Enumerable.Select(Enumerable.Where(@, p), f)"),
+        ("@.Select(f).Where(p)", "Enumerable.Where(Enumerable.Select(@, f), p)"),
+        ("@.Select(f).Select(f)", "Enumerable.Select(Enumerable.Select(@, f), f)"),
+        ("@.Select(f).Select(g)", "Enumerable.Select(Enumerable.Select(@, f), g)"),
+        ("@.Skip(2)", "Enumerable.Skip(@, 2)"),
+    ];
+
+    private static readonly string[] Walked = ["Count", "Any", "First", "Last", "ElementAt"];
+
     private const int OpenSelects = 6;
 
     private static readonly string[] OpenEnds = ["Last", "ElementAt"];
@@ -105,6 +122,34 @@ public sealed class SizeOptAllocationTests
         }
     }
 
+    [Fact]
+    public void AChainOrABareTerminalOverACollectionAllocatesNoMoreThanSystemLinq()
+    {
+        var result = AllocationConsumer.Run(
+            Program.Replace("ROWS", string.Join("\n", CollectionRows())).Replace("OPEN", string.Empty),
+            "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("size-optimised True", lines[0].Trim());
+        Assert.Equal(1 + (2 * CollectionRows().Count()), lines.Length);
+        foreach (var row in lines.Skip(1).Select(line => line.Trim().Split('|')))
+        {
+            var bytes = long.Parse(row[1], CultureInfo.InvariantCulture);
+            Assert.True(bytes <= long.Parse(row[2], CultureInfo.InvariantCulture), string.Join(' ', row));
+            var free = row[0].StartsWith("answering", StringComparison.Ordinal)
+                && !row[0].Contains("Skip", StringComparison.Ordinal)
+                && Walked.Any(name => row[0].EndsWith(" " + name, StringComparison.Ordinal));
+            Assert.True(!free || bytes == 0, string.Join(' ', row));
+        }
+    }
+
+    private static IEnumerable<string> CollectionRows() =>
+        from root in new[] { "set", "queue" }
+        from chain in OverCollection
+        from terminal in chain.Fluent == "@" ? Free.Append("ToArray<int>").Append("ToList") : Free.Concat(Copied)
+        select Row(root, chain, terminal);
+
     // A generic method with a run of Selects the build cannot tell a value type from: once open, once written out.
     private static IEnumerable<string> OpenMethods() =>
         from terminal in OpenEnds
@@ -129,9 +174,14 @@ public sealed class SizeOptAllocationTests
         from root in new[] { "array", "list" }
         from chain in Chains.Concat(Wrappers)
         from terminal in Wrappers.Contains(chain) ? ["Count", "Sum", "ToList"] : Free.Concat(Copied)
-        let argument = terminal == "ElementAt" ? "20" : string.Empty
-        let fluent = chain.Fluent.Replace("@", root) + "." + terminal + "(" + argument + ")"
-        let written = "Enumerable." + terminal + "(" + chain.Static.Replace("@", root)
-            + (argument.Length > 0 ? ", " + argument : string.Empty) + ")"
-        select $"    Cost.Compare(name + \"{fluent} {terminal}\", () => _ = {fluent}, () => _ = {written});";
+        select Row(root, chain, terminal);
+
+    private static string Row(string root, (string Fluent, string Static) chain, string terminal)
+    {
+        var argument = terminal == "ElementAt" ? "20" : string.Empty;
+        var fluent = chain.Fluent.Replace("@", root) + "." + terminal + "(" + argument + ")";
+        var written = "Enumerable." + terminal + "(" + chain.Static.Replace("@", root)
+            + (argument.Length > 0 ? ", " + argument : string.Empty) + ")";
+        return $"    Cost.Compare(name + \"{fluent} {terminal}\", () => _ = {fluent}, () => _ = {written});";
+    }
 }

@@ -51,7 +51,7 @@ internal sealed class SizeOptMode
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
     {
-        var guarded = shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists;
+        var guarded = (shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists) || MayBeIndexed(shape.Plan);
         if (Same(shape, tree))
         {
             return new SizeOptMode(true, guarded, null, []);
@@ -77,10 +77,16 @@ internal sealed class SizeOptMode
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
         return plan.Views
-            || plan.Root is not (RootKind.Array or RootKind.List)
+            || !Modelled(plan)
             || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
+
+    private static bool Modelled(ChainPlan plan) => plan.Root is RootKind.Array or RootKind.List
+        || plan is { Root: RootKind.Collection, Opening: null };
+
+    private static bool MayBeIndexed(ChainPlan plan) =>
+        plan is { Root: RootKind.Collection, Collection.IsExact: false };
 
     private static bool Opens(ChainShape shape, SizeOptTree tree, int stage)
     {

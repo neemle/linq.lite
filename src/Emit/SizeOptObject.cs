@@ -7,8 +7,10 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 {
     public static SizeOptObject Root { get; } = new(SizeOptKind.Root, null);
 
+    public static SizeOptObject Sequence { get; } = new(SizeOptKind.Sequence, null);
+
     public string? ReferenceClass =>
-        Kind is SizeOptKind.Root or SizeOptKind.CompilerIterator ? null : Kind + "Iterator";
+        Kind is SizeOptKind.Root or SizeOptKind.Sequence or SizeOptKind.CompilerIterator ? null : Kind + "Iterator";
 
     public bool IsWindow => Kind is SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect;
 
@@ -19,8 +21,10 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
     public bool Narrows => IsWindow || Kind == SizeOptKind.IEnumerableSkipTake
         || (Kind == SizeOptKind.SizeOptIListSelect && Source!.IsWindow);
 
-    public bool KeptBySkip => !IsWindow
-        && Kind is not (SizeOptKind.Root or SizeOptKind.IEnumerableSkipTake or SizeOptKind.CompilerIterator);
+    public bool KeptBySkip => !IsWindow && Kind is not (SizeOptKind.Root or SizeOptKind.Sequence
+        or SizeOptKind.IEnumerableSkipTake or SizeOptKind.CompilerIterator);
+
+    public static SizeOptObject Over(RootKind root) => root == RootKind.Collection ? Sequence : Root;
 
     public bool ReadsAs(SizeOptObject other) =>
         (Kind == other.Kind || (Defers && other.Defers)) && OverWindow == other.OverWindow;

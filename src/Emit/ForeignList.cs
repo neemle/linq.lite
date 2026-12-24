@@ -14,6 +14,8 @@ internal static class ForeignList
 
     private const string Counted = "count";
 
+    private const string Indexed = "global::System.Collections.Generic.IList";
+
     private const int CheckedCountMajor = 11;
 
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
@@ -81,9 +83,15 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
-    public static CsExpression Uncarried(ChainShape shape, int stage) => stage == 0
-        ? Foreign(Cs.Id(shape.SourceName(0)), shape.Root)
-        : NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"));
+    public static CsExpression Uncarried(ChainShape shape, int stage) =>
+        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"))
+        : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
+        : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
+
+    private static CsExpression Indexable(ChainShape shape) => Cs.Binary(
+        CsOperator.NotEqual,
+        NodeFactory.As(Cs.Generic(Indexed, shape.Element(0)), Cs.Id(shape.SourceName(0))),
+        Cs.Literal(null));
 
     public static CsExpression NotOf(CsType carrier, CsExpression source) =>
         Cs.Binary(CsOperator.Equal, NodeFactory.As(carrier, source), Cs.Literal(null));
