@@ -14,14 +14,20 @@ internal static class DeadSkip
     private const string Place = "place";
 
     public static CsStatement Source(ChainShape shape, CsExpression source) =>
-        KeepsRoot(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+        Rooted(shape) ? Cs.Local(shape.Root, Root, source) : Items(shape, source);
+
+    // The items of a body that stands behind a root declared for more than one body.
+    public static IEnumerable<CsStatement> Read(ChainShape shape) =>
+        KeepsRoot(shape) ? [] : [Items(shape, Cs.Id(Root))];
+
+    private static bool Rooted(ChainShape shape) => KeepsRoot(shape) || EmptyOperand.Chosen(shape) is not null;
 
     public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
 
     public static CsExpression Held(ChainShape shape) =>
         Cs.Id(KeepsRoot(shape) ? Root : ChainShape.ItemsName);
 
-    public static CsExpression RootLength(ChainShape shape) => KeepsRoot(shape)
+    public static CsExpression RootLength(ChainShape shape) => Rooted(shape)
         ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.Array || shape.OverGenerated ? "Length" : "Count")
         : WrappedTerminal.Length(shape);
 

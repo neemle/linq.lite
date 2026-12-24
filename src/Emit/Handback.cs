@@ -24,7 +24,7 @@ internal static class Handback
     {
         var second = Cs.Id(argument);
         var listed = shape.Plan.Stages[stage].OperandRoot == RootKind.List;
-        if (!listed && (!shape.ShowsParts || EmptyOperand.Walked(shape, stage)))
+        if (!listed && (!shape.ShowsParts || EmptyOperand.Walked(shape, stage) || EmptyOperand.Chooses(shape, stage)))
         {
             yield break;
         }

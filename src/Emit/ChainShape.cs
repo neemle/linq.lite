@@ -60,6 +60,7 @@ internal sealed class ChainShape
     private IReadOnlyCollection<int>? _places;
 
     private int[] _dropped = [];
+    private int[]? _named;
     private bool _keepsRoot;
     private bool _oneSite;
 
@@ -291,6 +292,25 @@ internal sealed class ChainShape
         copy.State = copy.Folded();
         return copy;
     }
+
+    // The chain without one link that hands its source on; the locals and fields keep the names they have here.
+    internal ChainShape Excluding(int link)
+    {
+        var copy = Copy();
+        var kept = Enumerable.Range(0, Plan.Stages.Length).Where(stage => stage != link).ToList();
+        copy.Plan = Plan with { Stages = [.. kept.Select(stage => Plan.Stages[stage])] };
+        copy._named = [.. kept.Select(Named)];
+        copy.StageCount = -1;
+        copy._signatures = _signatures is null ? null : [.. _signatures.Where((_, place) => place != link + 1)];
+        copy.DecidesBy(null);
+        copy._fold = new PlanFold(copy.Plan, Upstream is not null);
+        copy.Groups = copy._fold.Groups;
+        copy.State = copy.Folded();
+        copy.DeadSkips = copy.Tree();
+        return copy;
+    }
+
+    private int Named(int stage) => _named is null ? stage : _named[stage];
 
     public ChainShape NamedAtTheTerminal(ChainPlan plan, IReadOnlyList<string> arguments)
     {
@@ -578,7 +598,7 @@ internal sealed class ChainShape
 
     public int HolderLevel(int stage) => Carriers.Count == 0
         ? 1
-        : Carriers.Last(carrier => carrier.FirstStage <= stage).Level;
+        : Carriers.Last(carrier => carrier.FirstStage <= Named(stage)).Level;
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
@@ -709,7 +729,8 @@ internal sealed class ChainShape
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
-    public string Local(int stage) => char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + stage;
+    public string Local(int stage) =>
+        char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + Named(stage);
 
     public string Field(int stage) => "_" + Local(stage);
 

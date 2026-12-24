@@ -369,8 +369,9 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Planned(ChainShape plan) =>
         Bounds(plan).Concat(DeadSkip.Choosing(plan, Started));
 
-    private static IEnumerable<CsStatement> Started(ChainShape leaf) =>
-        EmptyStart.Counted(leaf, TerminalExit.Of(leaf)).Concat(Whole(leaf));
+    private static IEnumerable<CsStatement> Started(ChainShape leaf) => EmptyOperand.Choosing(
+        leaf,
+        chain => EmptyStart.Counted(chain, TerminalExit.Of(chain)).Concat(Whole(chain)));
 
     private static IEnumerable<CsStatement> Whole(ChainShape leaf) => Answer(leaf, TerminalExit.Of(leaf));
 

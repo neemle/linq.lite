@@ -26,8 +26,9 @@ internal static class ListBuilderType
 
     public static bool Uses(ChainShape shape) => shape.Segmented
         ? Wrapping.Buffers(shape)
-        : Finishes.ContainsKey(shape.Plan.Terminal.Kind) && (shape.Uniform || shape.Plans.Any(plan =>
-            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
+        : Finishes.ContainsKey(shape.Plan.Terminal.Kind)
+            && (shape.Uniform || shape.Plans.SelectMany(EmptyOperand.Arms).Any(plan =>
+                BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
 
     private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
         && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);

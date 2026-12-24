@@ -80,7 +80,8 @@ internal static class SizedFill
     }
 
     private static ChainShape? Sized(ChainShape shape) => DeadSkip.Leaves(shape)
-        .Select(leaf => Filled(leaf) ? leaf : Beside(leaf) is { } alone && Filled(alone) ? alone : null)
+        .Select(leaf => EmptyOperand.Arms(leaf).FirstOrDefault(Filled)
+            ?? (Beside(leaf) is { } alone && Filled(alone) ? alone : null))
         .FirstOrDefault(leaf => leaf is not null);
 
     // The source of a wrapper whose last operand is an empty array answers by its own kernel.
