@@ -105,6 +105,22 @@ public sealed class CarriedTypeTests
     }
 
     [Fact]
+    public void AnItemOrAnOperandAheadOfAnIndexedSelectIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var rows =
+            from root in Enum.GetValues<RootKind>()
+            from chain in new[]
+            {
+                "Append(H.Made(one)).Select((x, i) => x.V + i).ToList()",
+                "Concat(a).Select((x, i) => x).Where(x => H.Hit(x.V > 1)).ToArray()",
+                "Concat(H.Listed(all)).Select((x, i) => x.V + i).Count()",
+            }
+            select new CarriedRow(root, chain);
+
+        AssertIntercepted(CarriedKind.AnonymousOfOneProperty, [.. rows]);
+    }
+
+    [Fact]
     public void AChainThatIsBoundStaticallyOverDynamicIsInterceptedAndAnswersAsSystemLinq()
     {
         var rows =

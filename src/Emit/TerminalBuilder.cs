@@ -149,7 +149,7 @@ internal static class TerminalBuilder
     }
 
     public static bool TakesCarrier(ChainShape shape) =>
-        EmptyArray.InInterceptor(shape) || shape.LeavesAtTheLink;
+        !shape.PerSite && (EmptyArray.Applies(shape) || shape.LeavesAtTheLink);
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
         TypeBuilder<FileBuilder> type,
