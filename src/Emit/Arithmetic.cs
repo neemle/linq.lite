@@ -15,6 +15,9 @@ internal static class Arithmetic
     public static CsExpression Product(CsExpression left, CsExpression right) =>
         NodeFactory.Unchecked(Cs.Binary(CsOperator.Multiply, left, right));
 
+    public static CsExpression Negated(CsExpression value) =>
+        NodeFactory.Unchecked(Cs.Unary(CsOperator.Negate, value));
+
     public static CsExpression Narrowed(CsExpression value) =>
         NodeFactory.Unchecked(NodeFactory.Cast(Cs.Type("int"), value));
 

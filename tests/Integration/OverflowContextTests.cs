@@ -43,6 +43,32 @@ public sealed class OverflowContextTests
                 s += a.Skip(n).Take(n).Count() + l.Where(p).Skip(n).Count() + a.Select(f).ToArray().Length;
                 return s + (a.Select(f).Where(p).Last() is null ? 0 : 1) + (l.Where(p).Contains(a[0]) ? 1 : 0);
             }
+
+            public static int Later(int[] a, List<int> l, int[] t, List<int> u, int n)
+            {
+                var s = a.Take(2..7).Count() + a.Take(1..^1).Count() + l.Take(^4..).Sum() + a.Take(..^3).Last();
+                s += a.Where(x => x > 2).Take(^3..).Sum() + l.Where(x => x > 2).Take(..^3).Sum();
+                s += a.Where(x => x > 2).Take(1..^1).Count() + l.Where(x => x > 2).Take(1..^1).Last();
+                s += a.Where(x => x > 2).Take(^3..).ToArray().Length + a.Take(1..^1).Take(^3..).Sum();
+                s += a.Select(x => x + 1).Take(^4..).Sum() + l.Take(1..^1).Skip(2).Sum();
+                s += a.Take(^4..).ToList().Count + a.Where(x => x > 2).Append(8).ToArray().Length;
+                s += l.Select(x => x + 1).Concat(t).ToArray().Length + a.Where(x => x > 2).Append(8).Count();
+                s += a.Select(x => x + 1).Prepend(8).ToList().Count + a.Where(x => x > 2).Append(8).ElementAt(n);
+                s += a.Concat(t).ElementAt(n) + l.Prepend(8).ElementAt(n) + a.Concat(u).Last();
+                s += a.Where(x => x > 2).Select(x => x + 1).Append(8).Prepend(7).Count();
+                s += a.Where(x => x > 2).Append(8).Contains(n) ? 1 : 0;
+                return s + a.Where(x => x > 2).Concat(u).First();
+            }
+
+            public static int Roots(HashSet<int> h, Queue<int> q, string w, int[,] g, ArraySegment<int> p, int n)
+            {
+                var s = h.Where(x => x > 1).Count() + h.Count(x => x > 1) + h.Select(x => x + 1).Sum();
+                s += q.Select(x => x + 1).ToList().Count + q.Where(x => x > 1).ToArray().Length + q.Last();
+                s += w.Where(c => c > 'a').Count() + w.Select(c => c + 1).Sum() + w.Last(c => c > 'a');
+                s += g.Cast<int>().Where(x => x > 1).Count() + g.Cast<int>().Select(x => x + 1).Skip(1).First();
+                s += g.Cast<int>().ToArray().Length + p.Where(x => x > 1).Sum() + p.Skip(n).Take(n).Count();
+                return s + h.Skip(n).Take(n).Count() + q.Where(x => x > 1).Skip(n).First() + h.Last(x => x > n);
+            }
         }
         """;
 
@@ -74,10 +100,15 @@ public sealed class OverflowContextTests
     }
 
     [Fact]
-    public void TheGeneratedMethodsCompileToTheSameCodeWithOverflowCheckingOnAndOff()
-    {
-        var run = Harness.Generate([DocumentCorpus.Source, Shapes]);
+    public void TheGeneratedMethodsCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
+        TheSameCodeEitherWay(Harness.Generate([DocumentCorpus.Source, Shapes]));
 
+    [Fact]
+    public void TheGeneratedMethodsOfTheDemoCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
+        TheSameCodeEitherWay(Harness.Generate(DemoProgram.Sources()));
+
+    private static void TheSameCodeEitherWay(GeneratedRun run)
+    {
         var plain = Bodies(run.Output, false);
         var tested = Bodies(run.Output, true);
 
