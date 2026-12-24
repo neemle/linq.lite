@@ -38,24 +38,84 @@ internal static class OracleSweeps
         return [.. Arguments(id, runs).Select(counts => Sizes(Length(id), counted, counts)[^1])];
     }
 
-    // For each run, whether a Skip passes the end of what is there ahead of the first Append or Prepend, with nothing
-    // but Skip and Take before that item.
-    public static IReadOnlyList<bool> SkipsPastTheEndBeforeAnItem(string id, int runs)
+    // For each run of a ToArray row, whether it copies a list slice that a Skip has taken past the end of its list.
+    public static IReadOnlyList<bool> CopiesPastTheEnd(string id, int runs)
     {
-        var links = Links(id.Split('.'));
-        var item = links.FindIndex(op => op is OperatorKind.Append or OperatorKind.Prepend);
-        var before = links.Take(Math.Max(item, 0)).ToList();
-        if (item < 0 || before.Any(op => op is not (OperatorKind.Skip or OperatorKind.Take)))
+        var parts = id.Split('.');
+        var links = Links(parts);
+        var operands = Operands(parts);
+        var source = HeldSequence.Source(Enum.Parse<RootKind>(parts[1]), Length(id));
+        return [.. Arguments(id, runs).Select(arguments => Held(source, links, operands, arguments).CopyThrows)];
+    }
+
+    // For each run, whether a Count row runs no Select's lambda because a Concat behind the last Select asks its first
+    // sequence for a cheap count, which a Select over an array or a list gives without running. A Where gives none, a
+    // Take behind the Concat enumerates it, and an empty array operand hands the first sequence on to Count itself.
+    public static IReadOnlyList<bool> CountsWithoutSelectors(string id, int runs)
+    {
+        var parts = id.Split('.');
+        var links = Links(parts);
+        var selected = links.LastIndexOf(OperatorKind.Select);
+        var behind = Math.Max(selected, links.LastIndexOf(OperatorKind.Take));
+        if (parts[^2] != nameof(TerminalKind.Count) || selected < 0 || links.Contains(OperatorKind.Where)
+            || links.LastIndexOf(OperatorKind.Concat) <= behind)
         {
             return new bool[runs];
         }
 
-        return [.. Arguments(id, runs).Select(counts => Overruns(before, counts, Sizes(Length(id), before, counts)))];
+        var operands = Operands(parts);
+        return [.. Arguments(id, runs).Select(arguments => Enumerable.Range(behind + 1, links.Count - behind - 1)
+            .Any(link => links[link] == OperatorKind.Concat && !EmptyArray(links, operands, arguments, link)))];
     }
 
-    private static bool Overruns(List<OperatorKind> links, IReadOnlyList<int> counts, List<int> sizes) =>
-        Enumerable.Range(0, links.Count)
-            .Any(link => links[link] == OperatorKind.Skip && counts[link] > sizes[link]);
+    private static bool EmptyArray(
+        List<OperatorKind> links,
+        List<RootKind> operands,
+        IReadOnlyList<int> arguments,
+        int link)
+    {
+        var before = links.Take(link).ToList();
+        var operand = operands[before.Count(op => op == OperatorKind.Concat)];
+        return operand == RootKind.Array && arguments[before.Count(ArgumentSlots.Holds)] == 0;
+    }
+
+    // A null operand raises at its Concat, so nothing is converted.
+    private static HeldSequence Held(
+        HeldSequence source,
+        List<OperatorKind> links,
+        List<RootKind> operands,
+        IReadOnlyList<int> arguments)
+    {
+        var held = source;
+        var slot = 0;
+        var joined = 0;
+        foreach (var link in links)
+        {
+            var argument = ArgumentSlots.Holds(link) ? arguments[slot++] : 0;
+            var operand = source;
+            if (link == OperatorKind.Concat)
+            {
+                if (argument == NullOperand)
+                {
+                    return source;
+                }
+
+                operand = HeldSequence.Source(operands[joined++], OperandSize(argument, source.Length));
+            }
+
+            held = held.After(link, argument, operand);
+        }
+
+        return held;
+    }
+
+    // The operands in the order of their index: empty, one element, three, a null, and the source itself.
+    private static int OperandSize(int operand, int length) => operand switch
+    {
+        4 => length,
+        2 => 3,
+        _ => operand,
+    };
 
     private static int Length(string id) => Entry(id.Split('.')[^1]).Values?.Count ?? 0;
 
@@ -79,11 +139,8 @@ internal static class OracleSweeps
             .Select(part => Enum.Parse<RootKind>(part[Concat.Length..])),
     ];
 
-    private static IEnumerable<int> Joined(IEnumerable<int> elements, int length, int operand) => operand switch
-    {
-        4 => elements.Concat(Enumerable.Repeat(0, length)),
-        _ => elements.Concat(Enumerable.Repeat(0, operand == 2 ? 3 : operand)),
-    };
+    private static IEnumerable<int> Joined(IEnumerable<int> elements, int length, int operand) =>
+        elements.Concat(Enumerable.Repeat(0, OperandSize(operand, length)));
 
     // The number of elements ahead of each link with an argument, and after the last one.
     private static List<int> Sizes(int length, List<OperatorKind> counted, IReadOnlyList<int> counts)
