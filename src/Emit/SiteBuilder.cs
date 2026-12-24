@@ -34,7 +34,11 @@ internal static class SiteBuilder
         {
             if (!shape.IsGeneric)
             {
-                type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
+                type = SlotStripes.AddTo(
+                    type,
+                    shape.RootLevel.Carrier,
+                    site.ToString(),
+                    name => Shared(shape, site, name));
             }
 
             type = OpeningCall.AddTo(type, sites[site], site);
@@ -60,20 +64,20 @@ internal static class SiteBuilder
             type = type.Generic(parameter);
         }
 
-        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty, Wide(shape, site))
+        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty, name => Shared(shape, site, name))
             .End().Build().Types[0];
     }
 
-    private static CsExpression Wide(ChainShape shape, int site)
+    private static CsExpression Shared(ChainShape shape, int site, string name)
     {
         CsType[] arguments = [.. shape.Parameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)];
         if (!shape.IsGeneric)
         {
-            return NodeFactory.GenericName(SlotStripes.Wide, arguments);
+            return NodeFactory.GenericName(name, arguments);
         }
 
-        var wide = Cs.Id(Emitter.InterceptorClassName).Member(SlotStripes.Wide);
-        return wide with { TypeArguments = new Values<CsType>(arguments) };
+        var shared = Cs.Id(Emitter.InterceptorClassName).Member(name);
+        return shared with { TypeArguments = new Values<CsType>(arguments) };
     }
 
     private static TypeBuilder<FileBuilder> AddStage(
