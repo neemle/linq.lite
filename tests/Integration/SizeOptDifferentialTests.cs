@@ -42,6 +42,30 @@ public sealed class SizeOptDifferentialTests
     }
 
     [Fact]
+    public void ATakeOfARangeAnswersAsTheCompactLibrary()
+    {
+        AssertSame(SizeOptPrograms.Ranged());
+    }
+
+    [Fact]
+    public void AChainThatEndsInAnAnonymousTypeAnswersAsTheCompactLibrary()
+    {
+        AssertSame(SizeOptPrograms.Named());
+    }
+
+    [Fact]
+    public void ASkipOrATakeBehindAnIndexLinkAnswersAsTheCompactLibrary()
+    {
+        AssertSame(SizeOptPrograms.Indexed());
+    }
+
+    [Fact]
+    public void LinksBehindAnAppendAPrependOrAConcatAnswerAsTheCompactLibrary()
+    {
+        AssertSame(SizeOptPrograms.LinksBehindWrappers());
+    }
+
+    [Fact]
     public void ACollectionRootAnswersAsTheCompactLibraryBareAndBehindItsLinks()
     {
         AssertSame(SizeOptCollectionPrograms.Source());

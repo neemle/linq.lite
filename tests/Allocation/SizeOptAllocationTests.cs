@@ -69,6 +69,7 @@ public sealed class SizeOptAllocationTests
         ("@.Skip(2)", "Enumerable.Skip(@, 2)"),
         ("@.Skip(2).Select(g)", "Enumerable.Select(Enumerable.Skip(@, 2), g)"),
         ("@.Where(p).Take(22)", "Enumerable.Take(Enumerable.Where(@, p), 22)"),
+        ("@.Take(1..30)", "Enumerable.Take(@, 1..30)"),
     ];
 
     private static readonly (string Fluent, string Static)[] Wrappers =

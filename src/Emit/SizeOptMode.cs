@@ -48,11 +48,15 @@ internal sealed class SizeOptMode
             return WrapsARoot(shape.Plan) ? Unchanged : Left;
         }
 
-        return shape.Upstream is null && !shape.Pulled && !shape.NamesItsCarrier && !Unread(shape.Plan)
-            && new SizeOptGrowth(shape.Plan).Grown() is { } tree
-                ? Read(shape, tree)
-                : Left;
+        return shape.Upstream is null && !shape.Pulled ? OfOnePart(shape) : Left;
     }
+
+    private static SizeOptMode OfOnePart(ChainShape shape) => shape.Ranged ? ReadRange(shape) : Followed(shape);
+
+    private static SizeOptMode Followed(ChainShape shape) =>
+        !shape.Plan.Views && Modelled(shape.Plan) && new SizeOptGrowth(shape.Plan).Grown() is { } tree
+            ? Read(shape, tree)
+            : Left;
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
     {
@@ -71,27 +75,38 @@ internal sealed class SizeOptMode
         return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
     }
 
+    private static SizeOptMode ReadRange(ChainShape shape)
+    {
+        if (!SizeOptRange.Alike(shape.Plan))
+        {
+            return Left;
+        }
+
+        return shape.Plan.Stages.All(PartitionGroup.Partitions)
+            ? Unchanged
+            : new SizeOptMode(true, shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists, null, []);
+    }
+
     private static bool IsBareCollection(ChainPlan plan) =>
         plan is { Stages.Length: 0, Collection: not null, Opening: null };
 
-    private static bool WrapsARoot(ChainPlan plan) => plan.Stages.All(Adds)
-        && plan.Terminal.Kind != TerminalKind.ToList
-        && (!Enumerating.Contains(plan.Terminal.Kind)
-            || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage)));
+    // A wrapper reads no switch, and a link over one is the same class in both modes; only ToList then differs.
+    private static bool WrapsARoot(ChainPlan plan)
+    {
+        var kind = plan.Terminal.Kind;
+        if (!IsWrapper(plan.Stages[0]) || kind == TerminalKind.ToList
+            || plan.Stages.Any(stage => stage.OperandRoot == RootKind.Collection))
+        {
+            return false;
+        }
 
-    private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
-        && stage.OperandRoot != RootKind.Collection;
+        return !plan.Stages.All(IsWrapper) || !Enumerating.Contains(kind)
+            || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage));
+    }
+
+    private static bool IsWrapper(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
 
     private static bool ReadsStorage(Stage stage) => stage.OperandRoot is null or RootKind.Array or RootKind.List;
-
-    private static bool Unread(ChainPlan plan)
-    {
-        var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
-        return plan.Views
-            || !Modelled(plan)
-            || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
-            || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
-    }
 
     private static bool Modelled(ChainPlan plan) => plan.Root is RootKind.Array or RootKind.List
         || plan is { Root: RootKind.Collection or RootKind.Listed, Opening: null };

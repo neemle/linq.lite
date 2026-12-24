@@ -43,7 +43,32 @@ internal static class SizeOptPrograms
         ['o'] = "Concat(Note.Subclass())",
     };
 
+    // R is a Take of a range from the start, F one from the end, M one with both ends the call gives.
+    private static readonly Dictionary<char, string> Counting = new()
+    {
+        ['K'] = "Skip(k)",
+        ['T'] = "Take(t)",
+        ['R'] = "Take(1..3)",
+        ['F'] = "Take(^3..)",
+        ['M'] = "Take(k..^t)",
+    };
+
+    private static readonly string[] Ranging =
+    [
+        "R", "F", "M", "WR", "WF", "RW", "FW", "Rv", "Fv", "Rs", "vR", "KR", "RK", "RT", "RR", "WKF", "WFv", "RWv",
+    ];
+
+    // a is a Select to an anonymous type: the terminal then names the carrier.
+    private static readonly string[] Naming = ["a", "Wa", "va", "sa", "Ka", "Ta", "WKa", "aK", "aT", "WaT", "vaK"];
+
+    // X is an index Where, Y an index Select: a Skip or a Take behind one of them.
+    private static readonly string[] Indexes =
+        ["XK", "XT", "YK", "YT", "XKv", "YTW", "vXK", "WYT", "KXT", "vKXv", "XKX", "sYK"];
+
     private static readonly string[] Wrapped = ["A", "P", "c", "e", "l", "o", "AP", "cc", "lP", "Al", "oc"];
+
+    // Links behind a wrapper, which are the same classes in both modes.
+    private static readonly string[] Over = ["AW", "Pv", "cs", "AWv", "Pvs", "lWK", "cvT", "AK", "PT", "ePW", "oWv"];
 
     private static readonly string[] Whole =
     [
@@ -214,6 +239,18 @@ internal static class SizeOptPrograms
     public static string Wrapping() =>
         Source([.. Wrapped.SelectMany(chain => Ends(string.Empty).Select(end => (chain, end)))]);
 
+    public static string Ranged() =>
+        Source([.. Ranging.SelectMany(chain => Ends(chain).Select(end => (chain, end)))]);
+
+    public static string Named() => Source(
+        [.. Naming.SelectMany(chain => Whole.Where(end => !end.Contains('@')).Select(end => (chain, end)))]);
+
+    public static string Indexed() =>
+        Source([.. Indexes.SelectMany(chain => Ends(chain).Select(end => (chain, end)))]);
+
+    public static string LinksBehindWrappers() =>
+        Source([.. Over.SelectMany(chain => Ends(chain).Select(end => (chain, end)))]);
+
     public static IEnumerable<string> Ends(string chain) =>
         IsNumber(chain, chain.Length) ? Whole.Concat(OfInt) : Whole;
 
@@ -227,7 +264,7 @@ internal static class SizeOptPrograms
             {
                 var name = "C" + calls.Count;
                 var parameters = "(" + type + " source, int n, int k, int t) => ";
-                var counted = chain.Count(letter => letter is 'K' or 'T');
+                var counted = chain.Count(letter => letter is 'K' or 'T' or 'M');
                 calls.Add("        Note." + root + "(\"" + chain + "." + end.Split('(')[0] + "\", " + counted + ", "
                     + name + "_fluent, " + name + "_static);");
                 methods.Add("    private static object? " + name + "_fluent" + parameters + Fluent(chain, end) + ";");
@@ -261,20 +298,22 @@ internal static class SizeOptPrograms
         return Called(made, End(chain, end));
     }
 
-    public static string Link(char letter, string chain, int at)
+    public static string Link(char letter, string chain, int at) => Counting.GetValueOrDefault(letter)
+        ?? Wrappers.GetValueOrDefault(letter)
+        ?? Lambda(letter, IsNumber(chain, at), "Note.Of(\"" + letter + at + "\", x)");
+
+    private static string Lambda(char letter, bool number, string seen) => letter switch
     {
-        var number = IsNumber(chain, at);
-        var seen = "Note.Of(\"" + letter + at + "\", x)";
-        return letter switch
-        {
-            'W' => "Where(x => " + seen + (number ? " % 4 != 0)" : ".Length != 4)"),
-            'v' => "Select(x => " + seen + (number ? " + 1)" : ".Length)"),
-            's' => "Select(x => " + seen + " + \"-\")",
-            'K' => "Skip(k)",
-            'T' => "Take(t)",
-            _ => Wrappers[letter],
-        };
-    }
+        'W' => "Where(x => " + seen + (number ? " % 4 != 0)" : ".Length != 4)"),
+        'v' => "Select(x => " + seen + (number ? " + 1)" : ".Length)"),
+        's' => "Select(x => " + seen + " + \"-\")",
+        'a' => "Select(x => new { Id = " + seen + " })",
+        _ => Indexing(letter, seen, number),
+    };
+
+    private static string Indexing(char letter, string seen, bool number) => letter == 'X'
+        ? "Where((x, i) => " + seen + (number ? " % 4 != i)" : ".Length != i)")
+        : "Select((x, i) => " + seen + (number ? " + i)" : ".Length + i)");
 
     public static string End(string chain, string end)
     {
@@ -288,7 +327,7 @@ internal static class SizeOptPrograms
 
     private static bool IsNumber(string chain, int at)
     {
-        var last = chain[..at].LastIndexOfAny(['v', 's']);
-        return last < 0 || chain[last] == 'v';
+        var last = chain[..at].LastIndexOfAny(['v', 's', 'Y']);
+        return last < 0 || chain[last] != 's';
     }
 }
