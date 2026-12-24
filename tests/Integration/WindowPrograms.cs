@@ -61,7 +61,7 @@ internal static class WindowPrograms
             {
                 foreach (var length in new[] { 0, 1, 2, 5 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => (x * 2 + 3) % 7).ToArray();
+                    var source = Made(length, 2, 3, 7);
                     var counts = new[]
                     {
                         int.MinValue, -1, 0, 1, 2, length - 1, length, length + 1, int.MaxValue - 1, int.MaxValue,
@@ -78,12 +78,20 @@ internal static class WindowPrograms
             {
                 foreach (var length in new[] { 9, 17, 40 })
                 {
-                    var source = Enumerable.Range(0, length).Select(x => x * 7 % 41).ToArray();
+                    var source = Made(length, 7, 0, 41);
                     var counts = new[] { 1, 3, 5, 8, length - 2 }.Distinct().ToArray();
                     foreach (var first in counts)
                         foreach (var second in counts)
                             run("long " + length + " " + first + " " + second, source, first, second);
                 }
+            }
+
+            // No LINQ: only the chains of the sites are intercepted.
+            private static int[] Made(int length, int step, int add, int modulus)
+            {
+                var made = new int[length];
+                for (var x = 0; x < length; x++) made[x] = (x * step + add) % modulus;
+                return made;
             }
 
             public static void Write(string label, Func<object?> go)
