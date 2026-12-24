@@ -57,6 +57,9 @@ public sealed class OracleBreadthTests
     private static bool HasCountBeforeWhere(string chain) =>
         chain.Split('.').TakeWhile(link => link != "Where").Any(Counted.Contains);
 
+    private static bool HasCountAfterWhere(string chain) =>
+        chain.Split('.').SkipWhile(link => link != "Where").Any(Counted.Contains);
+
     private static readonly string[] HeldByTheTable =
     [
         "Where.Select.Select.ToList", "Where.Select.Where.ToList", "Select.Where.Where.ToList",
@@ -73,6 +76,9 @@ public sealed class OracleBreadthTests
         "Select.Where.Select.ElementAtOrDefault", "Select.Where.Select.Contains", "Select.Where.Select.ToArray",
         "Select.Where.Select.Min", "Select.Where.Select.Max", "Select.Where.Select.Aggregate",
         "Select.Where.Select.AggregateSeed", "Select.Where.Select.AggregateSelector",
+        "Skip.Where.Where.ToList",
+        .. Terminals.Select(terminal => "Skip.Where.Select." + terminal),
+        .. Terminals.Select(terminal => "Select.Skip.Where." + terminal),
     ];
 
     private static IEnumerable<string> ShapesOf(string family) => OracleRowIds.In(Program.Source)
@@ -104,7 +110,11 @@ public sealed class OracleBreadthTests
 
         var held = HeldByTheTable.Where(chain => chain.Split('.').Length == 4).ToList();
         var chains = Chains(3, [.. Delegating, .. Counted]).ToList();
+        var table = ChainWalk.TableShapes()
+            .Select(shape => string.Join('.', shape.Operators) + "." + shape.Terminal)
+            .ToHashSet();
         Assert.Equal(chains.Count - held.Count, shapes.Count);
+        Assert.All(held, chain => Assert.Contains(chain, table));
         Assert.All(held, chain => Assert.DoesNotContain(chain, shapes));
         Assert.All(chains.Where(chain => !held.Contains(chain)), chain => Assert.Contains(chain, shapes));
     }
@@ -129,7 +139,7 @@ public sealed class OracleBreadthTests
         Assert.All(
             Program.Refusals.Select(line => line.Split(' ')).Where(parts => parts[2] == "Where"),
             parts => Assert.True(HasCountBeforeWhere(parts[1]), parts[1]));
-        Assert.All(Called(Mixed("Where")), chain => Assert.Contains(chain, refused));
+        Assert.All(Called(Mixed("Where")), chain => Assert.Equal(HasCountAfterWhere(chain), refused.Contains(chain)));
         Assert.All(Called(Mixed("Select")), chain => Assert.DoesNotContain(chain, refused));
     }
 
