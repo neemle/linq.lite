@@ -71,8 +71,8 @@ internal static class WindowCopy
         var argument = shape.Plan.Terminal.Arguments[0];
         var element = shape.Element(0);
         var search = NodeFactory.Generic("global::System.MemoryExtensions", "IndexOf", element);
-        // An element that is itself an array also reads as a span of values, so the value is named as one element.
-        var value = NodeFactory.Cast(element, Cs.Id(argument.Name));
+        var named = argument.TypeText != shape.ElementText(0) || argument.TypeText.TrimEnd('?').EndsWith(']');
+        var value = named ? NodeFactory.Cast(element, Cs.Id(argument.Name)) : Cs.Id(argument.Name);
         var found = search.Call(Slice(shape), value, Cs.Literal(null));
         var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
         if (shape.KeepsRoot)

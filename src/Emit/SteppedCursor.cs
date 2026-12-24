@@ -29,7 +29,6 @@ internal sealed record SteppedCursor(
         : shape.Plan.Collection!.Walk == CollectionWalk.Index ? Rows[WalkForm.Array]
         : OverCollection;
 
-    // Beside the end mark the position takes no slot of its own; after the references of a carrier it takes one.
     private static TypeBuilder<FileBuilder> Numbered(TypeBuilder<FileBuilder> type) =>
         type.Field(Cs.Type("int"), Position).Internal().End();
 

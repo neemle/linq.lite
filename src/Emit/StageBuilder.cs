@@ -67,7 +67,6 @@ internal static class StageBuilder
         return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
 
-    // The type a later link finds its source to be when a generated link made it.
     public static CsType InputType(ChainShape shape, int stage) => shape.Layered && stage > shape.FirstSelect
         ? StepClass.Of(shape.SignatureText(stage))
         : shape.ObjectOf(stage - 1).Carrier;
