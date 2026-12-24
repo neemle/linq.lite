@@ -191,6 +191,12 @@ public static class UnitTable
             return united;
         }
 
+        // With a comparer only a run-time test tells whether Contains is the source's answer or a walk of the set.
+        if (terminal == TerminalKind.Contains && links.Count > 0 && links[^1] == OperatorKind.DistinctComparer)
+        {
+            return links.Count - 1;
+        }
+
         var added = links.FindIndex(Adds);
         var range = links.IndexOf(OperatorKind.TakeRange);
         if (BesideASecond(links) is { } beside)

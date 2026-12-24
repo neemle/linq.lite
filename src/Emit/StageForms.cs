@@ -38,6 +38,7 @@ internal static class StageForms
         { OperatorKind.Union, UnionForm.Instance },
         { OperatorKind.UnionBy, UnionForm.Instance },
         { OperatorKind.Distinct, DistinctForm.Instance },
+        { OperatorKind.DistinctComparer, DistinctForm.Instance },
         { OperatorKind.SelectMany, SelectManyForm.Instance },
         { OperatorKind.SelectManyIndexed, SelectManyForm.Instance },
         { OperatorKind.Except, SetForm.Excepting },

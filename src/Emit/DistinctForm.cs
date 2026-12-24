@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Distinct with the default comparer: the set DistinctIterator builds, or none where its answer is the source's own.
+// Distinct: the set DistinctIterator builds, with its comparer, or none where its answer is the source's own.
 internal sealed class DistinctForm : IStageForm
 {
     private const string Set = "global::System.Collections.Generic.HashSet";
@@ -38,7 +38,7 @@ internal sealed class DistinctForm : IStageForm
         CsExpression[] sized = stage == 0
             ? [Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)]
             : [];
-        return [Cs.Local(set, Name(stage), NodeFactory.New(set, sized))];
+        return [Cs.Local(set, Name(stage), NodeFactory.New(set, [.. sized, .. Compared(shape, stage)]))];
     }
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
@@ -58,7 +58,8 @@ internal sealed class DistinctForm : IStageForm
             return current;
         }
 
-        var made = NodeFactory.New(Held(shape, stage), Cs.Literal(FirstCapacity));
+        CsExpression[] given = [Cs.Literal(FirstCapacity), .. Compared(shape, stage)];
+        var made = NodeFactory.New(Held(shape, stage), given);
         body.Add(Cs.If(Cs.Binary(CsOperator.Equal, set, Cs.Literal(null)), Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
         body.Add(repeated);
         return current;
@@ -75,6 +76,9 @@ internal sealed class DistinctForm : IStageForm
 
     private static bool Collects(ChainShape shape, int stage) =>
         stage == shape.Plan.Stages.Length - 1 && Collecting.Contains(shape.Plan.Terminal.Kind);
+
+    private static CsExpression[] Compared(ChainShape shape, int stage) =>
+        shape.Plan.Stages[stage].ArgumentKind == ArgumentKind.Comparer ? [Cs.Id(shape.Local(stage))] : [];
 
     private static CsType Held(ChainShape shape, int stage) =>
         Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]));

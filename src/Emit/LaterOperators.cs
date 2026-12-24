@@ -14,7 +14,7 @@ public static class LaterOperators
         OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy, OperatorKind.IntersectBy,
         OperatorKind.DistinctBy, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.SelectManyResult,
         OperatorKind.SelectManyResultIndexed, OperatorKind.Join, OperatorKind.LeftJoin, OperatorKind.GroupJoin,
-        OperatorKind.Union, OperatorKind.UnionBy,
+        OperatorKind.Union, OperatorKind.UnionBy, OperatorKind.DistinctComparer,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);

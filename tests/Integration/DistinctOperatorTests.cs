@@ -25,6 +25,25 @@ public sealed class DistinctOperatorTests
 
         """;
 
+    private const string Comparer = """
+
+        sealed class Logged : System.Collections.Generic.IEqualityComparer<int>
+        {
+            public bool Equals(int x, int y)
+            {
+                Console.Write("e" + x + y + " ");
+                return x % 3 == y % 3;
+            }
+
+            public int GetHashCode(int value)
+            {
+                Console.Write("h" + value + " ");
+                return value % 3;
+            }
+        }
+
+        """;
+
     private static readonly string[] Terminals =
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".LastOrDefault()", ".Single()",
@@ -48,6 +67,27 @@ public sealed class DistinctOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Distinct");
+    }
+
+    [Theory]
+    [InlineData("a.Distinct(new Logged())")]
+    [InlineData("l.Where(p).Distinct(new Logged())")]
+    [InlineData("none.Distinct(new Logged())")]
+    [InlineData("a.Distinct((IEqualityComparer<int>?)null)")]
+    public void EveryTerminalWithAComparerAnswersAndComparesAsSystemLinqDoes(string source)
+    {
+        var chains = Terminals.Select(terminal => source + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types + Comparer, "Distinct");
+    }
+
+    [Fact]
+    public void ContainsBehindAComparerIsSystemLinqs()
+    {
+        var source = LaterOperatorPrograms.Wrap(["a.Distinct(new Logged()).Contains(2)"], Locals) + Types + Comparer;
+
+        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
     }
 
     [Fact]

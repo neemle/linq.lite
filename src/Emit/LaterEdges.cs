@@ -16,7 +16,7 @@ internal static class LaterEdges
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
-        OperatorKind.Distinct => new UnitEdge(UnitTable.DistinctOver(state)),
+        OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
         // Its ToList has the capacity of its count, which the answers of an enumerable iterator give.
         OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
         OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed or OperatorKind.SkipWhile
