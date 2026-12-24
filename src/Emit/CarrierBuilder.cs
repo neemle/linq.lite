@@ -102,7 +102,7 @@ internal static class CarrierBuilder
             return type.Field(shape.Delegate(stage), shape.Field(stage)).Internal().End();
         }
 
-        return shape.IsDelegate(stage)
+        return shape.IsDelegate(stage) || shape.IsSequence(stage)
             ? type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End()
             : type.Field(shape.Delegate(stage), shape.Field(stage)).Internal()
                 .Initialize(NodeFactory.NullForgiving(NodeFactory.Default())).End();

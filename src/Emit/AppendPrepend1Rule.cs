@@ -7,16 +7,5 @@ internal sealed class AppendPrepend1Rule : IUnitRule
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => null;
 
-    public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => terminal switch
-    {
-        TerminalKind.Count => EmissionWalks.Cell(
-            TerminalEmission.WrappedCount,
-            state.Source!.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.CountOnly),
-        TerminalKind.Sum => EmissionWalks.Cell(TerminalEmission.WrappedSum, Walk(state)),
-        TerminalKind.ToList => EmissionWalks.Cell(TerminalEmission.WrappedToList, Walk(state)),
-        _ => null,
-    };
-
-    private static WalkForm Walk(UnitState state) =>
-        state.Source!.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Span;
+    public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => EmissionWalks.Wrapped(state, terminal);
 }

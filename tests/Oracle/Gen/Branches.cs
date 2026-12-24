@@ -4,6 +4,12 @@ namespace LinqLite.Oracle;
 
 internal static class Branches
 {
+    public const string EmptyFirst = "empty first";
+
+    public const string EmptySecond = "empty second";
+
+    public const string NullSecond = "null second";
+
     public static readonly Situation[] Sources = [Situation.Empty, Situation.One, Situation.Many];
 
     private static readonly Dictionary<TerminalEmission, Func<IEnumerable<OperatorKind>, string>> Forms = new()
@@ -91,6 +97,9 @@ internal static class Branches
 
     public static string Intercepted(ChainFamily family, Shape shape, Situation source) =>
         family + " chain " + shape.Label + " of the " + shape.Root + " root over " + source;
+
+    public static string Operand(RootKind root, RootKind operand, string part) =>
+        part + " of Concat over a " + operand + " operand of the " + root + " root";
 
     public static string Refused(Site site) =>
         "refused chain " + site.Text + " of the " + site.Root + " root: " + site.Refusal

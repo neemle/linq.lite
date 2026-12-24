@@ -28,7 +28,7 @@ public sealed class UnitTableLookupTests
     [
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
-        UnitKind.IteratorSelect,
+        UnitKind.IteratorSelect, UnitKind.Concat2,
     ];
 
     [Fact]

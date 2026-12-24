@@ -165,7 +165,7 @@ internal static class FamilySelections
             foreach (var operators in Sequences(length))
             {
                 shapes.AddRange(Enum.GetValues<TerminalKind>()
-                    .Select(terminal => new Shape(root, operators, terminal))
+                    .SelectMany(terminal => new Shape(root, operators, terminal).OverOperands())
                     .Where(shape => !known.Contains(shape.Key)));
             }
         }

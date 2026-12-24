@@ -139,7 +139,7 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: an Append or a Prepend over the root has one, and nothing follows it.
+    // The first link the table has no edge for: a wrapper over the root has one, and nothing follows it.
     private static string Refused(string operators, IReadOnlyList<string> forms)
     {
         if (forms.Contains(Literal))
@@ -147,7 +147,7 @@ internal static class WrapperArgumentPrograms
             return "Concat";
         }
 
-        if (operators[0] is 'A' or 'P')
+        if (operators[0] is 'A' or 'P' or 'C')
         {
             return operators.Length == 1 ? "ToArray" : Method(operators[1]);
         }

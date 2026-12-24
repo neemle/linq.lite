@@ -18,6 +18,8 @@ public sealed class OracleOutcomeTests
 
     private static readonly string[] ItemLinks = ["Append", "Prepend"];
 
+    private const string NullSecond = "!System.ArgumentNullException(second)";
+
     private static readonly string[] EarlyExits =
     [
         "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate",
@@ -50,7 +52,13 @@ public sealed class OracleOutcomeTests
         string Id,
         string[] Inner,
         bool Swept,
-        bool Counted);
+        bool Counted,
+        string First);
+
+    private static bool Adds(string link) =>
+        ItemLinks.Contains(link) || link.StartsWith("Concat", StringComparison.Ordinal);
+
+    private static bool Concatenates(Row row) => row.Id.Contains(".Concat", StringComparison.Ordinal);
 
     private static IEnumerable<Row> Rows() => OracleRecords.Off
         .Where(pair => pair.Key.Split('.')[1] is "Array" or "List")
@@ -67,10 +75,11 @@ public sealed class OracleOutcomeTests
         var operators = Delegating(outer.SkipLast(1));
         var inner = Delegating(parts.SkipWhile(part => part != "around"));
         var counted = outer.Any(CountLinks.Contains);
-        var swept = counted || outer.Any(ItemLinks.Contains) || SweptByArgument(parts[0], outer[^1]);
+        var swept = counted || outer.Any(Adds) || SweptByArgument(parts[0], outer[^1]);
         var segments = fields[1].Split('|').Take(swept ? int.MaxValue : rounds).ToArray();
         var calls = swept ? string.Join(' ', fields[2].Split(' ').Where(call => call != "#")) : fields[2];
-        return new Row(parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted);
+        return new Row(
+            parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted, outer[0]);
     }
 
     // An index form is named by its method here: it takes the same argument under the same parameter name.
@@ -88,7 +97,10 @@ public sealed class OracleOutcomeTests
 
     private static string Expected(Row row, string name) => name switch
     {
-        "nullSource" => "!System.ArgumentNullException(source)",
+        // Concat names its receiver first; a link before it raises before the Concat call is reached.
+        "nullSource" => row.First.StartsWith("Concat", StringComparison.Ordinal)
+            ? "!System.ArgumentNullException(first)"
+            : "!System.ArgumentNullException(source)",
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
         "nullTerminal" => NullTerminal(row),
@@ -113,7 +125,10 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length > 0).ToList();
 
         Assert.NotEmpty(rows);
-        Assert.All(rows, row => Assert.All(row.Segments, segment => Assert.Equal(Expected(row, row.Entry), segment)));
+        // A run with a null operand raises at the Concat call, which may come before the link the entry nulls.
+        Assert.All(rows, row => Assert.All(
+            row.Segments.Where(segment => !(Concatenates(row) && segment == NullSecond)),
+            segment => Assert.Equal(Expected(row, row.Entry), segment)));
         var quiet = rows.Where(row => !Reentrant.Contains(row.Family) || row.Entry == "nullSource");
         Assert.All(quiet, row => Assert.Equal(string.Empty, row.Calls));
     }
@@ -139,14 +154,16 @@ public sealed class OracleOutcomeTests
     private static bool Fails(Row row, string segment) =>
         segment.StartsWith('!')
         && !(segment == Invalid && (MayFindNothing.Contains(row.Terminal) || MayFindTwo(row)))
-        && !(segment == OutOfRange && row.Terminal == "ElementAt");
+        && !(segment == OutOfRange && row.Terminal == "ElementAt")
+        && !(segment == NullSecond && Concatenates(row));
 
     private static bool MayFindNone(Row row) =>
         row.Terminal != "First" && MayFindNothing.Contains(row.Terminal);
 
-    // An Append or a Prepend adds an element, so an empty or one-element source can hold two.
+    // An Append, a Prepend or a Concat adds elements, so an empty or one-element source can hold two.
     private static bool MayFindTwo(Row row) => Singles.Contains(row.Terminal)
-        && (row.Entry is not ("n0" or "n1") || row.Id.Contains("pend.", StringComparison.Ordinal));
+        && (row.Entry is not ("n0" or "n1") || row.Id.Contains("pend.", StringComparison.Ordinal)
+            || Concatenates(row));
 
     [Fact]
     public void AThrowRowThrowsWhereTheArmedValueReachesTheFirstLambdaAndNeverInAShapeWithoutThatOperator()

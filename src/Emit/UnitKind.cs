@@ -23,4 +23,5 @@ public enum UnitKind
     IteratorSelect,
     ArrayOpaqueSequence,
     ListOpaqueSequence,
+    Concat2,
 }

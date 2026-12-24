@@ -16,6 +16,11 @@ internal static class RequiredBranches
                 branches.Add(Branches.NullSource(root, op));
             }
 
+            if (start.Next(OperatorKind.Concat) is not null)
+            {
+                AddOperands(branches, root);
+            }
+
             foreach (var state in StatePaths.Rows(root))
             {
                 AddArguments(branches, root, state, state == start);
@@ -32,6 +37,16 @@ internal static class RequiredBranches
         }
 
         return branches;
+    }
+
+    private static void AddOperands(HashSet<string> branches, RootKind root)
+    {
+        foreach (var operand in Enum.GetValues<RootKind>())
+        {
+            branches.Add(Branches.Operand(root, operand, Branches.EmptyFirst));
+            branches.Add(Branches.Operand(root, operand, Branches.EmptySecond));
+            branches.Add(Branches.Operand(root, operand, Branches.NullSecond));
+        }
     }
 
     private static void AddShape(HashSet<string> branches, ChainFamily family, Shape shape)

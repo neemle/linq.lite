@@ -34,8 +34,8 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), "source", "this");
-        method = method.Parameter(shape.SignatureDelegate(stage), shape.ArgumentName(stage));
+            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+        method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
             method = method.Generic(parameter);
@@ -93,8 +93,8 @@ internal static class StageBuilder
 
     public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
-        yield return ArgumentChecks.Rejected("source");
-        if (shape.IsDelegate(0))
+        yield return ArgumentChecks.Rejected(shape.SourceName(0));
+        if (shape.IsDelegate(0) || shape.IsSequence(0))
         {
             yield return ArgumentChecks.Rejected(argument);
         }
@@ -126,7 +126,7 @@ internal static class StageBuilder
 
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
-            : NodeFactory.Cast(shape.Root, Cs.Id("source"));
+            : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
 
         foreach (var statement in Acquire(shape))
         {
@@ -270,9 +270,10 @@ internal static class StageBuilder
 
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
-        var value = shape.NeedsCast(stage)
-            ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
-            : Cs.Id(argument);
+        var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
+            : shape.NeedsCast(stage)
+                ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
+                : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 }
