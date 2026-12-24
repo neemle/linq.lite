@@ -48,10 +48,8 @@ internal sealed record DirectSiteShape(
         where shape.Fits
         select shape;
 
-    // Compiled with optimisation, a closed accumulator is converted after the carrier's call: the frame stays there.
-    public static IEnumerable<DirectSiteShape> BehindSelect(bool unoptimised) =>
+    public static IEnumerable<DirectSiteShape> BehindSelect() =>
         from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
-        where unoptimised || !NamesItsAccumulator(kind)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.BehindSelect
