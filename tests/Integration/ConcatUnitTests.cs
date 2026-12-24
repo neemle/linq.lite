@@ -238,7 +238,7 @@ public sealed class ConcatUnitTests
 
         class Own : List<int>, ICollection<int>, IEnumerable<int>
         {
-            public static bool Fail;
+            public static bool Fail = false;
 
             public static List<int> Made() => new Own { 1, 2 };
 

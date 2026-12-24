@@ -128,6 +128,64 @@ public sealed class WrapperEndsTests
     public void AChangedListAnEmptyChainAndTheObjectsAreAnsweredAsBySystemLinq(string program) =>
         Parity.Intercepted(program);
 
+    // Concat with an empty array is its other side in the reference: a window, which it reads and scans as a list.
+    [Fact]
+    public void AnEmptyArrayBehindAWindowLeavesTheWindowToAnswerAsInSystemLinq() => Parity.Intercepted("""
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        var array = new[] { 3, 4, 5, 6, 7 };
+        var list = new List<int>(array);
+        var none = Array.Empty<int>();
+        List<int> own = new Own { 3, 4, 5 };
+
+        Row(() => list.Skip(1).Concat(none).Last(x => Odd(x)));
+        Row(() => list.Skip(1).Concat(none).LastOrDefault(x => Odd(x)));
+        Row(() => array.Take(3).Concat(none).Concat(none).Last(x => Odd(x)));
+        Row(() => array.Skip(1).Take(3).Concat(none).LastOrDefault(x => Odd(x)));
+        Row(() => list.Concat(none).Last(x => Odd(x)));
+        Row(() => list.Skip(1).Concat(array).Last(x => Odd(x)));
+        Row(() => own.Skip(1).Concat(none).Single());
+        Row(() => own.Skip(2).Concat(none).SingleOrDefault());
+        Row(() => own.Skip(1).Concat(none).ElementAt(1));
+        Row(() => own.Skip(1).Concat(none).ElementAtOrDefault(9));
+
+        static bool Odd(int x)
+        {
+            Console.Write(x + " ");
+            return x % 2 != 0;
+        }
+
+        static void Row(Func<int> go)
+        {
+            try { Console.WriteLine(go()); }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+        }
+
+        sealed class Own : List<int>, IList<int>
+        {
+            int ICollection<int>.Count
+            {
+                get
+                {
+                    Console.Write("count ");
+                    return Count;
+                }
+            }
+
+            int IList<int>.this[int index]
+            {
+                get
+                {
+                    Console.Write("at" + index + " ");
+                    return this[index];
+                }
+                set => this[index] = value;
+            }
+        }
+        """);
+
     // An item that answers leaves nothing behind it: the text after a sure answer would not be reachable.
     [Theory]
     [InlineData("WP", TerminalKind.First)]

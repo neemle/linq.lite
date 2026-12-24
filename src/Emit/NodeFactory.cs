@@ -51,6 +51,9 @@ internal static class NodeFactory
     public static CsExpression Is(CsExpression value, CsPattern pattern) =>
         new(ExpressionKind.Is, string.Empty, new Values<CsExpression>([value])) { Pattern = pattern };
 
+    public static bool IsName(CsNode node, string name) =>
+        node is CsExpression { Kind: ExpressionKind.Identifier } expression && expression.Text == name;
+
     public static CsExpression TypeOf(CsType type) =>
         new(ExpressionKind.TypeOf, string.Empty, new Values<CsExpression>([])) { Type = type };
 

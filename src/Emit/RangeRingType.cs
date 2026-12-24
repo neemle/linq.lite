@@ -36,7 +36,6 @@ internal static class RangeRingType
 
     public static CsType Of(CsType element) => Cs.Generic(Name, element);
 
-    // Generic, so that a site of the caller's type parameters keeps one array for each element type.
     public static CsExpression SlotOf(CsType element, int link) =>
         NodeFactory.GenericName(Slots, [element]).Member(Slot + link);
 
@@ -220,8 +219,7 @@ internal static class RangeRingType
 
     private static CsExpression This(string field) => ListBuilderNames.This(field);
 
-    private static CsExpression Plus(CsExpression value, int more) =>
-        Arithmetic.Sum(value, Cs.Literal(more));
+    private static CsExpression Plus(CsExpression value, int more) => Arithmetic.Sum(value, Cs.Literal(more));
 
     private static CsExpression Bound(string method, CsExpression left, CsExpression right) =>
         ListBuilderNames.System("Math").Member(method).Call(left, right);

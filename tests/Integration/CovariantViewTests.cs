@@ -65,6 +65,17 @@ public sealed class CovariantViewTests
         ("Select", """.Select((x, i) => T.Seen("j", x, x + i))"""),
     ];
 
+    private static readonly (string Name, string Call)[] Partitions =
+    [
+        ("Skip", ".Skip(1)"),
+        ("Skip.Take", ".Skip(1).Take(2)"),
+        ("Select.Skip", """.Select(x => T.Seen("s", x, x + "!")).Skip(1)"""),
+        ("Where.Skip", """.Where(x => T.Seen("w", x, x.Length > 1)).Skip(1)"""),
+        ("Skip.Select", """.Skip(1).Select(x => T.Seen("s", x, x + "!"))"""),
+        ("Skip.Where", """.Skip(1).Where(x => T.Seen("w", x, x.Length > 1))"""),
+        ("Where.Take.Select", """.Where(x => T.Seen("w", x, x.Length > 1)).Take(2).Select(x => x + "?")"""),
+    ];
+
     private static readonly (string Name, string Call)[] Views =
     [
         ("Where", """.Where<object>(x => T.Seen("W", x, !x.Equals("bb")))"""),
@@ -105,6 +116,25 @@ public sealed class CovariantViewTests
             from second in Before.Append((Name: string.Empty, Call: string.Empty))
             from kind in Kinds
             select ((first.Name + "." + second.Name).TrimEnd('.'), first.Call + second.Call, kind, "object"));
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ALinkThatReadsAWiderElementBehindAPartitionIsIntercepted(string root) =>
+        AssertIntercepted(
+            root,
+            from partition in Partitions
+            from view in Views
+            from kind in Kinds
+            select (partition.Name + "." + view.Name, partition.Call + view.Call, kind, string.Empty));
+
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void ATerminalThatReadsAWiderElementBehindAPartitionIsIntercepted(string root) =>
+        AssertIntercepted(
+            root,
+            from partition in Partitions
+            from kind in Kinds
+            select (partition.Name, partition.Call, kind, "object"));
 
     [Fact]
     public void AGenericSiteThatReadsAWiderElementStaysOnSystemLinq()

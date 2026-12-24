@@ -12,21 +12,17 @@ internal static class ListBuilderMembers
     private const string Segments = "segments";
     private const string Index = "i";
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> Create(
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Constructor(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
-        CsType item,
         CsType span)
     {
-        var self = Cs.Generic(ListBuilderNames.Builder, item);
-        var builder = Cs.Id("builder");
         var scratch = Cs.Id("scratch");
-        return type.Method(self, "Create").Public().Static()
-            .Parameter(span, "scratch", null, null)
+        return type.Constructor().Public()
+            .Parameter(span, "scratch")
             .Body(
-                Cs.Local(self, "builder", NodeFactory.Default()),
-                Cs.Statement(Cs.Assign(builder.Member(ListBuilderNames.First), scratch)),
-                Cs.Statement(Cs.Assign(builder.Member(ListBuilderNames.Current), scratch)),
-                Cs.Return(builder))
+                Cs.Statement(Cs.Assign(NodeFactory.This(), NodeFactory.Default())),
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.First), scratch)),
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), scratch)))
             .End();
     }
 
@@ -41,11 +37,11 @@ internal static class ListBuilderMembers
                 Arithmetic.Sum(used, Cs.Literal(1)))),
             Cs.Return());
         return type.Method(Cs.Type("void"), "Add").Public().Attribute(ListBuilderNames.Inlining("AggressiveInlining"))
-            .Parameter(item, Item, null, null)
+            .Parameter(item, Item, "ref", null)
             .Body(
                 Cs.Local(ListBuilderNames.SpanOf(item), "current", ListBuilderNames.This(ListBuilderNames.Current)),
                 NodeFactory.Int("used", ListBuilderNames.This(ListBuilderNames.Used)),
-                Cs.If(Cs.Binary(CsOperator.LessThan, used, current.Member("Length")), store),
+                Cs.If(Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(used), Room(current)), store),
                 Cs.Statement(Cs.Id("Grow").Call(Cs.Id(Item))))
             .End();
     }
@@ -63,16 +59,19 @@ internal static class ListBuilderMembers
             doubled);
         var segment = Cs.Id(Segment);
         var stored = NodeFactory.Index(ListBuilderNames.HeldSpan(), count);
+        var full = Cs.Id("full");
+        var past = Cs.Binary(CsOperator.GreaterThan, full, ListBuilderNames.System("Array").Member("MaxLength"));
+        var exhausted = Cs.Throw(NodeFactory.New(Cs.Type("global::System.OutOfMemoryException")));
         return type.Method(Cs.Type("void"), "Grow").Private().Attribute(ListBuilderNames.Inlining("NoInlining"))
             .Parameter(item, Item, null, null)
             .Body(
                 NodeFactory.Int("length", ListBuilderNames.This(ListBuilderNames.Current).Member("Length")),
+                NodeFactory.Int("full", Arithmetic.Sum(ListBuilderNames.This(ListBuilderNames.Full), length)),
+                Cs.If(past, Cs.Body(exhausted)),
                 Cs.Local(Cs.Array(item, 1), Segment, ListBuilderNames.Pool.Member("Rent").Call(size)),
                 Cs.Statement(Cs.Assign(stored, segment)),
                 Cs.Statement(Cs.Assign(count, Arithmetic.Sum(count, Cs.Literal(1)))),
-                Cs.Statement(Cs.Assign(
-                    ListBuilderNames.This(ListBuilderNames.Full),
-                    Arithmetic.Sum(ListBuilderNames.This(ListBuilderNames.Full), length))),
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Full), full)),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), segment)),
                 Cs.Statement(Cs.Assign(NodeFactory.Index(segment, Cs.Literal(0)), Cs.Id(Item))),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Used), Cs.Literal(1))))
@@ -85,7 +84,7 @@ internal static class ListBuilderMembers
         var list = Cs.Id("list");
         return type.Method(listType, "ToList").Public()
             .Body(
-                NodeFactory.Int("count", Total()),
+                NodeFactory.Int("count", NodeFactory.Unchecked(Total())),
                 Cs.Local(listType, "list", NodeFactory.New(listType, Cs.Id("count"))),
                 Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
                 Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
@@ -115,7 +114,7 @@ internal static class ListBuilderMembers
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
         CsType item) =>
-        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, Total());
+        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, NodeFactory.Unchecked(Total()));
 
     public static TypeBuilder<TypeBuilder<FileBuilder>> ToArrayWithRoom(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
@@ -185,7 +184,10 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    private static CsExpression Total() => Arithmetic.Sum(
+    private static CsExpression Room(CsExpression current) => NodeFactory.Unsigned(current.Member("Length"));
+
+    private static CsExpression Total() => Cs.Binary(
+        CsOperator.Add,
         ListBuilderNames.This(ListBuilderNames.Full),
         ListBuilderNames.This(ListBuilderNames.Used));
 

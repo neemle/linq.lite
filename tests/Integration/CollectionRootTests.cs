@@ -242,6 +242,52 @@ public sealed class CollectionRootTests
         Parity.Untouched(source);
     }
 
+    // The runtime casts a grid of uint or of an enum to int[,]: each cell then converts as its own type does.
+    [Fact]
+    public void AGridOfAnotherElementTypeThanTheCastSaysIsReadAsSystemLinqReadsIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var unsigned = (int[,])(object)new uint[,] { { 1, 2 }, { 3, uint.MaxValue } };
+            var days = (int[,])(object)new DayOfWeek[,] { { DayOfWeek.Monday, DayOfWeek.Friday } };
+            var none = (int[,])(object)new uint[0, 2];
+            var own = new[,] { { 4, 5 } };
+
+            foreach (var cells in new[] { unsigned, days, none, own })
+            {
+                T.Write(() => cells.Cast<int>().Sum());
+                T.Write(() => cells.Cast<int>().Count());
+                T.Write(() => cells.Cast<int>().Where(x => x > 1).Select(x => x + 1).Sum());
+                T.Write(() => cells.Cast<int>().First());
+                T.Write(() => cells.OfType<int>().Count());
+                T.Write(() => string.Join(",", cells.OfType<int>().ToArray()));
+                T.Write(() => string.Join(",", cells.OfType<int>().Where(x => x > 1).ToList()));
+                T.Write(() => cells.Cast<object>().Select(x => x.GetType().Name).Last());
+                G.Run(cells);
+            }
+
+            static class G
+            {
+                public static void Run<TCell>(TCell[,] cells) =>
+                    T.Write(() => cells.Cast<TCell>().Where(x => x!.ToString() != "1").Count());
+            }
+
+            static class T
+            {
+                public static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheCastBeforeAChainIsNoReportEntryOfItsOwn()
     {

@@ -22,7 +22,17 @@ public sealed class SlotStructureTests
         var tags = types.Where(type => type.IsValueType && Plain(type).StartsWith("Tag")).ToArray();
         foreach (var type in types)
         {
-            if (type.Name.StartsWith("@WIDE@"))
+            if (type.Name.StartsWith("@FAR@"))
+            {
+                foreach (var closed in Close(type, tags))
+                {
+                    var fields = closed.GetFields(flags);
+                    var references = fields.Count(f => !f.FieldType.IsValueType);
+                    var plain = closed.TypeInitializer is null;
+                    Console.WriteLine("far " + fields.Length + " " + references + " " + plain);
+                }
+            }
+            else if (type.Name.StartsWith("@WIDE@"))
             {
                 foreach (var closed in Close(type, tags))
                 {
@@ -123,6 +133,9 @@ public sealed class SlotStructureTests
         Assert.All(slots, parts => Assert.Equal(parts[0], parts[1]));
         Assert.All(slots, parts => Assert.Equal("True", parts[2]));
         Assert.Equal(slots.Sum(parts => int.Parse(parts[0])), wides.Length);
+        var fars = lines.Where(line => line.StartsWith("far ", StringComparison.Ordinal)).Select(Parts).ToArray();
+        Assert.Equal(wides.Length, fars.Length);
+        Assert.All(fars, parts => Assert.Equal(["" + SlotStripes.Count, "0", "True"], parts));
         var apart = SlotStripes.Apart * IntPtr.Size;
         foreach (var parts in wides)
         {
@@ -134,6 +147,7 @@ public sealed class SlotStructureTests
 
     private static string Source() => Program
         .Replace("@WIDE@", SlotStripes.Wide, StringComparison.Ordinal)
+        .Replace("@FAR@", SlotStripes.Far, StringComparison.Ordinal)
         .Replace("@TAKE@", SlotStripes.Take, StringComparison.Ordinal)
         .Replace("@FREE@", SlotStripes.Free, StringComparison.Ordinal)
         .Replace("@MARK@", SlotStripes.Mark, StringComparison.Ordinal);

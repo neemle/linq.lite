@@ -17,7 +17,7 @@ public sealed class ReportGateTests
     private static readonly string LongChain =
         "using System;\nusing System.Linq;\n\nRun(new[] { 1, 2, 3 });\n"
             + "static void Run<T>(T[] items) => Console.WriteLine(items"
-            + string.Concat(Enumerable.Repeat(".Select(x => x)", ChainLimit.CallsBeforeTheLast + 1))
+            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", ChainLimit.CallsBeforeTheLast + 1))
             + ".Count());\n";
 
     // A step that reaches no output is not tracked, so this shows the warning and not the absence of queries.

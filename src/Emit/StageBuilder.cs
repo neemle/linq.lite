@@ -108,7 +108,6 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // Before a carrier stage 0 checks its arguments, then behind an index link the List<T> type (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
@@ -267,7 +266,6 @@ internal static class StageBuilder
         yield return Cs.Return(next);
     }
 
-    // Past the bound on bodies the link that opens the next carrier narrows the kept bounds as every other link does.
     private static IEnumerable<CsStatement> Opened(
         ChainShape shape,
         ChainShape target,
@@ -381,13 +379,15 @@ internal static class StageBuilder
     {
         var value = !shape.IsDelegate(stage) && shape.NeedsCast(stage) ? Retyped(shape, stage, argument)
             : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
-            : shape.NeedsCast(stage)
-                ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
-                : Cs.Id(argument);
+            : shape.NeedsCast(stage) ? Reread(shape.Delegate(stage), Cs.Id(argument))
+            : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
     private static CsExpression Retyped(ChainShape shape, int stage, string argument) => shape.IsSequence(stage)
         ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
         : InterfaceCall.Reinterpreted(argument, shape.SignatureText(stage), shape.Plan.Stages[stage].ArgumentType);
+
+    private static CsExpression Reread(CsType type, CsExpression argument) => NodeFactory
+        .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(argument);
 }

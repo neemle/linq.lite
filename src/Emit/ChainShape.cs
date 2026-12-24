@@ -43,8 +43,13 @@ internal sealed class ChainShape
 
     private int[] _dropped = [];
     private bool _keepsRoot;
+    private bool _oneSite;
 
     private HashSet<int>? _uppersRead;
+
+    private IReadOnlyList<string>? _signatures;
+
+    private IReadOnlyList<string>? _positions;
 
     public ChainShape(ChainPlan plan, PlanFold fold, ChainShape? upstream = null)
     {
@@ -82,7 +87,6 @@ internal sealed class ChainShape
 
     public UnitState? State { get; private set; }
 
-    // The forms this shape writes under the size-optimised System.Linq; null for the shape of the default one.
     public SizeOptTree? Choices { get; private set; }
 
     public bool Compact => _form is not null;
@@ -142,15 +146,12 @@ internal sealed class ChainShape
 
     public IReadOnlyList<int> RangeLinks => [.. Enumerable.Range(0, Plan.Stages.Length).Where(IsRange)];
 
-    // A chain with a Take(Range) keeps its counts and ranges as they are written and folds them in the terminal.
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
-    // The counts stay in their fields and are folded in the terminal.
     public bool AsWritten => _asWritten ??= Compact || Ranged || SkipTakeTerminal.MayNest(this)
         || (HasCounts && Plan.Collection is not null)
         || (HasCounts && !Stepped && (AsksParts || SizeOptimised.Terminal is not null));
 
-    // Every copy keeps its counts where the shape it is made of does.
     private ChainShape Copy()
     {
         if (!_deciding)
@@ -221,7 +222,6 @@ internal sealed class ChainShape
         return copy;
     }
 
-    // A Skip this shape has to test for elements left: its link handed the chain on without a test.
     public bool Tests(int stage) => _open.Contains(stage);
 
     public ChainShape In(SizeOptForm form)
@@ -267,6 +267,24 @@ internal sealed class ChainShape
         shape._terminal = named[^1];
         shape._sizeOptimised = null;
         return shape;
+    }
+
+    public ChainShape ForLinks()
+    {
+        if (_positions is null)
+        {
+            return this;
+        }
+
+        var copy = Copy();
+        copy._signatures = _positions;
+        return copy;
+    }
+
+    public ChainShape LinkedBy(IReadOnlyList<string> positions)
+    {
+        _positions = positions;
+        return this;
     }
 
     public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
@@ -360,13 +378,17 @@ internal sealed class ChainShape
 
     public bool Wraps => FirstWrapper >= 0;
 
-    // An index form reads what is added, or the site is generic: the elements are walked part by part, link by link.
     public bool Opened { get; }
 
-    // A chain that adds elements and is not walked so: its terminal asks each part as the reference's classes do.
     public bool AsksParts => Wraps && !Opened;
 
-    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
+    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind switch
+    {
+        TerminalKind.Contains or TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate => true,
+        TerminalKind.Single or TerminalKind.SingleOrDefault
+            or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault => Plan.Root == RootKind.List,
+        _ => false,
+    };
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
@@ -399,7 +421,6 @@ internal sealed class ChainShape
 
     public int TrailingCut => _places is null ? CutFrom(Groups[^1].Position) : TrailingCuts[0];
 
-    // A shared body over more than one place: the last Select it may run for the last element alone moves at run time.
     public bool MovesTheCut => _places is not null && TrailingCuts.Count > 1;
 
     public IReadOnlyList<int> TrailingCuts => _places is null
@@ -438,7 +459,11 @@ internal sealed class ChainShape
 
     public IReadOnlyList<string>? Implemented { get; init; }
 
-    public IReadOnlyList<string>? Signatures { get; init; }
+    public IReadOnlyList<string>? Signatures
+    {
+        get => _signatures;
+        init => _signatures = value;
+    }
 
     public ChainShape? Prefix { get; init; }
 
@@ -503,6 +528,13 @@ internal sealed class ChainShape
         return shape;
     }
 
+    public ChainShape AtOneSite()
+    {
+        var shape = Copy();
+        shape._oneSite = true;
+        return shape;
+    }
+
     public string ElementText(int position) =>
         position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
 
@@ -560,7 +592,6 @@ internal sealed class ChainShape
         _ => Plan.Collection!.Type(ElementText(0)),
     };
 
-    // A List<T> subclass never reaches a compact shape, so its reads need no interface.
     public CsType Items => WalksWindow && Plan.Root == RootKind.List && !Compact ? Indexed : Root;
 
     private CsType Indexed => Cs.Generic("global::System.Collections.Generic.IList", Element(0));
@@ -583,7 +614,9 @@ internal sealed class ChainShape
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
     public bool OwnFrame => !PerSite && !Compact
-        && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+        && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
+
+    private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 
     public bool FillsAWindow =>
         Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
@@ -592,8 +625,6 @@ internal sealed class ChainShape
         && Cut == 0
         && !Wraps
         && !LeavesIndexedLists;
-
-    public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
@@ -624,7 +655,6 @@ internal sealed class ChainShape
 
     private UnitEdge? EdgeAt(int stage) => StateAt(stage)!.Edge(StepOf(stage));
 
-    // The state behind one more link as this plan reads it.
     internal UnitState? Followed(UnitState state, int link) => state.Edge(StepOf(link))?.Next;
 
     private LinkStep StepOf(int stage) =>

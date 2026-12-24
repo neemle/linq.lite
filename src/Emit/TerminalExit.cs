@@ -23,7 +23,7 @@ internal sealed record TerminalExit(
         return TerminalForms.Result(kind) switch
         {
             ResultForm.Element => [Failures.IsIndexed(kind) ? Failures.Outside() : Failures.Missing(shape)],
-            ResultForm.ElementOrDefault => [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))],
+            ResultForm.ElementOrDefault => [Nothing.Answered(shape.Plan.Terminal)],
             ResultForm.Bool => [Cs.Return(Cs.Literal(kind == TerminalKind.AllPredicate))],
             _ => TerminalForms.Raises(kind) ? [Failures.Missing(shape)] : [],
         };

@@ -14,18 +14,14 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     public bool OverWindow => IsWindow || Source is { OverWindow: true };
 
-    // Last and ElementAt run its selector once, on the element they answer.
     public bool Defers => Kind is SizeOptKind.IEnumerableSelect or SizeOptKind.IEnumerableWhereSelect;
 
-    // A Skip or Take moves the bounds this object, or the window under it, already has.
     public bool Narrows => IsWindow || Kind == SizeOptKind.IEnumerableSkipTake
         || (Kind == SizeOptKind.SizeOptIListSelect && Source!.IsWindow);
 
-    // A Skip of nothing hands this object on, and the next link then meets another class.
     public bool KeptBySkip => !IsWindow
         && Kind is not (SizeOptKind.Root or SizeOptKind.IEnumerableSkipTake or SizeOptKind.CompilerIterator);
 
-    // Whether a later link and a terminal that defers nothing cannot tell the two apart.
     public bool ReadsAs(SizeOptObject other) =>
         (Kind == other.Kind || (Defers && other.Defers)) && OverWindow == other.OverWindow;
 
@@ -45,7 +41,6 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
         _ => new(SizeOptKind.IEnumerableWhere, this),
     };
 
-    // System.Linq does not call the generic virtual Select for a value result: the selectors nest.
     private SizeOptObject ToValue() => new(
         Kind is SizeOptKind.Root or SizeOptKind.IListSkipTake
             ? SizeOptKind.SizeOptIListSelect

@@ -61,46 +61,62 @@ public sealed class StartupStageTests
     }
 
     [Fact]
-    public void ASiteThatBringsABlockOfStaticsAlongFails()
+    public void ASiteThatBringsABlockOfStaticsAlongFailsInBytesAndInInstructions()
     {
-        var failure = Assert.Single(StartupRule.Failures(Table(0, Block, Block)));
+        var failures = StartupRule.Failures(Table(0, Block, Block)).ToList();
 
-        Assert.StartsWith("FAIL a call site adds 1048.0 bytes", failure, StringComparison.Ordinal);
+        Assert.Equal(2, failures.Count);
+        Assert.StartsWith("FAIL a call site adds 1048.0 bytes", failures[0], StringComparison.Ordinal);
+        Assert.StartsWith("FAIL a call site adds 1048.0 instructions", failures[1], StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ASiteBelowABlockOfStaticsPasses()
+    public void ASiteBelowABlockOfOneStaticPasses()
     {
-        Assert.Empty(StartupRule.Failures(Table(0, 32, Block)));
+        Assert.Empty(StartupRule.Failures(Table(0, 8, 32)));
     }
 
     [Fact]
-    public void StaticsThatCostNothingFailThePositiveControl()
+    public void ABlockOfOneStaticThatCostsNothingFailsThePositiveControl()
     {
-        var failure = Assert.Single(StartupRule.Failures(Table(0, 0, 0)));
+        var failures = StartupRule.Failures(Table(0, 0, 0)).ToList();
 
-        Assert.StartsWith("FAIL positive control", failure, StringComparison.Ordinal);
+        Assert.Equal(2, failures.Count);
+        Assert.All(failures, failure => Assert.StartsWith("FAIL positive control", failure, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void TheSummaryNamesTheShareOfTheStatics()
+    public void TheSummaryNamesWhatASiteAddsOverSystemLinq()
     {
         var text = StartupSummary.Build("aot-x", "cpu", Table(0, 2 * Block, Block));
 
-        Assert.Contains("| per site | 0.0 | 2096.0 | 2096.0 | 1048.0 |", text, StringComparison.Ordinal);
-        Assert.Contains("account for 50.0 percent", text, StringComparison.Ordinal);
+        Assert.Contains("| per site | 0.0 | 2096.0 |", text, StringComparison.Ordinal);
+        Assert.Contains("A site adds over System.Linq: 2096.0 in one shared shape", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMapLineCountsTheBlocksOfStaticsAndThoseOfTheSlotGate()
+    {
+        const string map = """
+            <ObjectNodes>
+              <GCStatics Name="app_Interceptors_Wide_1&lt;Tag0&gt;" Length="8" />
+              <NonGCStatics Name="app_Interceptors_Far_1&lt;Tag0&gt;" Length="64" />
+              <MethodCode Name="app_Interceptors_Wide_1__Slot" Length="90" />
+            </ObjectNodes>
+            """;
+
+        Assert.Equal("map statics: all=2 Wide=1 Far=1", MapStatics.Line(new StringReader(map)));
     }
 
     private static string Template(string name) =>
         File.ReadAllText(Path.Join(RepoRoot.Find(), "tests", "Startup", name + ".cs")).ReplaceLineEndings("\n");
 
-    private static StartupTable Table(long off, long on, long statics)
+    private static StartupTable Table(long off, long on, long single)
     {
-        (StartupArm Arm, long Slope)[] arms =
-            [(StartupArm.Off, off), (StartupArm.On, on), (StartupArm.Statics, statics)];
-        return new StartupTable(arms
-            .SelectMany(pair => StartupArm.Counts.Select(sites => (pair.Arm.Name, Sites: sites, pair.Slope)))
-            .ToDictionary(cell => (cell.Name, cell.Sites), cell => Cost(5000 + cell.Sites * cell.Slope)));
+        long Slope(string arm) => arm == StartupArm.Off.Name ? off : arm == StartupArm.On.Name ? on : single;
+        return new StartupTable(StartupArm.All
+            .SelectMany(arm => StartupArm.Counts.Select(sites => (arm.Name, Sites: sites)))
+            .ToDictionary(cell => (cell.Name, cell.Sites), cell => Cost(5000 + cell.Sites * Slope(cell.Name))));
     }
 
     private static StartupCost Cost(long value) => new(value, value);

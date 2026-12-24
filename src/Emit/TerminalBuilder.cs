@@ -134,11 +134,12 @@ internal static class TerminalBuilder
         (compact, carrier) =>
         {
             var arguments = compact.Signature.Arguments.Select(argument => Cs.Id(argument.Name));
-            return Asked(compact)
+            var answer = Asked(compact)
                 ? carrier.Member(TerminalInterface.Method(compact)).Call([.. arguments])
                 : NodeFactory
                     .GenericName(compact.TerminalMethod, compact.TerminalParameters.Select(Cs.TypeParameter))
                     .Call([Cs.Id("source"), .. arguments]);
+            return [Cs.Return(answer)];
         });
 
     public static TypeBuilder<FileBuilder> AddSiteTo(
@@ -245,14 +246,13 @@ internal static class TerminalBuilder
     private static CsMethod Shared(CsMethod helper) =>
         helper with { Modifiers = new Values<string>(["internal", "static"]) };
 
-    // The static body is for optimised code: without optimisation it would only be one more frame of a throw.
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Optimized
         && shape.Plan.Root == RootKind.Array
         && shape.Upstream is null
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
+        && !(shape.Cut == 0 && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
     private static TypeBuilder<FileBuilder> StaticBody(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

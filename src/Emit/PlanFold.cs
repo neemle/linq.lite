@@ -12,7 +12,6 @@ internal sealed class PlanFold
     private readonly Lazy<SkipTree?> _deadSkips;
     private readonly Lazy<bool> _uniform;
 
-    // A part behind another one of the chain is pulled from it as from a sequence.
     public PlanFold(ChainPlan plan, bool pulls = false)
     {
         _steps = [.. plan.Stages.Select(LinkStep.Of)];
@@ -43,7 +42,6 @@ internal sealed class PlanFold
 
     public UnitState? StateAt(int stage) => _states[stage];
 
-    // The state the terminal answers from: a read as a wider element hides the class the links made.
     public static UnitState? Read(UnitState? state, Terminal terminal)
     {
         var read = state is not null && terminal.Viewed ? UnitTable.Viewed(state) : state;

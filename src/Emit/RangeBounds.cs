@@ -108,7 +108,6 @@ internal static class RangeBounds
 
     public static CsExpression FromEnd(CsExpression range) => Called(EndsFromEnd, range);
 
-    // The bounds of a range from the end over a source with a count, inside the window folded so far.
     public static CsStatement Resolved(ChainShape shape, int range, IReadOnlyList<int> earlier) => Cs.Statement(Called(
         Resolve,
         Cs.Id(shape.Local(range)),
@@ -223,8 +222,7 @@ internal static class RangeBounds
 
     private static CsExpression Plus(CsExpression left, CsExpression right) => Arithmetic.Sum(left, right);
 
-    private static CsExpression Minus(CsExpression left, CsExpression right) =>
-        Arithmetic.Difference(left, right);
+    private static CsExpression Minus(CsExpression left, CsExpression right) => Arithmetic.Difference(left, right);
 
     private static CsExpression Bound(string method, CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member(method).Call(left, right);

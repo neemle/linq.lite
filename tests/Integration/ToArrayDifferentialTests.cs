@@ -162,4 +162,42 @@ public sealed class ToArrayDifferentialTests
         Assert.Equal("4", result.Output.Trim());
         Assert.Equal(4, Parity.InterceptorCount(result));
     }
+
+    // The buffered builder stops where the reference's does, past the longest array and before it rents again.
+    [Fact]
+    public void BufferingMoreThanTheLongestArrayHoldsRaisesWhatSystemLinqRaises()
+    {
+        const string program = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < 8L << 30)
+            {
+                Console.WriteLine("skipped: under 8 GB of memory");
+                return;
+            }
+
+            try { Console.WriteLine(new Endless().Where(x => x == 0).ToArray().Length); }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+
+            sealed class Endless : IEnumerable<byte>
+            {
+                public IEnumerator<byte> GetEnumerator()
+                {
+                    while (true)
+                    {
+                        yield return 0;
+                    }
+                }
+
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            """;
+
+        var result = Parity.Intercepted(program);
+
+        Assert.DoesNotContain("IndexOutOfRangeException", result.Output, StringComparison.Ordinal);
+    }
 }

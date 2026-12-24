@@ -12,12 +12,13 @@ internal static class UpstreamWorkDir
             return "the work directory must be an absolute path";
         }
 
-        if (File.Exists(work) || (Directory.Exists(work) && Directory.EnumerateFileSystemEntries(work).Any()))
+        if (Inside(Resolved(work), Resolved(root)))
         {
-            return "the work directory exists and is not an empty directory";
+            return "the work directory is inside the repository";
         }
 
-        return Inside(Resolved(work), Resolved(root)) ? "the work directory is inside the repository" : null;
+        var taken = File.Exists(work) || (Directory.Exists(work) && Directory.EnumerateFileSystemEntries(work).Any());
+        return taken ? "the work directory exists and is not an empty directory" : null;
     }
 
     private static bool Inside(string path, string root)

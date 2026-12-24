@@ -89,7 +89,7 @@ public sealed class IndexOverloadTests
         // Its interface enumerator is not the one of the list it derives from.
         sealed class Own : List<int>, IEnumerable<int>
         {
-            public static bool Fail;
+            public static bool Fail = false;
 
             public Own() => Add(100);
 

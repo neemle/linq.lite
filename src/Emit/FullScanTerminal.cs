@@ -16,7 +16,11 @@ internal static class FullScanTerminal
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) => OpenCut.Applies(shape)
         ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit, false))
-        : Statements(shape, shape.Cut, exit, shape.WalksCollection && shape.Cut < shape.Stages);
+        : Statements(shape, shape.Cut, exit, MapsBeforeTheDispose(shape));
+
+    private static bool MapsBeforeTheDispose(ChainShape shape) => shape.WalksCollection
+        && shape.Cut < shape.Stages
+        && shape.Plan.Stages.Take(shape.Cut).All(stage => stage.Operator == OperatorKind.Where);
 
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
         Statements(shape, shape.Stages, exit, false);
@@ -102,7 +106,6 @@ internal static class FullScanTerminal
         }
     }
 
-    // The kept element runs the Selects from its own cut on, one step for each later cut.
     public static List<CsStatement> Carried(ChainShape shape, IReadOnlyList<int> cuts, TerminalExit exit)
     {
         var after = new List<CsStatement>();

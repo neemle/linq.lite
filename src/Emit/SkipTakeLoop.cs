@@ -21,7 +21,6 @@ internal static class SkipTakeLoop
     public static IEnumerable<CsStatement> Counters(ChainShape shape) => Passing(shape)
         .Concat(Placed(shape).SelectMany(placed => Declared(shape, placed.Group, placed.Suffix, placed.Here)));
 
-    // For each place but the last of its group: whether every Skip up to it lets all elements pass.
     public static IEnumerable<CsStatement> Passing(ChainShape shape)
     {
         foreach (var group in shape.SkipTakeGroups)
@@ -116,7 +115,9 @@ internal static class SkipTakeLoop
         var lower = Cs.Id(group.Named(SkipTakeBounds.Lower));
         if (Holds(shape, group, OperatorKind.Skip))
         {
-            yield return NodeFactory.Int(group.Named(Pending) + suffix, Chosen(Clamped(lower), 0));
+            yield return shape.Plan.Root is RootKind.Array or RootKind.List
+                ? NodeFactory.Int(group.Named(Pending) + suffix, Chosen(Clamped(lower), 0))
+                : Cs.Var(group.Named(Pending) + suffix, Chosen(lower, 0));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
@@ -138,7 +139,8 @@ internal static class SkipTakeLoop
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member("Length"));
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var more = Cs.Binary(CsOperator.AndAlso, left, inside);
-        return [Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
+        var walked = Cs.Body(ReadOnce.Into(read, body));
+        return [Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, walked)];
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression element) =>

@@ -30,10 +30,19 @@ internal static class OpenedRoot
             "Length",
             true,
             false);
-        var opening = new SourceCall(method.Name, location, TypeFormat.Text(grid.ElementType), filters);
+        var opening = new SourceCall(
+            method.Name, location, TypeFormat.Text(grid.ElementType), filters, Shared(grid.ElementType));
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
+
+    private static bool Shared(ITypeSymbol cell) => cell.TypeKind switch
+    {
+        TypeKind.Enum => true,
+        TypeKind.TypeParameter => !cell.IsReferenceType,
+        _ => cell.SpecialType is (>= SpecialType.System_SByte and <= SpecialType.System_UInt64)
+            or SpecialType.System_IntPtr or SpecialType.System_UIntPtr,
+    };
 
     private static IMethodSymbol? Opening(
         SemanticModel model,

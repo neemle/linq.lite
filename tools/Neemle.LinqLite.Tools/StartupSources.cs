@@ -11,7 +11,7 @@ internal static class StartupSources
 {
     private const string Declared = "class Site0\n";
 
-    public static readonly IReadOnlyList<string> Templates = ["Chains", "Statics"];
+    public static readonly IReadOnlyList<string> Templates = ["Chains", "Statics", "Single", "Shapes", "Generic"];
 
     public static string Folder(string template, int sites)
     {

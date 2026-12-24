@@ -129,7 +129,9 @@ public sealed class SizedFillShapeTests
                 var methods = Methods(Rooted(root, EmitterPlans.Build(chain, kind)));
 
                 Assert.DoesNotContain(methods, method => method.Identifier.Text.EndsWith("Fill", Ordinal));
-                Assert.All(methods, method => Assert.DoesNotContain(Jit, method.ToString(), Ordinal));
+                Assert.All(
+                    methods.Where(method => !IsOfTheSlotGate(method)),
+                    method => Assert.DoesNotContain(Jit, method.ToString(), Ordinal));
             }
         }
     }
@@ -164,6 +166,13 @@ public sealed class SizedFillShapeTests
         Assert.Contains(generated.GeneratedSources, text => text.Contains("ToArray1Fill(", Ordinal));
         Assert.Contains(generated.GeneratedSources, text => text.Contains("ToList1Fill(", Ordinal));
         Assert.Contains(generated.GeneratedSources, text => text.Contains("ToArray2Fill(", Ordinal));
+    }
+
+    // The gate's wide arm tests for a JIT too: it picks the stripes, not a fill.
+    private static bool IsOfTheSlotGate(MethodDeclarationSyntax method)
+    {
+        var name = method.Identifier.Text.TrimEnd("0123456789".ToCharArray());
+        return name is SlotStripes.Later or SlotStripes.Miss or SlotStripes.Return;
     }
 
     private static void AssertKernel(ChainPlan plan, int stages)
@@ -201,7 +210,7 @@ public sealed class SizedFillShapeTests
         Assert.Contains(
             statements.Take(at).OfType<LocalDeclarationStatementSyntax>(),
             local => local.ToString().Contains("= new ", Ordinal));
-        Assert.Single(statements.Skip(at + 1).OfType<ForEachStatementSyntax>());
+        Assert.Single(statements.Skip(at + 1), one => one is ForStatementSyntax or WhileStatementSyntax);
         Assert.DoesNotContain(statements.Take(at), one => one is CommonForEachStatementSyntax or ForStatementSyntax);
     }
 

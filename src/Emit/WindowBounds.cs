@@ -66,7 +66,6 @@ internal static class WindowBounds
         }
     }
 
-    // A Skip past the last element: bounds no element is within.
     public static CsStatement Emptied(
         CsExpression narrowed,
         CsExpression lower,
@@ -112,7 +111,6 @@ internal static class WindowBounds
             : CarrierRelease.Holder(owner, chain, owner.HolderLevel(link), Level).Member(owner.Field(link));
         var source = CarrierRelease.Holder(owner, chain, 1, Level).Member(ChainShape.SourceFieldName);
         var length = NodeFactory.NullForgiving(source).Member("Length");
-        // Past the bound on bodies the carrier keeps the bounds, so the link itself tests only what it names.
         if (shape.Uniform)
         {
             return shape.IsRange(stage) ? [RangeBounds.EmptyAtTheLink(argument, released)] : [];

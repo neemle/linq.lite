@@ -55,12 +55,10 @@ internal static class PlanSupport
             ?? CollectionLinks.OpenPart(plan)
             ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);
 
-    // Behind an index form of a generic site an added item or operand answers Count, Sum and ToList.
     private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
         && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
         && !EmissionWalks.Answered(plan.Terminal.Kind);
 
-    // A stepped carrier keeps its counts in two bounds that move; a Take(Range) has no such form.
     private static int? SteppedRange(ChainPlan plan)
     {
         var range = plan.Stages.Select((stage, index) => (stage, index))
@@ -68,7 +66,6 @@ internal static class PlanSupport
         return range >= 0 && GenericLayout.Steps(plan) ? range : null;
     }
 
-    // Before C# 11: an array or a list with the links and operands whose code is compiled at every older version.
     private static bool HasOlderForm(ChainPlan plan) =>
         plan.Root is RootKind.Array or RootKind.List
         && plan.TypeParameters.All(parameter => !parameter.Carried)

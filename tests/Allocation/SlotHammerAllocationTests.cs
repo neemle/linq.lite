@@ -151,6 +151,7 @@ public sealed class SlotHammerAllocationTests
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:DynamicCodeSupport=false")]
     public void ThreadsOnOneSiteAllocateNoMoreThanSystemLinqAtEveryCountAndAFreshThreadPaysNoTableGrowth(
         params string[] properties)
     {

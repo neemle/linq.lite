@@ -46,7 +46,8 @@ internal static class WindowCopy
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var count = Cs.Id(Count);
-        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type));
+        var made = shape.Compact ? NodeFactory.New(type, count) : NodeFactory.New(type);
+        yield return Cs.Local(type, shape.Accumulator, made);
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
@@ -123,6 +124,13 @@ internal static class WindowCopy
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Count));
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
+    }
+
+    public static CsStatement PastTheEnd(ChainShape shape)
+    {
+        var past = Cs.Binary(CsOperator.GreaterThan, Cs.Id(WindowBounds.Min), WindowTerminal.Length(shape));
+        var sliced = Cs.Binary(CsOperator.AndAlso, past, Exact(shape));
+        return Cs.If(sliced, Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("ArgumentOutOfRangeException")))));
     }
 
     public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(

@@ -22,6 +22,11 @@ internal sealed class StartupTable(IReadOnlyDictionary<(string Arm, int Sites), 
 
     public double Extra(Func<StartupCost, long> value)
     {
-        return PerSite(StartupArm.On, value) - PerSite(StartupArm.Off, value);
+        return Over(StartupArm.On, StartupArm.Off, value);
+    }
+
+    public double Over(StartupArm on, StartupArm off, Func<StartupCost, long> value)
+    {
+        return PerSite(on, value) - PerSite(off, value);
     }
 }

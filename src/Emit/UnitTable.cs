@@ -10,7 +10,6 @@ public static class UnitTable
 
     public const int BodyBound = 81;
 
-    // Past this many links the tree of the whole chain is not grown: the trees up to each filter answer for it.
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -124,10 +123,10 @@ public static class UnitTable
     };
 
     internal static UnitState? Viewed(UnitState state) =>
-        state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
+        state.Kind == UnitKind.ArrayRoot ? null
+        : state.Source is not null ? OpaqueOver(state)
         : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
 
-    // At a generic site an item or an operand stands on the root or behind an index form, and only one follows it.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
@@ -162,7 +161,6 @@ public static class UnitTable
     private static bool Adds(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
-    // What a chain that adds elements does not hold: a range, or more dropped Skips than a body of its own each.
     private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)
     {
         var added = links.FindIndex(Adds);
@@ -185,12 +183,11 @@ public static class UnitTable
             : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
     }
 
-    // From the link that reads a sequence as one of a wider element on, a chain holds Where and Select alone.
     private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
     {
         var state = Start(root);
         var wider = false;
-        var plain = root is RootKind.Array or RootKind.List;
+        var plain = IsPlain(root, links);
         for (var index = 0; index < links.Count; index++)
         {
             wider |= links[index].Viewed;
@@ -203,10 +200,20 @@ public static class UnitTable
             state = edge.Next;
         }
 
-        return plain && links.Count > 0 && PlanFold.Read(state, terminal) is { } read
-            ? FoldResult.Accept(read)
-            : FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
+        if (!plain || links.Count == 0 || PlanFold.Read(state, terminal) is not { } read)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
+        }
+
+        return SkipTree.Of(Start(root), [.. links.Select(LinkStep.Of)]) is null
+            ? FoldResult.Refuse(
+                RefusalReason.LinkOutsideUnitTable, links.FindLastIndex(link => link.Operator == OperatorKind.Skip))
+            : FoldResult.Accept(read);
     }
+
+    private static bool IsPlain(RootKind root, List<Stage> links) => root is RootKind.Array or RootKind.List
+        && links.TakeWhile(link => !link.Viewed)
+            .All(link => link.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count);
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
@@ -246,7 +253,6 @@ public static class UnitTable
             ? [state.Next(op), state.Edge(new LinkStep(op, true)) is { } ended ? Settled(ended.Next) : null]
             : [state.Next(op)];
 
-    // A range over a range answers as one, so the states of a walk do not double with every range.
     private static UnitState Settled(UnitState state)
     {
         if (state.Kind != UnitKind.OpaqueSequence || state.Parameters.Length == 0)
@@ -263,7 +269,6 @@ public static class UnitTable
         return RangedOver(bottom);
     }
 
-    // Whether a body for each mix of range forms and dropped Skips would pass the bound.
     internal static bool OverBound(RootKind root, IReadOnlyList<OperatorKind> operators)
     {
         var most = 1;

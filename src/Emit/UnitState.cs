@@ -74,7 +74,6 @@ public sealed class UnitState
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    // Enumerable.Append, Prepend and Concat wrap whatever class they get, unless it is their own.
     internal UnitEdge? Edge(OperatorKind op) => op == OperatorKind.TakeRange
         ? FromTheStart()
         : _rule.Next(this, op) ?? (Wrappable ? Wrapped(op) : null);

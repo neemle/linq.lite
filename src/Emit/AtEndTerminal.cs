@@ -38,10 +38,11 @@ internal static class AtEndTerminal
         Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
         var item = NodeFactory.Index(Cs.Id(ChainShape.ItemsName), position);
-        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, item) };
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(answer(Cs.Id(value)));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, item);
         var held = shape.Plan.Stages.Length == 0 ? CsOperator.GreaterThan : CsOperator.NotEqual;
-        return Cs.If(Cs.Binary(held, length, Cs.Literal(0)), Cs.Body([.. body]));
+        return Cs.If(Cs.Binary(held, length, Cs.Literal(0)), Cs.Body(ReadOnce.Into(read, body)));
     }
 }

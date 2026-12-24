@@ -25,7 +25,6 @@ internal static class CollectionLinks
                 .Select(link => (int?)link)
                 .FirstOrDefault();
 
-    // A generic site walks a part behind another one through a carrier, which another collection has no cursor for.
     public static int? OpenPart(ChainPlan plan)
     {
         var parts = plan.TypeParameters.Length > 0 && plan.Collection is not null ? ChainParts.Of(plan).ToList() : [];

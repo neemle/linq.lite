@@ -55,11 +55,14 @@ public sealed class CarriedAllocationTests
 
         Assert.NotEmpty(classic);
         Assert.Equal(classic.Select(row => row.Label), generated.Select(row => row.Label));
+        // The whole list is the message: a collection assertion cuts a row before its bytes.
         var over = classic.Zip(generated)
-            .Where(pair => pair.Second.Steady > pair.First.Steady
-                || pair.Second.First > pair.First.First + FirstCallAllowance)
-            .Select(pair => pair.ToString());
-        Assert.Empty(over);
+            .Select((pair, at) => (Classic: pair.First, Generated: pair.Second, At: at))
+            .Where(row => row.Generated.Steady > row.Classic.Steady
+                || row.Generated.First > row.Classic.First + FirstCallAllowance)
+            .Select(row => $"row {row.At} of {classic.Count}: System.Linq {row.Classic}, generated {row.Generated}")
+            .ToList();
+        Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
     }
 
     private static List<(string Label, long First, long Steady)> Read(HarnessResult result)

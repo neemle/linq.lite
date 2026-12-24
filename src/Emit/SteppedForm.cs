@@ -199,7 +199,7 @@ internal static class SteppedForm
         }
 
         yield return Cs.Statement(Cs.Assign(chain.Member(Ended), Cs.Literal(true)));
-        yield return Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
+        yield return Nothing.Answered(Element(shape));
     }
 
     private static CsStatement[] Walked(ChainShape shape)

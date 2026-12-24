@@ -49,7 +49,6 @@ internal static class SkipTakeTerminal
         && Answers.ContainsKey(shape.Emission!.Value)
         && Sums(shape.Plan, shape.Groups[^1].Links);
 
-    // Whether a body of the chain may nest: its nearest bound is read from the counts, link by link.
     public static bool MayNest(ChainShape shape) => Positioned.Contains(shape.Plan.Terminal.Kind)
         && (shape.Upstream is not null || shape.Plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator)))
         && PartitionGroup.Of(shape.Plan) is { Count: > 0 } groups
@@ -59,8 +58,12 @@ internal static class SkipTakeTerminal
         links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip) + plan.Terminal.Arguments.Length
             > SummedInOneNesting;
 
-    private static bool OverSequence(ChainShape shape) =>
-        shape.State?.SkipTake?.Source?.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
+    private static bool OverSequence(ChainShape shape) => shape.State?.SkipTake?.Source?.Kind switch
+    {
+        UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence => true,
+        UnitKind.CollectionRoot => shape.Plan.Opening is null,
+        _ => false,
+    };
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
@@ -120,8 +123,7 @@ internal static class SkipTakeTerminal
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(
-            Target, OverSequence(shape) ? NodeFactory.Unsigned(position) : Arithmetic.Narrowed(position));
+        var target = Cs.Var(Target, Arithmetic.Converted(OverSequence(shape) ? "uint" : "int", position));
         var found = MapsAfterTheDispose(shape)
             ? KeptScan(shape, exit)
             : ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);

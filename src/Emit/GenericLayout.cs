@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
@@ -21,23 +22,7 @@ internal static class GenericLayout
 
     private static ChainShape Laid(ChainPlan plan, ChainShape? upstream, bool pulled)
     {
-        var signatures = new List<string> { Parameter(0) };
-        var stages = new List<Stage>();
-        var selects = 0;
-        var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
-            .LastOrDefault(pair => OperatorTraits.Maps(pair.stage.Operator), (null!, -1)).index;
-        foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
-        {
-            var input = signatures[^1];
-            var isSelect = OperatorTraits.Maps(stage.Operator);
-            var output = isSelect ? Parameter(++selects) : input;
-            var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
-            var element = counted ? Int : output;
-            signatures.Add(output);
-            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
-            stages.Add(stage with { ArgumentType = argument, ResultElementType = element, Consumed = null });
-        }
-
+        var (signatures, positions, stages) = Placed(plan, upstream is null && !pulled && Reuses(plan));
         var positional = plan with
         {
             ElementType = Parameter(0),
@@ -46,7 +31,59 @@ internal static class GenericLayout
             TypeParameters = [.. signatures.Distinct().Select(name => new TypeParameter(name))],
         };
         var first = stages.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
-        return Formed(plan, new PartSpec(positional, signatures, first, upstream, pulled));
+        var shape = Formed(plan, new PartSpec(positional, signatures, first, upstream, pulled));
+        return positions.SequenceEqual(signatures) ? shape : shape.LinkedBy(positions);
+    }
+
+    private static (List<string> Signatures, List<string> Positions, List<Stage> Stages) Placed(
+        ChainPlan plan,
+        bool reuses)
+    {
+        var signatures = new List<string> { Parameter(0) };
+        var positions = new List<string> { Parameter(0) };
+        var named = new Dictionary<CsType, string> { [TypeText.RunTimeType(plan.ElementType)] = Parameter(0) };
+        var stages = new List<Stage>();
+        var selects = 0;
+        var lastSelect = plan.Stages.Select((stage, index) => (stage, index))
+            .LastOrDefault(pair => OperatorTraits.Maps(pair.stage.Operator), (null!, -1)).index;
+        foreach (var (stage, index) in plan.Stages.Select((stage, index) => (stage, index)))
+        {
+            var input = signatures[^1];
+            var isSelect = OperatorTraits.Maps(stage.Operator);
+            positions.Add(isSelect ? Parameter(++selects) : positions[^1]);
+            var output = isSelect ? Output(signatures, named, stage.ResultElementType, reuses) : input;
+            var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
+            var element = counted ? Int : output;
+            signatures.Add(output);
+            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
+            stages.Add(stage with { ArgumentType = argument, ResultElementType = element, Consumed = null });
+        }
+
+        return (signatures, positions, stages);
+    }
+
+    private static bool Reuses(ChainPlan plan) =>
+        plan.Stages.Length > Emitter.ShortChain && !NamesTheCarrier(plan);
+
+    private static string Output(
+        List<string> signatures,
+        Dictionary<CsType, string> named,
+        string element,
+        bool reuses)
+    {
+        var type = TypeText.RunTimeType(element);
+        var parameter = Parameter(signatures.Distinct().Count());
+        if (reuses && parameter != Parameter(1) && named.TryGetValue(type, out var kept))
+        {
+            return kept;
+        }
+
+        if (!named.ContainsKey(type))
+        {
+            named.Add(type, parameter);
+        }
+
+        return parameter;
     }
 
     private static ChainShape Formed(ChainPlan plan, PartSpec part)
@@ -189,13 +226,13 @@ internal static class GenericLayout
         {
             var stage = held[level - 1];
             var isSelect = OperatorTraits.Maps(plan.Stages[stage].Operator);
-            var selects = plan.Stages.Take(stage + 1).Count(item => OperatorTraits.Maps(item.Operator));
+            var reused = part.Signatures.Take(stage + 1).Contains(part.Signatures[stage + 1]);
             var last = level == held.Length;
             next = new ChainShape(plan, fold, part.Upstream)
             {
-                ClassName = isSelect ? "Carrier" : "Held" + stage,
-                Parameters = [.. Enumerable.Range(0, selects + 1).Select(Parameter)],
-                Implemented = [Parameter(selects)],
+                ClassName = !isSelect ? "Held" + stage : reused ? "Carrier" + stage : "Carrier",
+                Parameters = [.. part.Signatures.Take(stage + 2).Distinct()],
+                Implemented = [part.Signatures[stage + 1]],
                 Signatures = part.Signatures,
                 Prefix = part.Prefix,
                 Pulled = part.Pulled,

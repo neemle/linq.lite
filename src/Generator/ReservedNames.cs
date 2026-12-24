@@ -22,7 +22,8 @@ internal static class ReservedNames
         Known.GetValue(compilation, key => new StrongBox<bool>(Find(key, cancellationToken))).Value;
 
     private static bool Find(Compilation compilation, CancellationToken cancellationToken) =>
-        Scopes(compilation).Any(scope => scope.GetTypeMembers(Var, 0).Length > 0)
+        Scopes(compilation).Any(scope => scope.GetTypeMembers(Var, 0).Length > 0
+            || scope.GetTypeMembers(FrameworkNames.NativeInteger, 0).Length > 0)
         || Scopes(compilation).Zip(Parts).Any(pair => pair.First.GetTypeMembers(pair.Second, 0).Length > 0)
         || compilation.SyntaxTrees.Any(tree => HidesARootName(compilation, tree, cancellationToken))
         || Scopes(compilation).Skip(Parts.Length).Any(scope => HidesAnImport(compilation, scope))

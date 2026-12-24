@@ -54,18 +54,18 @@ internal static class EmptyArray
         return
         [
             .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
-            raises ? Failures.OverAnEmptyArray(shape) : Cs.Return(Answer(shape)),
+            raises ? Failures.OverAnEmptyArray(shape) : Answer(shape),
         ];
     }
 
-    private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    private static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
-        ResultForm.Array => shape.Plan.Terminal.Viewed
+        ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
             ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()
-            : Result(shape, shape.TerminalIndex - 1),
-        ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
-        ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
-        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
-        _ => Cs.Literal(0),
+            : Result(shape, shape.TerminalIndex - 1)),
+        ResultForm.List => Cs.Return(NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType))),
+        ResultForm.Bool => Cs.Return(Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate)),
+        ResultForm.ElementOrDefault => Nothing.Answered(shape.Signature),
+        _ => Cs.Return(Cs.Literal(0)),
     };
 }

@@ -72,7 +72,7 @@ internal static class ListBuilderType
             .Field(Cs.Type("int"), ListBuilderNames.Used).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Full).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Count).Private().End();
-        type = ListBuilderMembers.Create(type, item, span);
+        type = ListBuilderMembers.Constructor(type, span);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
         type = finish(type, item);

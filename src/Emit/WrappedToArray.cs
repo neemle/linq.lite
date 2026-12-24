@@ -10,6 +10,7 @@ internal static class WrappedToArray
 {
     private const string Whole = "whole";
     private const string Rest = "rest";
+    private const int GuardedCopyMajor = 11;
 
     public static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
     {
@@ -23,6 +24,7 @@ internal static class WrappedToArray
         CsStatement[] made =
         [
             .. counting,
+            .. PastTheEnd(shape),
             Cs.Var(Whole, whole),
             .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
             Cs.Var(WrappedToList.At, Cs.Literal(0)),
@@ -47,14 +49,36 @@ internal static class WrappedToArray
         var at = Arithmetic.Difference(array.Member("Length"), rest);
         return BufferedCollection.Over(
                 shape,
-                builder => segments.SelectMany(segment => WrappedToList.Walked(shape, segment, builder)),
+                builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)),
                 builder =>
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
+                    .. Shrunk(shape, last, array, at),
                     Cs.Statement(operand.Member("CopyTo").Call(array, at)),
                     .. exit.Answer(array),
                 ])
             .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
+    }
+
+    private static CsStatement[] PastTheEnd(ChainShape shape) =>
+        !shape.Compact
+        && shape.Plan.Terminal.LinqMajor < GuardedCopyMajor
+        && shape.State is { Kind: UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 } copied
+        && copied.Source!.Kind == UnitKind.IListSkipTake
+            ? [WindowCopy.PastTheEnd(shape)]
+            : [];
+
+    private static IEnumerable<CsStatement> Shrunk(ChainShape shape, int link, CsExpression array, CsExpression at)
+    {
+        if (shape.Plan.Stages[link].OperandRoot != RootKind.List)
+        {
+            yield break;
+        }
+
+        var rest = Cs.Id(Rest);
+        var shorter = Cs.Binary(CsOperator.NotEqual, WrappedTerminal.OperandLength(shape, link), rest);
+        var cleared = ListBuilderNames.System("Array").Member("Clear").Call(array, at, rest);
+        yield return Cs.If(shorter, Cs.Body(Cs.Statement(cleared)));
     }
 
     public static bool CountsFirst(ChainShape shape) =>

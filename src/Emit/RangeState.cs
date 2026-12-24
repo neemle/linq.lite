@@ -68,7 +68,6 @@ internal static class RangeState
         yield return Set(fields.Ended, Cs.Literal(false));
     }
 
-    // One Take or Skip of a link: a Skip that is past what a Take left ends the chain where System.Linq ends it.
     private static CsStatement Applied(
         ChainShape shape,
         ChainShape owner,
@@ -98,7 +97,6 @@ internal static class RangeState
     private static CsStatement Set(CsExpression field, CsExpression value) =>
         Cs.Statement(Cs.Assign(field, value));
 
-    // Lower and Upper are the window's int bounds; a group behind a filter has long bounds alone.
     private sealed record Fields(
         CsExpression Lower,
         CsExpression Upper,

@@ -49,10 +49,6 @@ internal static class StandDown
                 Cs.Arg(Cs.Literal(Switch))))
             .Internal().Static().Get().Initialize(Read()).End();
 
-    public static bool TestsTheSource(ChainShape shape, int stage) =>
-        stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
-
-    // What a link does first while the switch is on: nothing where it takes the source as it does while it is off.
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage)
     {
         if (!shape.SizeOptimised.Mirrored)
@@ -68,7 +64,13 @@ internal static class StandDown
     public static CsStatement Opening(string method, string element) =>
         Cs.If(On, Cs.Body(Cs.Return(Call(method, [element], [Cs.Id("source")]))));
 
+    public static CsExpression Opened(string method, string element, CsExpression source) =>
+        Call(method, [element], [source]);
+
     public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Returned(shape)));
+
+    public static bool TestsTheSource(ChainShape shape, int stage) =>
+        stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
 
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
         Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
@@ -81,11 +83,10 @@ internal static class StandDown
         return Call(OperatorTraits.Method(op), types, [source, argument]);
     }
 
-    // The same for a terminal; its call takes the compact shape and the carrier the source is.
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,
         CsType carrier,
-        Func<ChainShape, CsExpression, CsExpression> call)
+        Func<ChainShape, CsExpression, CsStatement[]> call)
     {
         var mode = shape.SizeOptimised;
         if (!mode.Mirrored)

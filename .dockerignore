@@ -4,10 +4,12 @@
 !Directory.Packages.props
 !global.json
 !samples/Demo
+!samples/Stack
 !artifacts
 !tests/Oracle
+!tests/Startup
+!tests/Overlap
 !tools/Neemle.LinqLite.Tools
 **/bin
 **/obj
 tests/Oracle/Gen
-!tests/Startup

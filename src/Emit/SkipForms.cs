@@ -100,7 +100,6 @@ internal static class SkipForms
             return Set(step, place);
         }
 
-        // A later link set on the same way stands behind a later filter, so it wins.
         private static SkipEdge Set(SkipEdge edge, int earlier) =>
             edge.Place < 0 ? edge with { Place = earlier } : edge;
 
@@ -117,7 +116,6 @@ internal static class SkipForms
                 return path with { State = state };
             }
 
-            // A range from the end stands in no window behind it; without a count it is in no window at all.
             var form = shape.Form(link);
             if (form is RangeForm.KeepsLast or RangeForm.HoldsBack)
             {

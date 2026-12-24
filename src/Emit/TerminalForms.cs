@@ -127,7 +127,6 @@ public static class TerminalForms
 
     public static bool OwnFrame(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.OwnFrame);
 
-    // The loop itself throws, so System.Linq has its public method alone below the raise.
     public static bool Overflows(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Overflows);
 
     public static bool ThrowsFromItsLoop(TerminalKind kind) => OwnFrame(kind) || Overflows(kind);

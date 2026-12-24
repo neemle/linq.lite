@@ -34,7 +34,11 @@ internal static class SiteBuilder
         {
             if (!shape.IsGeneric)
             {
-                type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
+                type = SlotStripes.AddTo(
+                    type,
+                    shape.RootLevel.Carrier,
+                    site.ToString(),
+                    name => Shared(shape, site, name));
             }
 
             type = OpeningCall.AddTo(type, sites[site], site);
@@ -60,20 +64,20 @@ internal static class SiteBuilder
             type = type.Generic(parameter);
         }
 
-        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty, Wide(shape, site))
+        return SlotStripes.AddTo(type, shape.RootLevel.Carrier, string.Empty, name => Shared(shape, site, name))
             .End().Build().Types[0];
     }
 
-    private static CsExpression Wide(ChainShape shape, int site)
+    private static CsExpression Shared(ChainShape shape, int site, string name)
     {
         CsType[] arguments = [.. shape.Parameters.Select(Cs.TypeParameter), Cs.Type(TagName + site)];
         if (!shape.IsGeneric)
         {
-            return NodeFactory.GenericName(SlotStripes.Wide, arguments);
+            return NodeFactory.GenericName(name, arguments);
         }
 
-        var wide = Cs.Id(Emitter.InterceptorClassName).Member(SlotStripes.Wide);
-        return wide with { TypeArguments = new Values<CsType>(arguments) };
+        var shared = Cs.Id(Emitter.InterceptorClassName).Member(name);
+        return shared with { TypeArguments = new Values<CsType>(arguments) };
     }
 
     private static TypeBuilder<FileBuilder> AddStage(
@@ -130,7 +134,7 @@ internal static class SiteBuilder
 
         return
         [
-            CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
+            CarrierGiven(shape.SourceName(stage), type, name, Cs.Return(shared(Cs.Id(name)))),
             .. Uncarried(shape, stage, argument),
         ];
     }
@@ -161,7 +165,7 @@ internal static class SiteBuilder
         var guard = Mode(shape, site);
         if (!TerminalBuilder.TakesCarrier(shape))
         {
-            return method.Body([.. guard, Cs.Return(TerminalCall(shape, site, Cs.Id("source")))]).End();
+            return method.Body([.. guard, .. TerminalCall(shape, site, Cs.Id("source"))]).End();
         }
 
         var link = Cs.Id(TerminalBuilder.Link);
@@ -183,23 +187,23 @@ internal static class SiteBuilder
         .. StandDown.Terminal(shape, shape.Carrier, (compact, carrier) => TerminalCall(compact, site, carrier)),
     ];
 
-    public static CsStatement CarrierGiven(string source, CsType carrier, string name, CsExpression call)
+    public static CsStatement CarrierGiven(string source, CsType carrier, string name, params CsStatement[] answer)
     {
         var test = NodeFactory.Is(Cs.Id(source), Cs.DeclarationPattern(carrier, name));
-        return Cs.If(test, Cs.Body(Cs.Return(call)));
+        return Cs.If(test, Cs.Body(answer));
     }
 
-    private static CsExpression TerminalCall(ChainShape shape, int site, CsExpression input)
+    private static CsStatement[] TerminalCall(ChainShape shape, int site, CsExpression input)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
         CsExpression[] passed = [input, .. arguments, Slot(shape, site, SlotStripes.Put)];
-        var first = Tagged(shape, 0).Call(passed);
+        var first = Cs.Return(Tagged(shape, 0).Call(passed));
         if (site == 0)
         {
-            return first;
+            return [first];
         }
 
-        return NodeFactory.Conditional(NodeFactory.DynamicCode(), Tagged(shape, site).Call(passed), first);
+        return [Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Tagged(shape, site).Call(passed)))), first];
     }
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(

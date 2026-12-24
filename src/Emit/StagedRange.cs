@@ -48,7 +48,6 @@ internal static class StagedRange
         return [Cs.If(fromEnd, Cs.Body([.. Chosen(shape, answered)]), Cs.Block([.. started]))];
     }
 
-    // A compiler iterator grows a list one Add at a time: the chain ends with an index form or a range from the end.
     private static IEnumerable<CsStatement> Chosen(
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
@@ -92,7 +91,6 @@ internal static class StagedRange
             _ => Numbered(shape) ? Counted(shape) : answered(shape),
         };
 
-    // The terminals that ask for an element by its number: System.Linq runs the maps behind a count for that one alone.
     private static bool Numbered(ChainShape shape) => shape.Plan.Terminal.Kind
         is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault
         or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
@@ -103,7 +101,6 @@ internal static class StagedRange
     private static IEnumerable<int> Partitions(ChainShape shape) =>
         Enumerable.Range(0, shape.Stages).Where(shape.Counted);
 
-    // Where the root's window ends at the latest: the first link that takes elements out or numbers them.
     private static int FirstBarrier(ChainShape shape) => Enumerable.Range(0, shape.Stages)
         .Where(stage => Bars(shape, stage))
         .DefaultIfEmpty(shape.Stages)
@@ -161,7 +158,6 @@ internal static class StagedRange
         }
     }
 
-    // A flag no statement reads is neither declared nor set: the generated code raises no compiler warning.
     private static bool Read(ChainShape shape, string name) => name switch
     {
         Barred => Windowed(shape),
@@ -174,20 +170,17 @@ internal static class StagedRange
     private static IEnumerable<CsStatement> Marked(ChainShape shape, params (string Flag, bool Value)[] marks) =>
         marks.Where(mark => Read(shape, mark.Flag)).Select(mark => Set(mark.Flag, mark.Value));
 
-    // A link that takes elements out or numbers them: the maps in front of it run for every element it is given.
     private static IEnumerable<CsStatement> Placed(ChainShape shape, int link) =>
         [
             .. Read(shape, Place) ? [Set(Place, link)] : Array.Empty<CsStatement>(),
             .. Numbered(shape) ? [Set(Final, -1)] : Array.Empty<CsStatement>(),
         ];
 
-    // A count that stands behind it: an element asked by number passes it in one step, the last one by the walk.
     private static IEnumerable<CsStatement> Stood(ChainShape shape, int link) =>
         Numbered(shape) ? [Set(Final, link)]
         : Read(shape, Place) ? [Set(Place, link)]
         : [];
 
-    // Forwards: the window of the root, the kind of each range and the link at which each later window stands.
     private static IEnumerable<CsStatement> Walked(ChainShape start, ChainShape shape, int stage)
     {
         if (Bars(shape, stage))
@@ -244,7 +237,6 @@ internal static class StagedRange
             Cs.Block(Narrowed(OperatorKind.Take, "End"), Narrowed(OperatorKind.Skip, "Start")));
     }
 
-    // Behind a barrier a range from the end is a ring of its own; from the start it is a Take, so it is always live.
     private static CsStatement Ranged(ChainShape shape, int range)
     {
         var fromStart = Cs.Id(shape.Local(range)).Member("Start").Member("IsFromEnd");
@@ -283,7 +275,6 @@ internal static class StagedRange
         ];
     }
 
-    // Backwards: the counts behind an anchor compose into one skip and one take that stand at it.
     private static IEnumerable<CsStatement> Composed(ChainShape shape)
     {
         yield return Cs.Var(Ahead, Cs.Literal(0L));
@@ -462,7 +453,6 @@ internal static class StagedRange
     private static CsExpression Slot(ChainShape shape, int range) =>
         RangeRingType.SlotOf(shape.Element(range), range);
 
-    // One element of the source in phase 0, or of the ring the phase names; a phase that ends passes to the next.
     private static IEnumerable<CsStatement> Pulling(ChainShape shape, bool windowed)
     {
         foreach (var range in shape.RangeLinks)
@@ -583,7 +573,6 @@ internal static class StagedRange
         }
     }
 
-    // The maps behind the last link that takes elements out or numbers them, and the end of the chain.
     private static List<int> Cuts(ChainShape shape)
     {
         var after = Enumerable.Range(0, shape.Stages).Where(stage => Bars(shape, stage)).DefaultIfEmpty(-1).Last();
@@ -595,7 +584,6 @@ internal static class StagedRange
         ];
     }
 
-    // The count behind the last barrier is added to the number, so the walk ends at the element and maps it alone.
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
         var cuts = Cuts(shape);
@@ -646,7 +634,6 @@ internal static class StagedRange
         }
     }
 
-    // The number is asked of what the count lets through; the skipped ones pass the count as the walk goes by them.
     private static CsStatement[] Joined(int link)
     {
         var pending = Cs.Id(Pending + link);

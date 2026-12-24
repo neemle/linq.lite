@@ -45,6 +45,11 @@ public sealed class ConsumerNameTests
 
     [Theory]
     [InlineData("global using Neemle = System.Text;", "")]
+    [InlineData("global using nint = System.Int64;", "")]
+    [InlineData("global using Lent;", "namespace Lent { class nint { } }")]
+    [InlineData("", "class nint { }")]
+    [InlineData("", "namespace Neemle { class nint { } }")]
+    [InlineData("", "namespace Neemle { class var { } }")]
     [InlineData("", "namespace Neemle { class LinqLite { } }")]
     [InlineData("", "namespace Neemle.LinqLite { class Generated { } }")]
     public void EveryFormOfAReservedNameRefusesTheChain(string header, string footer)
@@ -85,7 +90,7 @@ public sealed class ConsumerNameTests
     }
 
     [Theory]
-    [InlineData("namespace Elsewhere { class var { } class Neemle { } }")]
+    [InlineData("namespace Elsewhere { class var { } class Neemle { } class nint { } }")]
     [InlineData("class var<T> { }\nclass Neemle<T> { }\nnamespace Neemle { class Other { } }")]
     public void ANameThatNoGeneratedFileSeesLeavesTheChainIntercepted(string footer)
     {

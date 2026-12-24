@@ -65,7 +65,7 @@ internal sealed record SteppedCursor(
         var more = Cs.Binary(
             CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(items.Member("Length")));
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, Arithmetic.Taken(position)));
-        return [Cs.While(FusedLoop.Limited(left, more), Cs.Body([read, .. body]))];
+        return [Cs.While(FusedLoop.Limited(left, more), Cs.Body(ReadOnce.Into(read, body)))];
     }
 
     private static TypeBuilder<FileBuilder> Enumerated(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -124,7 +124,8 @@ internal sealed record SteppedCursor(
         return
         [
             Cs.If(Cs.Unary(CsOperator.Not, walking), taken),
-            Cs.While(FusedLoop.Limited(left, position.Member("MoveNext").Call()), Cs.Body([read, .. body])),
+            Cs.While(
+                FusedLoop.Limited(left, position.Member("MoveNext").Call()), Cs.Body(ReadOnce.Into(read, body))),
         ];
     }
 }

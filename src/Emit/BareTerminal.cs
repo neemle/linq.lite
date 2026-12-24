@@ -69,6 +69,7 @@ internal static class BareTerminal
         ArgumentChecks.Rejected(Source),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
+        .. Handback.Bare(shape),
         .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),
     ];
 }

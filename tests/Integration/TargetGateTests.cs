@@ -19,7 +19,7 @@ public sealed class TargetGateTests
 
     private static readonly string LongChain =
         ChainPrograms.Wrap(ChainPrograms.Array(3), "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
-            + string.Concat(Enumerable.Repeat(".Select(x => x)", ChainLimit.CallsBeforeTheLast + 1))
+            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", ChainLimit.CallsBeforeTheLast + 1))
             + ".Count());");
 
     private static readonly CSharpCompilationOptions Off = new(OutputKind.ConsoleApplication);
