@@ -81,7 +81,10 @@ public sealed class WrapperOracleTests
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.First", "ConcatList.First"], shapes.Select(shape => shape.Label).Order());
+        // First() and First(predicate) are both reported as First, and only the label tells them apart.
+        string[] labels =
+            ["ConcatArray.First", "ConcatArray.FirstPredicate", "ConcatList.First", "ConcatList.FirstPredicate"];
+        Assert.Equal(labels, shapes.Select(shape => shape.Label).Order(StringComparer.Ordinal));
     }
 
     [Fact]
