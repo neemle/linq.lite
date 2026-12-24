@@ -7,8 +7,19 @@ internal static class ShapeKey
     public static string Of(ChainPlan plan)
     {
         var key = new StringBuilder();
-        Line(key, plan.Root.ToString());
+        Line(key, plan.ThroughSequence ? "Sequence" : plan.Root.ToString());
         Line(key, Canonical(plan.ElementType));
+        if (plan.Collection is { } collection)
+        {
+            Line(key, Canonical(collection.Key(plan.ElementType)));
+        }
+
+        if (plan.Opening is { } opening)
+        {
+            Line(key, string.Join("|", opening.Method, Canonical(opening.Cell), opening.Filters, opening.Converts,
+                opening.Shared));
+        }
+
         Line(key, plan.TypeParameters.Length.ToString());
         foreach (var parameter in plan.TypeParameters)
         {
@@ -21,6 +32,13 @@ internal static class ShapeKey
             Line(key, stage.Operator.ToString());
             Line(key, Canonical(stage.ArgumentType));
             Line(key, Canonical(stage.ResultElementType));
+            if (stage.OperandRoot is { } operand && RootTraits.Generated(operand))
+            {
+                Line(key, operand.ToString());
+            }
+
+            Reads(key, stage.Consumed);
+            Line(key, stage.OperandShape.ToString());
         }
 
         Line(key, plan.Terminal.Kind.ToString());
@@ -32,7 +50,16 @@ internal static class ShapeKey
             Line(key, Canonical(argument.TypeText));
         }
 
+        Reads(key, TerminalForms.SpellsSource(plan.Terminal.Kind) ? null : plan.Terminal.SourceElement);
         return key.ToString();
+    }
+
+    private static void Reads(StringBuilder key, string? consumed)
+    {
+        if (consumed is not null)
+        {
+            Line(key, "reads " + Canonical(consumed));
+        }
     }
 
     private static string Canonical(string type)

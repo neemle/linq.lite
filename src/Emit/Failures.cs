@@ -20,11 +20,11 @@ internal static class Failures
 
     private const string Read = "Read";
 
+    private const string NullName = "IsNull";
+
     private const string Switch = "System.Resources.UseSystemResourceKeys";
 
     private const string OverEmptyArray = "OverEmptyArray";
-
-    private const string Named = "named";
 
     private const string Description = "description";
 
@@ -80,7 +80,7 @@ internal static class Failures
 
         if (missing && RaisesOverEmptyArray(shape))
         {
-            type = EmptyArrayFactory(type, MissingName(shape));
+            type = EmptyArrayFactory(type, shape, MissingName(shape));
         }
 
         if (second)
@@ -88,11 +88,28 @@ internal static class Failures
             type = Factory(type, shape, SecondName(shape));
         }
 
+        if (TerminalForms.TestsNulls(kind))
+        {
+            type = NullTest(type);
+        }
+
         yield return type.End().Build().Types[0];
     }
 
+    public static CsExpression IsNull(CsType type, CsExpression value) =>
+        NodeFactory.Generic(ClassName, NullName, type).Call(value);
+
+    private static TypeBuilder<FileBuilder> NullTest(TypeBuilder<FileBuilder> type) =>
+        type.Method(Cs.Type("bool"), NullName).Public().Static().Generic("TValue")
+            .Attribute(SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization"))
+            .Parameter(Cs.TypeParameter("TValue"), "value")
+            .Body(Cs.Return(Cs.Binary(CsOperator.Equal, Cs.Id("value"), Cs.Literal(null)))).End();
+
     internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());
+
+    internal static bool Throws(TerminalKind kind) =>
+        TerminalForms.Raises(kind) || TerminalForms.Only(kind) || kind == TerminalKind.ElementAt;
 
     internal static bool IsIndexed(TerminalKind kind) => TerminalForms.Argument(kind) == TerminalArgumentForm.Index;
 
@@ -130,8 +147,10 @@ internal static class Failures
             .Body([.. reading]).End();
     }
 
-    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
-        Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name));
+    private static TypeBuilder<FileBuilder> EmptyArrayFactory(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape.Plan.Terminal.LinqMajor));
 
     private static IEnumerable<CsStatement> Chosen(string name) =>
     [
@@ -139,20 +158,19 @@ internal static class Failures
         Cs.Return(Written(name, ResourceKeys())),
     ];
 
-    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name)
+    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name, int compiled)
     {
         var (first, key, text) = SpanTexts[name];
-        var named = Cs.Id(Named);
         yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
-        yield return Cs.Local(Cs.Type("bool"), Named, ResourceKeys());
+        var resource = Cs.Literal(compiled >= first ? key : name);
+        yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(resource)));
         foreach (var statement in MajorOfTheRuntime())
         {
             yield return statement;
         }
 
         var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
-        var span = NodeFactory.Conditional(named, Cs.Literal(key), Cs.Literal(text));
-        yield return Cs.Return(NodeFactory.Conditional(reached, span, Written(name, named)));
+        yield return Cs.Return(NodeFactory.Conditional(reached, Cs.Literal(text), Cs.Literal(Texts[name])));
     }
 
     private static IEnumerable<CsStatement> MajorOfTheRuntime()
@@ -165,11 +183,11 @@ internal static class Failures
             Cs.Type("string"), Description, NodeFactory.TypeReference(runtime).Member("FrameworkDescription"));
         yield return Cs.Local(Cs.Type("int"), Major, Cs.Literal(0));
         var space = description.Member("IndexOf").Call(Cs.Literal(' '));
-        var start = Cs.Binary(CsOperator.Add, space, Cs.Literal(1));
-        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
-        var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
-        var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
-        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
+        var start = Arithmetic.Sum(space, Cs.Literal(1));
+        var step = new Values<CsExpression>([Arithmetic.Next(at)]);
+        var shifted = Arithmetic.Product(major, Cs.Literal(10));
+        var digit = Arithmetic.Difference(NodeFactory.Index(description, at), Cs.Literal('0'));
+        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Arithmetic.Sum(shifted, digit))));
         yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
     }
 

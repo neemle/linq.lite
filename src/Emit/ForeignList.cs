@@ -1,0 +1,195 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// System.Linq reads a List<T> subclass or an empty array operand of Concat otherwise: such a chain leaves here.
+internal static class ForeignList
+{
+    private const string Enumerable = "global::System.Linq.Enumerable";
+
+    private const string Collection = "global::System.Collections.Generic.ICollection";
+
+    private const string Counted = "count";
+
+    private const string Indexed = "global::System.Collections.Generic.IList";
+
+    private const int CheckedCountMajor = 11;
+
+    public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
+    {
+        var source = Cs.Id(shape.SourceName(stage));
+        var other = Cs.Id(argument);
+        var tests = new List<CsExpression>();
+        if (shape.Plan.Root == RootKind.List)
+        {
+            tests.Add(Foreign(source, shape.Root));
+        }
+
+        if (shape.Plan.Stages[stage].OperandRoot == RootKind.List)
+        {
+            tests.Add(Foreign(other, shape.Delegate(stage)));
+        }
+
+        if (shape.IsSequence(stage) && !EmptyOperand.Walked(shape, stage))
+        {
+            tests.AddRange(EmptyOperands(shape, stage, source, other));
+        }
+
+        // A null first operand throws in System.Linq, which also takes the operand's carrier out of the way.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            tests.Add(Cs.Binary(CsOperator.Equal, source, Cs.Literal(null)));
+        }
+
+        if (tests.Count == 0)
+        {
+            yield break;
+        }
+
+        var passed = shape.IsSequence(stage)
+            ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
+            : new CsExpression[] { source, other };
+        var method = OperatorTraits.Method(shape.Plan.Stages[stage].Operator);
+        var handed = Counts(shape) ? source : Linq(method).Call(passed);
+        var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
+        yield return Cs.If(
+            foreign,
+            Cs.Body([.. OperandBuilder.Unwrapped(shape, stage, argument), Cs.Return(handed)]));
+    }
+
+    public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
+        ? Cs.Return(Cs.Id(shape.SourceName(stage)))
+        : StandDown.Returned(shape, stage);
+
+    private static IEnumerable<CsExpression> EmptyOperands(
+        ChainShape shape,
+        int stage,
+        CsExpression first,
+        CsExpression second)
+    {
+        if (shape.Plan.Root == RootKind.Array)
+        {
+            yield return Empty(first, shape.Root);
+        }
+        else if (shape.Plan.Collection is { IsOpen: true })
+        {
+            yield return ForeignOperand.Empty(shape, first, "bare");
+        }
+
+        if (shape.Plan.Stages[stage].OperandRoot == RootKind.Array)
+        {
+            yield return Empty(second, shape.Delegate(stage));
+        }
+        else if (shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
+        {
+            yield return ForeignOperand.Empty(shape, second);
+        }
+
+        // A generated operand that is no carrier is the empty array its call returned.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            yield return Cs.Binary(
+                CsOperator.AndAlso,
+                Cs.Binary(CsOperator.NotEqual, second, Cs.Literal(null)),
+                OperandBuilder.Absent(shape, stage, second));
+        }
+    }
+
+    public static CsStatement IndexedFirst(ChainShape shape)
+    {
+        var source = Cs.Id(shape.SourceName(0));
+        var foreign = shape.Plan.ThroughSequence
+            ? Cs.Binary(
+                CsOperator.NotEqual,
+                NodeFactory.As(Cs.Generic(Collection, shape.Element(0)), source),
+                Cs.Literal(null))
+            : Cs.Binary(CsOperator.NotEqual, source.Member("GetType").Call(), NodeFactory.TypeOf(shape.Root));
+        return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
+    }
+
+    public static CsExpression Uncarried(ChainShape shape, int stage) =>
+        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id(shape.SourceName(stage)))
+        : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
+        : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
+
+    private static CsExpression Indexable(ChainShape shape) => Cs.Binary(
+        CsOperator.NotEqual,
+        NodeFactory.As(Cs.Generic(Indexed, shape.Element(0)), Cs.Id(shape.SourceName(0))),
+        Cs.Literal(null));
+
+    public static CsExpression NotOf(CsType carrier, CsExpression source) =>
+        Cs.Binary(CsOperator.Equal, NodeFactory.As(carrier, source), Cs.Literal(null));
+
+    public static CsStatement[] Carried(
+        CsExpression source,
+        CsType carrier,
+        string name,
+        params CsStatement[] otherwise) =>
+    [
+        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, source)),
+        Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(otherwise)),
+    ];
+
+    public static CsStatement[] Terminal(ChainShape shape, CsExpression source)
+    {
+        var held = NodeFactory.NullForgiving(source);
+        if (Counts(shape))
+        {
+            return OneMore(shape, held);
+        }
+
+        return
+        [
+            Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
+                ? StandDown.Called(shape, held)
+                : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held)),
+        ];
+    }
+
+    private static CsStatement[] OneMore(ChainShape shape, CsExpression held)
+    {
+        var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
+        var count = Cs.Id(Counted);
+        var items = shape.Plan.Stages.Length;
+        var sum = Cs.Binary(CsOperator.Add, count, Cs.Literal(items));
+        var wrapped = NodeFactory.Conditional(
+            Wraps(count, items), NodeFactory.Unchecked(sum), NodeFactory.Checked(sum));
+        return
+        [
+            Cs.Var(Counted, NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count")),
+            Cs.Return(ChecksItemCounts(shape) ? NodeFactory.Checked(sum) : wrapped),
+        ];
+    }
+
+    private static CsExpression Wraps(CsExpression count, int items)
+    {
+        var major = NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("Version").Member("Major");
+        var fits = items == 1
+            ? Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(int.MaxValue))
+            : Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(int.MaxValue - items));
+        return Cs.Binary(
+            CsOperator.OrElse, fits, Cs.Binary(CsOperator.LessThan, major, Cs.Literal(CheckedCountMajor)));
+    }
+
+    public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
+
+    private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
+        && !shape.Plan.JoinsAWiderList
+        && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);
+
+    public static CsExpression Linq(string method) =>
+        NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);
+
+    private static CsExpression Empty(CsExpression value, CsType array) => Cs.Binary(
+        CsOperator.AndAlso,
+        Cs.Binary(CsOperator.NotEqual, value, Cs.Literal(null)),
+        Cs.Binary(CsOperator.Equal, NodeFactory.Cast(array, value).Member("Length"), Cs.Literal(0)));
+
+    private static CsExpression Foreign(CsExpression value, CsType exact) => Cs.Binary(
+        CsOperator.AndAlso,
+        Cs.Binary(CsOperator.NotEqual, value, Cs.Literal(null)),
+        Cs.Binary(CsOperator.NotEqual, value.Member("GetType").Call(), NodeFactory.TypeOf(exact)));
+}

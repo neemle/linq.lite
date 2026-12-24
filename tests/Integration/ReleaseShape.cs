@@ -20,11 +20,16 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
 
     public int Links => Operators.Length;
 
-    public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal;
+    public bool Windowed => Operators.Any(Counted);
+
+    public bool Adds => Operators.Any(letter => letter is 'A' or 'P' or 'C' or 'L');
+
+    public string Batch => (Generic ? "generic." : "closed.") + (OverList ? "list." : "array.") + Terminal
+        + (ReleaseShapes.HoldsAnIndex(Operators) ? "." + Operators[0] : string.Empty);
 
     public string Name => Batch + "." + Operators;
 
-    public string Element(int link) => Generic && !Operators[..link].Contains('S') ? "E" : "int";
+    public string Element(int link) => Generic && !ReleaseShapes.Maps(Operators[..link]) ? "E" : "int";
 
     public string Declaration(int index) =>
         "static class S" + index + "\n{\n" + Run + Go + "}\n";
@@ -92,7 +97,7 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
     private string Parameter(int link) => ", " + DelegateType(link, Element(link)) + " d" + link;
 
     private string Chain =>
-        string.Concat(Enumerable.Range(0, Links).Select(link => "." + OperatorName(link) + "(d" + link + ")"))
+        string.Concat(Enumerable.Range(0, Links).Select(Link))
         + "." + Method + "(" + (Takes ? "dT" : Folds ? Folding : Argument) + ")";
 
     private string Folding => (Seeds ? "100, " : string.Empty) + "dT" + (Selects ? ", dR" : string.Empty);
@@ -104,10 +109,34 @@ internal sealed record ReleaseShape(string Operators, string Terminal, bool Over
         _ => string.Empty,
     };
 
-    private string OperatorName(int link) => Operators[link] == 'W' ? "Where" : "Select";
+    private static bool Counted(char letter) => letter is 'K' or 'T';
 
-    private string DelegateType(int link, string element) =>
-        "Func<" + element + ", " + (Operators[link] == 'W' ? "bool" : "int") + ">";
+    // A count, an item and the one element of an array (C) or list (L) operand are int arguments, not delegates.
+    private static bool Valued(char letter) => Counted(letter) || letter is 'A' or 'P' or 'C' or 'L';
+
+    // A count or an item is written as a call, so that it is evaluated, and can throw, at its own link.
+    private string Link(int link) => "." + OperatorName(link) + "(" + Operators[link] switch
+    {
+        'C' => "new[] { d" + link + "() }",
+        'L' => "new List<int> { d" + link + "() }",
+        _ => "d" + link + (Valued(Operators[link]) ? "()" : string.Empty),
+    } + ")";
+
+    private string OperatorName(int link) => Operators[link] switch
+    {
+        'W' or 'X' => "Where",
+        'S' or 'Y' => "Select",
+        'K' => "Skip",
+        'A' => "Append",
+        'P' => "Prepend",
+        'C' or 'L' => "Concat",
+        _ => "Take",
+    };
+
+    private string DelegateType(int link, string element) => Valued(Operators[link])
+        ? "Func<int>"
+        : "Func<" + element + (Operators[link] is 'X' or 'Y' ? ", int" : string.Empty) + ", "
+            + (Operators[link] is 'W' or 'X' ? "bool" : "int") + ">";
 
     private static string Flag(bool value) => value ? "true" : "false";
 }

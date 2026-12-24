@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -6,42 +8,69 @@ namespace LinqLite.Emit;
 
 internal static class ElementAtTerminal
 {
-    public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
-
-    public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
-
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit) =>
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
         shape.Emission is TerminalEmission.ElementAtIndexed or TerminalEmission.ElementAtOrDefaultIndexed
             ? Indexed(shape, exit)
             : Counted(shape, exit);
 
-    private static IEnumerable<CsStatement> Indexed(ChainShape shape, LastExit exit)
+    // The int the bodies read: the argument, or what a System.Index argument comes to.
+    public static string IndexName(ChainShape shape) => TerminalForms.CountsFromEnd(shape.Plan.Terminal)
+        ? IndexValueTerminal.Wanted
+        : shape.Plan.Terminal.Arguments[0].Name;
+
+    public static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));
-        var inside = Cs.Binary(CsOperator.LessThan, index, items.Member(shape.LengthMember));
-        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, index)) };
+        var length = items.Member(shape.LengthMember);
+        var held = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length));
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(value)));
-        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, positive, inside), Cs.Body([.. body]));
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, index));
+        yield return Cs.If(held, Cs.Body(ReadOnce.Into(read, body)));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape, LastExit exit)
+    // The scan to the element a counter names: the filters count it down and the maps run on the hit alone.
+    public static IEnumerable<CsStatement> Scan(
+        ChainShape shape,
+        CsExpression index,
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        int? mapped = null) => Scan(shape, shape.Cut, index, answer, mapped);
+
+    public static IEnumerable<CsStatement> Scan(
+        ChainShape shape,
+        int cut,
+        CsExpression index,
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        int? mapped = null)
+    {
+        var open = OpenCut.Applies(shape);
+        var scan = SegmentWalk.Over(shape, cut, false, current =>
+        {
+            var hit = new List<CsStatement>();
+            var value = open
+                ? OpenCut.OnTheAnswer(shape, current, hit)
+                : FusedLoop.Between(shape, cut..(mapped ?? shape.Stages), current, false, hit);
+            hit.AddRange(answer(Cs.Id(value)));
+            return
+            [
+                .. open ? OpenCut.Declared(shape).Concat(OpenCut.InTheScan(shape, current)) : [],
+                Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])),
+                Cs.Statement(Arithmetic.Previous(index)),
+            ];
+        });
+        return open ? OpenCut.Tests(shape).Concat(scan) : scan;
+    }
+
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(IndexName(shape));
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
-        var hit = new List<CsStatement>();
-        var value = FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
-        hit.AddRange(exit.Answer(Cs.Id(value)));
-        body.Add(Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])));
-        body.Add(Cs.Statement(Cs.PostDecrement(index)));
-        var scan = FusedLoop.Over(shape, body);
+        var scan = Scan(shape, index, exit.Answer);
         var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
         yield return Cs.If(positive, Cs.Body([.. scan]));
         foreach (var statement in exit.Missing)

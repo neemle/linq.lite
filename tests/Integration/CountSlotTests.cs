@@ -4,10 +4,9 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class CountSlotTests
 {
-    private static readonly string[] CountLinks = ["Skip", "Take"];
-
     private static readonly string[] Plain = ["n0", "n1", "n2", "n5"];
 
     private static IEnumerable<int> Values(string entry) => Corpus.Entries.Single(one => one.Name == entry).Values!;
@@ -22,6 +21,11 @@ public sealed class CountSlotTests
 
     private static string Show(IEnumerable<int> values) => "[" + string.Join(",", values) + "]";
 
+    // The id of a Table chain: the state the chain ends in, or starts its last link at, and that step.
+    private static string Root(string root) => root + "Root";
+
+    private static string Window(string root) => "IListSkipTake[" + root + "Root]";
+
     [Theory]
     [InlineData("Array")]
     [InlineData("List")]
@@ -32,8 +36,8 @@ public sealed class CountSlotTests
             var skipped = Counts(entry).Select(count => Show(Values(entry).Skip(count)));
             var taken = Counts(entry).Select(count => Show(Values(entry).Take(count)));
 
-            Assert.Equal(skipped, Outcomes("CountRefusals." + root + ".Skip.ToList." + entry));
-            Assert.Equal(taken, Outcomes("CountRefusals." + root + ".Take.ToList." + entry));
+            Assert.Equal(skipped, Outcomes(Root(root) + ".Skip." + entry));
+            Assert.Equal(taken, Outcomes(Root(root) + ".Take." + entry));
         }
     }
 
@@ -49,7 +53,7 @@ public sealed class CountSlotTests
                 from take in Counts(entry)
                 select Show(Values(entry).Skip(skip).Take(take));
 
-            Assert.Equal(expected, Outcomes("CountRefusals." + root + ".Skip.Take.ToList." + entry));
+            Assert.Equal(expected, Outcomes(Window(root) + ".Take." + entry));
         }
     }
 
@@ -59,13 +63,13 @@ public sealed class CountSlotTests
     public void AnyOtherEntryRunsEachSlotThroughEveryValueWhileTheOthersLetEverythingThrough(string root)
     {
         const string Entry = "nullTerminal";
-        var first = Counts(Entry).Select(take => (Take: take, Skip: 0));
-        var second = Counts(Entry).Select(skip => (Take: int.MaxValue, Skip: skip));
+        var first = Counts(Entry).Select(skip => (Skip: skip, Take: int.MaxValue));
+        var second = Counts(Entry).Select(take => (Skip: 0, Take: take));
 
         var expected = first.Concat(second).Distinct()
-            .Select(pair => Show(Values(Entry).Take(pair.Take).Skip(pair.Skip)));
+            .Select(pair => Show(Values(Entry).Skip(pair.Skip).Take(pair.Take)));
 
-        Assert.Equal(expected, Outcomes("CountRefusals." + root + ".Take.Skip.ToList." + Entry));
+        Assert.Equal(expected, Outcomes(Window(root) + ".Take." + Entry));
     }
 
     [Theory]
@@ -76,16 +80,16 @@ public sealed class CountSlotTests
         const string Entry = "throwTerminal";
 
         var expected = Counts(Entry)
-            .Select(count => Values(Entry).Take(count).Any() ? "!System.InvalidOperationException" : "0");
+            .Select(count => Values(Entry).Skip(count).Any() ? "!System.InvalidOperationException" : "0");
 
-        Assert.Equal(expected, Outcomes("CountRefusals." + root + ".Take.CountPredicate." + Entry));
+        Assert.Equal(expected, Outcomes(Window(root) + ".CountPredicate." + Entry));
     }
 
     [Fact]
     public void ANullSourceFailsEveryCountOfEveryChainWithNoLambdaCall()
     {
         var rows = OracleRecords.Off
-            .Where(pair => pair.Key.StartsWith("CountRefusals.", StringComparison.Ordinal)
+            .Where(pair => pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
                 && pair.Key.EndsWith(".nullSource", StringComparison.Ordinal))
             .Select(pair => pair.Value.Split('\t'))
             .ToList();
@@ -98,17 +102,15 @@ public sealed class CountSlotTests
     }
 
     [Fact]
-    public void EveryCountChainIsExpectedRefusedAtItsFirstCountLinkOverBothRoots()
+    public void AChainWithMoreSkipsThanABodyEachIsWrittenWithEveryTerminalAndAccepted()
     {
-        var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.CountRefusals).ToList();
+        var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.DeepSkips).ToList();
 
-        Assert.Equal(Enum.GetValues<RootKind>(), chains.Select(chain => chain.Root).Distinct().Order());
-        foreach (var chain in chains)
-        {
-            var first = chain.Operators.ToList().FindIndex(op => CountLinks.Contains(op.ToString()));
-
-            Assert.Equal((RefusalReason.LinkOutsideUnitTable, first), (chain.Fold.Refusal, chain.Fold.FailingLink));
-        }
+        Assert.Equal(CorpusRoots.All, chains.Select(chain => chain.Root).Distinct().Order());
+        Assert.Equal(
+            TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)),
+            chains.Select(chain => chain.Terminal).Distinct().Order());
+        Assert.All(chains, chain => Assert.True(chain.Fold.Accepted));
+        Assert.All(chains, chain => Assert.Null(SkipTree.Of(chain.Root, chain.Operators)));
     }
-
 }

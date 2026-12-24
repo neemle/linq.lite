@@ -6,6 +6,7 @@ using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using EmitLocation = LinqLite.Emit.Location;
 
 namespace LinqLite.Generator;
 
@@ -21,35 +22,62 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        if (ChainLimit.IsExceededBy(model, walk, cancellationToken))
         {
-            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+            return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        var types = new List<ITypeSymbol> { root.Element };
+        if (Root(model, walk, cancellationToken, out var unrooted) is not { } found)
+        {
+            return unrooted!;
+        }
+
+        var root = SequenceRoot.Of(model, walk, found, cancellationToken);
+        var types = new PlanTypes(model.Compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         for (var index = 0; index < walk.Links.Length - 1; index++)
         {
             if (AddStage(model, walk.Links[index], types, stages, cancellationToken) is { } stopped)
             {
-                return stopped;
+                return Earliest(walk, root.Kind, types, stages, stopped);
             }
         }
 
         var terminal = Terminal(model, walk, types, cancellationToken, out var refusal);
         if (terminal is null)
         {
-            return refusal!;
+            return Earliest(walk, root.Kind, types, stages, refusal!);
         }
 
-        return TableRefusal(walk, root.Kind, stages, terminal.Kind)
-            ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
+        return TableRefusal(walk, root.Kind, types, stages, terminal)
+            ?? Planned(model, walk, root, types, Sequenced(root, stages.ToImmutable()), terminal, cancellationToken);
+    }
+
+    internal static PlanRoot? Root(
+        SemanticModel model,
+        ChainWalk walk,
+        CancellationToken cancellationToken,
+        out PlanAttempt? refusal)
+    {
+        var type = model.GetTypeInfo(walk.Root, cancellationToken).Type;
+        var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
+        var root = OpenedRoot.Of(model, walk.Root, cancellationToken)
+            ?? PlanRoot.Generated(model, walk.Root, cancellationToken)
+            ?? PlanRoot.At(model, walk.Root, type, LinqCall.Bind(first), cancellationToken)
+            ?? ProvenSource.Of(model, ReportSyntax.Unparenthesized(walk.Root), cancellationToken);
+        refusal = root is null ? PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty)
+            : RootTraits.Generated(root.Kind) && root.Location is null
+                ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, root.Kind.ToString())
+            : null;
+        return refusal is null
+            ? WiderArray.Read(model.Compilation, root!, first?.TypeArguments.FirstOrDefault())
+            : null;
     }
 
     internal static PlanAttempt? AddStage(
         SemanticModel model,
         InvocationExpressionSyntax link,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         ImmutableArray<Stage>.Builder stages,
         CancellationToken cancellationToken)
     {
@@ -65,54 +93,148 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
-        var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
-        if (LinkArgument(model, link, call, element, cancellationToken) is not { } argument)
+        if (stages.Count == 0 && IsWider(call, types.Root))
+        {
+            types.Widen(call.Method.TypeArguments[0]);
+        }
+
+        var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
+        if (LinkArgument(model, link, call, made, cancellationToken) is not { } argument)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
         var result = call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
+        types.Add(consumed);
         types.Add(argument.Type);
         types.Add(result);
-        var text = TypeFormat.Text(argument.Type);
-        stages.Add(new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot));
+        var stage = new Stage(
+            op,
+            call.Argument,
+            types.Text(argument.Type),
+            types.Text(result),
+            location,
+            argument.OperandRoot,
+            ElementSpelling.Respelled(types, consumed, made),
+            !ElementSpelling.IsSame(model.Compilation, consumed, made),
+            argument.OperandLocation);
+        stages.Add(stage with { OperandShape = argument.Shape });
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+    private static bool IsWider(LinqCall call, ITypeSymbol root) =>
+        call.Argument is ArgumentKind.Item or ArgumentKind.Sequence
+        && SymbolEqualityComparer.Default.Equals(call.Method.TypeArguments[0], root)
+        && TypeFormat.Text(call.Method.TypeArguments[0]) != TypeFormat.Text(root);
+
+    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
+        LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
-        string element,
+        ITypeSymbol made,
         CancellationToken cancellationToken)
     {
-        if (TypeFormat.Text(call.Method.TypeArguments[0]) != element)
+        if (!IsRead(model.Compilation, call.Method.TypeArguments[0], made))
         {
             return null;
         }
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Method.Parameters[0].Type, null);
+            return (call.Parameters[0].Type, null, null, OperandShape.Open);
         }
 
-        var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
-        return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
-            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
+        var expression = LinkSource.Operand(link, call.Method);
+        var type = model.GetTypeInfo(expression, cancellationToken).Type;
+        // A generated operand behind a wider read is walked as any sequence: its call is not taken.
+        if (PlanRoot.Generated(model, expression, cancellationToken) is { Location: { } at } generated
+            && ElementSpelling.IsSame(model.Compilation, generated.Element, made)
+            && ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made))
+        {
+            return (type!.WithNullableAnnotation(NullableAnnotation.None), generated.Kind, at, OperandShape.Open);
+        }
+
+        if (!ElementSpelling.IsSame(model.Compilation, call.Method.TypeArguments[0], made))
+        {
+            return Widened(model.Compilation, type, call.Method.TypeArguments[0]);
+        }
+
+        if (PlanRoot.Of(type, model.Compilation) is { } operand)
+        {
+            var read = WiderArray.Read(model.Compilation, operand, made);
+            if (ElementSpelling.IsSame(model.Compilation, read.Element, made))
+            {
+                return read == operand
+                    ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, null, OperandShape.Open)
+                    : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind, null, OperandShape.Open);
+            }
+        }
+
+        return (call.Parameters[0].Type, RootKind.Collection, null, ShapeOf(type));
+    }
+
+    private static OperandShape ShapeOf(ITypeSymbol? operand) => operand switch
+    {
+        { SpecialType: SpecialType.System_String } => OperandShape.Text,
+        { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Array } => OperandShape.Closed,
+        _ => OperandShape.Open,
+    };
+
+    // The operand of a join read wider: an array is one of the element read, a List<T> keeps its own type.
+    private static (ITypeSymbol Type, RootKind? OperandRoot, EmitLocation? OperandLocation, OperandShape Shape)?
+        Widened(
+        Compilation compilation,
+        ITypeSymbol? type,
+        ITypeSymbol consumed)
+    {
+        if (PlanRoot.Of(type, compilation) is not { } operand)
+        {
+            return null;
+        }
+
+        var read = WiderArray.Read(compilation, operand, consumed);
+        var own = (type!.WithNullableAnnotation(NullableAnnotation.None), (RootKind?)operand.Kind,
+            (EmitLocation?)null, OperandShape.Open);
+        if (ElementSpelling.IsSame(compilation, read.Element, consumed))
+        {
+            return read == operand
+                ? own
+                : (compilation.CreateArrayTypeSymbol(consumed), operand.Kind, null, OperandShape.Open);
+        }
+
+        return operand.Kind == RootKind.List && WiderArray.Widens(compilation, operand.Element, consumed)
+            ? own
             : null;
     }
+
+    private static bool IsRead(Compilation compilation, ITypeSymbol read, ITypeSymbol made) =>
+        ElementSpelling.IsSame(compilation, read, made) || WiderArray.Widens(compilation, made, read);
+
+    // A chain over another collection type walks every operand as any sequence: the call of a generated one stays.
+    private static ImmutableArray<Stage> Sequenced(PlanRoot root, ImmutableArray<Stage> stages) =>
+        root.Collection is null
+            ? stages
+            : [.. stages.Select(stage => stage.OperandLocation is null
+                ? stage
+                : stage with { OperandRoot = RootKind.Collection, OperandLocation = null })];
 
     private static PlanAttempt Planned(
         SemanticModel model,
         ChainWalk walk,
         PlanRoot root,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         ImmutableArray<Stage> stages,
         Terminal terminal,
         CancellationToken cancellationToken)
     {
+        if (!root.FitsGenericSites(types))
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
         var plan = Plan(root, stages, terminal, types, model.Compilation);
-        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
+        return plan is not null
             ? Checked(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
     }
@@ -121,21 +243,27 @@ internal static class PlanBuilder
         PlanRoot root,
         ImmutableArray<Stage> stages,
         Terminal terminal,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         Compilation compilation)
     {
-        var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, compilation))
+        if (!types.AreBound() || !TypeSupport.AreBound(root.Written ?? [], compilation))
         {
             return null;
         }
 
         return new ChainPlan(
             root.Kind,
-            TypeFormat.Text(root.Element),
+            types.Text(types.Root),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters.Value));
+            new EquatableArray<TypeParameter>(types.Parameters()),
+            root.Collection,
+            root.Opening,
+            root.Location)
+        {
+            Language = LanguageForms.Of(compilation),
+            ThroughSequence = root.ThroughSequence,
+        };
     }
 
     private static PlanAttempt Checked(
@@ -150,49 +278,57 @@ internal static class PlanBuilder
             : PlanAttempt.Refuse(check.Refusal!.Value, FailingLink(walk, check.FailingLink));
     }
 
-    private static bool CanWriteClosedAccumulator(
-        SemanticModel model,
-        ChainWalk walk,
-        TerminalKind kind,
-        IEnumerable<Stage> stages,
-        CancellationToken cancellationToken)
-    {
-        if (!TerminalForms.Folds(kind) || stages.All(stage => !OperatorTraits.Maps(stage.Operator)))
-        {
-            return true;
-        }
-
-        var symbol = (IMethodSymbol)model.GetSymbolInfo(walk.Links[^1], cancellationToken).Symbol!;
-        var written = symbol.TypeArguments.Skip(1).ToArray();
-        return TypeParameterReader.Read(written) is not { IsEmpty: true }
-            || TypeSupport.CanBeWritten(written, false, model.Compilation);
-    }
-
     private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
+        PlanTypes types,
         IReadOnlyList<Stage> stages,
-        TerminalKind terminal)
+        Terminal terminal)
     {
-        if (stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate))
+        if (!terminal.Viewed && stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate && !stage.Viewed))
         {
             return null;
         }
 
-        var fold = UnitTable.Fold(root, stages.Select(stage => stage.Operator), terminal);
-        return fold.Accepted
-            ? null
-            : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink));
+        var fold = UnitTable.Fold(root, stages, terminal);
+        return OpenLink(walk, root, types, stages)
+            ?? (fold.Accepted
+                ? null
+                : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
     }
+
+    // A link that only a generic call site refuses comes before whatever a later link is refused for.
+    private static PlanAttempt Earliest(
+        ChainWalk walk,
+        RootKind root,
+        PlanTypes types,
+        IReadOnlyList<Stage> stages,
+        PlanAttempt later) =>
+        later.Reason == RefusalReason.LinkOutsideUnitTable && OpenLink(walk, root, types, stages) is { } open
+            ? open
+            : later;
+
+    private static PlanAttempt? OpenLink(
+        ChainWalk walk,
+        RootKind root,
+        PlanTypes types,
+        IReadOnlyList<Stage> stages) =>
+        !types.Parameters().IsEmpty && UnitTable.OpenLink(root, stages) is { } index
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
+            : null;
 
     private static PlanAttempt OutsideTree(
         SemanticModel model,
         ChainWalk walk,
         ChainPlan plan,
-        CancellationToken cancellationToken) =>
-        ExpressionTreeContext.Contains(model, walk.Links[^1], cancellationToken)
-            ? PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty)
-            : PlanAttempt.Accept(plan);
+        CancellationToken cancellationToken)
+    {
+        var last = walk.Links[^1];
+        var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
+            ? RefusalReason.ChainShapeNotSupported
+            : CompilationSupport.Refusal(model, last, cancellationToken);
+        return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
+    }
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
@@ -200,7 +336,7 @@ internal static class PlanBuilder
     private static Terminal? Terminal(
         SemanticModel model,
         ChainWalk walk,
-        List<ITypeSymbol> types,
+        PlanTypes types,
         CancellationToken cancellationToken,
         out PlanAttempt? refusal)
     {
@@ -222,45 +358,120 @@ internal static class PlanBuilder
             return null;
         }
 
-        var bound = call.Method.IsGenericMethod ? call.Method.TypeArguments[0] : null;
-        if (!Fits(model.Compilation, kind, bound, types[^1]))
+        var bound = Bound(call.Method, kind);
+        var made = types.Last;
+        if (Spelled(model.Compilation, kind, call, bound, types) is not { } spelled)
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
-        var source = SpelledSource(call.Method, kind, bound, types);
-        return new Terminal(kind, TypeFormat.Text(call.Method.ReturnType), location, Arguments(call.Method), source);
+        var source = SpelledSource(call.Method, spelled, bound, types);
+        var result = types.Text(call.Method.ReturnType);
+        var linq = call.Method.ContainingAssembly.Identity.Version.Major;
+        var viewed = bound is not null && !ElementSpelling.IsSame(model.Compilation, bound, made);
+        return new Terminal(kind, result, location, Arguments(call, types), source, linq, viewed);
     }
+
+    // The element the terminal's method is bound over: of a pair overload the receiver's, else its first type argument.
+    private static ITypeSymbol? Bound(IMethodSymbol method, TerminalKind kind) =>
+        TakesPairs(method, kind) ? Paired(method)
+        : method.IsGenericMethod ? method.TypeArguments[0]
+        : null;
+
+    private static ITypeSymbol Paired(IMethodSymbol method)
+    {
+        var sequence = method.ReducedFrom is null ? method.Parameters[0].Type : method.ReceiverType!;
+        return ((INamedTypeSymbol)sequence).TypeArguments[0];
+    }
+
+    private static bool TakesPairs(IMethodSymbol method, TerminalKind kind) =>
+        TerminalForms.Keys(kind) && LinqCall.TakesPairs(method);
+
+    // Whether the generated signature spells the bound element; null where the terminal does not fit the chain.
+    private static bool? Spelled(
+        Compilation compilation,
+        TerminalKind kind,
+        LinqCall call,
+        ITypeSymbol? bound,
+        PlanTypes types)
+    {
+        var annotated = Annotates(kind, call) && Annotated(bound, types);
+        if (!annotated && !Fits(compilation, call, kind, bound, types))
+        {
+            return null;
+        }
+
+        var spelled = annotated || TerminalForms.SpellsSource(kind)
+            || (bound is not null && ElementSpelling.Respelled(types, bound, types.Last) is not null);
+        return (annotated || TakesPairs(call.Method, kind)) && !Closed(bound!, types) ? null : spelled;
+    }
+
+    // Only an argument says the element another way: a second sequence, or a default value behind the form's own.
+    private static bool Annotates(TerminalKind kind, LinqCall call)
+    {
+        var form = TerminalForms.Argument(kind);
+        return form == TerminalArgumentForm.Second
+            || (TerminalForms.TakesFallback(kind)
+                && call.Parameters.Length > FormSignatures.Of(form).Arguments.Count);
+    }
+
+    // A default value or a second sequence may say the element is nullable: the same type, spelled as the call has it.
+    private static bool Annotated(ITypeSymbol? bound, PlanTypes types) =>
+        bound is not null
+        && types.Text(bound) != types.Text(types.Last)
+        && SymbolEqualityComparer.Default.Equals(bound, types.Last);
 
     private static string? SpelledSource(
         IMethodSymbol method,
-        TerminalKind kind,
+        bool spelled,
         ITypeSymbol? bound,
-        List<ITypeSymbol> types)
+        PlanTypes types)
     {
-        if (bound is null || !TerminalForms.SpellsSource(kind))
+        if (bound is null || !spelled)
         {
             return null;
         }
 
         types.Add(bound);
         types.AddRange(method.TypeArguments.Skip(1));
-        return TypeFormat.Text(bound);
+        return types.Text(bound);
     }
 
-    private static bool Fits(Compilation compilation, TerminalKind kind, ITypeSymbol? bound, ITypeSymbol last)
+    // At a generic site the key of a pair element has no name in the generated method: it stays on System.Linq.
+    private static bool Closed(ITypeSymbol element, PlanTypes types)
+    {
+        types.Add(element);
+        return types.Parameters().IsEmpty;
+    }
+
+    // A terminal that builds, reduces or takes a default value reads the element exactly; the others also wider.
+    private static bool Fits(
+        Compilation compilation,
+        LinqCall call,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        PlanTypes types)
     {
         if (bound is null)
         {
-            return TypeFormat.Text(last) == "int";
+            var sequence = (INamedTypeSymbol)(call.Method.ReducedFrom ?? call.Method).Parameters[0].Type;
+            return types.Text(types.Last) == types.Text(sequence.TypeArguments[0]);
+        }
+
+        var exact = TerminalForms.Reduces(kind) || TerminalForms.Builds(kind)
+            || (TerminalForms.TakesFallback(kind)
+                && call.Parameters.Length > FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count);
+        if (!exact)
+        {
+            return IsRead(compilation, bound, types.Last);
         }
 
         return TerminalForms.SpellsSource(kind)
-            ? compilation.ClassifyCommonConversion(bound, last).IsIdentity
-            : TypeFormat.Text(bound) == TypeFormat.Text(last);
+            ? compilation.ClassifyCommonConversion(bound, types.Last).IsIdentity
+            : types.Text(bound) == types.Text(types.Last);
     }
 
-    private static EquatableArray<TerminalArgument> Arguments(IMethodSymbol method) => EquatableArray.From(
-        method.Parameters.Select(parameter => new TerminalArgument(parameter.Name, TypeFormat.Text(parameter.Type))));
+    private static EquatableArray<TerminalArgument> Arguments(LinqCall call, PlanTypes types) => EquatableArray.From(
+        call.Parameters.Select(parameter => new TerminalArgument(parameter.Name, types.Text(parameter.Type))));
 }

@@ -10,6 +10,7 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.CSharpComposer" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
@@ -17,20 +18,23 @@
     <ProjectReference Include="..\Emit\Emit.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="..\Generator\bin\$(Configuration)\$(TargetFramework)\Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Generator\bin\$(Configuration)\$(TargetFramework)\Neemle.LinqLite.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Emit\bin\$(Configuration)\$(TargetFramework)\Neemle.LinqLite.Emit.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="$(PkgNeemle_CSharpComposer)\lib\$(TargetFramework)\Neemle.CSharpComposer.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="buildTransitive\Neemle.LinqLite.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="buildTransitive\Neemle.LinqLite.targets" Pack="true" PackagePath="buildTransitive" />
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
   <Target Name="LinqLiteThirdPartyNotice" BeforeTargets="_GetPackageFiles">
     <PropertyGroup>
       <ComposerDirectory>$([MSBuild]::EnsureTrailingSlash('$(PkgNeemle_CSharpComposer)'))</ComposerDirectory>
-      <ComposerVersion>$([System.IO.Path]::GetFileName($([System.IO.Path]::TrimEndingDirectorySeparator('$(ComposerDirectory)'))))</ComposerVersion>
       <ComposerLicenceText>$([System.IO.File]::ReadAllText('$(ComposerDirectory)LICENSE'))</ComposerLicenceText>
       <ThirdPartyNotice>$(IntermediateOutputPath)THIRD-PARTY-NOTICES.txt</ThirdPartyNotice>
     </PropertyGroup>
+    <XmlPeek XmlInputPath="$(ComposerDirectory)neemle.csharpcomposer.nuspec" Namespaces="&lt;Namespace Prefix='n' Uri='http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd' /&gt;" Query="/n:package/n:metadata/n:version/text()">
+      <Output TaskParameter="Result" PropertyName="ComposerVersion" />
+    </XmlPeek>
     <XmlPeek XmlInputPath="$(ComposerDirectory)neemle.csharpcomposer.nuspec" Namespaces="&lt;Namespace Prefix='n' Uri='http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd' /&gt;" Query="/n:package/n:metadata/n:projectUrl/text()">
       <Output TaskParameter="Result" PropertyName="ComposerUrl" />
     </XmlPeek>

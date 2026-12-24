@@ -7,7 +7,9 @@ internal static class RowText
 {
     public static string RowsName(string method) => "R" + method[1..];
 
-    public static bool Keeps(TerminalKind terminal) => terminal is TerminalKind.ToList or TerminalKind.ToArray;
+    public static bool Keeps(TerminalKind terminal) =>
+        terminal is TerminalKind.ToList or TerminalKind.ToArray or TerminalKind.ToHashSet
+        || TerminalForms.Keys(terminal);
 
     public static string Run(string name, ChainGroup group) =>
         ".. Trace.Both<" + ChainText.RootType(group.First) + ">(" + RowsName(name) + ", " + name + ")";
@@ -41,7 +43,7 @@ internal static class RowText
 
     private static string Finish(ChainSpec chain, string expression, string keep) =>
         ArgumentSweep.Sweeps(chain)
-            ? ArgumentSweep.Statements("row.Id", chain, expression)
+            ? ArgumentSweep.Statements("row.Id", chain, expression, "row.Counts!")
             : "            var result = " + expression + ";\n" + keep + Recorded("row.Id");
 
     public static string Head(string name, ChainSpec chain) =>
@@ -57,9 +59,9 @@ internal static class RowText
 
     private static string Row(ChainSpec chain)
     {
-        var utf8 = chain.Family == ChainFamily.Length5 ? "u8" : string.Empty;
-        var text = new StringBuilder("Trace.Row(\"").Append(chain.Id).Append('"').Append(utf8).Append(", ")
-            .Append(ChainText.Root(chain));
+        var shape = chain.Id[..^(chain.Entry.Name.Length + 1)];
+        var text = new StringBuilder("Trace.Row(\"").Append(shape).Append("\", \"").Append(chain.Entry.Name)
+            .Append("\", ").Append(ChainText.Root(chain));
         if (chain.Entry.Arming.Length > 0)
         {
             text.Append(", ").Append(chain.Entry.Arming);
@@ -80,7 +82,7 @@ internal static class RowText
 
         if (ArgumentSlots.Of(chain.Shape).Count > 0)
         {
-            text.Append(", counts: ").Append(ArgumentSlots.Literal(ArgumentSlots.Tuples(chain.Shape, chain.Entry)));
+            text.Append(", counts: ").Append(ArgumentSlots.Source(chain.Shape, chain.Entry));
         }
 
         return text.Append(')').ToString();
