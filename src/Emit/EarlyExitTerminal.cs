@@ -15,14 +15,14 @@ internal static class EarlyExitTerminal
     private static IEnumerable<CsStatement> Scanned(ChainShape shape, TerminalExit exit)
     {
         var flag = Answers(shape);
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, shape.Plan.Terminal.Kind == TerminalKind.Any, body);
-        body.AddRange(TerminalTest.Refused(shape, current));
-        body.AddRange(exit.Answer(flag ? Cs.Literal(true) : Cs.Id(current)));
-        foreach (var statement in FusedLoop.Over(shape, body).Concat(exit.Missing))
-        {
-            yield return statement;
-        }
+        CsStatement[] Answer(string current) => [.. exit.Answer(flag ? Cs.Literal(true) : Cs.Id(current))];
+        return SegmentWalk.Over(
+                shape,
+                shape.Stages,
+                shape.Plan.Terminal.Kind == TerminalKind.Any,
+                current => [.. TerminalTest.Refused(shape, current), .. Answer(current)],
+                current => TerminalTest.Guarded(shape, current, Answer(current)))
+            .Concat(exit.Missing);
     }
 
     private static bool ReadsFront(ChainShape shape) =>

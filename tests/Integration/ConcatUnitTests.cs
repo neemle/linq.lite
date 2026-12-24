@@ -343,13 +343,6 @@ public sealed class ConcatUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered =
-    [
-        TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList, TerminalKind.Any, TerminalKind.First,
-        TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt,
-        TerminalKind.ElementAtOrDefault, TerminalKind.Contains, TerminalKind.ToArray,
-    ];
-
     [Theory]
     [InlineData(Values)]
     [InlineData(Subclass)]
@@ -396,14 +389,13 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyTheAnsweredTerminalsAreAcceptedAndNoCountLinkStandsAfter(RootKind root)
+    public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var fold = UnitTable.Fold(root, [OperatorKind.Concat], terminal);
 
-            Assert.Equal(Answered.Contains(terminal), fold.Accepted);
-            Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
+            Assert.Equal((true, -1), (fold.Accepted, fold.FailingLink));
         }
 
         OperatorKind[] refused =
@@ -426,7 +418,7 @@ public sealed class ConcatUnitTests
         Assert.Equal("AppendPrepend1(appending=0)[" + one.Name + "]", one.Next(OperatorKind.Prepend)!.Name);
         Assert.All(
             Enum.GetValues<TerminalKind>(),
-            terminal => Assert.Equal(Answered.Contains(terminal), many.Answer(terminal) is not null));
+            terminal => Assert.NotNull(many.Answer(terminal)));
     }
 
     [Theory]

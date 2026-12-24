@@ -13,11 +13,11 @@ internal static class PredicateTerminal
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        var add = NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, Cs.Literal(1)));
-        body.Add(Cs.If(Test(shape, current), Cs.Body(Cs.Statement(Cs.Assign(accumulator, add)))));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        var add = Cs.Statement(Cs.Assign(
+            accumulator,
+            NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, Cs.Literal(1)))));
+        foreach (var statement in SegmentWalk.Over(
+            shape, shape.Stages, false, current => [Cs.If(Test(shape, current), Cs.Body(add))]))
         {
             yield return statement;
         }
@@ -31,12 +31,12 @@ internal static class PredicateTerminal
     private static IEnumerable<CsStatement> Deciding(ChainShape shape, TerminalExit exit)
     {
         var any = shape.Plan.Terminal.Kind == TerminalKind.AnyPredicate;
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        var test = Test(shape, current);
-        var decided = any ? test : Cs.Unary(CsOperator.Not, test);
-        body.Add(Cs.If(decided, Cs.Body([.. exit.Answer(Cs.Literal(any))])));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        foreach (var statement in SegmentWalk.Over(shape, shape.Stages, false, current =>
+        {
+            var test = Test(shape, current);
+            var decided = any ? test : Cs.Unary(CsOperator.Not, test);
+            return [Cs.If(decided, Cs.Body([.. exit.Answer(Cs.Literal(any))]))];
+        }))
         {
             yield return statement;
         }

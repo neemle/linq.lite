@@ -16,38 +16,21 @@ public sealed class WrapperOracleTests
     private static IReadOnlyList<ChainSpec> Chains() =>
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
-    private static readonly string[] Answered =
-    [
-        "Count", "Sum", "ToList", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt",
-        "ElementAtOrDefault", "Contains", "ToArray",
-    ];
-
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
 
     private static IEnumerable<string> Expected(RootKind root)
     {
         var prefix = root + ":";
-        var terminals = Enum.GetNames<TerminalKind>();
-        // One wrapper with a terminal it answers is intercepted, so it is no chain of this family.
-        var alone = from wrapper in Wrappers
-                    from terminal in terminals
-                    where !Answered.Contains(terminal)
-                    select prefix + wrapper + "." + terminal;
+        // A wrapper with any terminal is intercepted, so only a link that has no edge after one makes a refusal.
         var cut = from wrapper in Wrappers
                   from count in new[] { "Skip", "Take" }
                   from between in Plain.Select(link => "." + link).Prepend(string.Empty)
                   select prefix + wrapper + between + "." + count + ".ToList";
-        var typed =
-            from domain in Domain.Others
-            from wrapper in Wrappers
-            from terminal in new[] { "ToList", "Contains" }
-            where !Answered.Contains(terminal)
-            select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
-        return alone.Concat(cut).Concat(typed);
+        return cut;
     }
 
     [Fact]
-    public void TheFamilyHoldsEveryNewLinkAloneBeforeACountLinkAndOverEveryElementType()
+    public void TheFamilyHoldsEveryNewLinkBeforeACountLinkAndWithALambdaBetween()
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
@@ -61,9 +44,8 @@ public sealed class WrapperOracleTests
     {
         foreach (var chain in Chains())
         {
-            // Every lambda and every wrapper stands after a wrapper; Skip, Take and the other terminals do not.
-            var cut = chain.Operators.ToList().FindIndex(op => op is OperatorKind.Skip or OperatorKind.Take);
-            var refused = cut < 0 ? chain.Operators.Count : cut;
+            // Every lambda and every wrapper stands after a wrapper; Skip and Take do not.
+            var refused = chain.Operators.ToList().FindIndex(op => op is OperatorKind.Skip or OperatorKind.Take);
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }

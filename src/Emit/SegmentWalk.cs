@@ -45,7 +45,8 @@ internal static class SegmentWalk
     }
 
     public static bool Passes(ChainShape shape, Segment segment) =>
-        Enumerable.Range(0, shape.Stages).Skip(segment.Link + 1 ?? 0).Any(shape.IsDelegate);
+        TerminalForms.CallsLambda(shape.Plan.Terminal.Kind)
+        || Enumerable.Range(0, shape.Stages).Skip(segment.Link + 1 ?? 0).Any(shape.IsDelegate);
 
     // An item is in no loop, so what follows a Where on it stands inside the test.
     private static List<CsStatement> Through(

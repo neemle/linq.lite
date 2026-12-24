@@ -126,7 +126,7 @@ internal static class EmissionWalks
             TerminalKind.Contains => TerminalEmission.WrappedContains,
             _ => null,
         };
-        return emission is not { } found ? null
+        return emission is not { } found ? Enumerated(state, terminal)
             : terminal == TerminalKind.Any && state.CheapCount
                 ? Cell(TerminalEmission.WrappedAnyCounted, array ? WalkForm.Array : WalkForm.CountOnly)
             : Cell(found, array ? WalkForm.Array : WalkForm.Enumerator);
@@ -152,6 +152,17 @@ internal static class EmissionWalks
         };
     }
 
+    // No class of a wrapper overrides these: each element arrives by MoveNext, a list by its enumerator.
+    private static UnitAnswer? Enumerated(UnitState state, TerminalKind terminal)
+    {
+        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var walk = state.HoldsOnlyCollections ? bare : EnumerationOf(state.Source!, bare);
+        return UnitRows.Enumerated.TryGetValue(terminal, out var emission) ? Cell(emission, walk) : null;
+    }
+
+    private static WalkForm EnumerationOf(UnitState source, WalkForm bare) =>
+        source.HoldsOnlyCollections ? bare : source.Walk(TerminalKind.Sum);
+
     // Items size the array by the source's cheap count; a Concat only when its first source is a collection.
     private static bool SizesArray(UnitState state) => state.Kind is UnitKind.Concat2 or UnitKind.ConcatN
         ? state.Source!.IsCollection
@@ -171,9 +182,8 @@ internal static class EmissionWalks
             _ => null,
         };
         var source = state.Source!;
-        var walk = !source.HoldsOnlyCollections ? source.Walk(TerminalKind.Sum)
-            : state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array
-            : WalkForm.Enumerator;
+        var bare = state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        var walk = EnumerationOf(source, bare);
         return emission is { } found ? Cell(found, walk) : Parted(state, terminal);
     }
 

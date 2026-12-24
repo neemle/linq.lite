@@ -27,8 +27,6 @@ internal static class WrapperShapes
         [OperatorKind.Prepend, OperatorKind.Concat, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat],
     ];
 
-    private static readonly TerminalKind[] TypedTerminals = [TerminalKind.ToList, TerminalKind.Contains];
-
     public static bool Adds(OperatorKind op) => Wrappers.Any(wrapper => wrapper.Op == op);
 
     public static bool Builds(UnitKind kind) =>
@@ -68,14 +66,8 @@ internal static class WrapperShapes
 
     public static List<Shape> Refused() =>
     [
-        .. Alone().Concat(Cut()).Concat(Typed()).Where(shape => !shape.Fold.Accepted),
+        .. Cut().Where(shape => !shape.Fold.Accepted),
     ];
-
-    private static IEnumerable<Shape> Alone() =>
-        from root in Enum.GetValues<RootKind>()
-        from wrapper in Wrappers
-        from terminal in Enum.GetValues<TerminalKind>()
-        select Of(root, terminal, wrapper);
 
     // Skip and Take stand nowhere after a wrapper, also not behind a lambda link that follows one.
     private static IEnumerable<Shape> Cut() =>
@@ -84,13 +76,6 @@ internal static class WrapperShapes
         from count in new WrapperLink[] { new(OperatorKind.Skip), new(OperatorKind.Take) }
         from links in Plain.Select(link => new[] { wrapper, link, count }).Prepend([wrapper, count])
         select Of(root, TerminalKind.ToList, links);
-
-    private static IEnumerable<Shape> Typed() =>
-        from domain in Domain.Others
-        from root in Enum.GetValues<RootKind>()
-        from wrapper in Wrappers
-        from terminal in TypedTerminals
-        select Of(root, terminal, wrapper) with { Path = [domain, domain] };
 
     private static Shape Of(RootKind root, TerminalKind terminal, params WrapperLink[] links) => new(
         root,

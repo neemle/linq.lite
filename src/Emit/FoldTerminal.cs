@@ -45,10 +45,8 @@ internal static class FoldTerminal
             yield return statement;
         }
 
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        body.Add(parts.Element(current));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        foreach (var statement in SegmentWalk.Over(
+            shape, shape.Stages, false, current => [parts.Element(current)]))
         {
             yield return statement;
         }
@@ -66,17 +64,19 @@ internal static class FoldTerminal
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Cs.Local(result, shape.Accumulator, NodeFactory.NullForgiving(NodeFactory.Default()));
-        var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
-        body.Add(
-            Cs.If(
-                Cs.Unary(CsOperator.Not, found),
-                Cs.Body(
-                    Cs.Statement(Cs.Assign(accumulator, NodeFactory.NullForgiving(Cs.Id(current)))),
-                    Cs.Statement(Cs.Assign(found, Cs.Literal(true))),
-                    Cs.Continue())));
-        body.Add(Folded(shape.Plan.Terminal.Arguments[0], accumulator, current));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        var none = Cs.Unary(CsOperator.Not, found);
+        CsStatement[] Seed(string current) =>
+        [
+            Cs.Statement(Cs.Assign(accumulator, NodeFactory.NullForgiving(Cs.Id(current)))),
+            Cs.Statement(Cs.Assign(found, Cs.Literal(true))),
+        ];
+        CsStatement Next(string current) => Folded(shape.Plan.Terminal.Arguments[0], accumulator, current);
+        foreach (var statement in SegmentWalk.Over(
+            shape,
+            shape.Stages,
+            false,
+            current => [Cs.If(none, Cs.Body([.. Seed(current), Cs.Continue()])), Next(current)],
+            current => [Cs.If(none, Cs.Body(Seed(current)), Cs.Block([Next(current)]))]))
         {
             yield return statement;
         }

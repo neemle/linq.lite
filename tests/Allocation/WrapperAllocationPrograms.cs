@@ -92,7 +92,12 @@ internal static class WrapperAllocationPrograms
         "Concat+Concat+Select", "Append+Concat+Where+Select",
     ];
 
-    private static readonly string[] Ends = ["Any()", "First()", "LastOrDefault()", "ElementAt(3)", "Contains(6)"];
+    private static readonly string[] Ends =
+    [
+        "Any()", "First()", "LastOrDefault()", "ElementAt(3)", "Contains(6)", "Max()",
+        "Count(static x => x > 2)", "Any(static x => x > 90)", "Last(static x => x > 2)",
+        "Aggregate(static (t, x) => t + x)", "Aggregate(1, static (t, x) => t + x)",
+    ];
 
     public static (int Rows, string Source) Source()
     {
@@ -140,7 +145,8 @@ internal static class WrapperAllocationPrograms
 
                 foreach (var terminal in Ends)
                 {
-                    yield return (root + " " + unit + " " + terminal + " answers", root, "7", terminal, null);
+                    var label = terminal.Replace(" ", string.Empty, StringComparison.Ordinal);
+                    yield return (root + " " + unit + " " + label + " answers", root, "7", terminal, null);
                 }
 
                 yield return (words + " " + unit + " Count answers", words, "\"z\"", "Count", null);
@@ -182,7 +188,7 @@ internal static class WrapperAllocationPrograms
         var sink = terminal switch
         {
             "ToList" or "ToArray" => "Sink.Value = ",
-            "Any()" or "Contains(6)" => "Sink.Flag = ",
+            "Any()" or "Contains(6)" or "Any(static x => x > 90)" => "Sink.Flag = ",
             _ => "Sink.Number = ",
         };
         var links = unit.Split('+');
