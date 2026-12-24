@@ -230,7 +230,7 @@ public static class UnitTable
         var index = 0;
         foreach (var op in operators)
         {
-            var next = states.SelectMany(state => Continued(state, op)).Distinct().ToList();
+            var next = After(states, op);
             if (next.Contains(null) || states.Exists(state => CollectionLinks.Leaves(start, state, op)))
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
@@ -247,6 +247,9 @@ public static class UnitTable
 
     internal static UnitState? Follow(UnitState start, IEnumerable<LinkStep> steps) =>
         steps.Aggregate((UnitState?)start, (state, step) => state?.Edge(step)?.Next);
+
+    internal static List<UnitState?> After(IEnumerable<UnitState> states, OperatorKind op) =>
+        [.. states.SelectMany(state => Continued(state, op)).Distinct()];
 
     private static IEnumerable<UnitState?> Continued(UnitState state, OperatorKind op) =>
         op == OperatorKind.TakeRange
