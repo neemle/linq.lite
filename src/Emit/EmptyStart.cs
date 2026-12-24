@@ -34,10 +34,14 @@ internal static class EmptyStart
         return [Cs.If(none, Cs.Body([.. exit.Answer(Cs.Literal(true))]))];
     }
 
-    // Items and Selects only from the start on, so that the count of the items is the count of the whole.
+    // Items and Selects only from the start on, so that the count of the items is the count of the whole; a Skip of
+    // nothing hands on its source, so the arm of a dead-skip tree that dropped it is such a chain too.
     private static bool Selects(ChainShape shape, int first)
     {
-        var after = shape.Plan.Stages.Skip(first).ToList();
+        var after = Enumerable.Range(first, shape.Plan.Stages.Length - first)
+            .Where(stage => !shape.Dropped(stage))
+            .Select(stage => shape.Plan.Stages[stage])
+            .ToList();
         return after.Any(one => OperatorTraits.Maps(one.Operator))
             && after.All(one => one.ArgumentKind == ArgumentKind.Item || OperatorTraits.Maps(one.Operator));
     }

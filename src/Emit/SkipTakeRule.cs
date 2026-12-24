@@ -25,12 +25,7 @@ internal sealed class SkipTakeRule : IUnitRule
 
     public static bool Bounded(UnitState state) => state.Parameters.Length > 0;
 
-    // A count behind an index link and behind a wrapper has no state.
-    public static UnitEdge? Over(UnitState source, OperatorKind op) => source.HasWrapper && source.BehindAnIndex
-        ? null
-        : Counted(source, op);
-
-    private static UnitEdge? Counted(UnitState source, OperatorKind op) => op switch
+    public static UnitEdge? Over(UnitState source, OperatorKind op) => op switch
     {
         OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
@@ -47,13 +42,10 @@ internal sealed class SkipTakeRule : IUnitRule
     {
         OperatorKind.Skip => new UnitEdge(state, Bounded(state)),
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(state.Source!, true), true),
-        OperatorKind.Where when !state.SkipsAWrapper => new UnitEdge(UnitTable.WhereOver(state)),
-        OperatorKind.Select when !KeepsItsSource(state) => new UnitEdge(UnitTable.IteratorSelectOver(state)),
+        OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
         _ => null,
     };
-
-    // A Skip of nothing over a wrapper returns the wrapper, which a link written behind the Skip is not held for.
-    public static bool KeepsItsSource(UnitState state) => state.SkipsAWrapper && !Bounded(state.SkipTake!);
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal)
     {

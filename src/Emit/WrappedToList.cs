@@ -38,7 +38,8 @@ internal static class WrappedToList
         var walked = segments.Take(segments.Count - tail.Count);
         return BufferedCollection.Over(
             shape,
-            builder => walked.SelectMany(segment => Buffered(shape, segment, builder)),
+            builder => SegmentWalk.Counted(shape)
+                .Concat(walked.SelectMany(segment => Buffered(shape, segment, builder))),
             builder => tail.Count == 0
                 ? exit.Answer(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call())
                 : WrappedTerminal.Finished(shape, tail, builder, exit));

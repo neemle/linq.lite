@@ -26,6 +26,8 @@ public sealed class EmptyStartTests
             Row(() => a.Where(x => T.P(x)).Prepend(7).Append(8).Select(x => T.F(x)).Select(x => T.F(x)).Any());
             Row(() => a.Where(x => T.P(x)).Take(a.Length - 1).Prepend(7).Select(x => T.F(x)).Any());
             Row(() => a.Where(x => T.P(x)).Append(7).Select(x => T.F(x)).Where(x => T.P(x)).Any());
+            Row(() => a.Where(x => T.P(x)).Append(7).Select(x => T.F(x)).Skip(a.Length - 1).Any());
+            Row(() => a.Where(x => T.P(x)).Prepend(7).Skip(a.Length - 1).Select(x => T.F(x)).Any());
             Row(() => a.Where(x => T.P(x)).Prepend(7).Where(x => T.P(x)).FirstOrDefault());
             Row(() => a.Where(x => T.P(x)).Append(7).Append(8).ElementAt(1));
             Row(() => a.Where(x => T.P(x)).Append(7).Contains(7));

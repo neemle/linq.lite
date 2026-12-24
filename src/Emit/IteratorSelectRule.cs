@@ -19,8 +19,8 @@ internal sealed class IteratorSelectRule : IUnitRule
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
     {
-        OperatorKind.Select when !SkipTakeRule.KeepsItsSource(state) => new UnitEdge(state),
-        OperatorKind.Where when !state.SkipsAWrapper => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.Select => new UnitEdge(state),
+        OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Skip or OperatorKind.Take when state.Source!.Edge(op) is { } edge => Wrapped(edge),
         _ => null,
     };

@@ -69,12 +69,12 @@ internal static class WrapperShapes
         .. Cut().Where(shape => !shape.Fold.Accepted),
     ];
 
-    // A skip-take over a wrapper takes no filter and no further part, also not with a lambda link between.
+    // A skip-take over a wrapper takes no further part, also not with a lambda link between.
     private static IEnumerable<Shape> Cut() =>
         from root in CorpusRoots.All
         from wrapper in Wrappers
         from count in new WrapperLink[] { new(OperatorKind.Skip), new(OperatorKind.Take) }
-        from after in new WrapperLink[] { new(OperatorKind.Where), new(OperatorKind.Append) }
+        from after in new WrapperLink[] { new(OperatorKind.Append) }
         from links in Plain.Select(link => new[] { wrapper, link, count, after }).Prepend([wrapper, count, after])
         select Of(root, TerminalKind.ToList, links);
 
