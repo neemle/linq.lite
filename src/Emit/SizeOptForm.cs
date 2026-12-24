@@ -3,8 +3,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// What the size-optimised System.Linq builds for a chain once the questions of SizeOptTree are answered. The deferred
-// selectors start at Cut, or at the last of the Undecided stages whose result is a value type (OpenCut).
+// What the size-optimised System.Linq builds for a chain once the questions of SizeOptTree are answered.
 internal sealed record SizeOptForm(
     SizeOptObject Built,
     int Cut,
@@ -61,14 +60,12 @@ internal sealed record SizeOptForm(
 
     public SizeOptForm Without(ChainPlan plan, IEnumerable<int> stages) => Of(plan, [.. Idle, .. stages], ToValue);
 
-    // The form whose scan leaves selectors for the answer; a skip-take hands ElementAt on to its source.
     public SizeOptForm? Deferring(ChainPlan plan) =>
         !SizeOptGrowth.Defers(plan.Terminal.Kind) || Built.IsWindow ? null
         : Built.Kind != SizeOptKind.IEnumerableSkipTake ? this
         : plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault ? null
         : Without(plan, Groups[^1].Links);
 
-    // Only a window or a skip-take is asked; Any, First, Contains, ToArray and ToList enumerate every other object.
     public UnitAnswer Answer(RootKind root, TerminalKind terminal)
     {
         var start = UnitTable.Start(root);

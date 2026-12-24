@@ -60,7 +60,6 @@ internal static class PlanSupport
             ?? (plan.Terminal.Viewed ? plan.Stages.Length : null);
     }
 
-    // Before C# 11: an array or a list with the links and operands whose code is compiled at every older version.
     private static bool HasOlderForm(ChainPlan plan) =>
         plan.Root is RootKind.Array or RootKind.List
         && plan.TypeParameters.All(parameter => !parameter.Carried)

@@ -166,7 +166,9 @@ public sealed class WrapperOverIteratorTests
     [Fact]
     public void AnItemStandsOverEveryStateAndAsksItForItsCheapCount()
     {
-        foreach (var state in TableStates.All.Where(state => !state.IsWrapper))
+        // A source read through its own enumerator is not wrapped by the table.
+        var wrapped = TableStates.All.Where(state => !state.IsWrapper && state.Next(OperatorKind.Concat) is not null);
+        foreach (var state in wrapped)
         {
             var one = state.Next(OperatorKind.Append)!;
             var many = one.Next(OperatorKind.Prepend)!;
