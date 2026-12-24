@@ -34,13 +34,21 @@ internal static class BufferedCollection
     // The builder takes a reference to exactly its own element type, so a wider read has a local of that type.
     public static IEnumerable<CsStatement> Stored(ChainShape shape, CsExpression builder, string current)
     {
-        if (shape.Plan.Terminal.Viewed)
+        if (ReadsWider(shape.Plan))
         {
             yield return Cs.Local(shape.ReadElement, Read, Cs.Id(current));
             current = Read;
         }
 
         yield return Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(Cs.Id(current))));
+    }
+
+    // A link that reads a wider element leaves its local in the narrower type until a Select makes another one.
+    private static bool ReadsWider(ChainPlan plan)
+    {
+        var stages = plan.Stages.ToArray();
+        var view = Array.FindLastIndex(stages, stage => stage.Viewed);
+        return plan.Terminal.Viewed || view > Array.FindLastIndex(stages, stage => OperatorTraits.Maps(stage.Operator));
     }
 
     public static IEnumerable<CsStatement> Over(
