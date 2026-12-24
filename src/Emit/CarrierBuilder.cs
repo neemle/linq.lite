@@ -60,9 +60,13 @@ internal static class CarrierBuilder
 
     private static IEnumerable<CsType> Parents(ChainShape shape) =>
     [
-        .. shape.Steps ? [StepClass.Type(shape)] : Implemented(shape),
+        .. shape.Steps ? [Stepping(shape)] : Implemented(shape),
         .. shape.ThroughInterface ? new[] { TerminalInterface.Type(shape) } : [],
     ];
+
+    private static CsType Stepping(ChainShape shape) => shape.HoldsTheCursor && SteppedForm.EndsInItsStep(shape)
+        ? SteppedForm.StepType(shape)
+        : StepClass.Type(shape);
 
     private static IEnumerable<CsType> Implemented(ChainShape shape) =>
     [

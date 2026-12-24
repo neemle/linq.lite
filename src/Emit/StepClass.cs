@@ -38,7 +38,7 @@ internal static class StepClass
         if (linked)
         {
             var link = Cs.Document(Emitter.Version).Class(LinkName).Modifier("file").Abstract();
-            yield return (carriers[^1].Stepped ? link.Base(SteppedForm.EndType) : link)
+            yield return (EndsEveryStep(carriers[^1]) ? link.Base(SteppedForm.EndType) : link)
                 .Field(Cs.Nullable(Cs.Type(LinkName)), Sibling).Internal().End()
                 .End().Build().Types[0];
         }
@@ -49,7 +49,13 @@ internal static class StepClass
             .Distinct()
             .Order();
         yield return Declaration(linked, [.. held], carriers[^1]);
+        if (SteppedForm.EndsInItsStep(carriers[^1]))
+        {
+            yield return SteppedForm.StepDeclaration();
+        }
     }
+
+    private static bool EndsEveryStep(ChainShape last) => last is { Stepped: true, Pulled: true };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -120,7 +126,7 @@ internal static class StepClass
     {
         var item = Cs.TypeParameter("T");
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Abstract().Generic("T");
-        type = linked ? type.Base(Cs.Type(LinkName)) : shape.Stepped ? type.Base(SteppedForm.EndType) : type;
+        type = linked ? type.Base(Cs.Type(LinkName)) : EndsEveryStep(shape) ? type.Base(SteppedForm.EndType) : type;
         type = type.Base(Cs.Generic("IEnumerable", item))
             .Method(Cs.Type("void"), Release).Public().Abstract().End();
         if (linked)

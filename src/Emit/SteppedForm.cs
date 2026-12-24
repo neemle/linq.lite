@@ -12,6 +12,7 @@ internal static class SteppedForm
 {
     private const string Interface = "IStepped";
     private const string EndName = "SteppedEnd";
+    private const string StepName = "SteppedStep";
     private const string Ended = "Ended";
     private const string End = "end";
     private const string Next = "Next";
@@ -72,10 +73,21 @@ internal static class SteppedForm
         Cs.If(end.Member(Ended), Cs.Body(Cs.Break())),
     ];
 
-    public static CsExpression EndOf(CsExpression part)
+    public static bool EndsInItsStep(ChainShape shape) => shape is { Stepped: true, Steps: true, Pulled: false };
+
+    public static CsType StepType(ChainShape shape) =>
+        Cs.Generic(StepName, TypeText.Parse(shape.SignatureText(shape.LevelStage + 1)));
+
+    public static CsTypeDeclaration StepDeclaration() =>
+        Cs.Document(Emitter.Version).Class(StepName).Modifier("file").Abstract().Generic("T")
+            .Base(StepClass.Of("T"))
+            .Field(Cs.Type("bool"), Ended).Internal().End()
+            .End().Build().Types[0];
+
+    public static CsExpression EndOf(CsExpression part, CsType? end = null)
     {
         var method = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe")).Member("As");
-        var typed = method with { TypeArguments = new Values<CsType>([EndType]) };
+        var typed = method with { TypeArguments = new Values<CsType>([end ?? EndType]) };
         return typed.Call(part);
     }
 
@@ -150,9 +162,10 @@ internal static class SteppedForm
         var parts = Terminals[shape.Emission!.Value](shape, TerminalExit.Of(shape));
         var pulled = Pulled(stepped, Cs.Id(End), Element(shape), Value);
         var loop = Cs.While(Cs.Literal(true), Cs.Body([.. pulled, .. parts.Element(Value)]));
+        CsType? held = EndsInItsStep(shape) ? Cs.Generic(StepName, Element(shape)) : null;
         return
         [
-            Cs.Var(End, EndOf(stepped)),
+            Cs.Var(End, EndOf(stepped, held)),
             .. parts.Before,
             Cs.Try(Cs.Body(loop), null, Cs.Body(release)),
             .. parts.After,
