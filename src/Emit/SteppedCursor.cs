@@ -10,26 +10,32 @@ namespace LinqLite.Emit;
 internal sealed record SteppedCursor(
     Func<TypeBuilder<FileBuilder>, ChainShape, TypeBuilder<FileBuilder>> Fields,
     Func<CsExpression, CsStatement[]> Cleared,
-    Func<ChainShape, CsExpression, List<CsStatement>, CsStatement[]> Loop)
+    Func<ChainShape, CsExpression, List<CsStatement>, CsStatement[]> Loop,
+    Func<TypeBuilder<FileBuilder>, TypeBuilder<FileBuilder>> Shared)
 {
     private const string Position = "_cursor";
     private const string Walking = "_walking";
 
     private static readonly Dictionary<WalkForm, SteppedCursor> Rows = new()
     {
-        { WalkForm.Array, new SteppedCursor(Indexed, Rewound, ByIndex) },
-        { WalkForm.Enumerator, new SteppedCursor(Enumerated, Dropped, ByEnumerator) },
+        { WalkForm.Array, new SteppedCursor(Inherited, Rewound, ByIndex, Numbered) },
+        { WalkForm.Enumerator, new SteppedCursor(Enumerated, Dropped, ByEnumerator, Unshared) },
     };
 
-    private static readonly SteppedCursor OverCollection = new(Held, Disposed, Walked);
+    private static readonly SteppedCursor OverCollection = new(Held, Disposed, Walked, Unshared);
 
     public static SteppedCursor Of(ChainShape shape) =>
         !shape.WalksCollection ? Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)]
         : shape.Plan.Collection!.Walk == CollectionWalk.Index ? Rows[WalkForm.Array]
         : OverCollection;
 
-    private static TypeBuilder<FileBuilder> Indexed(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+    // Beside the end mark the position takes no slot of its own; after the references of a carrier it takes one.
+    private static TypeBuilder<FileBuilder> Numbered(TypeBuilder<FileBuilder> type) =>
         type.Field(Cs.Type("int"), Position).Internal().End();
+
+    private static TypeBuilder<FileBuilder> Unshared(TypeBuilder<FileBuilder> type) => type;
+
+    private static TypeBuilder<FileBuilder> Inherited(TypeBuilder<FileBuilder> type, ChainShape shape) => type;
 
     private static CsStatement[] Rewound(CsExpression first) =>
         [Cs.Statement(Cs.Assign(first.Member(Position), Cs.Literal(0)))];

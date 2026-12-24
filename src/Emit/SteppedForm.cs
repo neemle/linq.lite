@@ -47,8 +47,8 @@ internal static class SteppedForm
         type = shape.Steps
             ? type.Base(StepClass.Type(shape))
             : type.Method(Cs.Type("void"), StepClass.Release).Public().Abstract().End();
-        return type.Field(Cs.Type("bool"), Ended).Internal().End()
-            .Method(Element(shape), Next).Public().Abstract().End()
+        type = SteppedCursor.Of(shape).Shared(type.Field(Cs.Type("bool"), Ended).Internal().End());
+        return type.Method(Element(shape), Next).Public().Abstract().End()
             .End().Build().Types[0];
     }
 
