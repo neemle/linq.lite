@@ -28,4 +28,5 @@ public enum UnitKind
     ListIEnumerableSelect,
     RangeRoot,
     RangeSelect,
+    RepeatRoot,
 }

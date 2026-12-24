@@ -794,3 +794,9 @@ range-where-count: 7
 range-where-select-sum: 126
 range-select-where-tolist: [12,14,16,18,20,22,24] count 7 capacity 7
 range-empty-where-count: 0
+repeat-count: 5
+repeat-sum: 35
+repeat-tolist: [7,7,7,7,7] count 5 capacity 5
+repeat-text-select-sum: 20
+repeat-select-tolist: [8,8,8,8,8] count 5 capacity 5
+repeat-where-count: 5

@@ -133,6 +133,7 @@ public static class EmissionRequirements
         { TerminalEmission.GrownToList, EmissionRequirement.None },
         { TerminalEmission.RootCount, EmissionRequirement.IntResult },
         { TerminalEmission.MappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.RepeatToList, EmissionRequirement.None },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

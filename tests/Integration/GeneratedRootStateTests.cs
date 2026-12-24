@@ -49,6 +49,7 @@ public sealed class GeneratedRootStateTests
     private static IEnumerable<int> Called(RootKind root) => root switch
     {
         RootKind.Range => Enumerable.Range(1, 3),
+        RootKind.Repeat => Enumerable.Repeat(1, 3),
         _ => throw new ArgumentOutOfRangeException(nameof(root), root, "the test cannot call this root"),
     };
 

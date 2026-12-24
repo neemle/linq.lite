@@ -6,7 +6,7 @@ on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
 # Skip, Take, Append, Prepend, Concat and the root calls are edges of no flat row, so they are named here.
 ops=$( { grep -oE '(OperatorKind|TerminalKind)\.[A-Za-z]+' src/Emit/UnitRows.cs | sed 's/.*\.//'
-  printf 'Skip\nTake\nAppend\nPrepend\nConcat\nRange\n'; } | sort -u | tr '\n' ' ')
+  printf 'Skip\nTake\nAppend\nPrepend\nConcat\nRange\nRepeat\n'; } | sort -u | tr '\n' ' ')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] ||
   { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '

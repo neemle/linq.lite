@@ -78,6 +78,7 @@ internal static class Branches
         { TerminalEmission.GrownToList, _ => "grown by Add" },
         { TerminalEmission.RootCount, _ => "count of the root call" },
         { TerminalEmission.MappedCount, _ => "selectors over the root call" },
+        { TerminalEmission.RepeatToList, _ => "filled with the element" },
     };
 
     public static string Terminal(

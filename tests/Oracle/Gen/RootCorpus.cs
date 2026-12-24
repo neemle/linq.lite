@@ -17,15 +17,28 @@ internal static class RootCorpus
         .. Armed(5, 4, (name, arming, situation) => Range(name, 3, 5, situation, arming)),
     ];
 
+    private static readonly IReadOnlyList<CorpusEntry> Repeats =
+    [
+        Repeat("r0", 7, 0, Situation.Empty),
+        Repeat("r1", 7, 1, Situation.One),
+        Repeat("r4", 7, 4, Situation.Many),
+        Repeat("rNull", 0, 3, Situation.Many),
+        Repeat("rEnd", int.MaxValue, 4, Situation.OverflowTail),
+        Rejected("rNegative", 7, -1),
+        .. Armed(3, 3, (name, arming, situation) => Repeat(name, 3, 5, situation, arming)),
+    ];
+
     public static string Call(RootKind root, Domain domain, string source) => root switch
     {
         RootKind.Range => "Enumerable.Range(" + source + "[0], " + source + "[1])",
+        RootKind.Repeat => "Enumerable.Repeat(" + domain.Make(source + "[0]") + ", " + source + "[1])",
         _ => throw new NotSupportedException("No root call for " + root),
     };
 
     public static IReadOnlyList<CorpusEntry> Of(Shape shape) => shape.Root switch
     {
         RootKind.Range => Ranges,
+        RootKind.Repeat => Repeats,
         _ => throw new NotSupportedException("No root corpus for " + shape.Root),
     };
 
@@ -40,6 +53,18 @@ internal static class RootCorpus
         arming,
         situation,
         (first, count));
+
+    private static CorpusEntry Repeat(
+        string name,
+        int element,
+        int count,
+        Situation situation,
+        string arming = "") => new(
+        name,
+        [.. Enumerable.Repeat(element, count)],
+        arming,
+        situation,
+        (element, count));
 
     private static CorpusEntry Rejected(string name, int first, int count) =>
         new(name, [], string.Empty, Situation.RootThrows, (first, count));

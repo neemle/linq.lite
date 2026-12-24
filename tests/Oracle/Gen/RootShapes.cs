@@ -7,8 +7,14 @@ internal static class RootShapes
 {
     private const int Nested = 1;
 
+    private static readonly Domain[] Elements = [Domain.Text, Domain.Tracked];
+
     public static IReadOnlyList<Shape> All() =>
-        [.. RootTraits.Generators.SelectMany(Over).DistinctBy(shape => shape.Key)];
+    [
+        .. RootTraits.Generators.SelectMany(Over)
+            .Concat(Over(RootKind.Repeat).Where(shape => shape.Operators.Count <= Nested).SelectMany(Typed))
+            .DistinctBy(shape => shape.Key),
+    ];
 
     private static IEnumerable<Shape> Over(RootKind root)
     {
@@ -26,4 +32,9 @@ internal static class RootShapes
             }
         }
     }
+
+    private static IEnumerable<Shape> Typed(Shape shape) => TerminalForms.OverInt(shape.Terminal)
+        ? []
+        : Elements.Select(domain =>
+            shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] });
 }

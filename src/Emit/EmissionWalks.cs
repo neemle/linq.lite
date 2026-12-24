@@ -19,6 +19,7 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
     private static readonly WalkForm[] Held = [WalkForm.CountOnly];
     private static readonly WalkForm[] Passed = [WalkForm.Enumerator];
+    private static readonly WalkForm[] Indexed = [WalkForm.Index];
 
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
@@ -90,6 +91,7 @@ internal static class EmissionWalks
         { TerminalEmission.GrownToList, Grown },
         { TerminalEmission.RootCount, Held },
         { TerminalEmission.MappedCount, Passed },
+        { TerminalEmission.RepeatToList, Indexed },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

@@ -70,4 +70,5 @@ public enum TerminalEmission
     GrownToList,
     RootCount,
     MappedCount,
+    RepeatToList,
 }

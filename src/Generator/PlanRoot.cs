@@ -38,6 +38,7 @@ internal sealed record PlanRoot(RootKind Kind, ITypeSymbol Element, EmitLocation
             ? (method.Name, method.TypeArguments.Length, method.Parameters.Length) switch
             {
                 (nameof(RootKind.Range), 0, 2) => new PlanRoot(RootKind.Range, method.Parameters[0].Type),
+                (nameof(RootKind.Repeat), 1, 2) => new PlanRoot(RootKind.Repeat, method.TypeArguments[0]),
                 _ => null,
             }
             : null;

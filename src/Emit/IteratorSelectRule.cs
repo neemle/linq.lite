@@ -21,13 +21,18 @@ internal sealed class IteratorSelectRule : IUnitRule
     {
         OperatorKind.Select => new UnitEdge(state),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
-        OperatorKind.Skip or OperatorKind.Take => Wrapped(state.Source!.Edge(op)!.Value),
+        OperatorKind.Skip or OperatorKind.Take => state.Source!.Edge(op) is { } edge ? Wrapped(edge) : null,
         _ => null,
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal)
     {
         var source = state.Source!;
+        if (source.Kind == UnitKind.RepeatRoot)
+        {
+            return RootAnswers.Mapped(terminal);
+        }
+
         if (Asked.TryGetValue(terminal, out var asked))
         {
             return EmissionWalks.Cell(asked, source.Walk(terminal));

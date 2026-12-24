@@ -14,9 +14,16 @@ internal static class RootItems
     public const string Walk = "Walk";
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
-        RootTraits.Generated(shape.Plan.Root) ? [RangeItems.Declaration()] : [];
+        shape.Plan.Root switch
+        {
+            RootKind.Range => [RangeItems.Declaration()],
+            RootKind.Repeat => [RepeatItems.Declaration()],
+            _ => [],
+        };
 
-    public static CsType Type(ChainPlan plan) => Cs.Type(RangeItems.Name);
+    public static CsType Type(ChainPlan plan) => plan.Root == RootKind.Range
+        ? Cs.Type(RangeItems.Name)
+        : Cs.Generic(RepeatItems.Name, TypeText.Parse(plan.ElementType));
 
     public static TypeBuilder<TParent> Held<TParent>(
         TypeBuilder<TParent> type,

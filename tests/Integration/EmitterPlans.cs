@@ -7,10 +7,11 @@ internal static class EmitterPlans
     public static readonly string[] Chains =
         ["W", "S", "WS", "WW", "SS", "SW", "WSW", "SWS", "SWW", "SSW", "SWSW", "WSWS", "WSWSW"];
 
-    // A chain that begins with R stands over Enumerable.Range.
+    // A chain that begins with R stands over Enumerable.Range, one that begins with E over Enumerable.Repeat.
     public static (RootKind Root, string Links) Rooted(string chain) => chain.FirstOrDefault() switch
     {
         'R' => (RootKind.Range, chain[1..]),
+        'E' => (RootKind.Repeat, chain[1..]),
         _ => (RootKind.Array, chain),
     };
 

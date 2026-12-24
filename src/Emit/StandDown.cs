@@ -37,7 +37,10 @@ internal static class StandDown
     }
 
     public static CsStatement Root(ChainShape shape, CsExpression[] arguments) =>
-        Standing(Return(RootBuilder.Name(shape), [], arguments));
+        Standing(Return(
+            RootBuilder.Name(shape),
+            shape.Plan.Root == RootKind.Repeat ? [shape.SignatureText(0)] : [],
+            arguments));
 
     public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
 

@@ -8,7 +8,6 @@ namespace LinqLite.Emit;
 internal static class RootBuilder
 {
     private const string Count = "count";
-    private const string First = "start";
 
     public static string Name(ChainShape shape) => shape.Plan.Root.ToString();
 
@@ -17,17 +16,22 @@ internal static class RootBuilder
         ChainShape shape,
         int site,
         Location location,
-        CsExpression slot) => Signature(type, Name(shape) + "_" + site)
-        .Attribute(LocationAttribute.Usage(location))
-        .Attribute(SiteBuilder.Inlined())
-        .Body(
-            StandDown.Root(shape, [Cs.Id(First), Cs.Id(Count)]),
-            Rejected(),
-            Cs.If(
-                Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
-                Cs.Body(Cs.Return(EmptyArray.Result(shape, -1)))),
-            Cs.Return(Cs.Id(Name(shape)).Call(Cs.Id(First), Cs.Id(Count), slot)))
-        .End();
+        CsExpression slot)
+    {
+        var first = Cs.Id(First(shape));
+        var count = Cs.Id(Count);
+        return Signature(type, shape, Name(shape) + "_" + site)
+            .Attribute(LocationAttribute.Usage(location))
+            .Attribute(SiteBuilder.Inlined())
+            .Body(
+                StandDown.Root(shape, [first, count]),
+                Rejected(shape),
+                Cs.If(
+                    Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
+                    Cs.Body(Cs.Return(EmptyArray.Result(shape, -1)))),
+                Cs.Return(Cs.Id(Name(shape)).Call(first, count, slot)))
+            .End();
+    }
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -37,10 +41,9 @@ internal static class RootBuilder
         }
 
         var root = shape.RootLevel;
-        var end = NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, Cs.Id(First), Cs.Id(Count)));
         var chain = Cs.Id(TerminalBuilder.Chain);
-        var held = NodeFactory.New(shape.Root, Cs.Id(First), end);
-        return Signature(type, Name(shape))
+        var held = NodeFactory.New(shape.Root, Cs.Id(First(shape)), Bound(shape));
+        return Signature(type, shape, Name(shape))
             .Parameter(Cs.Nullable(root.Carrier), ChainShape.SlotName, "ref")
             .Body(
             [
@@ -51,20 +54,34 @@ internal static class RootBuilder
             .End();
     }
 
-    private static MethodBuilder<TypeBuilder<FileBuilder>> Signature(TypeBuilder<FileBuilder> type, string name) =>
-        type.Method(Cs.Generic("IEnumerable", Cs.Int), name).Public().Static()
-            .Parameter(Cs.Int, First)
+    private static string First(ChainShape shape) => shape.Plan.Root == RootKind.Range ? "start" : "element";
+
+    private static CsExpression Bound(ChainShape shape) => shape.Plan.Root == RootKind.Range
+        ? NodeFactory.Unchecked(Cs.Binary(CsOperator.Add, Cs.Id(First(shape)), Cs.Id(Count)))
+        : Cs.Id(Count);
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name) =>
+        type.Method(shape.SignatureSequence(0), name).Public().Static()
+            .Parameter(TypeText.Parse(shape.SignatureText(0)), First(shape))
             .Parameter(Cs.Int, Count);
 
-    private static CsStatement Rejected()
+    private static CsStatement Rejected(ChainShape shape)
     {
-        var start = NodeFactory.Cast(Cs.Type("long"), Cs.Id(First));
-        var last = Cs.Binary(CsOperator.Subtract, Cs.Binary(CsOperator.Add, start, Cs.Id(Count)), Cs.Literal(1));
-        var outside = Cs.Binary(
-            CsOperator.OrElse,
-            Cs.Binary(CsOperator.LessThan, Cs.Id(Count), Cs.Literal(0)),
-            Cs.Binary(CsOperator.GreaterThan, last, Cs.Literal(int.MaxValue)));
+        var negative = Cs.Binary(CsOperator.LessThan, Cs.Id(Count), Cs.Literal(0));
+        var outside = shape.Plan.Root == RootKind.Range
+            ? Cs.Binary(CsOperator.OrElse, negative, PastTheLast(Cs.Id(First(shape))))
+            : negative;
         var thrown = NodeFactory.New(Cs.Type("ArgumentOutOfRangeException"), Cs.Literal(Count));
         return Cs.If(outside, Cs.Body(Cs.Throw(thrown)));
+    }
+
+    private static CsExpression PastTheLast(CsExpression start)
+    {
+        var end = Cs.Binary(CsOperator.Add, NodeFactory.Cast(Cs.Type("long"), start), Cs.Id(Count));
+        var last = Cs.Binary(CsOperator.Subtract, end, Cs.Literal(1));
+        return Cs.Binary(CsOperator.GreaterThan, last, Cs.Literal(int.MaxValue));
     }
 }
