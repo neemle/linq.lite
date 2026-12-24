@@ -49,7 +49,7 @@ public sealed class WrapperArgumentCheckTests
     [Theory]
     [InlineData("a.Append(null).ToArray()", "1,2,3,")]
     [InlineData("a.Prepend(value).Append(null).ToArray()", "9,1,2,3,")]
-    [InlineData("a.Prepend(null).Where(x => x != 7).ToList()", ",1,2,3")]
+    [InlineData("a.Prepend(null).Where(x => x != 7).ToArray()", ",1,2,3")]
     [InlineData("words.Append(null).Prepend(null).ToArray()", ",w,")]
     public void ANullItemIsAnElement(string chain, string expected)
     {

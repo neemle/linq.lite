@@ -177,16 +177,16 @@ public sealed class WrapperLinkTests
 
     [Theory]
     [InlineData("a.Append(9).Append(8).Concat(b).Skip(1).Count()", "Append.Append.Concat.Skip.Count", "Skip")]
-    [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Sum()", "Where.Prepend.Select.Sum", "Select")]
+    [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Take(1).Sum()", "Where.Prepend.Select.Take.Sum", "Take")]
     [InlineData("a.Select(x => T.F(x)).Concat(b).Take(9).ToList().Count", "Select.Concat.Take.ToList", "Take")]
-    [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Where")]
+    [InlineData("a.Concat(b).Where(x => T.P(x)).Skip(1).Append(1).Count()", "Concat.Where.Skip.Append.Count", "Skip")]
     [InlineData("a.Where(x => T.P(x)).Concat(l).Skip(0).Count()", "Where.Concat.Skip.Count", "Skip")]
     [InlineData("a.Append(1).Concat(e).Count()", "Append.Concat.Count", "Concat")]
-    [InlineData("a.Concat(b).Concat(l).Where(x => T.P(x)).Count()", "Concat.Concat.Where.Count", "Where")]
+    [InlineData("a.Concat(b).Concat(l).Where(x => T.P(x)).First()", "Concat.Concat.Where.First", "First")]
     [InlineData("a.Concat(b).Concat(e).Count()", "Concat.Concat.Count", "Concat")]
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
     [InlineData("holes.Where(x => x != null).Append(null).Skip(1).Count()", "Where.Append.Skip.Count", "Skip")]
-    [InlineData("a.Select(x => new { x }).Append(null!).Count()", "Select.Append.Count", "Append")]
+    [InlineData("a.Select(x => new { x }).Append(null!).Skip(1).Count()", "Select.Append.Skip.Count", "Skip")]
     [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Contains")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);

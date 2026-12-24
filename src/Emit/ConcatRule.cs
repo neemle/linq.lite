@@ -7,9 +7,13 @@ internal sealed class ConcatRule : IUnitRule
         ? "Concat2Iterator"
         : "ConcatNIterator";
 
-    public UnitEdge? Next(UnitState state, OperatorKind op) => op == OperatorKind.Concat
-        ? new UnitEdge(UnitTable.ConcatNOver(state.Source!))
-        : null;
+    public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
+    {
+        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatNOver(state.Source!)),
+        OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
+        _ => null,
+    };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => EmissionWalks.Wrapped(state, terminal);
 }

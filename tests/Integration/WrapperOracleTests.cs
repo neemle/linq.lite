@@ -29,29 +29,21 @@ public sealed class WrapperOracleTests
                     from terminal in terminals
                     where !Answered.Contains(terminal)
                     select prefix + wrapper + "." + terminal;
-        var placed =
-            from wrapper in Wrappers
-            from first in Plain
-            from second in Plain
-            from links in new[]
-            {
-                new[] { wrapper, first, second },
-                new[] { first, wrapper, second },
-                new[] { first, second, wrapper },
-            }
-            where links[2] != wrapper
-            select prefix + string.Join('.', links) + ".ToList";
+        var cut = from wrapper in Wrappers
+                  from count in new[] { "Skip", "Take" }
+                  from between in Plain.Select(link => "." + link).Prepend(string.Empty)
+                  select prefix + wrapper + between + "." + count + ".ToList";
         var typed =
             from domain in Domain.Others
             from wrapper in Wrappers
             from terminal in new[] { "ToList", "Contains" }
             where !Answered.Contains(terminal)
             select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
-        return alone.Concat(placed).Concat(typed);
+        return alone.Concat(cut).Concat(typed);
     }
 
     [Fact]
-    public void TheFamilyHoldsEveryNewLinkAloneInEveryPositionAndOverEveryElementType()
+    public void TheFamilyHoldsEveryNewLinkAloneBeforeACountLinkAndOverEveryElementType()
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
@@ -65,9 +57,9 @@ public sealed class WrapperOracleTests
     {
         foreach (var chain in Chains())
         {
-            var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
-            // A wrapper stands after every link, and only another wrapper follows it.
-            var refused = first + 1;
+            // Every lambda and every wrapper stands after a wrapper; Skip, Take and the other terminals do not.
+            var cut = chain.Operators.ToList().FindIndex(op => op is OperatorKind.Skip or OperatorKind.Take);
+            var refused = cut < 0 ? chain.Operators.Count : cut;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }

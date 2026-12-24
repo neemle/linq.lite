@@ -377,7 +377,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndOnlyAWrapperStandsAfter(RootKind root, OperatorKind wrapper)
+    public void OnlyCountSumAndToListAnswerAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -387,9 +387,11 @@ public sealed class WrapperUnitTests
             Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
         }
 
-        foreach (var other in Enum.GetValues<OperatorKind>().Except(Items).Where(op => op != OperatorKind.Concat))
+        foreach (var other in Unlinked)
         {
             Assert.Equal(1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(2, UnitTable.Fold(root, [wrapper, OperatorKind.Where, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(2, UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
         }
 
         var many = UnitTable.Start(root).Next(wrapper)!.Next(OperatorKind.Append)!;
@@ -403,7 +405,11 @@ public sealed class WrapperUnitTests
 
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })
         {
-            Assert.Equal(1, UnitTable.Fold(root, [first, wrapper], TerminalKind.Count).FailingLink);
+            Assert.True(UnitTable.Fold(root, [first, wrapper], TerminalKind.Count).Accepted);
+            Assert.False(UnitTable.Fold(root, [first, wrapper], TerminalKind.First).Accepted);
         }
     }
+
+    private static readonly OperatorKind[] Unlinked =
+        [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 }

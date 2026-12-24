@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// No window or skip-take class overrides Where: the enumerable where iterators, which answer by enumeration.
+// No window, skip-take or wrapper class overrides Where: the enumerable where iterators, which answer by enumeration.
 internal sealed class EnumerableWhereRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) => state.Kind == UnitKind.IEnumerableWhere
@@ -13,11 +13,12 @@ internal sealed class EnumerableWhereRule : IUnitRule
         (UnitKind.IEnumerableWhere, OperatorKind.Select) => new UnitEdge(UnitTable.WhereSelectOver(state.Source!)),
         (_, OperatorKind.Select) => new UnitEdge(state),
         (_, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
-        _ => SkipTakeRule.Over(state, op),
+        _ => state.HasWrapper ? null : SkipTakeRule.Over(state, op),
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) =>
-        UnitRows.Enumerated.TryGetValue(terminal, out var emission)
+        state.HasWrapper ? EmissionWalks.Past(state, terminal)
+        : UnitRows.Enumerated.TryGetValue(terminal, out var emission)
             ? EmissionWalks.Cell(emission, state.Source!.Walk(TerminalKind.Sum))
-            : null;
+        : null;
 }

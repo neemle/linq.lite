@@ -30,7 +30,10 @@ internal static class WrappedTerminal
         var part = WrapperPart.Of(shape.Plan, end);
         if (!part.IsWrapper)
         {
-            return TerminalBuilder.Answer(shape.Before(end, TerminalKind.Count), exit);
+            var source = shape.Before(end, TerminalKind.Count);
+            return part.Start > 0
+                ? AccumulatingTerminal.Statements(source, exit)
+                : TerminalBuilder.Answer(source, exit);
         }
 
         if (part.HoldsItems)

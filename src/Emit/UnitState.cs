@@ -23,6 +23,8 @@ public sealed class UnitState
     public bool IsWrapper =>
         Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
 
+    public bool HasWrapper => IsWrapper || Source is { HasWrapper: true };
+
     // A bare root, or items and operands around one: nothing here runs a lambda.
     public bool HoldsOnlyCollections => IsRoot || (IsWrapper && Source!.HoldsOnlyCollections);
 

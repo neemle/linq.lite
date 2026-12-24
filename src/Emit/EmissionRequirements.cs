@@ -106,6 +106,7 @@ public static class EmissionRequirements
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
         { TerminalEmission.WrappedToListCounted, EmissionRequirement.None },
         { TerminalEmission.WrappedToListBuffered, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListFilled, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

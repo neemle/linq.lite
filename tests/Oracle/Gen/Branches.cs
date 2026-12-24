@@ -57,6 +57,7 @@ internal static class Branches
         { TerminalEmission.WrappedToList, _ => "copied parts" },
         { TerminalEmission.WrappedToListCounted, _ => "added after the cheap count" },
         { TerminalEmission.WrappedToListBuffered, _ => "buffered segments" },
+        { TerminalEmission.WrappedToListFilled, _ => "filled after the cheap count" },
         { TerminalEmission.SkipTakeCount, _ => "count of the source less the skipped" },
         { TerminalEmission.SkipTakeAny, _ => "first of the source at the skip" },
         { TerminalEmission.SkipTakeFirst, _ => "element of the source at the skip" },

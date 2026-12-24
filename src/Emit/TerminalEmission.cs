@@ -55,6 +55,7 @@ public enum TerminalEmission
     WrappedToList,
     WrappedToListCounted,
     WrappedToListBuffered,
+    WrappedToListFilled,
     SkipTakeCount,
     SkipTakeAny,
     SkipTakeFirst,

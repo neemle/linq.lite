@@ -74,6 +74,7 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedToList, Sliced },
         { TerminalEmission.WrappedToListCounted, Looped },
         { TerminalEmission.WrappedToListBuffered, Looped },
+        { TerminalEmission.WrappedToListFilled, Looped },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -114,6 +115,24 @@ internal static class EmissionWalks
             TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
             _ => null,
         };
+    }
+
+    // A lambda after a wrapper sees every element, and a bare list by its enumerator, for the lambda may change it.
+    public static UnitAnswer? Past(UnitState state, TerminalKind terminal)
+    {
+        TerminalEmission? emission = terminal switch
+        {
+            TerminalKind.Count => TerminalEmission.WrappedCountOver,
+            TerminalKind.Sum => TerminalEmission.WrappedSum,
+            TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListFilled,
+            TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
+            _ => null,
+        };
+        var source = state.Source!;
+        var walk = !source.HoldsOnlyCollections ? source.Walk(TerminalKind.Sum)
+            : state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array
+            : WalkForm.Enumerator;
+        return emission is { } found ? Cell(found, walk) : null;
     }
 
     private static UnitAnswer? Over(UnitState state, TerminalKind terminal)

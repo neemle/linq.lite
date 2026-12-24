@@ -44,6 +44,8 @@ internal static class TableStates
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
         .. Sources.SelectMany(source => Items(source).Concat(Operands(source))),
+        .. Items(UnitTable.ArrayRoot).Concat(Operands(UnitTable.ArrayRoot)).SelectMany(Mapped),
+        .. Items(UnitTable.ListRoot).Concat(Operands(UnitTable.ListRoot)).SelectMany(Mapped),
     ];
 
     // The iterator sources a wrapper is tabled over: one of each class it tells apart.
@@ -103,6 +105,9 @@ internal static class TableStates
         var where = window.Next(OperatorKind.Where)!;
         return [where, where.Next(OperatorKind.Select)!];
     }
+
+    private static IEnumerable<UnitState> Mapped(UnitState wrapper) =>
+        Filtered(wrapper).Prepend(wrapper.Next(OperatorKind.Select)!);
 
     private static UnitState[] Nested(UnitState window) => Filtered(Filtered(window)[1]);
 }

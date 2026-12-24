@@ -844,6 +844,54 @@ list-select-concat-tolist: [6,2,8,2,10,18,4,12,10,6,10,8,9] count 13
 list-where-append-two-concat-count: 13
 list-where-append-two-concat-sum: 81
 list-where-append-two-concat-tolist: [3,4,5,9,6,5,3,5,7,8,9,8,9] count 13
+append-where-count: 9
+append-where-sum: 48
+append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+append-select-count: 12
+append-select-sum: 104
+append-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16] count 12
+two-append-where-count: 9
+two-append-where-sum: 48
+two-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+two-append-select-count: 13
+two-append-select-sum: 106
+two-append-select-tolist: [2,6,2,8,2,10,18,4,12,10,6,10,16] count 13
+concat-where-count: 10
+concat-where-sum: 57
+concat-where-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+concat-select-count: 13
+concat-select-sum: 122
+concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18] count 13
+two-concat-where-count: 12
+two-concat-where-sum: 74
+two-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9,8,9] count 12
+two-concat-select-count: 15
+two-concat-select-sum: 156
+two-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18,16,18] count 15
+list-append-where-count: 9
+list-append-where-sum: 48
+list-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-append-select-count: 12
+list-append-select-sum: 104
+list-append-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16] count 12
+list-two-append-where-count: 9
+list-two-append-where-sum: 48
+list-two-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-two-append-select-count: 13
+list-two-append-select-sum: 106
+list-two-append-select-tolist: [2,6,2,8,2,10,18,4,12,10,6,10,16] count 13
+list-concat-where-count: 10
+list-concat-where-sum: 57
+list-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+list-concat-select-count: 13
+list-concat-select-sum: 122
+list-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18] count 13
+list-two-concat-where-count: 12
+list-two-concat-where-sum: 74
+list-two-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9,8,9] count 12
+list-two-concat-select-count: 15
+list-two-concat-select-sum: 156
+list-two-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18,16,18] count 15
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

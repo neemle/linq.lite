@@ -28,6 +28,7 @@ internal static class WrapperFirstCallPrograms
         "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
         "Where+Append", "Select+Prepend", "Where+Select+Append+Prepend",
         "Where+Concat", "Select+Concat+Concat", "Where+Append+Concat",
+        "Append+Where", "Concat+Select", "Append+Concat+Where+Select",
     ];
 
     private static readonly (string Terminal, string Item)[] Terminals =

@@ -68,7 +68,7 @@ internal static class WrapperShapes
 
     public static List<Shape> Refused() =>
     [
-        .. Alone().Concat(Placed()).Concat(Paired()).Concat(Typed()).Where(shape => !shape.Fold.Accepted),
+        .. Alone().Concat(Cut()).Concat(Typed()).Where(shape => !shape.Fold.Accepted),
     ];
 
     private static IEnumerable<Shape> Alone() =>
@@ -77,24 +77,13 @@ internal static class WrapperShapes
         from terminal in Enum.GetValues<TerminalKind>()
         select Of(root, terminal, wrapper);
 
-    private static IEnumerable<Shape> Placed() =>
+    // Skip and Take stand nowhere after a wrapper, also not behind a lambda link that follows one.
+    private static IEnumerable<Shape> Cut() =>
         from root in Enum.GetValues<RootKind>()
         from wrapper in Wrappers
-        from first in Plain
-        from second in Plain
-        from links in new WrapperLink[][]
-        {
-            [wrapper, first, second],
-            [first, wrapper, second],
-            [first, second, wrapper],
-        }
+        from count in new WrapperLink[] { new(OperatorKind.Skip), new(OperatorKind.Take) }
+        from links in Plain.Select(link => new[] { wrapper, link, count }).Prepend([wrapper, count])
         select Of(root, TerminalKind.ToList, links);
-
-    private static IEnumerable<Shape> Paired() =>
-        from root in Enum.GetValues<RootKind>()
-        from first in Wrappers
-        from second in Wrappers
-        select Of(root, TerminalKind.ToList, first, second);
 
     private static IEnumerable<Shape> Typed() =>
         from domain in Domain.Others

@@ -8,6 +8,10 @@ namespace LinqLite.Emit;
 // ToList of a source that runs lambdas, with parts around it: sized by the reference's cheap count, or buffered.
 internal static class WrappedToList
 {
+    private const string Whole = "whole";
+    private const string Span = "span";
+    private const string At = "at";
+
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var list = Cs.Id(shape.Accumulator);
@@ -32,6 +36,42 @@ internal static class WrappedToList
                 : WrappedTerminal.Finished(shape, tail, builder, exit));
     }
 
+    // The reference's fill of a counted source: the place is asked for before the selector runs.
+    public static IEnumerable<CsStatement> Filled(ChainShape shape, TerminalExit exit)
+    {
+        var list = Cs.Id(shape.Accumulator);
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var run = WrapperPart.Of(shape.Plan, shape.TerminalIndex).Start;
+        var (counting, whole) = WrappedTerminal.Cheap(shape);
+        var held = Cs.Id(Whole);
+        CsStatement[] sized =
+        [
+            .. counting,
+            Cs.Var(Whole, whole),
+            Cs.If(
+                Cs.Binary(CsOperator.Equal, held, Cs.Literal(0)),
+                Cs.Body([.. exit.Answer(NodeFactory.New(type))])),
+            Cs.Local(type, shape.Accumulator, NodeFactory.New(type, held)),
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, held)),
+            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
+            Cs.Var(At, Cs.Literal(0)),
+        ];
+        return sized
+            .Concat(Segment.Of(shape.Plan).SelectMany(segment => SegmentWalk.Of(
+                shape, segment, run, false, current => Placed(shape, run, current))))
+            .Concat(exit.Answer(list));
+    }
+
+    private static List<CsStatement> Placed(ChainShape shape, int run, string current)
+    {
+        var place = NodeFactory.Index(Cs.Id(Span), Cs.Id(At));
+        var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
+        var value = FusedLoop.Between(shape, run..shape.Stages, current, false, body);
+        body.Add(Cs.Statement(Cs.Assign(place, Cs.Id(value))));
+        body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(At))));
+        return body;
+    }
+
     // The parts no lambda runs after, if an operand is among them: these are copied, not added one by one.
     public static IReadOnlyList<Segment> Tail(ChainShape shape)
     {
@@ -51,6 +91,7 @@ internal static class WrappedToList
         SegmentWalk.Of(
             shape,
             segment,
+            shape.Stages,
             false,
             current => [Cs.Statement(target.Member("Add").Call(Cs.Id(current)))]);
 }

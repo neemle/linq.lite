@@ -87,6 +87,8 @@ internal static class WrapperAllocationPrograms
         "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
         "Where+Append", "Select+Prepend", "Where+Select+Append+Prepend", "Select+Where+Append",
         "Where+Concat", "Select+Concat", "Where+Concat+Concat", "Select+Append+Concat+Prepend",
+        "Append+Where", "Append+Select", "Prepend+Append+Where", "Concat+Where", "Concat+Select",
+        "Concat+Concat+Select", "Append+Concat+Where+Select",
     ];
 
     public static (int Rows, string Source) Source()
