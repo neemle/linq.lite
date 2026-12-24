@@ -203,14 +203,21 @@ internal static class TerminalBuilder
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         type = SizedFill.AddTo(type, shape);
-        var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
-        return Walks(shape)
-            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
-            : Instance(type, shape, body);
+        var self = NodeFactory.This();
+        var slot = shape.RootPutSlot;
+        if (!Walks(shape))
+        {
+            return Instance(type, shape, Statements(shape, self, slot));
+        }
+
+        IEnumerable<CsStatement> body =
+            [.. Tested(shape, self, slot), UnderJit(shape), .. Untested(shape, self, slot)];
+        return Instance(StaticBody(type, shape), shape, body);
     }
 
     private static bool Walks(ChainShape shape) =>
         shape.Plan.Root != RootKind.List
+        && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -224,7 +231,7 @@ internal static class TerminalBuilder
         }
 
         return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
-            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
+            .Body([.. Untested(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
     }
 
     private static CsStatement UnderJit(ChainShape shape)
@@ -257,12 +264,20 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(shape.Carrier, Chain, carrier);
-        foreach (var argument in shape.CheckedArguments)
-        {
-            yield return ArgumentChecks.Releasing(shape, chain, argument.Name, slot);
-        }
+        return [Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
+    }
 
+    private static CsStatement[] Untested(ChainShape shape, CsExpression carrier, CsExpression slot) =>
+        [Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
+
+    private static CsStatement Held(ChainShape shape, CsExpression carrier) =>
+        Cs.Local(shape.Carrier, Chain, carrier);
+
+    private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
+    {
         foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
         {
             yield return statement;

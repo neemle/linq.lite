@@ -97,7 +97,6 @@ internal static class LeftOutChains
         ("Sum over another number type", "Sum", "Select(x => (long)x).Sum()"),
         ("Sum over a nullable number", "Sum", "Select(x => (int?)x).Sum()"),
         ("Sum with a selector", "Sum", "Sum(" + F + ")"),
-        ("Take over a range", "Take", "Take(1..3).Count()"),
     ];
 
     private static readonly LeftOutChain[] Forms =
@@ -164,15 +163,14 @@ internal static class LeftOutChains
 
     private static readonly OperatorKind[] IndexForms = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 
-    private static readonly OperatorKind[] CountsAndWrappers =
-        [OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
+    private static readonly OperatorKind[] Ranged = [OperatorKind.TakeRange];
 
     // A state behind an index form with the links that do not leave it, and a state no index form leaves; [] marks a
     // state over another one.
     private static readonly (string State, OperatorKind[] Links)[] Cells =
     [
-        ("OpaqueSequence", CountsAndWrappers),
-        ("IEnumerableSelect", CountsAndWrappers),
+        ("OpaqueSequence", Ranged),
+        ("IEnumerableSelect", Ranged),
         ("IListSkipTake[]", IndexForms),
         ("IListSkipTakeSelect[]", IndexForms),
         ("IEnumerableWhere[]", IndexForms),
@@ -180,7 +178,9 @@ internal static class LeftOutChains
         ("IEnumerableSkipTake[]", IndexForms),
         ("IteratorSelect[]", IndexForms),
         ("AppendPrepend1[]", IndexForms),
+        ("AppendPrependN[]", IndexForms),
         ("Concat2[]", IndexForms),
+        ("ConcatN[]", IndexForms),
     ];
 
     public static IEnumerable<(string State, OperatorKind Link)> ListedCells =>
@@ -241,6 +241,7 @@ internal static class LeftOutChains
         OperatorKind.Select => ".Select(" + F + ")",
         OperatorKind.WhereIndexed => ".Where((x, i) => T.P(x + i))",
         OperatorKind.SelectIndexed => ".Select((x, i) => T.F(x) + i)",
+        OperatorKind.TakeRange => ".Take(1..3)",
         OperatorKind.Concat => ".Concat(" + Inner + ")",
         _ => "." + link + "(1)",
     };

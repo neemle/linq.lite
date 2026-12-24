@@ -7,14 +7,14 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The carrier hands the interceptor one element: an open accumulator, and any lambda terminal of unoptimised code.
+// The carrier hands the interceptor one element, its end in a field: a local by reference keeps a frame (LINQ-354).
 internal static class SteppedForm
 {
-    private const string Interface = "IStepped";
+    private const string ClassName = "Stepped";
     private const string Next = "Next";
     private const string Value = "value";
     private const string Stepped = "stepped";
-    private const string Done = "done";
+    private const string Ended = "Ended";
 
     private static readonly HashSet<(bool Layered, bool Closed, bool Optimized)> Rows =
         [(true, false, true), (true, false, false), (true, true, false)];
@@ -38,25 +38,35 @@ internal static class SteppedForm
     public static bool Walks(ChainPlan plan) => plan.Stages.All(stage =>
         stage.ArgumentKind == ArgumentKind.Delegate && !OperatorTraits.Indexed(stage.Operator));
 
-    public static CsType Type(ChainShape shape) => Cs.Generic(Interface, Element(shape));
+    public static CsType Type(ChainShape shape) => Cs.Generic(ClassName, Element(shape));
 
-    public static CsTypeDeclaration Declaration(ChainShape shape) =>
-        Cs.Document(Emitter.Version).Interface(Interface).Modifier("file")
-            .Generic(shape.SignatureText(shape.TerminalIndex))
-            .Method(Cs.Type("bool"), Next).Parameter(Element(shape), Value, "out").End()
-            .Method(Cs.Type("void"), StepClass.Release).End()
+    public static CsTypeDeclaration Declaration(ChainShape shape)
+    {
+        var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Abstract()
+            .Generic(shape.SignatureText(shape.TerminalIndex));
+        type = shape.Steps
+            ? type.Base(StepClass.Type(shape))
+            : type.Method(Cs.Type("void"), StepClass.Release).Public().Abstract().End();
+        return type.Field(Cs.Type("bool"), Ended).Internal().End()
+            .Method(Element(shape), Next).Public().Abstract().End()
             .End().Build().Types[0];
+    }
+
+    public static CsStatement[] Cleared(ChainShape shape, CsExpression chain) =>
+    [
+        .. SteppedCursor.Of(shape).Cleared(chain),
+        Cs.Statement(Cs.Assign(chain.Member(Ended), Cs.Literal(false))),
+    ];
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         if (!shape.Steps)
         {
-            type = type.Method(Cs.Type("void"), StepClass.Release).Public()
+            type = type.Method(Cs.Type("void"), StepClass.Release).Public().Override()
                 .Body([.. CarrierRelease.Statements(shape, NodeFactory.This())]).End();
         }
 
-        return type.Method(Cs.Type("bool"), Next).Public()
-            .Parameter(Element(shape), Value, "out")
+        return type.Method(Element(shape), Next).Public().Override()
             .Body([.. Stepping(shape)]).End();
     }
 
@@ -89,19 +99,15 @@ internal static class SteppedForm
     private static CsStatement[] Looped(ChainShape shape, CsExpression stepped, CsStatement release)
     {
         var parts = Terminals[shape.Emission!.Value](shape, TerminalExit.Of(shape));
-        var done = Cs.Id(Done);
-        var more = stepped.Member(Next).Call(NodeFactory.Out(Cs.Id(Value)));
-        var loop = Cs.While(more, Cs.Body(parts.Element(Value)));
-        var ended = Cs.Statement(Cs.Assign(done, Cs.Literal(true)));
-        var left = Cs.If(Cs.Unary(CsOperator.Not, done), Cs.Body(release));
-        return
-        [
-            .. parts.Before,
-            Cs.Local(Cs.Type("bool"), Done, Cs.Literal(false)),
-            Cs.Local(Element(shape), Value, NodeFactory.NullForgiving(NodeFactory.Default())),
-            Cs.Try(Cs.Body(loop, ended), null, Cs.Body(left)),
-            .. parts.After,
-        ];
+        var loop = Cs.While(
+            Cs.Literal(true),
+            Cs.Body(
+            [
+                Cs.Local(Element(shape), Value, stepped.Member(Next).Call()),
+                Cs.If(stepped.Member(Ended), Cs.Body(Cs.Break())),
+                .. parts.Element(Value),
+            ]));
+        return [.. parts.Before, Cs.Try(Cs.Body(loop), null, Cs.Body(release)), .. parts.After];
     }
 
     private static IEnumerable<CsStatement> Stepping(ChainShape shape)
@@ -120,16 +126,14 @@ internal static class SteppedForm
 
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(Cs.Assign(Cs.Id(Value), Cs.Id(current))));
-        body.Add(Cs.Return(Cs.Literal(true)));
+        body.Add(Cs.Return(Cs.Id(current)));
         foreach (var statement in SteppedCursor.Of(shape).Loop(shape, TerminalBuilder.Holder(shape, 1), body))
         {
             yield return statement;
         }
 
-        yield return Cs.Statement(Cs.Id(StepClass.Release).Call());
-        yield return Cs.Statement(Cs.Assign(Cs.Id(Value), NodeFactory.NullForgiving(NodeFactory.Default())));
-        yield return Cs.Return(Cs.Literal(false));
+        yield return Cs.Statement(Cs.Assign(chain.Member(Ended), Cs.Literal(true)));
+        yield return Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()));
     }
 
     private static CsType Element(ChainShape shape) => TypeText.Parse(shape.SignatureText(shape.TerminalIndex));

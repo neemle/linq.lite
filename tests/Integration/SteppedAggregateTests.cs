@@ -82,7 +82,7 @@ public sealed class SteppedAggregateTests
         var result = Parity.Intercepted(source);
 
         Assert.Equal(links, Parity.InterceptorCount(result));
-        var stepped = result.GeneratedSources.Count(text => text.Contains("IStepped<", StringComparison.Ordinal));
+        var stepped = result.GeneratedSources.Count(text => text.Contains(" class Stepped<", StringComparison.Ordinal));
         Assert.Equal(methods, stepped);
     }
 

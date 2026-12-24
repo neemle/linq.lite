@@ -74,7 +74,7 @@ internal static class CarrierRelease
             yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
         }
 
-        foreach (var statement in shape.HoldsTheCursor ? SteppedCursor.Of(shape).Cleared(chain) : [])
+        foreach (var statement in shape.HoldsTheCursor ? SteppedForm.Cleared(shape, chain) : [])
         {
             yield return statement;
         }
