@@ -148,7 +148,7 @@ internal static class FamilySelections
         bool nested)
     {
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             var index = 0;
             foreach (var outer in Outer.Where(applies))
@@ -166,7 +166,7 @@ internal static class FamilySelections
     {
         var known = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var operators in Sequences(length))
             {
@@ -198,7 +198,7 @@ internal static class FamilySelections
 
     private static List<Shape> Reach(int length) =>
     [
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from row in StatePaths.Rows(root)
            from op in Enum.GetValues<OperatorKind>()
            let next = row.Next(op)

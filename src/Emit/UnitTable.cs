@@ -53,7 +53,11 @@ public static class UnitTable
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
-    private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
+    public static IReadOnlyList<UnitState> CollectionStates { get; } =
+        [.. CollectionRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
+
+    private static readonly Dictionary<UnitKind, UnitState> ByKind =
+        States.Concat(CollectionStates).ToDictionary(state => state.Kind);
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
 
@@ -83,6 +87,8 @@ public static class UnitTable
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Collection => Of(UnitKind.CollectionRoot),
+        RootKind.Listed => Of(UnitKind.IndexedRoot),
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 

@@ -1,9 +1,16 @@
+using System.Collections.Generic;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
-internal sealed record PlanRoot(RootKind Kind, ITypeSymbol Element)
+internal sealed record PlanRoot(
+    RootKind Kind,
+    ITypeSymbol Element,
+    CollectionRoot? Collection = null,
+    IReadOnlyList<ITypeSymbol>? Written = null,
+    IReadOnlyList<ITypeSymbol>? Others = null)
 {
     private const string ListMetadataName = "System.Collections.Generic.List`1";
 
@@ -13,6 +20,26 @@ internal sealed record PlanRoot(RootKind Kind, ITypeSymbol Element)
         INamedTypeSymbol { TypeArguments.Length: 1 } named when IsList(named, compilation) =>
             new PlanRoot(RootKind.List, named.TypeArguments[0]),
         _ => null,
+    };
+
+    public static PlanRoot? At(ExpressionSyntax expression, ITypeSymbol? type, Compilation compilation) =>
+        Of(type, compilation)
+        ?? (type is INamedTypeSymbol named ? CollectionRoots.Of(named, IsCreated(expression), compilation) : null);
+
+    public bool FitsGenericSites(IEnumerable<ITypeSymbol> types)
+    {
+        if (Collection is null || TypeParameterReader.Read([.. types, .. Written!]) is { IsEmpty: true })
+        {
+            return true;
+        }
+
+        return Collection.NamesElement && TypeParameterReader.Read(Others!) is { IsEmpty: true };
+    }
+
+    private static bool IsCreated(ExpressionSyntax expression) => expression switch
+    {
+        ParenthesizedExpressionSyntax inner => IsCreated(inner.Expression),
+        _ => expression is ObjectCreationExpressionSyntax,
     };
 
     private static bool IsList(INamedTypeSymbol type, Compilation compilation) =>

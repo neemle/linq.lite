@@ -10,7 +10,8 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
-    private const string Enumerator = "enumerator";
+    public const string Enumerator = "enumerator";
+
     private const string Size = "size";
     private const string Index = "index";
     private const string Position = "position";
@@ -54,11 +55,15 @@ internal static class FusedLoop
         return current;
     }
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Over(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending = null)
     {
         var left = SkipTakeLoop.Left(shape);
         return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
             shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+            : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body));
     }
@@ -81,17 +86,19 @@ internal static class FusedLoop
         .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
         .Select(stage => Cs.Local(Cs.Type("int"), Index + stage, Cs.Literal(-1)));
 
-    public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body) =>
+    [
+        Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
+        Enumerated(shape, left, body),
+    ];
+
+    public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var enumerator = Cs.Id(Enumerator);
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         var next = enumerator.Member("MoveNext").Call();
         var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
-        return
-        [
-            Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
-            Cs.While(more, Cs.Body([read, .. body])),
-        ];
+        return Cs.While(more, Cs.Body([read, .. body]));
     }
 
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>

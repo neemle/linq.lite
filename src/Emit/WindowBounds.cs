@@ -49,7 +49,8 @@ internal static class WindowBounds
         ChainShape shape,
         IEnumerable<int> links,
         Func<int, CsExpression> held,
-        CsExpression length)
+        CsExpression length,
+        CsBody? past = null)
     {
         yield return Cs.Var(Min, Cs.Literal(0));
         yield return Cs.Var(Max, Cs.Literal(int.MaxValue));
@@ -60,7 +61,8 @@ internal static class WindowBounds
 
         foreach (var link in links)
         {
-            yield return Cs.Statement(Narrow(shape, link, held(link), length));
+            var narrowed = Narrow(shape, link, held(link), length);
+            yield return past is null ? Cs.Statement(narrowed) : Cs.If(Cs.Unary(CsOperator.Not, narrowed), past);
         }
     }
 

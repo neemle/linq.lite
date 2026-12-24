@@ -42,7 +42,10 @@ internal static class SkipTakeTerminal
                 return [Cs.Return(NodeFactory.Cast(Cs.Type("int"), left))];
             },
         };
-        return AccumulatingTerminal.Statements(shape.Source(), exit);
+        var source = shape.Source();
+        return source.State!.Kind == UnitKind.CollectionRoot
+            ? exit.Answer(CollectionLoop.Count(source))
+            : AccumulatingTerminal.Statements(source, exit);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape)

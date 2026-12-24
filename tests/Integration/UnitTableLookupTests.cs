@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -16,7 +17,7 @@ public sealed class UnitTableLookupTests
     public static TheoryData<RootKind> Roots()
     {
         var data = new TheoryData<RootKind>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             data.Add(root);
         }
@@ -36,7 +37,7 @@ public sealed class UnitTableLookupTests
     {
         Assert.Equal(
             Enum.GetValues<UnitKind>().Except(Structural),
-            UnitTable.States.Select(state => state.Kind));
+            UnitTable.States.Concat(UnitTable.CollectionStates).Select(state => state.Kind));
     }
 
     [Theory]

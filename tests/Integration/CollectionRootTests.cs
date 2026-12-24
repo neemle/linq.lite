@@ -1,0 +1,116 @@
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class CollectionRootTests
+{
+    public static TheoryData<string> Names => [.. CollectionCases.All.Select(root => root.Name)];
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void EveryLinkPairAndEveryTerminalOfEachStateAnswersAsSystemLinqDoes(string name)
+    {
+        var root = CollectionCases.All.Single(candidate => candidate.Name == name);
+
+        var result = Parity.Intercepted(CollectionPrograms.Source(root));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(
+            CollectionPrograms.Sites(root).Sum(site => site.Chain.Length + 1),
+            Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void AGenericCallSiteWalksTheCollectionOfItsTypeParameter()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var values in new[] { new[] { 1, 2, 3, 4 }, new int[0] })
+            {
+                G.Run(new HashSet<int>(values), 7);
+                G.Run(new HashSet<string>(values.Select(x => x.ToString()).ToArray()), "seed");
+                G.Run(new Own<int>(values), 7);
+            }
+
+            class Own<T>(IEnumerable<T> values) : HashSet<T>(values), IEnumerable<T>
+            {
+                IEnumerator<T> IEnumerable<T>.GetEnumerator()
+                {
+                    var all = new T[Count];
+                    CopyTo(all);
+                    try { for (var at = all.Length; at-- > 0;) yield return all[at]; }
+                    finally { Console.WriteLine("disposed"); }
+                }
+            }
+
+            static class G
+            {
+                public static void Run<E>(HashSet<E> a, E seed)
+                {
+                    Write(() => a.Where(x => Seen(x) != "2").Count());
+                    Write(() => string.Join(",", a.Where(x => Seen(x) != "2").ToArray()));
+                    Write(() => string.Join(",", a.Select(x => Seen(x)).ToList()));
+                    Write(() => a.Select(x => Seen(x)).Last());
+                    Write(() => a.Where(x => Seen(x) != "1").Select(x => Seen(x)).Where(x => x != "3").First());
+                    Write(() => a.Select(x => new[] { x }).Aggregate(seed, (t, x) => { Seen(x[0]); return x[0]; }));
+                    Write(() => a.Select(x => x).Where(x => Seen(x) != "2").Aggregate(seed, (t, x) => x, t => Seen(t)));
+                    Write(() => a.Any(x => Seen(x) == "3"));
+                    Write(() => a.First());
+                    Write(() => a.ElementAtOrDefault(2));
+                }
+
+                private static string Seen<T>(T x)
+                {
+                    Console.Write(x + " ");
+                    return x!.ToString()!;
+                }
+
+                private static void Write<R>(Func<R> go)
+                {
+                    try { Console.WriteLine(go()); }
+                    catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 2 + 2 + 2 + 2 + 4 + 2 + 3 + 1 + 1 + 1, Parity.InterceptorCount(result));
+    }
+
+    [Theory]
+    [InlineData("new HashSet<int>(v).Single()", true)]
+    [InlineData("(new HashSet<int>(v)).SingleOrDefault()", true)]
+    [InlineData("a.Single()", false)]
+    [InlineData("a.ToList()", false)]
+    [InlineData("a.Count()", false)]
+    [InlineData("((IEnumerable<int>)a).Count(x => x > 1)", false)]
+    public void ATerminalAloneIsInterceptedWhereTheRunTimeTypeOfTheRootAllowsIt(string call, bool intercepted)
+    {
+        var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+            + "var v = new[] { 4 };\nvar a = new HashSet<int>(v);\nConsole.WriteLine(" + call + ");\n";
+
+        _ = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+            using Own;
+
+            Console.WriteLine(new HashSet<int> { 1, 2 }.Count(x => x > 1));
+
+            namespace Own
+            {
+                class HashSet<T> : System.Collections.Generic.List<T>;
+            }
+            """;
+
+        Parity.Untouched(source);
+    }
+}

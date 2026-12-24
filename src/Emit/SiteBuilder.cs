@@ -209,5 +209,5 @@ internal static class SiteBuilder
             .Member(accessor).Call()
         : Cs.Id(accessor + site).Call();
 
-    private static string ThinName(string shared, int site) => shared + "_" + site;
+    public static string ThinName(string shared, int site) => shared + "_" + site;
 }

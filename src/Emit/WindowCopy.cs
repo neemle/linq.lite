@@ -65,10 +65,14 @@ internal static class WindowCopy
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
             Cs.Body(Cs.Return(Cs.Literal(false))));
-        var search = NodeFactory.TypeReference(Cs.Type("global::System.MemoryExtensions")).Member("IndexOf");
-        var found = search.Call(Slice(shape), value, Cs.Literal(null));
-        var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
-        yield return Cs.If(Exact(shape), Cs.Body(Cs.Return(held)));
+        if (shape.Plan.Root != RootKind.Listed)
+        {
+            var search = NodeFactory.TypeReference(Cs.Type("global::System.MemoryExtensions")).Member("IndexOf");
+            var found = search.Call(Slice(shape), value, Cs.Literal(null));
+            var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
+            yield return Cs.If(Exact(shape), Cs.Body(Cs.Return(held)));
+        }
+
         yield return Each(shape.Plan.Terminal.Arguments[0]);
         yield return Cs.Return(Cs.Literal(false));
     }
@@ -83,12 +87,16 @@ internal static class WindowCopy
     private static IEnumerable<CsStatement> Into(ChainShape shape, CsExpression destination)
     {
         var at = WindowTerminal.Offset(Cs.Id(Position));
-        var copied = Slice(shape).Member("CopyTo").Call(destination);
         var read = Cs.Assign(NodeFactory.Index(destination, Cs.Id(Position)), WindowTerminal.Element(at));
-        yield return Cs.If(
-            Exact(shape),
-            Cs.Body(Cs.Statement(copied)),
-            Cs.Block(Loop([Cs.Statement(read)])));
+        var loop = Loop([Cs.Statement(read)]);
+        if (shape.Plan.Root == RootKind.Listed)
+        {
+            yield return loop;
+            yield break;
+        }
+
+        var copied = Slice(shape).Member("CopyTo").Call(destination);
+        yield return Cs.If(Exact(shape), Cs.Body(Cs.Statement(copied)), Cs.Block(loop));
     }
 
     private static CsStatement Loop(CsStatement[] body)

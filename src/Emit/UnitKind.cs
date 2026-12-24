@@ -26,4 +26,8 @@ public enum UnitKind
     Concat2,
     ArrayIEnumerableSelect,
     ListIEnumerableSelect,
+    CollectionRoot,
+    CollectionSelect,
+    IndexedRoot,
+    IndexedSelect,
 }

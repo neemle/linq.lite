@@ -1,6 +1,7 @@
 // Provenance: item LINQ-242, rule 803 pass FULL, round 1.
 using System.Reflection;
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -16,7 +17,7 @@ public sealed class RuntimeProbeAttackTests
 
         var chains = (List<OperatorKind[]>)method.Invoke(null, null)!;
 
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             var observed = new HashSet<string>();
 

@@ -126,7 +126,7 @@ internal static class StageBuilder
 
         if (EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, shape.FromSource(Cs.Id("source")));
         }
 
         if (EmptyArray.OverArray(shape))
@@ -147,7 +147,7 @@ internal static class StageBuilder
 
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
-            : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
+            : shape.FromSource(Cs.Id(shape.SourceName(0)));
 
         foreach (var statement in Acquire(shape))
         {

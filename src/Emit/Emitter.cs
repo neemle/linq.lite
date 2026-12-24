@@ -102,15 +102,19 @@ public static class Emitter
             Version,
             Header,
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
-            Scoped(
-                scope,
-                [
-                    StandDown.Declaration(),
-                    .. Types(shape),
-                    .. SiteBuilder.Holders(shape, sites.Count),
-                    .. SiteBuilder.Tags(sites.Count),
-                    Interceptors(shape, sites),
-                ]));
+            Scoped(scope, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites)));
+
+    private static IEnumerable<CsTypeDeclaration> Bare(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+        [StandDown.Declaration(), .. Failures.Declarations(shape), BareTerminal.Interceptors(shape, sites)];
+
+    private static IEnumerable<CsTypeDeclaration> Carried(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+    [
+        StandDown.Declaration(),
+        .. Types(shape),
+        .. SiteBuilder.Holders(shape, sites.Count),
+        .. SiteBuilder.Tags(sites.Count),
+        Interceptors(shape, sites),
+    ];
 
     private static CsNamespace Scoped(string scope, IEnumerable<CsTypeDeclaration> types)
     {
@@ -146,7 +150,8 @@ public static class Emitter
             yield return declaration;
         }
 
-        foreach (var declaration in WindowBounds.Declarations(shape).Concat(SkipTakeBounds.Declarations(shape)))
+        var bounds = WindowBounds.Declarations(shape.Relisted ?? shape).Concat(SkipTakeBounds.Declarations(shape));
+        foreach (var declaration in bounds)
         {
             yield return declaration;
         }

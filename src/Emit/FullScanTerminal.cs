@@ -10,15 +10,19 @@ internal static class FullScanTerminal
     private const string Kept = "kept";
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
-        Statements(shape, shape.Cut, exit);
+        Statements(shape, shape.Cut, exit, shape.Cut < shape.Stages);
 
     public static IEnumerable<CsStatement> Matching(ChainShape shape, TerminalExit exit) =>
-        Statements(shape, shape.Stages, exit);
+        Statements(shape, shape.Stages, exit, false);
 
     public static IEnumerable<CsStatement> Trailing(ChainShape shape, TerminalExit exit) =>
-        Statements(shape, shape.TrailingCut, exit);
+        Statements(shape, shape.TrailingCut, exit, false);
 
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, int cut, TerminalExit exit)
+    private static IEnumerable<CsStatement> Statements(
+        ChainShape shape,
+        int cut,
+        TerminalExit exit,
+        bool mapsBeforeTheDispose)
     {
         yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
         yield return Cs.Local(shape.Element(cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
@@ -32,15 +36,16 @@ internal static class FullScanTerminal
 
         body.Add(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))));
         body.Add(Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))));
-        foreach (var statement in FusedLoop.Over(shape, body))
+        var after = new List<CsStatement>();
+        var last = FusedLoop.Between(shape, cut..shape.Stages, Kept, false, after);
+        after.AddRange(exit.Answer(Cs.Id(last)));
+        var answer = Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        foreach (var statement in FusedLoop.Over(shape, body, mapsBeforeTheDispose ? answer : null))
         {
             yield return statement;
         }
 
-        var after = new List<CsStatement>();
-        var last = FusedLoop.Between(shape, cut..shape.Stages, Kept, false, after);
-        after.AddRange(exit.Answer(Cs.Id(last)));
-        yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+        yield return answer;
         foreach (var statement in exit.Missing)
         {
             yield return statement;

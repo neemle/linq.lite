@@ -23,7 +23,7 @@ internal sealed class ChainShape
         State = Folded(plan.Stages.Select(stage => stage.Operator));
     }
 
-    public ChainPlan Plan { get; }
+    public ChainPlan Plan { get; private set; }
 
     public UnitState? State { get; private set; }
 
@@ -65,6 +65,25 @@ internal sealed class ChainShape
 
     public ChainShape Source() => Without(Groups[^1].Links);
 
+    public ChainShape? Relisted
+    {
+        get
+        {
+            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false })
+            {
+                return null;
+            }
+
+            var copy = (ChainShape)MemberwiseClone();
+            copy.Plan = Plan with { Root = RootKind.Listed };
+            copy.Groups = PartitionGroup.Of(copy.Plan);
+            copy.State = copy.Folded(Plan.Stages.Select(stage => stage.Operator));
+            return copy.State!.Walk(Plan.Terminal.Kind) == WalkForm.Enumerator ? null : copy;
+        }
+    }
+
+    public bool WalksCollection => Plan.Collection is not null && !WalksWindow && !ReadsByIndex;
+
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
     public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
@@ -94,7 +113,7 @@ internal sealed class ChainShape
         .DefaultIfEmpty(Stages)
         .First();
 
-    public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
+    public string LengthMember => Plan.Root == RootKind.Array || IteratesSpan ? "Length" : "Count";
 
     // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
     public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item
@@ -221,13 +240,21 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => State?.Walk(Plan.Terminal.Kind) == WalkForm.Index;
 
-    public CsType Root => Plan.Root == RootKind.List
-        ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
-        : Cs.Array(Element(0));
+    public CsType Root => Plan.Root switch
+    {
+        RootKind.Array => Cs.Array(Element(0)),
+        RootKind.List => Cs.Generic("global::System.Collections.Generic.List", Element(0)),
+        RootKind.Listed => Indexed,
+        _ => Plan.Collection!.Type(ElementText(0)),
+    };
 
-    public CsType Items => WalksWindow && Plan.Root == RootKind.List
-        ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
-        : Root;
+    public CsType Items => WalksWindow && Plan.Root == RootKind.List ? Indexed : Root;
+
+    private CsType Indexed => Cs.Generic("global::System.Collections.Generic.IList", Element(0));
+
+    public CsExpression FromSource(CsExpression source) => Plan.Collection is null
+        ? NodeFactory.Cast(Root, source)
+        : NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", Root).Call(source);
 
     public CsType Carrier => IsGeneric
         ? Cs.Generic(ClassName, [.. Parameters.Select(Cs.TypeParameter)])

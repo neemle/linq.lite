@@ -26,7 +26,8 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
+        if (PlanRoot.At(walk.Root, rootType, model.Compilation) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
@@ -116,6 +117,11 @@ internal static class PlanBuilder
         Terminal terminal,
         CancellationToken cancellationToken)
     {
+        if (!root.FitsGenericSites(types))
+        {
+            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+        }
+
         var plan = Plan(root, stages, terminal, types, model.Compilation);
         return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
             ? Checked(model, walk, plan, cancellationToken)
@@ -129,8 +135,9 @@ internal static class PlanBuilder
         List<ITypeSymbol> types,
         Compilation compilation)
     {
-        var parameters = TypeParameterReader.Read(types);
-        if (parameters is null || !TypeSupport.CanBeWritten(types, !parameters.Value.IsEmpty, compilation))
+        List<ITypeSymbol> written = [.. types, .. root.Written ?? []];
+        var parameters = TypeParameterReader.Read(written);
+        if (parameters is null || !TypeSupport.CanBeWritten(written, !parameters.Value.IsEmpty, compilation))
         {
             return null;
         }
@@ -140,7 +147,8 @@ internal static class PlanBuilder
             TypeFormat.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters.Value));
+            new EquatableArray<TypeParameter>(parameters.Value),
+            root.Collection);
     }
 
     private static PlanAttempt Checked(

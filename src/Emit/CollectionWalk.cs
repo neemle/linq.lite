@@ -1,0 +1,7 @@
+namespace LinqLite.Emit;
+
+public enum CollectionWalk
+{
+    Enumerator,
+    Interface,
+}

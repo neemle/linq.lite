@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
+
+namespace LinqLite.Generator;
+
+// The framework collections whose struct enumerator gives what their IEnumerable<T> does once they are not empty.
+internal static class CollectionRoots
+{
+    private static readonly Dictionary<string, (string Size, bool HoldsCount)> Rows = new(StringComparer.Ordinal)
+    {
+        { "System.Collections.Generic.HashSet`1", ("Count", true) },
+    };
+
+    public static PlanRoot? Of(INamedTypeSymbol type, bool created, Compilation compilation)
+    {
+        var definition = type.OriginalDefinition;
+        var name = MetadataName(definition);
+        if (!Rows.TryGetValue(name, out var row) || !IsFramework(definition, name, compilation))
+        {
+            return null;
+        }
+
+        var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType;
+        var element = Element(type);
+        if (element is null)
+        {
+            return null;
+        }
+
+        var parameter = Element(definition) as ITypeParameterSymbol;
+        var root = new CollectionRoot(
+            Written(owner, parameter),
+            SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
+            CollectionWalk.Enumerator,
+            row.Size,
+            created || type.IsSealed,
+            row.HoldsCount);
+        var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
+        return new PlanRoot(RootKind.Collection, element, root, [type, .. owner.TypeArguments], others);
+    }
+
+    private static bool IsFramework(INamedTypeSymbol definition, string name, Compilation compilation) =>
+        !definition.Locations.Any(location => location.IsInSource)
+        && SymbolEqualityComparer.Default.Equals(definition, compilation.GetTypeByMetadataName(name));
+
+    private static ITypeSymbol? Element(INamedTypeSymbol type)
+    {
+        var sequences = type.AllInterfaces
+            .Where(implemented => implemented.OriginalDefinition.SpecialType
+                == SpecialType.System_Collections_Generic_IEnumerable_T)
+            .Take(2)
+            .ToList();
+        return sequences.Count == 1 ? sequences[0].TypeArguments[0] : null;
+    }
+
+    private static string Written(INamedTypeSymbol owner, ITypeParameterSymbol? element)
+    {
+        var text = TypeFormat.Text(owner.OriginalDefinition);
+        var arguments = owner.TypeArguments.Select((argument, index) =>
+            element?.Ordinal == index ? CollectionRoot.ElementMark : TypeFormat.Text(argument));
+        return text.Substring(0, text.IndexOf('<')) + "<" + string.Join(", ", arguments) + ">";
+    }
+
+    private static string MetadataName(INamedTypeSymbol definition) => definition.ContainingType is { } outer
+        ? MetadataName(outer) + "+" + definition.MetadataName
+        : definition.ContainingNamespace.ToDisplayString() + "." + definition.MetadataName;
+}

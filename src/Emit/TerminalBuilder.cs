@@ -69,6 +69,9 @@ internal static class TerminalBuilder
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
         { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
+        { TerminalEmission.ListedElementAt, ListedTerminal.At },
+        { TerminalEmission.ListedLastMatch, ListedTerminal.LastMatch },
+        { TerminalEmission.ListedLastOrDefaultMatch, ListedTerminal.LastMatch },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
@@ -177,7 +180,7 @@ internal static class TerminalBuilder
     }
 
     private static bool Walks(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List
+        shape.Plan.Root == RootKind.Array
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -236,7 +239,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return DeadSkip.Source(shape, source);
+        yield return RunTimeRoot.Held(shape, source);
         foreach (var statement in Loaded(shape))
         {
             yield return statement;
@@ -247,23 +250,28 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Answered(shape))
+        foreach (var statement in RunTimeRoot.Choosing(shape, Answered))
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
+    public static IEnumerable<CsStatement> Answered(ChainShape shape) =>
         Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
+        var past = shape.Plan.Root == RootKind.Listed ? Cs.Body([.. Past(shape)]) : null;
         return shape.Groups.SelectMany(group => group.Window
-            ? WindowBounds.Fold(shape, group.Links, Held, length)
+            ? WindowBounds.Fold(shape, group.Links, Held, length, past)
             : SkipTakeBounds.Fold(shape, group, group.Links, Held));
     }
+
+    private static IEnumerable<CsStatement> Past(ChainShape shape) => shape.DefersSelector
+        ? [Cs.Return(Cs.Id(shape.Plan.Terminal.Arguments[0].Name))]
+        : EmptyArray.Absent(shape);
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, Body)

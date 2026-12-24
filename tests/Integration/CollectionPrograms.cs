@@ -1,0 +1,221 @@
+using System.Text;
+using LinqLite.Emit;
+
+namespace LinqLite.Integration.Tests;
+
+internal static class CollectionPrograms
+{
+    private const string Header = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
+        + "using System.Linq;\nusing System.Text;\n\n";
+
+    private const string Links = "WSXYKTZ";
+
+    private const string Runtime = """
+        static class H
+        {
+            private static readonly StringBuilder trace = new();
+            private static Action? change;
+            private static int changeAt;
+            private static int calls;
+
+            public static void Site<TRoot>(
+                string label,
+                Func<TRoot>[] makers,
+                Action<TRoot>[] changes,
+                Func<TRoot, string> run)
+            {
+                for (var maker = 0; maker < makers.Length; maker++)
+                {
+                    var name = label + " " + maker;
+                    var last = Once(name, makers[maker](), null, 0, run);
+                    foreach (var at in new[] { 1, 2, last }.Where(at => at > 0 && at <= last).Distinct())
+                        for (var kind = 0; kind < changes.Length; kind++)
+                            Once(name + "." + at + "." + kind, makers[maker](), changes[kind], at, run);
+                }
+            }
+
+            public static bool W<T>(int lambda, T x) => Enter(lambda, x) % 10 >= 2;
+
+            public static bool P<T>(int lambda, T x) => Enter(lambda, x) % 10 >= 3;
+
+            public static int S<T>(int lambda, T x) => Enter(lambda, x) + 10;
+
+            public static T F<T>(int lambda, T total, T x) => Enter(lambda, x) % 2 == 0 ? total : x;
+
+            public static int G<T>(int lambda, int total, T x) => (total * 3 + Enter(lambda, x)) % 1009;
+
+            public static int R(int lambda, int total) => Enter(lambda, total) + 1000;
+
+            public static string Show<T>(T[] value) => "[" + string.Join(",", value) + "]"
+                + (value.Length == 0 ? ReferenceEquals(value, Array.Empty<T>()) : "");
+
+            public static string Show<T>(List<T> value) => "[" + string.Join(",", value) + "]#" + value.Capacity;
+
+            public static string Show(object? value) => value?.ToString() ?? "null";
+
+            public static T Write<T>(string text, T value)
+            {
+                trace.Append(' ').Append(text);
+                return value;
+            }
+
+            public static IEnumerator<T> Walk<T>(string name, IEnumerable<T> values)
+            {
+                Write(name + "<", 0);
+                try
+                {
+                    foreach (var value in values) yield return value;
+                }
+                finally
+                {
+                    Write(">" + name, 0);
+                }
+            }
+
+            private static int Enter<T>(int lambda, T x)
+            {
+                var value = x switch
+                {
+                    null => 0,
+                    char letter => letter - 'a',
+                    DictionaryEntry entry => (int)entry.Key,
+                    KeyValuePair<int, int> pair => pair.Key,
+                    _ => (int)(object)x,
+                };
+                Write(lambda + ":" + value, 0);
+                if (++calls == changeAt) change!();
+                return value;
+            }
+
+            private static int Once<TRoot>(
+                string label,
+                TRoot root,
+                Action<TRoot>? changing,
+                int at,
+                Func<TRoot, string> run)
+            {
+                trace.Clear();
+                calls = 0;
+                changeAt = at;
+                change = () => changing!(root);
+                string outcome;
+                try { outcome = "= " + run(root); }
+                catch (Exception e)
+                {
+                    outcome = "! " + e.GetType().FullName + "|" + (e as ArgumentException)?.ParamName;
+                }
+
+                Console.WriteLine(label + ":" + trace + " " + outcome);
+                return calls;
+            }
+        }
+        """;
+
+    // Every link alone, every two adjacent links, and a third after a select, a where and a partition.
+    private static IEnumerable<string> Chains() =>
+    [
+        string.Empty,
+        .. Links.Select(link => link.ToString()),
+        .. from first in Links from second in Links select string.Concat(first, second),
+        "SWS", "SSK", "SKS", "SZT", "WSK", "KSK", "KWS", "KST", "TSW", "TKK", "KTK", "ZSZ",
+    ];
+
+    public static IReadOnlyList<(string Chain, TerminalKind Kind)> Sites(CollectionCase root)
+    {
+        var sites = new List<(string, TerminalKind)>();
+        var states = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (chain, turn) in Chains().Select((chain, turn) => (chain, turn)))
+        {
+            var kinds = Enum.GetValues<TerminalKind>().Where(kind => IsWritten(root, chain, kind)).ToList();
+            if (kinds.Count == 0)
+            {
+                continue;
+            }
+
+            var listed = UnitTable.Fold(RootKind.Listed, Operators(chain), kinds[0]).State!.Row;
+            var state = UnitTable.Fold(RootKind.Collection, Operators(chain), kinds[0]).State!.Row;
+            var written = states.Add(state + listed) ? kinds : [kinds[turn % kinds.Count]];
+            sites.AddRange(written.Select(kind => (chain, kind)));
+        }
+
+        return sites;
+    }
+
+    public static string Source(CollectionCase root)
+    {
+        var text = new StringBuilder(Header);
+        text.Append("Func<" + root.Type + ">[] makers = [" + string.Join(", ", root.Makers) + "];\n");
+        text.Append("Action<" + root.Type + ">[] changes = [" + string.Join(", ", root.Changes) + "];\n");
+        foreach (var (chain, kind) in Sites(root))
+        {
+            text.Append("H.Site(\"" + chain + "." + kind + "\", makers, changes, a => H.Show("
+                + Expression("a", root, chain, kind) + "));\n");
+        }
+
+        return text.Append('\n').Append(Runtime).Append('\n').Append(root.Declarations).Append('\n').ToString();
+    }
+
+    public static string Expression(string receiver, CollectionCase root, string chain, TerminalKind kind)
+    {
+        var text = new StringBuilder(receiver);
+        for (var link = 0; link < chain.Length; link++)
+        {
+            text.Append(chain[link] switch
+            {
+                'W' => ".Where(x => H.W(" + link + ", x))",
+                'S' => ".Select(x => H.S(" + link + ", x))",
+                'X' => ".Where((x, i) => H.W(" + link + ", x))",
+                'Y' => ".Select((x, i) => H.S(" + link + ", x))",
+                'K' => ".Skip(1)",
+                'T' => ".Take(2)",
+                _ => ".Skip(0)",
+            });
+        }
+
+        var argument = Argument(kind, chain.Length, Mapped(chain) ? "13" : root.Probe);
+        return text + "." + TerminalForms.Method(kind) + "(" + argument + ")";
+    }
+
+    private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
+    {
+        if (TerminalForms.OverInt(kind) && root.Element != "int" && !Mapped(chain))
+        {
+            return false;
+        }
+
+        if (chain.Length == 0)
+        {
+            var sample = new CollectionRoot(string.Empty, string.Empty, CollectionWalk.Enumerator, "Count",
+                root.Exact, true);
+            return BareTerminal.Answers(new ChainPlan(RootKind.Collection, root.Element, [],
+                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], sample));
+        }
+
+        return UnitTable.Fold(RootKind.Collection, Operators(chain), kind).Accepted
+            && UnitTable.Fold(RootKind.Listed, Operators(chain), kind).Accepted;
+    }
+
+    private static bool Mapped(string chain) => chain.Contains('S') || chain.Contains('Y');
+
+    private static OperatorKind[] Operators(string chain) => [.. chain.Select(link => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'X' => OperatorKind.WhereIndexed,
+        'Y' => OperatorKind.SelectIndexed,
+        'T' => OperatorKind.Take,
+        _ => OperatorKind.Skip,
+    })];
+
+    private static string Argument(TerminalKind kind, int lambda, string probe) => TerminalForms.Argument(kind) switch
+    {
+        TerminalArgumentForm.Predicate => "x => H.P(" + lambda + ", x)",
+        TerminalArgumentForm.Index => "1",
+        TerminalArgumentForm.Value => probe,
+        TerminalArgumentForm.Fold => "(t, x) => H.F(" + lambda + ", t, x)",
+        TerminalArgumentForm.SeededFold => "100, (t, x) => H.G(" + lambda + ", t, x)",
+        TerminalArgumentForm.SelectedFold =>
+            "100, (t, x) => H.G(" + lambda + ", t, x), t => H.R(" + (lambda + 1) + ", t)",
+        _ => string.Empty,
+    };
+}

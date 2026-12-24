@@ -24,13 +24,13 @@ internal static class WrapperShapes
     ];
 
     private static IEnumerable<Shape> Alone() =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from wrapper in Wrappers
         from terminal in Enum.GetValues<TerminalKind>()
         select Of(root, terminal, wrapper);
 
     private static IEnumerable<Shape> Placed() =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from wrapper in Wrappers
         from first in Plain
         from second in Plain
@@ -43,14 +43,14 @@ internal static class WrapperShapes
         select Of(root, TerminalKind.ToList, links);
 
     private static IEnumerable<Shape> Paired() =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from first in Wrappers
         from second in Wrappers
         select Of(root, TerminalKind.ToList, first, second);
 
     private static IEnumerable<Shape> Typed() =>
         from domain in Domain.Others
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from wrapper in Wrappers
         from terminal in TypedTerminals
         select Of(root, terminal, wrapper) with { Path = [domain, domain] };
