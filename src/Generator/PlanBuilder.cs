@@ -245,21 +245,45 @@ internal static class PlanBuilder
         }
 
         var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
-        var bound = pairs ? ((INamedTypeSymbol)call.Method.ReceiverType!).TypeArguments[0]
-            : call.Method.IsGenericMethod ? call.Method.TypeArguments[0]
-            : null;
-        var annotated = Annotates(kind) && Annotated(bound, types);
-        var fits = annotated || Fits(model.Compilation, kind, bound, types);
-        if (!fits || ((pairs || annotated) && !Closed(bound!, types)))
+        var bound = Bound(call.Method, pairs);
+        if (Spelled(model.Compilation, kind, bound, pairs, types) is not { } spelled)
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
-        var source = SpelledSource(call.Method, annotated || TerminalForms.SpellsSource(kind), bound, types);
+        var source = SpelledSource(call.Method, spelled, bound, types);
         var result = types.Text(call.Method.ReturnType);
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
         return new Terminal(kind, result, location, Arguments(call.Method, types), source, linq);
+    }
+
+    // The element the terminal's method is bound over: of a pair overload the receiver's, else its first type argument.
+    private static ITypeSymbol? Bound(IMethodSymbol method, bool pairs) =>
+        pairs ? ((INamedTypeSymbol)method.ReceiverType!).TypeArguments[0]
+        : method.IsGenericMethod ? method.TypeArguments[0]
+        : null;
+
+    // Whether the generated signature spells the bound element; null where the terminal does not fit the chain.
+    private static bool? Spelled(
+        Compilation compilation,
+        TerminalKind kind,
+        ITypeSymbol? bound,
+        bool pairs,
+        PlanTypes types)
+    {
+        var annotated = Annotates(kind) && Annotated(bound, types);
+        if (!annotated && !Fits(compilation, kind, bound, types))
+        {
+            return null;
+        }
+
+        if ((pairs || annotated) && !Closed(bound!, types))
+        {
+            return null;
+        }
+
+        return annotated || TerminalForms.SpellsSource(kind);
     }
 
     private static bool Annotates(TerminalKind kind) =>

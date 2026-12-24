@@ -16,7 +16,8 @@ public sealed class ToHashSetTerminalTests
     [InlineData(true)]
     public void EverySetHoldsItsElementsCapacityAndComparerCallsAsSystemLinqBuildsThem(bool overList)
     {
-        var sites = (from chain in TracedSites.Chains from terminal in Terminals select chain + "." + terminal).ToArray();
+        var sites = (from chain in TracedSites.Chains from terminal in Terminals select chain + "." + terminal)
+            .ToArray();
 
         var result = Parity.Intercepted(TracedSites.Source(overList, sites));
 

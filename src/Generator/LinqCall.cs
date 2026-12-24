@@ -155,13 +155,16 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
         return definition.Name == "ToDictionary"
             && types.Length == 2
             && parameters.Length is 1 or 2
-            && parameters[0].Type is INamedTypeSymbol { TypeArguments.Length: 1 } sequence
-            && sequence.TypeArguments[0] is INamedTypeSymbol { TypeArguments.Length: 2 } pair
-            && (pair.IsTupleType || pair.Name == "KeyValuePair")
-            && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[0], types[0])
-            && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[1], types[1])
+            && IsPairOf(parameters[0].Type, types[0], types[1])
             && (parameters.Length == 1 || IsComparerOf(parameters[1].Type, types[0]));
     }
+
+    private static bool IsPairOf(ITypeSymbol sequence, ITypeParameterSymbol key, ITypeParameterSymbol value) =>
+        sequence is INamedTypeSymbol { TypeArguments.Length: 1 } taken
+        && taken.TypeArguments[0] is INamedTypeSymbol { TypeArguments.Length: 2 } pair
+        && (pair.IsTupleType || pair.Name == "KeyValuePair")
+        && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[0], key)
+        && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[1], value);
 
     private static bool Selects(ITypeSymbol type, ITypeParameterSymbol source, ITypeParameterSymbol result) =>
         IsFunction(type)

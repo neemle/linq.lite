@@ -195,12 +195,15 @@ public static class TerminalForms
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
         ResultForm.Set => "global::System.Collections.Generic.HashSet<" + last + ">",
-        ResultForm.Dictionary => "global::System.Collections.Generic.Dictionary<" + FormSignatures.Accumulated + ", "
-            + (Argument(kind) == Keyed ? last : FormSignatures.Selected) + ">",
+        ResultForm.Dictionary => DictionaryType(kind, last),
         ResultForm.Accumulator => FormSignatures.Accumulated,
         ResultForm.Selected => FormSignatures.Selected,
         _ => "int",
     };
+
+    private static string DictionaryType(TerminalKind kind, string last) =>
+        "global::System.Collections.Generic.Dictionary<" + FormSignatures.Accumulated + ", "
+        + (Argument(kind) == Keyed ? last : FormSignatures.Selected) + ">";
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
         Row(kind).Result is ResultForm.List or ResultForm.Array

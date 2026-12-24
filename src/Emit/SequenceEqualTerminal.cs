@@ -104,7 +104,7 @@ internal static class SequenceEqualTerminal
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
         var counted = Cs.Block([.. WindowTerminal.Counting(shape),
             Cs.Statement(Cs.Assign(size, Cs.Id(WindowTerminal.Count)))]);
-        CsStatement[] again = shape.Plan.Root == RootKind.List ? [counted] : [];
+        CsStatement[] again = shape.Plan.Root is RootKind.List or RootKind.Listed ? [counted] : [];
         return Cs.If(
             Holds(shape, element, Held),
             Cs.Body(

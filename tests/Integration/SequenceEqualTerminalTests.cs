@@ -20,7 +20,8 @@ public sealed class SequenceEqualTerminalTests
     [InlineData(true)]
     public void EveryComparisonPullsAndCallsAsSystemLinqDoes(bool overList)
     {
-        var sites = (from chain in TracedSites.Chains from terminal in Terminals select chain + "." + terminal).ToArray();
+        var sites = (from chain in TracedSites.Chains from terminal in Terminals select chain + "." + terminal)
+            .ToArray();
 
         var result = Parity.Intercepted(TracedSites.Source(overList, sites));
 
@@ -74,6 +75,7 @@ public sealed class SequenceEqualTerminalTests
             using System;
             using System.Collections;
             using System.Collections.Generic;
+            using System.Collections.ObjectModel;
             using System.Linq;
 
             foreach (var left in new[] { 0, 1, 2, 3 })
@@ -85,17 +87,21 @@ public sealed class SequenceEqualTerminalTests
                 try { Console.WriteLine(list.Skip(1).Take(2).SequenceEqual(second, EqualityComparer<int>.Default)); }
                 catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.ParamName); }
                 Console.WriteLine(list.Count);
+                var own = new Collection<int> { 1, 2, 3 };
+                try { Console.WriteLine(own.Skip(1).SequenceEqual(new Shortening(own, left, new List<int> { 2, 3 }))); }
+                catch (ArgumentOutOfRangeException e) { Console.WriteLine(e.ParamName); }
+                Console.WriteLine(own.Count);
             }
 
-            sealed class Shortening(List<int> first, int left, List<int> items) : IList<int>
+            sealed class Shortening(IList<int> first, int left, List<int> items) : IList<int>
             {
                 public int Count
                 {
                     get
                     {
-                        if (first.Count > left)
+                        while (first.Count > left)
                         {
-                            first.RemoveRange(left, first.Count - left);
+                            first.RemoveAt(first.Count - 1);
                         }
 
                         return items.Count;

@@ -106,8 +106,14 @@ public sealed class OracleOutcomeTests
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
         "nullSelector" when row.Operators.Contains("Select") => "!System.ArgumentNullException(selector)",
         "nullTerminal" => NullTerminal(row),
-        "nullResult" when row.Terminal == "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
-        "nullResult" when row.Terminal == "ToDictionaryElements" => "!System.ArgumentNullException(elementSelector)",
+        "nullResult" => NullResult(row),
+        _ => string.Empty,
+    };
+
+    private static string NullResult(Row row) => row.Terminal switch
+    {
+        "AggregateSelector" => "!System.ArgumentNullException(resultSelector)",
+        "ToDictionaryElements" => "!System.ArgumentNullException(elementSelector)",
         _ => string.Empty,
     };
 
