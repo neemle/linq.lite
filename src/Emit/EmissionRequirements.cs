@@ -122,6 +122,8 @@ public static class EmissionRequirements
             EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
         },
         { TerminalEmission.WrappedContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.WrappedToArray, EmissionRequirement.None },
+        { TerminalEmission.WrappedToArrayBuffered, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

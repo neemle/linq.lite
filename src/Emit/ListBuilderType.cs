@@ -16,6 +16,13 @@ internal static class ListBuilderType
         { TerminalKind.ToArray, ListBuilderMembers.ToArray },
     };
 
+    // For a result that holds more behind what is buffered.
+    private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> WithRoom = new()
+    {
+        { TerminalKind.ToList, ListBuilderMembers.ToListWithRoom },
+        { TerminalKind.ToArray, ListBuilderMembers.ToArrayWithRoom },
+    };
+
     public static bool Uses(ChainShape shape) =>
         Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape)
         && shape.Emission != TerminalEmission.GrownToList;
@@ -31,9 +38,8 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
         container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
         var kind = shape.Plan.Terminal.Kind;
-        var behind = shape.Wraps && WrappedToList.Tail(shape).Count > 0;
-        yield return Builder(container, behind ? ListBuilderMembers.ToListWithRoom : Finishes[kind])
-            .End().Build().Types[0];
+        var behind = shape.Wraps && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
+        yield return Builder(container, (behind ? WithRoom : Finishes)[kind]).End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> InlineStruct(

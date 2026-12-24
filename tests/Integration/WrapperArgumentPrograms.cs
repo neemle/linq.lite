@@ -139,6 +139,6 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // Every link has an edge here, but ToArray no answer; a null of no type is no operand of the table.
-    private static string Refused(IReadOnlyList<string> forms) => forms.Contains(Literal) ? "Concat" : "ToArray";
+    // Every link has an edge; only a null of no type is no operand of the table.
+    private static string Refused(IReadOnlyList<string> forms) => forms.Contains(Literal) ? "Concat" : string.Empty;
 }

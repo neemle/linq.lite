@@ -65,6 +65,8 @@ public enum TerminalEmission
     WrappedElementAt,
     WrappedElementAtOrDefault,
     WrappedContains,
+    WrappedToArray,
+    WrappedToArrayBuffered,
     SkipTakeCount,
     SkipTakeAny,
     SkipTakeFirst,

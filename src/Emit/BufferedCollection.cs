@@ -12,7 +12,7 @@ internal static class BufferedCollection
     private const string Builder = "builder";
 
     public static bool Needed(ChainShape shape) => shape.Wraps
-        ? shape.Emission == TerminalEmission.WrappedToListBuffered
+        ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
         : shape.Cut > 0;
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>

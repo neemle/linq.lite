@@ -67,6 +67,8 @@ internal static class Branches
         { TerminalEmission.WrappedElementAt, _ => "element of the part at the index" },
         { TerminalEmission.WrappedElementAtOrDefault, _ => "element of the part at the index or default" },
         { TerminalEmission.WrappedContains, _ => "searched part by part" },
+        { TerminalEmission.WrappedToArray, _ => "laid out after the count" },
+        { TerminalEmission.WrappedToArrayBuffered, _ => "buffered segments" },
         { TerminalEmission.SkipTakeCount, _ => "count of the source less the skipped" },
         { TerminalEmission.SkipTakeAny, _ => "first of the source at the skip" },
         { TerminalEmission.SkipTakeFirst, _ => "element of the source at the skip" },

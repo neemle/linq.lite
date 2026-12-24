@@ -135,6 +135,7 @@ internal static class WrapperAllocationPrograms
                     yield return (source + " " + unit + " Count" + claim, source, "7", "Count", null);
                     yield return (source + " " + unit + " Sum" + claim, source, "7", "Sum", null);
                     yield return (source + " " + unit + " ToList collects", source, "7", "ToList", null);
+                    yield return (source + " " + unit + " ToArray collects", source, "7", "ToArray", null);
                 }
 
                 foreach (var terminal in Ends)
@@ -150,6 +151,7 @@ internal static class WrapperAllocationPrograms
                     yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(" + items + ")");
                 }
 
+                yield return (root + " " + unit + " ToArray exact", root, "7", "ToArray", "new int[" + (8 + items) + "]");
                 yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(" + (2 + texts) + ")");
                 yield return (large + " " + unit + " Sum throws", large, "1", "Sum", null);
                 yield return (missing + " " + unit + " Count throws", missing, "7", "Count", null);
@@ -179,7 +181,7 @@ internal static class WrapperAllocationPrograms
     {
         var sink = terminal switch
         {
-            "ToList" => "Sink.Value = ",
+            "ToList" or "ToArray" => "Sink.Value = ",
             "Any()" or "Contains(6)" => "Sink.Flag = ",
             _ => "Sink.Number = ",
         };

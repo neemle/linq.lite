@@ -85,6 +85,8 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedElementAt, Kept },
         { TerminalEmission.WrappedElementAtOrDefault, Kept },
         { TerminalEmission.WrappedContains, Kept },
+        { TerminalEmission.WrappedToArray, Looped },
+        { TerminalEmission.WrappedToArrayBuffered, Looped },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -145,9 +147,15 @@ internal static class EmissionWalks
             TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),
             TerminalKind.Sum => Cell(TerminalEmission.WrappedSum, walk),
             TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
+            TerminalKind.ToArray => Cell(TerminalEmission.WrappedToArray, walk),
             _ => Parted(state, terminal),
         };
     }
+
+    // Items size the array by the source's cheap count; a Concat only when its first source is a collection.
+    private static bool SizesArray(UnitState state) => state.Kind is UnitKind.Concat2 or UnitKind.ConcatN
+        ? state.Source!.IsCollection
+        : state.CheapCount;
 
     // A lambda after a wrapper sees every element, and a bare list by its enumerator, for the lambda may change it.
     public static UnitAnswer? Past(UnitState state, TerminalKind terminal)
@@ -158,6 +166,8 @@ internal static class EmissionWalks
             TerminalKind.Sum => TerminalEmission.WrappedSum,
             TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListFilled,
             TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
+            TerminalKind.ToArray when state.CheapCount => TerminalEmission.WrappedToArray,
+            TerminalKind.ToArray => TerminalEmission.WrappedToArrayBuffered,
             _ => null,
         };
         var source = state.Source!;
@@ -175,6 +185,8 @@ internal static class EmissionWalks
             TerminalKind.Sum => TerminalEmission.WrappedSum,
             TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListCounted,
             TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
+            TerminalKind.ToArray when SizesArray(state) => TerminalEmission.WrappedToArray,
+            TerminalKind.ToArray => TerminalEmission.WrappedToArrayBuffered,
             _ => null,
         };
         var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;

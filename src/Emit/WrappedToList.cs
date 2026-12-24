@@ -9,8 +9,8 @@ namespace LinqLite.Emit;
 internal static class WrappedToList
 {
     private const string Whole = "whole";
-    private const string Span = "span";
-    private const string At = "at";
+    public const string Span = "span";
+    public const string At = "at";
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
@@ -23,6 +23,7 @@ internal static class WrappedToList
             .Concat(exit.Answer(list));
     }
 
+    // Also ToArray where no count is known: the builder is the same.
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
     {
         var segments = Segment.Of(shape.Plan);
@@ -32,7 +33,7 @@ internal static class WrappedToList
             shape,
             builder => walked.SelectMany(segment => Walked(shape, segment, builder)),
             builder => tail.Count == 0
-                ? exit.Answer(builder.Member("ToList").Call())
+                ? exit.Answer(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call())
                 : WrappedTerminal.Finished(shape, tail, builder, exit));
     }
 
@@ -62,7 +63,7 @@ internal static class WrappedToList
             .Concat(exit.Answer(list));
     }
 
-    private static List<CsStatement> Placed(ChainShape shape, int run, string current)
+    public static List<CsStatement> Placed(ChainShape shape, int run, string current)
     {
         var place = NodeFactory.Index(Cs.Id(Span), Cs.Id(At));
         var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
@@ -87,7 +88,7 @@ internal static class WrappedToList
             ? [Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))))]
             : Walked(shape, segment, list);
 
-    private static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
+    public static IEnumerable<CsStatement> Walked(ChainShape shape, Segment segment, CsExpression target) =>
         SegmentWalk.Of(
             shape,
             segment,

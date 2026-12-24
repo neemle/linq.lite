@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// ToArray of a wrapper: allocated once where the reference knows the count without a lambda, else buffered.
+internal static class WrappedToArray
+{
+    private const string Whole = "whole";
+    private const string Rest = "rest";
+
+    public static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
+    {
+        if (shape.State!.HoldsOnlyCollections)
+        {
+            return WrappedTerminal.ToArray(shape, exit);
+        }
+
+        var part = WrapperPart.Of(shape.Plan, shape.TerminalIndex);
+        var (counting, whole) = WrappedTerminal.Cheap(shape);
+        CsStatement[] made =
+        [
+            .. counting,
+            Cs.Var(Whole, whole),
+            .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
+            Cs.Var(WrappedToList.At, Cs.Literal(0)),
+        ];
+        return made
+            .Concat(part.IsWrapper ? Laid(shape, part) : Mapped(shape, part.Start))
+            .Concat(exit.Answer(Cs.Id(shape.Accumulator)));
+    }
+
+    public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
+    {
+        if (!CountsFirst(shape))
+        {
+            return WrappedToList.Buffered(shape, exit);
+        }
+
+        // One operand after a source that enumerates: counted before the first lambda, copied after the last one by its
+        // own member, which fails if a lambda made it longer.
+        var last = shape.TerminalIndex - 1;
+        var operand = Cs.Id(shape.Local(last));
+        var rest = Cs.Id(Rest);
+        var array = Cs.Id(shape.Accumulator);
+        var segments = Segment.Of(shape.Plan).Where(segment => segment.Link != last);
+        var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), rest);
+        return BufferedCollection.Over(
+                shape,
+                builder => segments.SelectMany(segment => WrappedToList.Walked(shape, segment, builder)),
+                builder =>
+                [
+                    Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
+                    Cs.Statement(operand.Member("CopyTo").Call(array, at)),
+                    .. exit.Answer(array),
+                ])
+            .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
+    }
+
+    public static bool CountsFirst(ChainShape shape) =>
+        shape.Emission == TerminalEmission.WrappedToArrayBuffered && shape.State!.Kind == UnitKind.Concat2;
+
+    // The outermost items after the source are laid from the end, so a source that comes short leaves a gap before.
+    private static IEnumerable<CsStatement> Laid(ChainShape shape, WrapperPart part)
+    {
+        var ends = Enumerable.Range(part.Start, part.End - part.Start)
+            .Where(link => shape.Plan.Stages[link].Operator == OperatorKind.Append)
+            .ToList();
+        var array = Cs.Id(shape.Accumulator);
+        var laid = Segment.Of(shape.Plan).Where(segment => segment.Link is not { } link || !ends.Contains(link))
+            .SelectMany(segment => Laid(shape, segment));
+        return laid.Concat(ends.Select((link, order) =>
+        {
+            var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), Cs.Literal(ends.Count - order));
+            return Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(shape.Local(link))));
+        }));
+    }
+
+    private static IEnumerable<CsStatement> Laid(ChainShape shape, Segment segment)
+    {
+        var array = Cs.Id(shape.Accumulator);
+        var at = Cs.Id(WrappedToList.At);
+        if (segment.Link is { } link && shape.IsSequence(link) && !shape.RunsLambdas)
+        {
+            var length = WrappedTerminal.OperandLength(shape, link);
+            return
+            [
+                Cs.Statement(Cs.Id(shape.Local(link)).Member("CopyTo").Call(array, at)),
+                Cs.Statement(Cs.Assign(at, Cs.Binary(CsOperator.Add, at, length))),
+            ];
+        }
+
+        return SegmentWalk.Of(shape, segment, shape.Stages, false, current =>
+        [
+            Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(current))),
+            Cs.Statement(Cs.PostIncrement(at)),
+        ]);
+    }
+
+    private static IEnumerable<CsStatement> Mapped(ChainShape shape, int run)
+    {
+        var span = Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
+        return Segment.Of(shape.Plan)
+            .SelectMany(segment => SegmentWalk.Of(
+                shape, segment, run, false, current => WrappedToList.Placed(shape, run, current)))
+            .Prepend(Cs.Var(WrappedToList.Span, NodeFactory.New(span, Cs.Id(shape.Accumulator))));
+    }
+}

@@ -106,6 +106,41 @@ internal static class WrappedTerminal
         }
     }
 
+    public static IEnumerable<CsStatement> ToArray(ChainShape shape, TerminalExit exit)
+    {
+        var segments = Segment.Of(shape.Plan);
+        yield return Cs.Var(Size, Length(shape));
+        foreach (var link in Operands(shape, segments))
+        {
+            yield return Cs.Var(Size + link, OperandLength(shape, link));
+        }
+
+        yield return Cs.Var(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
+        foreach (var statement in Made(shape, Cs.Id(Whole), exit)
+            .Append(Cs.Var(Span, NodeFactory.New(SpanOf(shape), Cs.Id(shape.Accumulator))))
+            .Concat(Sources(shape, segments))
+            .Concat(Filled(shape, segments))
+            .Concat(exit.Answer(Cs.Id(shape.Accumulator))))
+        {
+            yield return statement;
+        }
+    }
+
+    // Only the reference's class of several operands, and a select over a counted source, hand out the empty array.
+    public static IEnumerable<CsStatement> Made(ChainShape shape, CsExpression whole, TerminalExit exit)
+    {
+        var part = WrapperPart.Of(shape.Plan, shape.TerminalIndex);
+        if (!part.IsWrapper || (!part.HoldsItems && part.End - part.Start > 1))
+        {
+            yield return Cs.If(
+                Cs.Binary(CsOperator.Equal, whole, Cs.Literal(0)),
+                Cs.Body([.. exit.Answer(EmptyArray.Result(shape, shape.TerminalIndex - 1))]));
+        }
+
+        var array = NodeFactory.NewArray(shape.Element(shape.TerminalIndex), whole);
+        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, array);
+    }
+
     // The parts after the last lambda: read now, as the reference reads them, and copied behind what is buffered.
     public static IEnumerable<CsStatement> Finished(
         ChainShape shape,
@@ -113,7 +148,7 @@ internal static class WrappedTerminal
         CsExpression builder,
         TerminalExit exit)
     {
-        var list = Cs.Id(shape.Accumulator);
+        var result = Cs.Id(shape.Accumulator);
         var rest = Cs.Id(Rest);
         var operands = Operands(shape, segments).ToList();
         foreach (var link in operands)
@@ -124,14 +159,24 @@ internal static class WrappedTerminal
         var lengths = operands.Select(link => (CsExpression)Cs.Id(Size + link));
         var items = segments.Count - operands.Count;
         yield return Cs.Var(Rest, NodeFactory.Checked(Sum(items == 0 ? lengths : lengths.Append(Cs.Literal(items)))));
-        yield return Cs.Var(shape.Accumulator, builder.Member("ToList").Call(rest));
-        var start = Cs.Binary(CsOperator.Subtract, list.Member("Count"), rest);
-        yield return Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list).Member("Slice").Call(start));
-        foreach (var statement in Sources(shape, segments).Concat(Filled(shape, segments)).Concat(exit.Answer(list)))
+        var method = TerminalForms.Method(shape.Plan.Terminal.Kind);
+        yield return Cs.Var(shape.Accumulator, builder.Member(method).Call(rest));
+        yield return Cs.Var(Span, Behind(shape, result, rest));
+        foreach (var statement in Sources(shape, segments).Concat(Filled(shape, segments)).Concat(exit.Answer(result)))
         {
             yield return statement;
         }
     }
+
+    private static CsExpression Behind(ChainShape shape, CsExpression result, CsExpression rest) =>
+        shape.Plan.Terminal.Kind == TerminalKind.ToArray
+            ? NodeFactory.New(
+                SpanOf(shape), result, Cs.Binary(CsOperator.Subtract, result.Member("Length"), rest), rest)
+            : ToListNames.Marshal("AsSpan").Call(result).Member("Slice")
+                .Call(Cs.Binary(CsOperator.Subtract, result.Member("Count"), rest));
+
+    private static CsType SpanOf(ChainShape shape) =>
+        Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
 
     // A read-only span takes a covariant array, which a span refuses.
     private static IEnumerable<CsStatement> Sources(ChainShape shape, IReadOnlyList<Segment> segments)

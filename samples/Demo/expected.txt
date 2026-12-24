@@ -952,6 +952,16 @@ list-where-append-contains: 1
 list-select-concat-element-at: 18
 list-select-concat-element-at-or-default: 0
 list-select-concat-contains: 1
+append-toarray: [3,1,4,1,5,9,2,6,5,3,5,8] Int32[] length 12
+prepend-toarray: [8,3,1,4,1,5,9,2,6,5,3,5] Int32[] length 12
+concat-toarray: [3,1,4,1,5,9,2,6,5,3,5,8,9] Int32[] length 13
+where-append-toarray: [3,4,5,9,6,5,3,5,8] Int32[] length 9
+select-concat-toarray: [6,2,8,2,10,18,4,12,10,6,10,8,9] Int32[] length 13
+list-append-toarray: [3,1,4,1,5,9,2,6,5,3,5,8] Int32[] length 12
+list-prepend-toarray: [8,3,1,4,1,5,9,2,6,5,3,5] Int32[] length 12
+list-concat-toarray: [3,1,4,1,5,9,2,6,5,3,5,8,9] Int32[] length 13
+list-where-append-toarray: [3,4,5,9,6,5,3,5,8] Int32[] length 9
+list-select-concat-toarray: [6,2,8,2,10,18,4,12,10,6,10,8,9] Int32[] length 13
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

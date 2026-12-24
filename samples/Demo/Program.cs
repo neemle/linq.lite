@@ -554,6 +554,7 @@ Scenario[] scenarios =
     .. StagesAfterWrappers.All(data, list, big, twice),
     .. WrapperEnds.All(data, list, big, twice),
     .. WrapperPlaces.All(data, list, big, twice),
+    .. WrapperArrays.All(data, list, big, twice),
     .. GenericIndexChains.All(data, list, words),
 ];
 

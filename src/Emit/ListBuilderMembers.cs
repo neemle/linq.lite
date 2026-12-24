@@ -113,15 +113,31 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArray(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item) =>
+        Arrayed(type.Method(Cs.Array(item, 1), "ToArray").Public(), item, Total());
+
+    public static TypeBuilder<TypeBuilder<FileBuilder>> ToArrayWithRoom(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType item) =>
+        Arrayed(
+            type.Method(Cs.Array(item, 1), "ToArray").Public().Parameter(Cs.Type("int"), "more", null, null),
+            item,
+            NodeFactory.Checked(Cs.Binary(CsOperator.Add, Total(), Cs.Id("more"))));
+
+    private static TypeBuilder<TypeBuilder<FileBuilder>> Arrayed(
+        MethodBuilder<TypeBuilder<TypeBuilder<FileBuilder>>> method,
+        CsType item,
+        CsExpression total)
     {
         var count = Cs.Id("count");
         var array = Cs.Id("array");
         var empty = NodeFactory.Generic("global::System.Array", "Empty", item);
         var allocate = NodeFactory.Generic("global::System.GC", "AllocateUninitializedArray", item);
-        return type.Method(Cs.Array(item, 1), "ToArray").Public()
+        return method
             .Body(
-                Cs.Var("count", Total()),
+                Cs.Var("count", total),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty.Call()))),
                 Cs.Var("array", allocate.Call(count)),
                 Cs.Statement(Cs.Id("CopyTo").Call(array)),

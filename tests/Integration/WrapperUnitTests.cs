@@ -330,7 +330,7 @@ public sealed class WrapperUnitTests
     [
         TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList, TerminalKind.Any, TerminalKind.First,
         TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt,
-        TerminalKind.ElementAtOrDefault, TerminalKind.Contains,
+        TerminalKind.ElementAtOrDefault, TerminalKind.Contains, TerminalKind.ToArray,
     ];
 
     [Theory]

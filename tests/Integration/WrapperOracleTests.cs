@@ -19,7 +19,7 @@ public sealed class WrapperOracleTests
     private static readonly string[] Answered =
     [
         "Count", "Sum", "ToList", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt",
-        "ElementAtOrDefault", "Contains",
+        "ElementAtOrDefault", "Contains", "ToArray",
     ];
 
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
