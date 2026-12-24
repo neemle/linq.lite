@@ -89,7 +89,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
     private (bool Live, bool Asked, string Deferred, string Groups) Reading(SizeOptForm form, int[] idle)
     {
         var terminal = plan.Terminal.Kind;
-        var list = plan.Root == RootKind.List;
+        var list = plan.Root is RootKind.List or RootKind.Listed;
         var asked = form.Built.IsWindow && (terminal == TerminalKind.Count || Defers(terminal));
         var groups = form.Groups
             .Select(group => (group.Window, Links: group.Links.Except(idle).ToList()))

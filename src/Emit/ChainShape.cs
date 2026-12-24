@@ -47,6 +47,7 @@ internal sealed class ChainShape
     private CsExpression? _siteSlot;
     private SizeOptForm? _form;
     private SizeOptMode? _sizeOptimised;
+    private ChainShape? _decides;
     private bool _deciding;
     private bool? _asWritten;
     private IReadOnlyCollection<int> _open = [];
@@ -115,7 +116,7 @@ internal sealed class ChainShape
             if (_sizeOptimised is null)
             {
                 _deciding = true;
-                _sizeOptimised = SizeOptMode.Of(this);
+                _sizeOptimised = _decides?.SizeOptimised ?? SizeOptMode.Of(this);
                 _deciding = false;
             }
 
@@ -300,14 +301,26 @@ internal sealed class ChainShape
             copy.Plan = plan;
             copy.Arguments = [.. arguments.Take(carrier.Parameters.Count)];
             copy.Carriers = named;
-            copy._sizeOptimised = null;
+            copy.DecidesBy(null);
             named.Add(copy);
         }
 
         var shape = Copy();
         shape._terminal = named[^1];
-        shape._sizeOptimised = null;
+        foreach (var other in Objects.Append(shape))
+        {
+            other.DecidesBy(named[^1]);
+        }
+
         return shape;
+    }
+
+    // The closed spelling of the terminal decides for every shape of a named carrier: they must not differ.
+    private void DecidesBy(ChainShape? terminal)
+    {
+        _decides = terminal;
+        _sizeOptimised = null;
+        _asWritten = null;
     }
 
     public ChainShape ForLinks()
