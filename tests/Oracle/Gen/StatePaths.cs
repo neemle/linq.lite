@@ -32,7 +32,7 @@ internal static class StatePaths
         return paths;
     }
 
-    // One state per rule row (LINQ-244 D5), flat first and unwrapped where it can be; a wrapper over one source per class.
+    // One state per rule row (LINQ-244 D5), flat and unwrapped first; a wrapper over one source per class.
     public static IReadOnlyList<UnitState> Rows(RootKind root) =>
     [
         .. From(UnitTable.Start(root)).Keys
