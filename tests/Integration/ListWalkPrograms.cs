@@ -167,10 +167,23 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // One Append (A), Prepend (P) or Concat (C) over the list. Its item or operand is taken at the link, after the
-    // source is read, and changes the list there as a lambda does. Only the terminals with a unit are intercepted,
-    // never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P", "C"];
+    // Append (A), Prepend (P) and Concat (C). An item or operand is taken at its link, after the source is read, and
+    // changes the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic
+    // call site. One chain for every class of source a wrapper stands over, then one wrapper over another, and Where
+    // and Select over each wrapper class.
+    private static readonly string[] Sources =
+        ["", "W", "S", "WS", "SW", "SWS", "X", "XS", "K", "SK", "WK", "KW", "KWS", "WKS"];
+
+    private static readonly string[] Ends = ["A", "P", "AA", "C", "CC"];
+
+    private static readonly string[] Stacked =
+    [
+        "CA", "CP", "CCA", "CCP", "CAA", "CCAA", "AC", "AAC", "ACC", "AACC",
+        "AW", "AAW", "CW", "CCW", "AS", "AAS", "CS", "CCS", "AWS", "AAWS", "CWS", "CCWS",
+    ];
+
+    private static readonly string[] Wrappers =
+        [.. Sources.SelectMany(source => Ends, (source, end) => source + end), .. Stacked];
 
     private static readonly string[] Indexes =
         ["X", "XS", "XK", "XT", "XZ", "XKT", "XSK", "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK"];
@@ -252,11 +265,11 @@ internal static class ListWalkPrograms
 
     private static string? KeepingTheElement(string chain, int link) =>
         Counts.TryGetValue(chain[link], out var count) ? count
-        : Wrappers.Contains(chain) ? Wrapping(chain[link], link)
         : chain[link] switch
         {
             'W' => ".Where(x => H.W(" + link + ", x))",
             'X' => ".Where((x, i) => H.W(" + link + ", x))",
+            'A' or 'P' or 'C' => Wrapping(chain[link], link),
             _ => null,
         };
 
