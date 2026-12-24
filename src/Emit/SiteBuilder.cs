@@ -88,8 +88,15 @@ internal static class SiteBuilder
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, Cs.Id(argument), slot);
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location));
-        return EmptyArray.InInterceptor(shape)
-            ? method.Attribute(Inlined()).Body([.. Deciding(shape, stage, argument, Shared)]).End()
+        if (EmptyArray.InInterceptor(shape))
+        {
+            return method.Attribute(Inlined()).Body([.. Deciding(shape, stage, argument, Shared)]).End();
+        }
+
+        return shape.LeavesForeignLists
+            ? method.Attribute(Inlined()).Body(
+                ForeignList.Link(shape, stage, argument),
+                Cs.Return(Shared(NodeFactory.NullForgiving(Cs.Id("source"))))).End()
             : method.Body(Cs.Return(Shared(Cs.Id("source")))).End();
     }
 
@@ -121,7 +128,7 @@ internal static class SiteBuilder
         var method = TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, site))
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
-        if (!EmptyArray.InInterceptor(shape))
+        if (!TerminalBuilder.TakesCarrier(shape))
         {
             return method.Body(Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
         }
@@ -130,9 +137,13 @@ internal static class SiteBuilder
         return method.Body(
         [
             CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
-            .. EmptyArray.Absent(shape),
+            .. NoCarrier(shape),
         ]).End();
     }
+
+    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) => shape.LeavesForeignLists
+        ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
+        : EmptyArray.Absent(shape);
 
     private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
     {

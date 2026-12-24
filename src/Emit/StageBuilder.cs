@@ -124,14 +124,9 @@ internal static class StageBuilder
             }
         }
 
-        var root = EmptyArray.Applies(shape) || shape.LeavesForeignLists
+        var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
             : NodeFactory.Cast(shape.Root, Cs.Id("source"));
-        if (shape.LeavesForeignLists)
-        {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
-            yield return ForeignList.Link(shape, 0, argument);
-        }
 
         foreach (var statement in Acquire(shape))
         {

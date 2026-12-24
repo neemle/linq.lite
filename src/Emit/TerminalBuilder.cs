@@ -59,7 +59,7 @@ internal static class TerminalBuilder
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         var terminal = shape.Plan.Terminal;
-        var method = EmptyArray.InInterceptor(shape)
+        var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
@@ -78,24 +78,28 @@ internal static class TerminalBuilder
             return InterfaceCall.Statements(shape, source);
         }
 
-        if (!arrays && !shape.LeavesForeignLists)
-        {
-            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
-        }
-
         var link = Cs.Id(Link);
-        if (EmptyArray.InInterceptor(shape))
+        if (TakesCarrier(shape))
         {
             return Statements(shape, link);
+        }
+
+        if (!arrays)
+        {
+            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)));
         }
 
         return
         [
             Cs.Local(Cs.Nullable(shape.Carrier), Link, NodeFactory.As(shape.Carrier, source)),
-            arrays ? EmptyArray.Terminal(shape, link) : ForeignList.Terminal(shape, link, source),
+            EmptyArray.Terminal(shape, link),
             .. Statements(shape, link),
         ];
     }
+
+    // The interceptor has tested the source and hands on the carrier it is.
+    public static bool TakesCarrier(ChainShape shape) =>
+        EmptyArray.InInterceptor(shape) || shape.LeavesForeignLists;
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
         TypeBuilder<FileBuilder> type,
