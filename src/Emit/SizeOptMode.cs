@@ -65,10 +65,15 @@ internal sealed class SizeOptMode
 
     private static SizeOptMode OfOnePart(ChainShape shape) => shape.Ranged ? ReadRange(shape) : Followed(shape);
 
-    private static SizeOptMode Followed(ChainShape shape) =>
-        !shape.Plan.Views && Modelled(shape.Plan) && new SizeOptGrowth(shape.Plan).Grown() is { } tree
-            ? Read(shape, tree)
-            : Left;
+    private static SizeOptMode Followed(ChainShape shape)
+    {
+        if (shape.Plan.Views)
+        {
+            return SizeOptStreaming.AlikeOverAWiderRead(shape.Plan) ? Unchanged : Left;
+        }
+
+        return Modelled(shape.Plan) && new SizeOptGrowth(shape.Plan).Grown() is { } tree ? Read(shape, tree) : Left;
+    }
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
     {
@@ -80,7 +85,7 @@ internal sealed class SizeOptMode
 
         if (shape.Stepped)
         {
-            return Left;
+            return SizeOptStreaming.Alike(shape.Plan) ? new SizeOptMode(true, guarded, null, []) : Left;
         }
 
         int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];

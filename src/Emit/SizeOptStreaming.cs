@@ -15,8 +15,13 @@ internal static class SizeOptStreaming
         TerminalKind.SingleOrDefault, TerminalKind.SinglePredicate, TerminalKind.SingleOrDefaultPredicate,
     ];
 
-    public static bool Alike(ChainPlan plan) => !plan.Views && plan.Root is RootKind.Array or RootKind.List
-        && Looping.Contains(plan.Terminal.Kind) && plan.Stages.All(Read);
+    public static bool Alike(ChainPlan plan) =>
+        !plan.Views && plan.Root is RootKind.Array or RootKind.List && Loops(plan);
+
+    // Over an array only: a list would need the run-time test of its type on a source read as wider.
+    public static bool AlikeOverAWiderRead(ChainPlan plan) => plan.Root == RootKind.Array && Loops(plan);
+
+    private static bool Loops(ChainPlan plan) => Looping.Contains(plan.Terminal.Kind) && plan.Stages.All(Read);
 
     // A Skip or a Take reads how many selectors its source defers, which the classes do not share.
     private static bool Read(Stage stage) => stage.OperandRoot != RootKind.Collection && stage.Operator
