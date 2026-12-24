@@ -10,4 +10,5 @@ internal enum ResultForm
     Array,
     Accumulator,
     Selected,
+    Long,
 }

@@ -57,5 +57,6 @@ internal static class AccumulatingTerminal
             NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
     }
 
-    private static bool Counts(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.Count;
+    private static bool Counts(ChainShape shape) =>
+        shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
 }

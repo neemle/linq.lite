@@ -30,4 +30,5 @@ public enum TerminalKind
     Aggregate,
     AggregateSeed,
     AggregateSelector,
+    LongCount,
 }

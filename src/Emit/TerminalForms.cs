@@ -48,6 +48,7 @@ public static class TerminalForms
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
+        { TerminalKind.LongCount, ("LongCount", None, ResultForm.Long, Plain) },
         { TerminalKind.Sum, ("Sum", None, ResultForm.Int, Integer) },
         { TerminalKind.ToList, ("ToList", None, ResultForm.List, Plain) },
         { TerminalKind.CountPredicate, ("Count", Predicate, ResultForm.Int, Calling) },
@@ -136,6 +137,7 @@ public static class TerminalForms
         ResultForm.ElementOrDefault => last + "?",
         ResultForm.Accumulator => FormSignatures.Accumulated,
         ResultForm.Selected => FormSignatures.Selected,
+        ResultForm.Long => "long",
         _ => "int",
     };
 

@@ -12,20 +12,42 @@ internal static class BoxedLoop
     private const string Span = "span";
     private const string Position = "position";
 
-    public static CsStatement[] Over(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Length(ChainShape shape)
+    {
+        var view = Cs.Id(View);
+        var array = Cs.Id(Array);
+        var segment = shape.Plan.Collection!.Walk == CollectionWalk.Segment;
+        return
+        [
+            .. Unboxed(shape),
+            Cs.Return(segment ? view.Member("Count") : array.Member("Length")),
+        ];
+    }
+
+    private static CsStatement[] Unboxed(ChainShape shape)
     {
         var type = shape.Plan.Collection!.Type(shape.ElementText(0));
         var view = Cs.Id(View);
-        var array = Cs.Id(Array);
         var segment = shape.Plan.Collection.Walk == CollectionWalk.Segment;
-        CsExpression[] part = segment ? [array, view.Member("Offset"), view.Member("Count")] : [array];
-        var none = Cs.Binary(CsOperator.Equal, array, Cs.Literal(null));
-        var span = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+        var none = Cs.Binary(CsOperator.Equal, Cs.Id(Array), Cs.Literal(null));
         return
         [
             Cs.Var(View, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName))),
             Cs.Var(Array, segment ? view.Member("Array") : ImmutableSource.Array(view)),
             Cs.If(none, Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("InvalidOperationException"))))),
+        ];
+    }
+
+    public static CsStatement[] Over(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var view = Cs.Id(View);
+        var array = Cs.Id(Array);
+        var segment = shape.Plan.Collection!.Walk == CollectionWalk.Segment;
+        CsExpression[] part = segment ? [array, view.Member("Offset"), view.Member("Count")] : [array];
+        var span = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+        return
+        [
+            .. Unboxed(shape),
             Cs.Local(span, Span, NodeFactory.New(span, part)),
             Loop(shape, left, body),
         ];

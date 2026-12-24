@@ -49,12 +49,27 @@ internal static class OwnTerminal
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
 
     public static bool Answers(ChainPlan plan) =>
-        CountedTerminal.Answered(plan) || Table(plan).ContainsKey(plan.Terminal.Kind);
+        CountedTerminal.Answered(plan) || Table(plan).ContainsKey(plan.Terminal.Kind) || IsLongSize(plan);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        CountedTerminal.Answered(shape.Plan) ? CountedTerminal.Statements(shape)
+        IsLongSize(shape.Plan) ? LongSize(shape)
+            : CountedTerminal.Answered(shape.Plan) ? CountedTerminal.Statements(shape)
             : Table(shape.Plan).TryGetValue(shape.Plan.Terminal.Kind, out var answer) ? answer(shape)
             : TerminalBuilder.Answered(shape);
+
+    private static bool IsLongSize(ChainPlan plan) =>
+        plan.Terminal.Kind == TerminalKind.LongCount
+        && plan.Collection is { } root
+        && (plan.Opening is { } opening ? opening.Method == "Cast" : IsFramework(root));
+
+    private static bool IsFramework(CollectionRoot root) =>
+        root.Walk is CollectionWalk.Immutable or CollectionWalk.Segment or CollectionWalk.Index
+        || root is { Walk: CollectionWalk.Enumerator, IsExact: true };
+
+    private static IEnumerable<CsStatement> LongSize(ChainShape shape) =>
+        shape.Plan.Collection!.Walk is CollectionWalk.Immutable or CollectionWalk.Segment
+            ? BoxedLoop.Length(shape)
+            : [Cs.Return(Size(shape))];
 
     private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(ChainPlan plan) =>
         plan switch

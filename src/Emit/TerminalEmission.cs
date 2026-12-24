@@ -72,4 +72,5 @@ public enum TerminalEmission
     ListedLastMatch,
     ListedLastOrDefaultMatch,
     WrappedCall,
+    FusedLongCount,
 }

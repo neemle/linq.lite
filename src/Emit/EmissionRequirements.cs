@@ -104,6 +104,7 @@ public static class EmissionRequirements
         { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
         { TerminalEmission.WrappedCall, EmissionRequirement.None },
+        { TerminalEmission.FusedLongCount, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

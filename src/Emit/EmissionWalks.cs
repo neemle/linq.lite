@@ -105,6 +105,7 @@ internal static class EmissionWalks
         { TerminalEmission.ListedLastMatch, Endpoint },
         { TerminalEmission.ListedLastOrDefaultMatch, Endpoint },
         { TerminalEmission.WrappedCall, Grown },
+        { TerminalEmission.FusedLongCount, Looped },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

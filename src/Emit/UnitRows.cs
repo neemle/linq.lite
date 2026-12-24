@@ -38,6 +38,7 @@ internal static class UnitRows
         { TerminalKind.Aggregate, TerminalEmission.FusedAggregate },
         { TerminalKind.AggregateSeed, TerminalEmission.FusedAggregateSeed },
         { TerminalKind.AggregateSelector, TerminalEmission.FusedAggregateSelector },
+        { TerminalKind.LongCount, TerminalEmission.FusedLongCount },
     };
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> FusedSelect = new(Fused)
@@ -90,6 +91,7 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.LongCount, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> WhereSelectWalks = new(WhereWalks)
@@ -127,6 +129,7 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.LongCount, WalkForm.Enumerator },
     };
 
     private static readonly Dictionary<TerminalKind, WalkForm> EnumeratedWalks = new()
@@ -159,6 +162,7 @@ internal static class UnitRows
         { TerminalKind.Aggregate, WalkForm.Enumerator },
         { TerminalKind.AggregateSeed, WalkForm.Enumerator },
         { TerminalKind.AggregateSelector, WalkForm.Enumerator },
+        { TerminalKind.LongCount, WalkForm.Enumerator },
     };
 
     // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.
