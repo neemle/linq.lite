@@ -78,7 +78,7 @@ internal static class StepClass
             yield return statement;
         }
 
-        if (shape.IsDelegate(stage))
+        if (shape.IsDelegate(stage) || shape.IsSequence(stage))
         {
             yield return NullCheck(argument);
         }
@@ -90,7 +90,7 @@ internal static class StepClass
 
     public static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
-        var source = Cs.Id("source");
+        var source = Cs.Id(shape.SourceName(stage));
         if (shape.TakesReturned)
         {
             foreach (var statement in ForeignList.Carried(source, type, Up, StandDown.Returned(shape, stage)))
@@ -130,7 +130,7 @@ internal static class StepClass
 
         foreach (var op in held)
         {
-            type = Unsupported(type, op.ToString(), TypeText.Parse(FormSignatures.Link(op, "T", "bool")), Predicate);
+            type = Unsupported(type, op.ToString(), HeldType(op), Predicate);
         }
 
         foreach (var stage in Counts(shape))
@@ -142,6 +142,13 @@ internal static class StepClass
         return type.Add(CarrierBuilder.Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
             .End().Build().Types[0];
     }
+
+    private static CsType HeldType(OperatorKind op) => op switch
+    {
+        OperatorKind.Append or OperatorKind.Prepend => Cs.TypeParameter("T"),
+        OperatorKind.Concat => Cs.Generic("IEnumerable", Cs.TypeParameter("T")),
+        _ => TypeText.Parse(FormSignatures.Link(op, "T", "bool")),
+    };
 
     private static TypeBuilder<FileBuilder> Unsupported(
         TypeBuilder<FileBuilder> type,
@@ -175,7 +182,7 @@ internal static class StepClass
         var argument = shape.ArgumentName(stage);
         return type.Method(shape.SignatureSequence(stage + 1), shape.Plan.Stages[stage].Operator.ToString())
             .Public().Override()
-            .Parameter(shape.SignatureDelegate(stage), argument)
+            .Parameter(shape.SignatureArgument(stage), argument)
             .Body([.. Holding(next, stage, argument)]).End();
     }
 

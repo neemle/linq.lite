@@ -10,6 +10,8 @@ internal static class InterfaceCall
 {
     private const string JumpOption = "AggressiveOptimization";
 
+    private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
+
     private const string Fused = "fused";
 
     // Compiled optimised from its first call, a method that ends in a call jumps there and leaves no frame.
@@ -55,5 +57,12 @@ internal static class InterfaceCall
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
         return [Cs.Return(carrier.Member(TerminalInterface.Method(shape)).Call([.. arguments]))];
+    }
+
+    public static CsExpression Reinterpreted(string name, string from, string to)
+    {
+        var method = NodeFactory.TypeReference(Cs.Type(Unsafe)).Member("As");
+        var typed = method with { TypeArguments = new Values<CsType>([TypeText.Parse(from), TypeText.Parse(to)]) };
+        return typed.Call(NodeFactory.Ref(Cs.Id(name)));
     }
 }

@@ -99,20 +99,13 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: a link that takes an item or an operand, or one that pulls over a count.
+    // Where a generic chain fails at an item or an operand, or before it.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
         var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
-        var pulled = ChainParts.PullOverACount(links);
-        open = open < 0 || (pulled >= 0 && pulled < open) ? pulled : open;
-        if (open < 0)
-        {
-            return null;
-        }
-
         var state = Start(root);
-        for (var index = 0; index < open; index++)
+        for (var index = 0; index <= open; index++)
         {
             if (state.Next(links[index].Operator) is not { } next)
             {
@@ -122,17 +115,11 @@ public static class UnitTable
             state = next;
         }
 
-        return open;
+        return null;
     }
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
-    {
-        var links = operators.ToList();
-        var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && SkipTree.FirstLinkPast(root, links, DeadSkipBound) is { } link
-            ? FoldResult.Refuse(RefusalReason.CodeSize, link)
-            : walked;
-    }
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
+        Walk(Start(root), operators, terminal);
 
     internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {

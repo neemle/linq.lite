@@ -34,15 +34,7 @@ internal static class GenericLayout
             var counted = TerminalForms.OverInt(plan.Terminal.Kind) && lastSelect >= 0 && index >= lastSelect;
             var element = counted ? Int : output;
             signatures.Add(output);
-            if (stage.ArgumentKind == ArgumentKind.Count)
-            {
-                stages.Add(stage with { ResultElementType = element });
-                continue;
-            }
-
-            var argument = isSelect
-                ? FormSignatures.Link(stage.Operator, input, element)
-                : FormSignatures.Link(stage.Operator, counted ? Int : input, "bool");
+            var argument = Argument(stage, isSelect || !counted ? input : Int, element);
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 
@@ -61,6 +53,14 @@ internal static class GenericLayout
 
     public static bool ThroughInterface(ChainPlan plan) =>
         plan.TypeParameters.Length > 0 && plan.Stages.Any(stage => OperatorTraits.Maps(stage.Operator));
+
+    private static string Argument(Stage stage, string input, string output) => stage.ArgumentKind switch
+    {
+        ArgumentKind.Count => stage.ArgumentType,
+        ArgumentKind.Item => input,
+        ArgumentKind.Sequence => FormSignatures.Sequence(stage.OperandRoot!.Value, input),
+        _ => FormSignatures.Link(stage.Operator, input, OperatorTraits.Maps(stage.Operator) ? output : "bool"),
+    };
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
@@ -90,13 +90,14 @@ internal static class GenericLayout
     private static ChainShape Selected(PartSpec part, ChainPlan bound)
     {
         var (plan, signatures, first) = (part.Plan, part.Signatures, part.First);
+        var stepped = part.Pulled || SteppedForm.Chosen(true, bound);
         if (first > 0)
         {
-            var before = new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]);
+            var before = new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)], stepped);
             part = part with { Prefix = ObjectLayout.Of(plan, before) };
         }
 
-        if (part.Pulled || SteppedForm.Chosen(true, bound))
+        if (stepped)
         {
             return Carried(part, plan.Terminal, true);
         }

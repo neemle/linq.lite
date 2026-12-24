@@ -5,8 +5,6 @@ namespace LinqLite.Emit;
 
 internal sealed class SkipTree
 {
-    private const int Margin = 2;
-
     private SkipTree(IReadOnlyList<int> run, SkipTree? dead, SkipTree? live)
     {
         Run = run;
@@ -24,28 +22,17 @@ internal sealed class SkipTree
 
     public IEnumerable<IReadOnlyList<int>> Runs() => Splits ? [Run, .. Dead!.Runs(), .. Live!.Runs()] : [];
 
-    public IEnumerable<IReadOnlyList<int>> Leaves(IReadOnlyList<int> dropped) => Splits
-        ? [.. Dead!.Leaves([.. dropped, .. Run]), .. Live!.Leaves(dropped)]
-        : [dropped];
-
-    public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
+    public static SkipTree? Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
         Of(UnitTable.Start(root), operators);
 
-    public static SkipTree Of(UnitState start, IReadOnlyList<OperatorKind> operators) =>
-        new Growth(operators).From(start, 0);
-
-    // Every dead Skip below a Where doubles the tree, so a chain far past the bound is judged by its beginning.
-    public static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators, int bound)
+    public static SkipTree? Of(UnitState start, IReadOnlyList<OperatorKind> operators)
     {
-        var far = Enumerable.Range(1, operators.Count)
-            .Where(length => operators[length - 1] == OperatorKind.Skip)
-            .Skip(bound + Margin)
-            .Select(length => Of(root, [.. operators.Take(length)]))
-            .FirstOrDefault(tree => tree.FirstLinkPast(bound + Margin) is not null);
-        return (far ?? Of(root, operators)).FirstLinkPast(bound);
+        var growth = new Growth(operators);
+        var tree = growth.From(start, 0);
+        return growth.Spent || tree.Deeper(UnitTable.DeadSkipBound) ? null : tree;
     }
 
-    private int? FirstLinkPast(int bound)
+    private bool Deeper(int bound)
     {
         IEnumerable<SkipTree> level = [this];
         for (var depth = 0; depth < bound; depth++)
@@ -56,17 +43,26 @@ internal sealed class SkipTree
                 .ToList();
         }
 
-        return level.Where(node => node.Splits).Select(node => (int?)node.Run[0]).Min();
+        return level.Any(node => node.Splits);
     }
 
     private sealed class Growth(IReadOnlyList<OperatorKind> operators)
     {
+        private const int Budget = 256;
+
         private readonly Dictionary<(UnitState State, int From), SkipTree> _grown = [];
         private readonly Dictionary<UnitState, SkipTree> _leaves = [];
         private readonly Dictionary<(string Run, SkipTree Dead, SkipTree Live), SkipTree> _nodes = [];
 
+        public bool Spent => _grown.Count > Budget;
+
         public SkipTree From(UnitState state, int from)
         {
+            if (Spent)
+            {
+                return Leaf(state);
+            }
+
             if (!_grown.TryGetValue((state, from), out var tree))
             {
                 _grown[(state, from)] = tree = Grown(state, from);
@@ -100,8 +96,15 @@ internal sealed class SkipTree
                 end++;
             }
 
-            return Joined([.. Enumerable.Range(link, end - link)], From(state, end), From(live, end));
+            int[] run = [.. Enumerable.Range(link, end - link)];
+            var (dead, passed) = (From(state, end), From(live, end));
+            return state.Kind == UnitKind.ListSelect || !Moves(end, dead)
+                ? Joined(run, dead, passed)
+                : Node(run, dead, passed);
         }
+
+        private bool Moves(int from, SkipTree dead) =>
+            dead.Splits && !operators.Skip(from).Take(dead.Run[0] - from).Any(OperatorTraits.Filters);
 
         private SkipTree Leaf(UnitState state)
         {

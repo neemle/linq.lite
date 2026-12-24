@@ -53,11 +53,6 @@ public sealed class ChainReportTests
         { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
         { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
             "RootElementNotSupported", "" },
-        { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Where(" + P + ").Skip(1).Count());", "CodeSize", "Skip" },
-        { "a third Skip that a count can drop over a list behind a Select",
-            "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Sum());", "CodeSize", "Skip" },
         { "Skip after an indexed Select",
             "Console.WriteLine(a.Where(" + P + ").Select((x, i) => x + i).Skip(1).Sum());",
             "LinkOutsideUnitTable", "Skip" },

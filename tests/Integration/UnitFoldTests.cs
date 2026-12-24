@@ -197,39 +197,37 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "SKWT", "1(- -)")]
     [InlineData(RootKind.Array, "WKS", "1(- -)")]
     [InlineData(RootKind.List, "WKSK", "1(3(- -) -)")]
+    [InlineData(RootKind.Array, "WSKSKS", "2(4(- -) -)")]
+    [InlineData(RootKind.List, "WSKSKS", "2(4(- -) -)")]
     public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
     {
-        Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))));
+        Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))!));
     }
 
     [Theory]
-    [InlineData(RootKind.Array, "WKWKWK", 5)]
-    [InlineData(RootKind.List, "WKWKWK", 5)]
-    [InlineData(RootKind.List, "SKWKWK", 5)]
-    [InlineData(RootKind.Array, "WKWKWKWK", 5)]
-    [InlineData(RootKind.Array, "WKKWKWK", 6)]
-    [InlineData(RootKind.Array, "WKSKSK", 5)]
-    [InlineData(RootKind.List, "WKSKSK", 5)]
-    public void AChainWithMoreRunTimeVariantsThanTheBoundIsRefusedAtTheSkipThatExceedsIt(
-        RootKind root,
-        string chain,
-        int link)
+    [InlineData(RootKind.Array, "WKWKWK")]
+    [InlineData(RootKind.List, "WKWKWK")]
+    [InlineData(RootKind.List, "SKWKWK")]
+    [InlineData(RootKind.Array, "WKWKWKWK")]
+    [InlineData(RootKind.Array, "WKKWKWK")]
+    [InlineData(RootKind.Array, "WKSKSK")]
+    [InlineData(RootKind.List, "WKSKSK")]
+    public void AChainWithMoreRunTimeVariantsThanTheBoundSharesItsBodiesAndIsAccepted(RootKind root, string chain)
     {
         var folds = Enum.GetValues<TerminalKind>()
             .Select(terminal => UnitTable.Fold(root, Operators(chain), terminal));
 
-        Assert.All(folds, result => Assert.Equal(
-            (RefusalReason.CodeSize, link), (result.Refusal, result.FailingLink)));
+        Assert.Null(SkipTree.Of(root, Operators(chain)));
+        Assert.All(folds, result => Assert.True(result.Accepted));
     }
 
     [Fact]
-    public void AVeryLongChainOfWhereAndSkipIsRefusedAtTheSameSkipWithoutGrowingEveryVariant()
+    public void AVeryLongChainOfWhereAndSkipIsAcceptedWithoutGrowingEveryVariant()
     {
         var chain = string.Concat(Enumerable.Repeat("WK", 32));
 
-        var fold = UnitTable.Fold(RootKind.Array, Operators(chain), TerminalKind.Count);
-
-        Assert.Equal((RefusalReason.CodeSize, 5), (fold.Refusal, fold.FailingLink));
+        Assert.Null(SkipTree.Of(RootKind.Array, Operators(chain)));
+        Assert.True(UnitTable.Fold(RootKind.Array, Operators(chain), TerminalKind.Count).Accepted);
     }
 
     [Theory]
@@ -239,10 +237,10 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "SKKKSKSKSK")]
     [InlineData(RootKind.Array, "WKSKS")]
     [InlineData(RootKind.List, "WKSKS")]
-    public void TheLongestNeighboursOfTheRefusedChainsAreAccepted(RootKind root, string chain)
+    public void TheLongestNeighboursOfTheSharedChainsKeepABodyPerVariant(RootKind root, string chain)
     {
         Assert.Equal(2, UnitTable.DeadSkipBound);
-        Assert.True(UnitTable.Fold(root, Operators(chain), TerminalKind.Count).Accepted);
+        Assert.NotNull(SkipTree.Of(root, Operators(chain)));
     }
 
     private static OperatorKind[] Operators(string chain) =>

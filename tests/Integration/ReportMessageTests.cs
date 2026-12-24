@@ -50,11 +50,6 @@ public sealed class ReportMessageTests
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
             "Refused [ReservedNameTaken] Where.Count" },
         {
-            "CodeSize",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x)).Skip(1)", 3)) + ".Count());",
-            "Refused [CodeSize] Where.Skip.Where.Skip.Where.Skip.Count at link Skip"
-        },
-        {
             "ChainTooLong",
             "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
                 + ".Count());",

@@ -2,17 +2,23 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// One generic site per chain, terminal and root: Where (W), Select (S) their index forms (X, Y), Skip (K), Take (T).
+// One generic site per chain, terminal and root: Where (W), Select (S) their index forms (X, Y), Skip (K), Take (T),
+// Append (A), Prepend (P), Concat with an array (C) and with a list (D); small letters work on int.
 internal static class GenericIndexPrograms
 {
     private static readonly string[] Chains =
         [
-            "X", "XX", "XW", "XWS", "XWXW", "SX", "SXW", "SXWS", "SXWSX", "WY", "Y", "YW", "YWS", "XY", "XWY",
-            "SY", "YY", "YS", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
-            "KX", "TY", "SKX", "WTY", "SYWT",
+            .. IndexChains.Of("WSXYKTAPCD", 2),
+            "XWS", "XWXW", "SXW", "SXWS", "SXWSX", "YWS", "XWY", "SXS", "SXY", "SYW", "YWY", "SYWS", "YSXS", "WSYWYS",
+            "SKX", "WTY", "SYWT", "SKY", "STXS", "KSTY", "WKSY", "SWKTXS", "SKWTY", "YWKSY",
+            "YAY", "XAYAX", "AYW", "CXS", "SXA", "KYAX", "YAXS", "DYX", "SYPX", "YCY", "SYDY", "AXY", "WYCXS",
+            "WYDXWY",
         ];
 
-    private static readonly string[] IntChains = ["y", "yw", "yx", "Xy", "SXWs", "XWsx", "Sy", "Yyw", "SXs"];
+    private static readonly string[] IntChains =
+        [
+            "y", "yw", "yx", "Xy", "SXWs", "XWsx", "Sy", "Yyw", "SXs", "ya", "Syax", "yax", "ycx", "ydxw", "Ayd",
+        ];
 
     private static readonly (string Call, string Slots)[] Terminals =
     [
@@ -23,6 +29,19 @@ internal static class GenericIndexPrograms
         ("Aggregate(100, @G)", "8"),
         ("Aggregate(100, @G, @R)", "89"),
     ];
+
+    private static readonly Dictionary<char, string> Fixed = new()
+    {
+        ['K'] = ".Skip(1)",
+        ['T'] = ".Take(3)",
+        ['A'] = ".Append(v)",
+        ['P'] = ".Prepend(v)",
+        ['C'] = ".Concat(new T[] { v, v })",
+        ['D'] = ".Concat(new List<T> { v, v })",
+        ['a'] = ".Append(5)",
+        ['c'] = ".Concat(new[] { 5, 8 })",
+        ['d'] = ".Concat(new List<int> { 5, 8 })",
+    };
 
     private static readonly (string Call, string Slots)[] IntTerminals =
         [("Sum()", ""), ("Min()", ""), ("Max()", ""), ("Count()", ""), ("ToList()", "")];
@@ -65,7 +84,7 @@ internal static class GenericIndexPrograms
                             (x, i) => { Enter(at, key(x), i); return (key(x) + i) % 3 != 0; }),
                         'Y' => new Func<T, int, T>((x, i) => { Enter(at, key(x), i); return make(key(x) + 2 * i); }),
                         'y' => new Func<T, int, int>((x, i) => { Enter(at, key(x), i); return key(x) + 2 * i; }),
-                        'K' or 'T' => null,
+                        'K' or 'T' or 'A' or 'P' or 'C' or 'D' or 'a' or 'c' or 'd' => null,
                         'w' => new Func<int, bool>(x => { Enter(at, x, -1); return x > 3; }),
                         _ => new Func<int, int, bool>((x, i) => { Enter(at, x, i); return (x + i) % 3 != 0; }),
                     };
@@ -120,7 +139,7 @@ internal static class GenericIndexPrograms
                 var many = Sources[^1];
                 for (var link = 0; link < ops.Length; link++)
                 {
-                    if (ops[link] is 'K' or 'T') continue;
+                    if ("KTAPCDacd".Contains(ops[link])) continue;
                     Once(" null" + link, source(many), link);
                     fails = link;
                     Once(" throw" + link, source(many), -1);
@@ -145,8 +164,11 @@ internal static class GenericIndexPrograms
         """;
 
     public static int Interceptors =>
-        2 * ((Terminals.Length * Chains.Sum(chain => chain.Length + 1))
-            + (IntTerminals.Length * IntChains.Sum(chain => chain.Length + 1)));
+        2 * Sites().Sum(site => site.Chain.Length + 1);
+
+    // A chain that ends with an added item or operand answers Count, Sum and ToList.
+    private static bool Answered(string chain, string call) =>
+        !"APCDacd".Contains(chain[^1]) || call is "Count()" or "Sum()" or "ToList()";
 
     public static string Source()
     {
@@ -171,10 +193,12 @@ internal static class GenericIndexPrograms
     private static IEnumerable<(string Chain, string Call, string Slots)> Sites() =>
         (from chain in Chains
          from terminal in Terminals
+         where Answered(chain, terminal.Call)
          select (chain, terminal.Call, terminal.Slots))
         .Concat(
             from chain in IntChains
             from terminal in IntTerminals
+            where Answered(chain, terminal.Call)
             select (chain, terminal.Call, terminal.Slots));
 
     private static string Run(
@@ -201,9 +225,9 @@ internal static class GenericIndexPrograms
 
     private static string Link(char letter, int link)
     {
-        if (letter is 'K' or 'T')
+        if (Fixed.TryGetValue(letter, out var written))
         {
-            return letter == 'K' ? ".Skip(1)" : ".Take(3)";
+            return written;
         }
 
         var (method, types) = letter switch

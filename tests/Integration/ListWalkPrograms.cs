@@ -244,6 +244,19 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
+    private static string? Kept(char link, int at)
+    {
+        var item = "H.S<int, int>(" + at + ", 7)";
+        return link switch
+        {
+            'A' or 'P' => "." + Operator(link) + "(" + item + ")",
+            'C' => ".Concat(new[] { " + item + " })",
+            'W' => ".Where(x => H.W(" + at + ", x))",
+            'X' => ".Where((x, i) => H.W(" + at + ", x))",
+            _ => Counts.GetValueOrDefault(link),
+        };
+    }
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -252,29 +265,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (Counts.TryGetValue(chain[link], out var count))
+            if (Kept(chain[link], link) is { } kept)
             {
-                expression.Append(count);
-                continue;
-            }
-
-            if (chain[link] is 'A' or 'P' or 'C')
-            {
-                var item = "H.S<int, int>(" + link + ", 7)";
-                var added = chain[link] == 'C' ? "new[] { " + item + " }" : item;
-                expression.Append("." + Operator(chain[link]) + "(" + added + ")");
-                continue;
-            }
-
-            if (chain[link] == 'W')
-            {
-                expression.Append(".Where(x => H.W(" + link + ", x))");
-                continue;
-            }
-
-            if (chain[link] == 'X')
-            {
-                expression.Append(".Where((x, i) => H.W(" + link + ", x))");
+                expression.Append(kept);
                 continue;
             }
 

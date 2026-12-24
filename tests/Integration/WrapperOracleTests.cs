@@ -87,7 +87,7 @@ public sealed class WrapperOracleTests
     [Fact]
     public void TheOlderFixedFamilyHoldsNoNewLink()
     {
-        var counted = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.CountRefusals);
+        var counted = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.DeepSkips);
 
         Assert.DoesNotContain(counted, chain => chain.Operators.Any(WrapperShapes.Adds));
     }

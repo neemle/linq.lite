@@ -8,9 +8,9 @@ internal static class IndexOverloadPrograms
 {
     public static readonly string[] Chains =
         [
-            "X", "Y", "XX", "YY", "XY", "WX", "XW", "SY", "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "XS", "YSS",
-            "WYS", "YSW", "XSY", "KX", "TY", "SKX", "WTY", "WKSX", "KYSW", "AX", "PY", "CX", "DY", "XA", "YP", "XC",
-            "YD", "KXAY", "AXWT", "DXWT", "XPYWK",
+            .. IndexChains.Of("WSXYKTAPCD", 2),
+            "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "YSS", "WYS", "YSW", "XSY", "SKX", "WTY", "WKSX", "KYSW",
+            "KXAY", "AXWT", "DXWT", "XPYWK",
         ];
 
     private static readonly (string Call, string Slots)[] Terminals =

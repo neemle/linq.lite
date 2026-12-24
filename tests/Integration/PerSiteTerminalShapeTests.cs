@@ -81,8 +81,9 @@ public sealed class PerSiteTerminalShapeTests
 
             Assert.Null(test.Else);
             Assert.Single(Names(test), name => name == SlotStripes.Put);
-            Assert.True(Loops(target));
-            Assert.Empty(Names(target).Intersect(SlotNames));
+            Assert.True(Loops(target) || Filled(target).Any(Loops));
+            Assert.Empty(Names(target).Intersect([.. SlotNames, StepClass.Release]));
+            Assert.Empty(Functions(target).Concat(Functions(terminal)));
             Assert.Equal(
                 Text(target.Body!.Statements)
                     .Replace("= link;", "= this;", StringComparison.Ordinal)
@@ -107,25 +108,91 @@ public sealed class PerSiteTerminalShapeTests
     }
 
     [Theory]
-    [InlineData("Skip(1)", TerminalKind.First)]
-    [InlineData("Skip(1)", TerminalKind.FirstOrDefault)]
-    [InlineData("Take(2)", TerminalKind.First)]
-    [InlineData("Take(2)", TerminalKind.FirstOrDefault)]
-    public void AFirstOverAnArrayWindowHasNoStaticBody(string partition, TerminalKind kind)
+    [MemberData(nameof(Heads), false)]
+    public void AFirstOverAnArrayWindowHasNoStaticBody(string links, TerminalKind kind)
     {
+        var terminal = Intercepted(links, kind);
+
+        Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Siblings(terminal).Where(IsStatic),
+            method => method.Identifier.Text.StartsWith(kind.ToString(), StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [MemberData(nameof(Heads), true)]
+    public void AFirstThatHasToFindItsElementWalksInAStaticBody(string links, TerminalKind kind)
+    {
+        var terminal = Intercepted(links, kind);
+
+        var test = Assert.IsType<IfStatementSyntax>(terminal.Body!.Statements[0]);
+        Assert.Equal(JitTest, test.Condition.ToString());
+        Assert.True(Loops(StaticBody(terminal, Forwarded(test))));
+    }
+
+    public static TheoryData<string, TerminalKind> Heads(bool filtered)
+    {
+        string[] chains = filtered
+            ? ["K1.S.W", "S.K1.W", "T2.S.W", "W.K1.S", "S.W.K1", "S.W.T2", "W.S.K1.T2", "S.W.T3.K1"]
+            : ["K1.S", "T2.S", "S.K1", "S.T2", "K1.T2.S", "T3.K1.S", "S.K1.T2", "K1.S.T2", "T3.S.K1", "K1.K0.S"];
+        var data = new TheoryData<string, TerminalKind>();
+        foreach (var chain in chains)
+        {
+            data.Add(chain, TerminalKind.First);
+            data.Add(chain, TerminalKind.FirstOrDefault);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [InlineData("S", TerminalKind.ToArray)]
+    [InlineData("S", TerminalKind.ToList)]
+    [InlineData("K1.S", TerminalKind.ToArray)]
+    [InlineData("K1.S", TerminalKind.ToList)]
+    [InlineData("S.T2", TerminalKind.ToArray)]
+    [InlineData("S.T2", TerminalKind.ToList)]
+    public void TheFillOfAnArrayIsOneMemberThatBothBodiesCall(string links, TerminalKind kind)
+    {
+        var terminal = Intercepted(links, kind);
+        var target = StaticBody(terminal, Forwarded(Assert.IsType<IfStatementSyntax>(terminal.Body!.Statements[0])));
+
+        var filled = Assert.Single(Filled(terminal));
+        Assert.Same(filled, Assert.Single(Filled(target)));
+        Assert.True(Loops(filled));
+        Assert.Empty(Functions(target).Concat(Functions(terminal)));
+    }
+
+    private static MethodDeclarationSyntax Intercepted(string links, TerminalKind kind)
+    {
+        var chain = string.Concat(links.Split('.').Select(link => link[0] switch
+        {
+            'S' => ".Select(selector)",
+            'W' => ".Where(predicate)",
+            'K' => ".Skip(" + link[1..] + ")",
+            _ => ".Take(" + link[1..] + ")",
+        }));
         var program = $$"""
             using System;
             using System.Linq;
 
-            Console.WriteLine(G.Head(new[] { 1, 2 }, x => x + 1));
+            foreach (var data in new[] { new[] { 1, 2, 3, 4, 5 }, new[] { 7, 8, 9 } })
+                Console.WriteLine(H.Show(G.Head(data, x => x + 1, x => x > 0)));
+
+            static class H
+            {
+                public static string Show(object? value) =>
+                    value is Array array ? string.Join(",", array.Cast<object>())
+                    : value is System.Collections.IList list ? string.Join(",", list.Cast<object>())
+                    : value + "";
+            }
 
             static class G
             {
-                public static T Head<T>(T[] source, Func<T, T> selector) =>
-                    source.{{partition}}.Select(selector).{{kind}}()!;
+                public static object? Head<T>(T[] source, Func<T, T> selector, Func<T, bool> predicate) =>
+                    source{{chain}}.{{kind}}();
             }
             """;
-
         var generated = Harness.Run(program);
 
         Assert.Empty(generated.Diagnostics);
@@ -134,12 +201,15 @@ public sealed class PerSiteTerminalShapeTests
         var carried = Assert.Single(
             generated.GeneratedSources,
             text => text.Contains("IFused", StringComparison.Ordinal));
-        var terminal = InterfaceMethod(Document(carried), kind);
-        Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            Siblings(terminal).Where(IsStatic),
-            method => method.Identifier.Text.StartsWith(kind.ToString(), StringComparison.Ordinal));
+        return InterfaceMethod(Document(carried), kind);
     }
+
+    private static IEnumerable<MethodDeclarationSyntax> Filled(MethodDeclarationSyntax method) =>
+        Siblings(method).Where(other => other.Identifier.Text.EndsWith("Fill", StringComparison.Ordinal)
+            && Names(method).Contains(other.Identifier.Text));
+
+    private static IEnumerable<LocalFunctionStatementSyntax> Functions(MethodDeclarationSyntax method) =>
+        method.DescendantNodes().OfType<LocalFunctionStatementSyntax>();
 
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {

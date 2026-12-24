@@ -24,6 +24,7 @@ internal static class ObjectLayout
                 Implemented = spec.Implemented,
                 Signatures = spec.Signatures,
                 PerSite = spec.PerSite,
+                Stepped = spec.Stepped,
                 StageCount = spec.Stages == plan.Stages.Length ? -1 : spec.Stages,
             };
         }
@@ -41,6 +42,7 @@ internal static class ObjectLayout
                 Implemented = spec.Implemented ?? Outputs(plan, first, end),
                 Signatures = spec.Signatures,
                 PerSite = spec.PerSite,
+                Stepped = spec.Stepped,
                 Level = level,
                 FirstStage = first,
                 StageCount = end,

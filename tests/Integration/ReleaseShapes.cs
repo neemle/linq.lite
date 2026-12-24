@@ -28,15 +28,14 @@ internal static class ReleaseShapes
         where HoldsAnIndex(chain)
         select chain;
 
-    // Every state of a count with an index form over it, and the links that follow.
-    private static readonly string[] CountedIndexes = ["KX", "TY", "SKX", "WTY", "WKSX", "KXS", "KYW"];
+    // Every sequence up to three links with a count beside an index form, then two of four links.
+    private static readonly string[] CountedIndexes =
+        [.. IndexChains.Of("WSXYKT", 3).Where(chain => chain.Any(link => link is 'K' or 'T')), "WKSX", "SWTY"];
+
+    private static readonly string[] Added =
+        ["A", "P", .. IndexChains.Of("WSXYKTAP", 3).Where(chain => chain.Any(link => link is 'A' or 'P'))];
 
     public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
-
-    // A generic site cut into parts is proven up to three links: a longer one repeats the same two joints.
-    private static bool LongInParts(string operators) => operators.Length > 3
-        && Enumerable.Range(0, operators.Length).Any(link => Maps(operators[..link])
-            && (operators[link] == 'Y' || (operators[link] == 'S' && operators[link - 1] is 'X' or 'Y')));
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
@@ -86,15 +85,15 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || (!LongInParts(operators) && (!OverInt(terminal) || Maps(operators)))
+        where !generic || !OverInt(terminal) || Maps(operators)
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // One Append (A) or Prepend (P) of an int item over a closed root or beside an index form.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
         from terminal in Terminals
-        from operators in new[] { "A", "P", "XA", "YP", "AX", "PY", "XAY" }
-        where terminal is "Count" or "Sum" or "ToList" || operators[^1] is 'X' or 'Y'
+        from operators in Added
+        where terminal is "Count" or "Sum" or "ToList" || operators[^1] is not ('A' or 'P')
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();
