@@ -76,7 +76,7 @@ internal static class TerminalBuilder
     {
         if (shape.OwnFrame)
         {
-            return type;
+            return SizedFill.AddTo(type, shape);
         }
 
         var method = TakesCarrier(shape)
@@ -96,11 +96,12 @@ internal static class TerminalBuilder
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         string name,
-        Location location) =>
-        Signature(type, shape, name)
-            .Attribute(LocationAttribute.Usage(location))
-            .Body([StandDown.Terminal(shape), .. Interception(shape, false)])
-            .End();
+        Location location)
+    {
+        var method = Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
+        method = shape.FillsAWindow ? method.Attribute(SiteBuilder.Inlined()) : method;
+        return method.Body([StandDown.Terminal(shape), .. Interception(shape, false)]).End();
+    }
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
     {
