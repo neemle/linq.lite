@@ -69,6 +69,46 @@ public sealed class CollectionRootGapTests
     }
 
     [Fact]
+    public void ACountOfAUsersReadOnlyCollectionIsCountedByItsEnumerator()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            Console.WriteLine(new Bag().Select(x => Shown(x)).Count());
+            Console.WriteLine(new Bag().Count());
+            Console.WriteLine(new Bag().Select(x => Shown(x)).LongCount());
+            Console.WriteLine(new Queue<int>([1, 2]).Select(x => Shown(x)).Count());
+
+            static int Shown(int x)
+            {
+                Console.Write(x + " ");
+                return x;
+            }
+
+            sealed class Bag : IReadOnlyCollection<int>
+            {
+                public int Count
+                {
+                    get { Console.Write("count "); return 9; }
+                }
+
+                public IEnumerator<int> GetEnumerator()
+                {
+                    yield return 1;
+                    yield return 2;
+                }
+
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            """);
+
+        Assert.Null(result.Failure);
+    }
+
+    [Fact]
     public void ABareLongCountOnlyStepsTheEnumeratorOfAForeignCollection()
     {
         var result = Parity.Intercepted("""
