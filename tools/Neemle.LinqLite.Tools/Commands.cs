@@ -56,6 +56,7 @@ internal static class Commands
         new GoalVerdictCommand(),
         new PreCommitCommand(),
         new MeasureCompactCommand(),
+        new AotSmokeCommand(),
     ];
 
     public static int Run(string[] args)

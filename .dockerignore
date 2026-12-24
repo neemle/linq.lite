@@ -6,6 +6,7 @@
 !samples/Demo
 !artifacts
 !tests/Oracle
+!tests/AotSmoke
 !tools/Neemle.LinqLite.Tools
 **/bin
 **/obj

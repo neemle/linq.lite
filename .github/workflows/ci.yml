@@ -282,7 +282,7 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -300,6 +300,8 @@ jobs:
       - run: dotnet run --project tests/PackConsumer -c Release
         env:
           LINQLITE_CANDIDATE: ${{ github.workspace }}/artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- aot-smoke ${{ matrix.sdk }}
+        if: ${{ !cancelled() }}
   oracle-leg:
     needs: [test, channels]
     strategy:
