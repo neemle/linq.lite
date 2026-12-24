@@ -261,11 +261,11 @@ public sealed class EmitterSupportTests
         var document = Emitter.Emit(plan).Render();
         // A long type argument list is written over several lines.
         var written = Unspaced(document);
-        var held = Unspaced("global::System.Func<" + text + ", bool>? _where0;");
-        Assert.Contains(held, written, StringComparison.Ordinal);
+        var field = Unspaced("global::System.Func<" + text + ", bool>? _where0;");
+        Assert.Contains(field, written, StringComparison.Ordinal);
         Assert.Contains(Unspaced("IEnumerable<" + text + "> source"), written, StringComparison.Ordinal);
-        var lines = document.Split('\n');
-        var carrier = Assert.Single(lines, line => line.Contains("class Carrier", StringComparison.Ordinal));
+        var carrier = Assert.Single(
+            document.Split('\n'), line => line.Contains("class Carrier", StringComparison.Ordinal));
         Assert.Equal(text.Contains('*'), carrier.Contains("unsafe ", StringComparison.Ordinal));
     }
 
