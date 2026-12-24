@@ -102,7 +102,7 @@ internal static class GenericLayout
 
     private static Terminal Positional(Terminal terminal, string last) => terminal with
     {
-        ResultType = TerminalForms.ResultType(terminal.Kind, last),
+        ResultType = TerminalForms.Fallback(terminal) is null ? TerminalForms.ResultType(terminal.Kind, last) : last,
         Arguments = Arguments(terminal, last, FormSignatures.Accumulated, FormSignatures.Selected),
         SourceElement = terminal.SourceElement is null ? null : last,
     };
@@ -111,9 +111,11 @@ internal static class GenericLayout
         Terminal terminal,
         string last,
         string accumulated,
-        string selected) => EquatableArray.From(terminal.Arguments.Zip(
-            FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
-            (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) }));
+        string selected) => EquatableArray.From(terminal.Arguments
+            .Zip(
+                FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
+                (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) })
+            .Concat(TerminalForms.Fallback(terminal) is { } given ? [given with { TypeText = last }] : []));
 
     private static Terminal Closed(Terminal positional, Terminal bound, string last) => positional with
     {

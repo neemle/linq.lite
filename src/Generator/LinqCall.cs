@@ -98,9 +98,34 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Parameters.Length switch
     {
         0 => AsPlainTerminal(method),
-        1 => AsArgumentTerminal(method) ?? AsFoldTerminal(method),
-        _ => AsFoldTerminal(method),
+        1 => AsArgumentTerminal(method) ?? AsFallbackTerminal(method) ?? AsFoldTerminal(method),
+        _ => AsFallbackTerminal(method) ?? AsFoldTerminal(method),
     };
+
+    // FirstOrDefault, LastOrDefault and SingleOrDefault with a default value: bare or behind a predicate.
+    private static TerminalKind? AsFallbackTerminal(IMethodSymbol method)
+    {
+        var definition = method.ReducedFrom!.OriginalDefinition;
+        if (definition.TypeParameters.Length != 1
+            || !SymbolEqualityComparer.Default.Equals(
+                definition.Parameters[definition.Parameters.Length - 1].Type,
+                definition.TypeParameters[0]))
+        {
+            return null;
+        }
+
+        TerminalArgumentForm? form = definition.Parameters.Length switch
+        {
+            2 => TerminalArgumentForm.None,
+            3 when IsPredicate(definition.Parameters[1].Type) => TerminalArgumentForm.Predicate,
+            _ => null,
+        };
+        return form is { } named
+            && TerminalForms.TryForm(named, method.Name, out var kind)
+            && TerminalForms.TakesFallback(kind)
+            ? kind
+            : null;
+    }
 
     private static TerminalKind? AsFoldTerminal(IMethodSymbol method) =>
         FoldForms.Of(method.ReducedFrom!.OriginalDefinition) is { } form

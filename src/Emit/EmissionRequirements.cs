@@ -156,7 +156,7 @@ public static class EmissionRequirements
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
     [
-        (EmissionRequirement.PredicateArgument, plan => plan.Terminal.Arguments.Length == 1),
+        (EmissionRequirement.PredicateArgument, plan => TerminalForms.Applied(plan.Terminal).Count() == 1),
         (EmissionRequirement.IntResult, plan => IsInt(plan.Terminal.ResultType)),
         (EmissionRequirement.BoolResult, plan => IsBool(plan.Terminal.ResultType)),
         (EmissionRequirement.IntLastElement, plan => IsInt(LastElement(plan))),

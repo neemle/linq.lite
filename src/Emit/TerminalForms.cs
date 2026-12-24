@@ -94,6 +94,18 @@ public static class TerminalForms
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
+    // An OrDefault overload that takes the default value: the same terminal with one argument more, the last one.
+    public static TerminalArgument? Fallback(Terminal terminal) =>
+        TakesFallback(terminal.Kind) && terminal.Arguments.Length > Declared(terminal.Kind)
+            ? terminal.Arguments[terminal.Arguments.Length - 1]
+            : null;
+
+    public static bool TakesFallback(TerminalKind kind) => Row(kind).Result == ResultForm.ElementOrDefault;
+
+    // The arguments a terminal calls or compares with, without a default value.
+    public static IEnumerable<TerminalArgument> Applied(Terminal terminal) =>
+        terminal.Arguments.Take(Declared(terminal.Kind));
+
     // The terminal's own lambda sees every element, and it may change a list that is walked.
     internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind);
 
@@ -147,6 +159,8 @@ public static class TerminalForms
         || ReturnsElement(kind)
         || Folds(kind)
         || Argument(kind) is Predicate or Value;
+
+    private static int Declared(TerminalKind kind) => FormSignatures.Of(Argument(kind)).Arguments.Count;
 
     private static Form Row(TerminalKind kind) =>
         Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, Plain);

@@ -63,7 +63,7 @@ internal static class EmptyArray
         ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
         ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
         ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
-        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
+        ResultForm.ElementOrDefault => TerminalExit.Defaulted(shape),
         _ => Cs.Literal(0),
     };
 }

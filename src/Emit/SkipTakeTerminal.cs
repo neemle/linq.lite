@@ -40,7 +40,7 @@ internal static class SkipTakeTerminal
         && shape.Emission != TerminalEmission.SkipTakeCount
         && Answers.ContainsKey(shape.Emission!.Value)
         && shape.Groups[^1].Links.Count(link => shape.Plan.Stages[link].Operator == OperatorKind.Skip)
-            + shape.Plan.Terminal.Arguments.Length > SummedInOneNesting;
+            + TerminalForms.Applied(shape.Plan.Terminal).Count() > SummedInOneNesting;
 
     private static bool OverSequence(ChainShape shape) =>
         shape.State?.SkipTake?.Source?.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
