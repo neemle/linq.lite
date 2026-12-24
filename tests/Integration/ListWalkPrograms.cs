@@ -249,6 +249,19 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
+    private static string? KeepingTheElement(string chain, int link) =>
+        Counts.TryGetValue(chain[link], out var count) ? count
+        : Wrappers.Contains(chain) ? Wrapping(chain[link], link)
+        : chain[link] switch
+        {
+            'W' => ".Where(x => H.W(" + link + ", x))",
+            'X' => ".Where((x, i) => H.W(" + link + ", x))",
+            _ => null,
+        };
+
+    private static string Wrapping(char wrapper, int link) => "." + Operator(wrapper) + "("
+        + (wrapper == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)") + ")";
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -257,29 +270,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (Counts.TryGetValue(chain[link], out var count))
+            if (KeepingTheElement(chain, link) is { } call)
             {
-                expression.Append(count);
-                continue;
-            }
-
-            if (Wrappers.Contains(chain))
-            {
-                var wrapper = Operator(chain[link]).ToString();
-                var given = chain[link] == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)";
-                expression.Append("." + wrapper + "(" + given + ")");
-                continue;
-            }
-
-            if (chain[link] == 'W')
-            {
-                expression.Append(".Where(x => H.W(" + link + ", x))");
-                continue;
-            }
-
-            if (chain[link] == 'X')
-            {
-                expression.Append(".Where((x, i) => H.W(" + link + ", x))");
+                expression.Append(call);
                 continue;
             }
 
