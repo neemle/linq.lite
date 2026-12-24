@@ -91,5 +91,62 @@ internal static class CollectionCases
         Subclasses("Stack"),
         false);
 
-    public static IReadOnlyList<CollectionCase> All { get; } = [HashSet, Queue, Stack];
+    private const string Fill = """
+        static class D
+        {
+            public static readonly Dictionary<int, int> Shared = new();
+
+            public static Dictionary<int, int> Of(params int[] keys)
+            {
+                Shared.Clear();
+                foreach (var key in keys) Shared.Add(key, key + 1);
+                return Shared;
+            }
+
+            public static Dictionary<int, int> Emptied()
+            {
+                foreach (var key in Of(1, 2, 3).Keys.ToArray()) Shared.Remove(key);
+                return Shared;
+            }
+        }
+
+        class Bare(IDictionary<int, int> pairs) : Dictionary<int, int>(pairs), IEnumerable<KeyValuePair<int, int>>
+        {
+            IEnumerator<KeyValuePair<int, int>> IEnumerable<KeyValuePair<int, int>>.GetEnumerator() =>
+                H.Walk("bare", new KeyValuePair<int, int>[] { new(5, 6), new(1, 2) });
+        }
+
+        class Plain(IDictionary<int, int> pairs) : Dictionary<int, int>(pairs);
+        """;
+
+    private static readonly string[] Refilled = ["D.Shared.Add(100, 1)", "D.Shared.Remove(2)", "D.Shared.Clear()"];
+
+    private static CollectionCase View(string name) => new(
+        name + "Collection",
+        "Dictionary<int, int>." + name + "Collection",
+        "int",
+        "3",
+        [
+            "() => D.Of(1, 2, 3, 4, 5)." + name + "s", "() => D.Of(3)." + name + "s", "() => D.Of()." + name + "s",
+            "() => D.Emptied()." + name + "s", "() => null!",
+        ],
+        [.. Refilled.Select(change => "_ => " + change)],
+        Fill,
+        true);
+
+    public static CollectionCase Dictionary { get; } = new(
+        "Dictionary",
+        "Dictionary<int, int>",
+        "KeyValuePair<int, int>",
+        "new KeyValuePair<int, int>(3, 4)",
+        [
+            "() => D.Of(1, 2, 3, 4, 5)", "() => D.Of(3)", "() => D.Of()", "() => D.Emptied()",
+            "() => new Plain(D.Of(1, 2, 3, 4))", "() => new Bare(D.Of(1, 2))", "() => null!",
+        ],
+        ["a => a.Add(100, 1)", "a => a.Remove(2)", "a => a.Clear()"],
+        Fill,
+        false);
+
+    public static IReadOnlyList<CollectionCase> All { get; } =
+        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary];
 }

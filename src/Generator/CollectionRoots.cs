@@ -14,6 +14,9 @@ internal static class CollectionRoots
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
         { "System.Collections.Generic.Queue`1", ("Count", false) },
         { "System.Collections.Generic.Stack`1", ("Count", false) },
+        { "System.Collections.Generic.Dictionary`2", ("Count", true) },
+        { "System.Collections.Generic.Dictionary`2+KeyCollection", ("Count", true) },
+        { "System.Collections.Generic.Dictionary`2+ValueCollection", ("Count", true) },
     };
 
     public static PlanRoot? Of(INamedTypeSymbol type, bool created, Compilation compilation)

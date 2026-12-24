@@ -123,6 +123,39 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void ADictionaryViewAtAGenericSiteIsWrittenOverItsElementAlone()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            G.Run(new Dictionary<string, int> { ["a"] = 1, ["b"] = 2 }, new() { [1] = "x", [2] = "y" });
+            G.Open(new Dictionary<string, string> { ["a"] = "1", ["b"] = "2" });
+
+            static class G
+            {
+                public static void Run<T>(Dictionary<T, int> keys, Dictionary<int, T> values) where T : notnull
+                {
+                    Console.WriteLine(keys.Keys.Where(x => x.ToString() != "a").Count());
+                    Console.WriteLine(values.Values.Select(x => x + "!").Last());
+                    Console.WriteLine(keys.Keys.Any(x => x.ToString() == "b"));
+                }
+
+                public static void Open<T>(Dictionary<T, T> both) where T : notnull
+                {
+                    Console.WriteLine(both.Keys.Where(x => x.ToString() != "a").Count());
+                    Console.WriteLine(both.Values.Where(x => x.ToString() != "1").Count());
+                    Console.WriteLine(both.Where(x => x.Key.ToString() != "a").Count());
+                }
+            }
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 + 2 + 1, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
     {
         const string source = """
