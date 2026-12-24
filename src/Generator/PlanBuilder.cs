@@ -80,6 +80,11 @@ internal static class PlanBuilder
         }
 
         var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
+        if (op is OperatorKind.TakeLast or OperatorKind.SkipLast)
+        {
+            return AddFromEnd(model.Compilation, call, types, stages, location, name);
+        }
+
         if (LinkArgument(model, link, call, made, cancellationToken) is not { } argument)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -109,7 +114,39 @@ internal static class PlanBuilder
         return null;
     }
 
-    // The element is quiet only where no comparer of the caller reads it.
+    private static PlanAttempt? AddFromEnd(
+        Compilation compilation,
+        LinqCall call,
+        PlanTypes types,
+        ImmutableArray<Stage>.Builder stages,
+        LinqLite.Emit.Location location,
+        string name)
+    {
+        var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
+        if (!IsRead(compilation, consumed, made) || compilation.GetTypeByMetadataName("System.Range") is not { } range)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+        }
+
+        types.Add(consumed);
+        types.Add(range);
+        types.Add(consumed);
+        stages.Add(new Stage(
+            OperatorKind.TakeRange,
+            ArgumentKind.Range,
+            types.Text(range),
+            types.Text(consumed),
+            location,
+            null,
+            ElementSpelling.Respelled(types, consumed, made),
+            !ElementSpelling.IsSame(compilation, consumed, made))
+        {
+            Origin = call.Operator,
+            TypeArguments = EquatableArray.From(new[] { types.Text(consumed) }),
+        });
+        return null;
+    }
+
     private static Stage Quieted(Stage stage, ITypeSymbol element, SemanticModel model) =>
         stage.ArgumentKind != ArgumentKind.Comparer
         && stage.Rest.All(argument => argument.Kind != ArgumentKind.Comparer)

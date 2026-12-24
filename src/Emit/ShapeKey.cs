@@ -50,6 +50,11 @@ internal static class ShapeKey
 
     private static void Later(StringBuilder key, Stage stage)
     {
+        if (stage.Origin is { } origin)
+        {
+            Line(key, "from " + origin);
+        }
+
         if (!OperatorTraits.Later(stage.Operator))
         {
             return;

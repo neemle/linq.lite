@@ -96,13 +96,17 @@ internal static class SiteBuilder
                 shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(name)) : Cs.Id(name)),
         ];
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call([input, .. handed, slot]);
-        var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
+        var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site), asCalled: true)
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
-        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+        return method.Body(
+            [
+                .. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage),
+                .. FromEndLink.Statements(shape, stage), .. body,
+            ])
             .End();
     }
 

@@ -255,8 +255,8 @@ public sealed class WrapperLinkTests
     [InlineData("Console.WriteLine(e.Append(1).Count());", "Append.Count:RootTypeNotSupported:")]
     [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count::")]
     [InlineData(
-        "Console.WriteLine(a.Concat(b).Distinct().Count());",
-        "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]
+        "Console.WriteLine(a.Concat(b).Order().Count());",
+        "Concat.Order:LinkOutsideUnitTable:Order|Count:RootTypeNotSupported:")]
     [InlineData(
         "Console.WriteLine(a.Append(1).ToArray().Where(x => x > 1).Count());",
         "Append.ToArray::|Where.Count::")]
@@ -337,7 +337,7 @@ public sealed class WrapperLinkTests
     [Fact]
     public void AnEditOfAnItemOrAnOperandLeavesTheOutputOfThePipelineAsItWas()
     {
-        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Distinct().Count());");
+        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Order().Count());");
         var after = before.Replace("Append(1).Concat(b)", "Append(2).Concat(maybe!)", StringComparison.Ordinal);
 
         // A run with no document to render tracks no step, so a chain of another file is intercepted.

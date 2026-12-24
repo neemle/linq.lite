@@ -35,7 +35,7 @@ internal static class ChainText
         var slots = ArgumentSlots.Of(shape).ToList();
         for (var position = 0; position < shape.Operators.Count; position++)
         {
-            AppendDistinct(text, shape, position);
+            AppendOutside(text, shape, position);
             var op = shape.Operators[position];
             if (AppendSlot(text, shape, slots, position))
             {
@@ -57,7 +57,7 @@ internal static class ChainText
             text.Append('.').Append(OperatorTraits.Method(op)).Append('(').Append(wrapped).Append(')');
         }
 
-        AppendDistinct(text, shape, shape.Operators.Count);
+        AppendOutside(text, shape, shape.Operators.Count);
         var argument = Argument(shape, prefix, options);
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
@@ -104,11 +104,11 @@ internal static class ChainText
         return condition is null ? text : "Trace.Pick<" + delegateType + ">(" + condition + ", " + text + ")";
     }
 
-    private static void AppendDistinct(StringBuilder text, Shape shape, int position)
+    private static void AppendOutside(StringBuilder text, Shape shape, int position)
     {
-        if (shape.Outside is { Link: OutsideLink.Distinct } cut && cut.At == position)
+        if (shape.Outside is { Link: OutsideLink.Order } cut && cut.At == position)
         {
-            text.Append(".Distinct()");
+            text.Append(".Order()");
         }
     }
 }

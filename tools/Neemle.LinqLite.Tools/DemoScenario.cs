@@ -18,7 +18,7 @@ internal sealed record DemoScenario(string Name, string At, IReadOnlyList<string
             }
 
             parts++;
-            if (Refused || call == "Distinct")
+            if (Refused || call == "Order")
             {
                 refusals++;
             }

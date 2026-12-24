@@ -152,7 +152,7 @@ internal static class ChainLimitPrograms
         var chain = "source" + Links(shape.Links, site.Calls) + shape.End switch
         {
             ChainLimitEnd.Terminal => ".Count()",
-            ChainLimitEnd.OutsideTable => ".Distinct()",
+            ChainLimitEnd.OutsideTable => ".Order()",
             _ => Links(shape.Links, 1),
         };
         var value = shape.End == ChainLimitEnd.Terminal ? "chain" : "string.Join(\",\", chain)";

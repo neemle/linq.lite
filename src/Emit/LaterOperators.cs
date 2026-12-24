@@ -7,8 +7,13 @@ public static class LaterOperators
 {
     private static readonly HashSet<OperatorKind> Ruled =
     [
+        OperatorKind.TakeWhile, OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhile, OperatorKind.SkipWhileIndexed,
+        OperatorKind.Index, OperatorKind.Zip, OperatorKind.TakeLast, OperatorKind.SkipLast,
+        OperatorKind.SelectMany, OperatorKind.SelectManyIndexed,
+        OperatorKind.Distinct,
         OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy, OperatorKind.IntersectBy,
-        OperatorKind.DistinctBy,
+        OperatorKind.DistinctBy, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.SelectManyResult,
+        OperatorKind.SelectManyResultIndexed,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);

@@ -408,7 +408,8 @@ internal sealed class ChainShape
             || LeavesIndexedLists
             || EmptyArray.Applies(this));
 
-    public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true };
+    public bool TakesReturned => LeavesIndexedLists || Opened || Upstream is { TakesReturned: true }
+        || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
 
     public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage =>

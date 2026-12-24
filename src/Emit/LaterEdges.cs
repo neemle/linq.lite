@@ -15,7 +15,12 @@ internal static class LaterEdges
 
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
-        OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
+        OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
+        OperatorKind.Distinct => new UnitEdge(UnitTable.DistinctOver(state)),
+        OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed or OperatorKind.SkipWhile
+            or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip or OperatorKind.ZipSelector
+            or OperatorKind.Zip3 or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
+            or OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
             or OperatorKind.DistinctBy => Yielded(state),
         _ => null,
     };

@@ -25,7 +25,8 @@ internal sealed class DistinctByForm : IStageForm
         var rest = shape.Plan.Stages[stage].Rest.ToList();
         var comparer = rest.Count == 0 ? Cs.Literal(null) : (CsExpression)Cs.Id(shape.RestLocal(stage, 0));
         var made = NodeFactory.New(Held(shape, stage), Cs.Literal(FirstCapacity), comparer);
-        body.Add(Cs.If(Cs.Binary(CsOperator.Equal, set, Cs.Literal(null)), Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
+        var first = Cs.Binary(CsOperator.Equal, set, Cs.Literal(null));
+        body.Add(Cs.If(first, Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
         var add = NodeFactory.NullForgiving(set).Member("Add").Call(Cs.Id(shape.Local(stage)).Call(Cs.Id(current)));
         body.Add(Cs.If(Cs.Unary(CsOperator.Not, add), Cs.Body(Cs.Continue())));
         return current;

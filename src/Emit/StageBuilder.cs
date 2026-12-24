@@ -37,7 +37,8 @@ internal static class StageBuilder
         ChainShape shape,
         int stage,
         string name,
-        (CsType Type, string Name)? input = null)
+        (CsType Type, string Name)? input = null,
+        bool asCalled = false)
     {
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
@@ -45,7 +46,11 @@ internal static class StageBuilder
             : ImmutableSource.Taken(shape, stage)
                 ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
                 : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
-        if (shape.HasArgument(stage))
+        if (asCalled && shape.Plan.Stages[stage].Origin is not null)
+        {
+            method = method.Parameter(Cs.Type("int"), FromEndLink.Count);
+        }
+        else if (shape.HasArgument(stage))
         {
             method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         }

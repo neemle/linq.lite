@@ -34,4 +34,8 @@ public enum UnitKind
     CollectionSelect,
     IndexedRoot,
     IndexedSelect,
+    DistinctSequence,
+    DistinctSelect,
+    SelectManySequence,
+    SelectManySelect,
 }
