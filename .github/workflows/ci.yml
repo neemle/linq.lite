@@ -109,10 +109,13 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      # Consumer builds share one compiler server: a server-GC heap and no headroom end the runner itself.
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - run: dotnet build tests/Allocation -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
         env:
           LINQLITE_SHARED_COMPILER: "1"
+          DOTNET_gcServer: "0"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
