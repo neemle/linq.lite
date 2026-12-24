@@ -7,11 +7,12 @@ using Microsoft.CodeAnalysis;
 namespace LinqLite.Generator;
 
 // Whether the consumer, in source or in a referenced library, has a type or namespace where generated code looks for
-// one of the framework's names.
+// one of the framework's names, or in source a type that the compiler takes for one it needs.
 internal static class FrameworkNameGuard
 {
     public static bool Taken(Compilation compilation) =>
-        FrameworkNames.All.Any(name => Held(compilation, name, framework: true))
+        FrameworkNames.Compiled.Any(name => compilation.Assembly.GetTypeByMetadataName(name) is not null)
+        || FrameworkNames.All.Any(name => Held(compilation, name, framework: true))
         || FrameworkNames.Rivals.Any(name => Held(compilation, name, framework: false));
 
     private static bool Held(Compilation compilation, string name, bool framework)

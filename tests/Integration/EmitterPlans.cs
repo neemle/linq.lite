@@ -7,16 +7,17 @@ internal static class EmitterPlans
     public static readonly string[] Chains =
         ["W", "S", "WS", "WW", "SS", "SW", "WSW", "SWS", "SWW", "SSW", "SWSW", "WSWS", "WSWSW"];
 
-    public static ChainPlan Build(string chain, TerminalKind terminal)
+    public static ChainPlan Build(string chain, TerminalKind terminal, string root = "int")
     {
         var stages = new List<Stage>();
-        var element = "int";
+        var element = root;
         foreach (var letter in chain)
         {
             var index = stages.Count;
-            if (letter == 'K')
+            if (letter is 'K' or 'T')
             {
-                stages.Add(new Stage(OperatorKind.Skip, ArgumentKind.Count, "int", element, At(index)));
+                var partition = letter == 'K' ? OperatorKind.Skip : OperatorKind.Take;
+                stages.Add(new Stage(partition, ArgumentKind.Count, "int", element, At(index)));
                 continue;
             }
 
@@ -43,7 +44,7 @@ internal static class EmitterPlans
         var resultType = Result(terminal, element, list, "long", "string");
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
-        return new ChainPlan(RootKind.Array, "int", [.. stages], closed, []);
+        return new ChainPlan(RootKind.Array, root, [.. stages], closed, []);
     }
 
     public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)

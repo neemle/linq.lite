@@ -10,6 +10,8 @@ public static class FrameworkNames
     private const string Suffix = "Attribute";
 
     // Framework types that generated code names: a consumer's type of the same full name would take their place.
+    // With them, Exception, ExtensionAttribute and Type: the compiler looks them up for that code and reports a
+    // library's second one.
     public static IReadOnlyList<string> All { get; } =
     [
         "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
@@ -17,14 +19,29 @@ public static class FrameworkNames
         "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.IEnumerable`1",
         "System.Collections.Generic.IEnumerator`1", "System.Collections.Generic.IList`1",
         "System.Collections.Generic.List`1", "System.Collections.IEnumerable", "System.Collections.IEnumerator",
-        "System.Environment", "System.Func`2", "System.Func`3", "System.GC", "System.InvalidOperationException",
-        "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions", "System.NotSupportedException",
-        "System.ReadOnlySpan`1", "System.Runtime.CompilerServices.InlineArrayAttribute",
+        "System.Environment", "System.Exception", "System.Func`2", "System.Func`3", "System.GC",
+        "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions",
+        "System.NotSupportedException", "System.ReadOnlySpan`1",
+        "System.Runtime.CompilerServices.ExtensionAttribute", "System.Runtime.CompilerServices.InlineArrayAttribute",
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
         "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",
         "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
         "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
-        "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile",
+        "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",
+        "System.ValueTuple`1", "System.ValueTuple`2", "System.ValueTuple`3", "System.ValueTuple`4",
+        "System.ValueTuple`5", "System.ValueTuple`6", "System.ValueTuple`7", "System.ValueTuple`8",
+    ];
+
+    // Framework types that the compiler alone looks up by name to compile generated code. It prefers a consumer's
+    // own source type to the framework's; a library's type does not replace the framework's.
+    public static IReadOnlyList<string> Compiled { get; } =
+    [
+        // An inline array is read as a span through it.
+        "System.Runtime.InteropServices.MemoryMarshal",
+
+        // Marks the compiler puts on ref structs and annotated signatures.
+        "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
+        "System.Runtime.CompilerServices.NullableContextAttribute",
     ];
 
     // The names generated code writes without a namespace, so that every import of its namespace is searched.
