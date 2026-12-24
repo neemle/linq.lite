@@ -62,6 +62,10 @@ public sealed class WrapperSkipTakeTests
     [InlineData("a.Skip(1).Append(5).Take(n)")]
     [InlineData("a.Concat(b).Skip(1).Skip(n).Take(n)")]
     [InlineData("a.Take(2).Concat(l).Skip(n).Take(2).Select(x => T.F(x))")]
+    [InlineData("a.Concat(b).Skip(n).Select(x => T.F(x))")]
+    [InlineData("a.Where(x => T.P(x)).Append(5).Skip(n).Select(x => T.F(x)).Select(x => T.F(x))")]
+    [InlineData("a.Prepend(6).Select(x => T.F(x)).Skip(n).Select(x => T.F(x))")]
+    [InlineData("a.Concat(l).Where(x => T.P(x)).Skip(n).Skip(1).Select(x => T.F(x))")]
     public void EveryTerminalOverASkipTakenWrapperAnswersAsSystemLinqDoes(string chain) =>
         Parity.Intercepted(Program(chain, Terminals));
 
@@ -71,6 +75,7 @@ public sealed class WrapperSkipTakeTests
     [InlineData("a.Where(x => T.P(x)).Append(5).Skip(n)")]
     [InlineData("a.Where(x => T.P(x)).Concat(b).Take(n)")]
     [InlineData("a.Append(5).Select(x => T.F(x)).Take(n)")]
+    [InlineData("a.Concat(l).Skip(n).Select(x => T.F(x))")]
     public void ACollectedSkipTakenWrapperHoldsWhatSystemLinqCollects(string chain) =>
         Parity.Intercepted(Program(chain, Collections));
 
