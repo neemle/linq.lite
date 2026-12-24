@@ -97,7 +97,22 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
+    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
+    // It stands where the call's source is a parameter: the interceptor when the stage-0 method takes the items.
+    public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
+    {
+        foreach (var statement in Checked(shape, argument))
+        {
+            yield return statement;
+        }
+
+        if (shape.LeavesIndexedLists)
+        {
+            yield return ForeignList.IndexedFirst(shape);
+        }
+    }
+
+    private static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return ArgumentChecks.Rejected(shape.SourceName(0));
         if (shape.IsDelegate(0) || shape.IsSequence(0))
@@ -124,15 +139,10 @@ internal static class StageBuilder
     {
         if (!EmptyArray.InInterceptor(shape))
         {
-            foreach (var statement in Checked(shape, argument))
+            foreach (var statement in Entered(shape, argument))
             {
                 yield return statement;
             }
-        }
-
-        if (shape.LeavesIndexedLists)
-        {
-            yield return ForeignList.IndexedFirst(shape);
         }
 
         var root = EmptyArray.Applies(shape)

@@ -117,15 +117,22 @@ internal static class SiteBuilder
         var (type, name) = StageBuilder.Input(shape, stage);
         if (stage == 0)
         {
-            return [.. StageBuilder.Checked(shape, argument), Cs.Return(shared(Cs.Id(name)))];
+            return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
 
         return
         [
             CarrierGiven(type, name, shared(Cs.Id(name))),
-            .. EmptyArray.PassedOn(shape, stage, argument),
+            .. Uncarried(shape, stage, argument),
         ];
     }
+
+    // No carrier is the empty array of a collapsed link; over a LeavesIndexedLists shape it may also be what
+    // System.Linq returned for a List<T> subclass, so System.Linq answers both.
+    private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
+        shape.LeavesIndexedLists
+            ? [StandDown.Returned(shape, stage)]
+            : EmptyArray.PassedOn(shape, stage, argument);
 
     private static TypeBuilder<FileBuilder> AddTerminal(
         TypeBuilder<FileBuilder> type,
@@ -158,8 +165,9 @@ internal static class SiteBuilder
         ]).End();
     }
 
-    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) => shape.LeavesAtTheLink
-        ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
+    private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
+        shape.LeavesIndexedLists ? [StandDown.Returned(shape)]
+        : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 
     private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
