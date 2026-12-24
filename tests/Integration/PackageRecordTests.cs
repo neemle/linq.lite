@@ -58,6 +58,25 @@ public sealed class PackageRecordTests(PackedPackage package) : IDisposable
         Assert.False(File.Exists(nupkg + ".sha256"), "a refused package must leave no record");
     }
 
+    [Fact]
+    public void AnEntryWithoutALicenceLineDoesNotTakeTheNextOnes()
+    {
+        var nupkg = Copy();
+        using (var archive = ZipFile.Open(nupkg, ZipArchiveMode.Update))
+        {
+            archive.CreateEntry("analyzers/dotnet/cs/Stray.Library.dll").Open().Dispose();
+            using var notice = new StreamWriter(archive.GetEntry("THIRD-PARTY-NOTICES.txt")!.Open());
+            notice.BaseStream.Seek(0, SeekOrigin.End);
+            notice.Write("\nStray.Library 1.0\nProject: stray\nNext.Library 2.0\nLicence: MIT\n");
+        }
+
+        var (exit, error) = Record(nupkg);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("analyzers/dotnet/cs/Stray.Library.dll".Safe(), error);
+        Assert.False(File.Exists(nupkg + ".sha256"), "a refused package must leave no record");
+    }
+
     private static (int Exit, string Error) Record(string nupkg)
     {
         var error = new StringWriter();

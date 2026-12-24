@@ -14,6 +14,8 @@ internal static class PackageContents
 {
     private const string Notice = "THIRD-PARTY-NOTICES.txt";
 
+    private const string ProjectPrefix = "Project: ";
+
     private const string LicencePrefix = "Licence: ";
 
     public static (PackageComponent Package, IReadOnlyList<PackageComponent> Assemblies) Read(string nupkg)
@@ -77,11 +79,21 @@ internal static class PackageContents
         }
 
         var at = notice.FindIndex(line => line.StartsWith(name + " ", StringComparison.Ordinal));
-        var licence = at < 0
-            ? null
-            : notice.Skip(at + 1).FirstOrDefault(line => line.StartsWith(LicencePrefix, StringComparison.Ordinal));
+        var licence = at < 0 ? null : LicenceOfEntry(notice, at);
         return licence is null
-            ? throw new ToolFailure($"no licence source for {entry.FullName.Safe()}: {Notice} does not name it")
-            : new PackageComponent(name, notice[at][(name.Length + 1)..], licence[LicencePrefix.Length..], hash);
+            ? throw new ToolFailure($"no licence source for {entry.FullName.Safe()}: {Notice} states none for it")
+            : new PackageComponent(name, notice[at][(name.Length + 1)..], licence, hash);
+    }
+
+    // An entry is its name line, its project line and its licence line: any other line there ends the search, so
+    // the licence of the next entry is never taken.
+    private static string? LicenceOfEntry(List<string> notice, int at)
+    {
+        var line = notice.Skip(at + 1)
+            .SkipWhile(text => text.StartsWith(ProjectPrefix, StringComparison.Ordinal))
+            .FirstOrDefault();
+        return line is not null && line.StartsWith(LicencePrefix, StringComparison.Ordinal)
+            ? line[LicencePrefix.Length..]
+            : null;
     }
 }
