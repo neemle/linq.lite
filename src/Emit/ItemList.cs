@@ -67,7 +67,7 @@ internal static class ItemList
     {
         var item = Cs.Statement(list.Member("Add").Call(Wrapping.Other(shape)));
         var rest = Wrapping.Sized(shape.Plan)
-            ? Cs.ForEach(
+            ? TypeSpelling.ForEach(
                 Wrapping.Element(shape),
                 FusedLoop.Item,
                 Cs.Id(ChainShape.ItemsName),

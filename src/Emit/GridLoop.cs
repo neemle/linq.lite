@@ -84,11 +84,13 @@ internal static class GridLoop
         var underlying = Underlying(element);
         if (underlying == element)
         {
-            var found = NodeFactory.Is(cell, Cs.DeclarationPattern(shape.Element(0), FusedLoop.Item));
+            var spelled = TypeSpelling.Leading(shape.Element(0));
+            var found = NodeFactory.Is(cell, Cs.DeclarationPattern(spelled, FusedLoop.Item));
             return [Cs.If(found, Cs.Body([.. body]))];
         }
 
-        var tested = NodeFactory.Is(cell, Cs.DeclarationPattern(TypeText.Parse(underlying), Matched));
+        var sought = TypeSpelling.Leading(TypeText.Parse(underlying));
+        var tested = NodeFactory.Is(cell, Cs.DeclarationPattern(sought, Matched));
         var widened = Cs.Local(shape.Element(0), FusedLoop.Item, Cs.Id(Matched));
         return [Cs.If(tested, Cs.Body([widened, .. body]))];
     }

@@ -53,7 +53,7 @@ internal static class EmptyStart
         System.Func<CsExpression, CsExpression> shared)
     {
         var empty = Cs.Id(Empty);
-        var array = Cs.Array(TypeText.Parse(shape.SignatureText(stage)));
+        var array = TypeSpelling.Leading(TypeSpelling.ArrayOf(TypeText.Parse(shape.SignatureText(stage))));
         var source = Cs.Id(shape.SourceName(stage));
         var found = Cs.Binary(
             CsOperator.AndAlso,

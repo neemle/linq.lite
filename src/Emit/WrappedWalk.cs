@@ -67,7 +67,7 @@ internal static class WrappedWalk
     }
 
     private static CsStatement Each(ChainShape shape, CsExpression source, List<CsStatement> body) =>
-        Cs.ForEach(Wrapping.Element(shape), FusedLoop.Item, source, Cs.Body([.. body]));
+        TypeSpelling.ForEach(Wrapping.Element(shape), FusedLoop.Item, source, Cs.Body([.. body]));
 
     private static bool Replaces(ChainShape shape) =>
         shape.Plan.Root != RootKind.Array

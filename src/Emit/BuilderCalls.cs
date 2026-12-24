@@ -16,13 +16,14 @@ internal static class BuilderCalls
         yield return Cs.Var(builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), span));
     }
 
-    public static CsStatement Added(ChainShape shape, CsExpression builder, CsExpression source) => Cs.ForEach(
-        Wrapping.Element(shape),
-        FusedLoop.Item,
-        source,
-        Cs.Body(
-            Cs.Local(Wrapping.Element(shape), Held, Cs.Id(FusedLoop.Item)),
-            Add(builder, Cs.Id(Held))));
+    public static CsStatement Added(ChainShape shape, CsExpression builder, CsExpression source) =>
+        TypeSpelling.ForEach(
+            Wrapping.Element(shape),
+            FusedLoop.Item,
+            source,
+            Cs.Body(
+                Cs.Local(Wrapping.Element(shape), Held, Cs.Id(FusedLoop.Item)),
+                Add(builder, Cs.Id(Held))));
 
     public static CsStatement Add(CsExpression builder, CsExpression element) =>
         Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(element)));
