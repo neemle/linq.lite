@@ -547,9 +547,18 @@ internal sealed class ChainShape
 
     public IReadOnlyList<ChainShape> Objects => Carriers.Count > 0 ? Carriers : [this];
 
-    public int HolderLevel(int stage) => Carriers.Count == 0
-        ? 1
-        : Math.Clamp(Steps ? stage - FirstSelect + 1 : (stage / Carriers[0].Stages) + 1, 1, Carriers.Count);
+    // The last carrier that starts at or before the stage: a count takes no carrier, so the levels are not even.
+    public int HolderLevel(int stage)
+    {
+        var (low, high) = (0, Carriers.Count - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            (low, high) = Carriers[middle].FirstStage <= stage ? (middle, high) : (low, middle - 1);
+        }
+
+        return low + 1;
+    }
 
     public ChainShape ObjectOf(int stage) => Prefix is { } prefix && stage < prefix.Stages
         ? prefix.ObjectOf(stage)
