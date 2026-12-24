@@ -62,7 +62,7 @@ public sealed class OracleOutcomeTests
 
     private static IEnumerable<Row> Rows() => OracleRecords.Off
         .Where(pair => pair.Key.Split('.')[1] is "Array" or "List")
-        .Where(pair => !pair.Key.StartsWith("CountRefusals.", StringComparison.Ordinal)
+        .Where(pair => !pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
             && !pair.Key.StartsWith("WrapperRefusals.", StringComparison.Ordinal))
         .Select(pair => Parse(pair.Key, pair.Value));
 

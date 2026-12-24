@@ -16,6 +16,6 @@ internal enum ChainFamily
     Nested,
     Recursive,
     Configuring,
-    CountRefusals,
+    DeepSkips,
     WrapperRefusals,
 }

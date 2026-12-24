@@ -13,6 +13,7 @@ internal static class CountState
     public const string Upper = "upper";
 
     private const string Live = "live";
+    private const int Word = 30;
 
     public static IEnumerable<(CsType Type, string Name)> Fields(ChainShape owner) =>
         Values(owner).Where(value => Owns(owner, value.Stage)).Select(value => (value.Type, "_" + value.Name));
@@ -27,8 +28,9 @@ internal static class CountState
             holder(prefix.HolderLevel(value.Stage)).Member("_" + value.Name))));
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape, Func<int, CsExpression> holder) =>
-        Values(shape).Where(value => !shape.Stepped || value.Name == Live).Select(value => Cs.Local(
-            value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
+        Values(shape).Where(value => !shape.Stepped || value.Name.StartsWith(Live, StringComparison.Ordinal))
+            .Select(value => Cs.Local(
+                value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
     public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
     {
@@ -37,7 +39,8 @@ internal static class CountState
             return Cs.Binary(CsOperator.Equal, Cs.Id(group.Named(Lower)), Cs.Literal(0));
         }
 
-        var live = Cs.Binary(CsOperator.BitwiseAnd, Cs.Id(Live), Cs.Literal(1 << Runs(shape).IndexOf(Text(run))));
+        var at = Runs(shape).IndexOf(Text(run));
+        var live = Cs.Binary(CsOperator.BitwiseAnd, Cs.Id(Named(at / Word)), Cs.Literal(1 << (at % Word)));
         return Cs.Binary(CsOperator.Equal, live, Cs.Literal(0));
     }
 
@@ -90,21 +93,20 @@ internal static class CountState
         CsExpression count,
         CsExpression chain)
     {
-        var runs = Runs(shape);
-        var bits = Enumerable.Range(0, runs.Count)
-            .Where(run => runs[run].Split(',').Contains(stage.ToString()))
-            .Sum(run => 1 << run);
-        if (bits == 0)
+        foreach (var (name, first, runs) in Words(shape))
         {
-            yield break;
-        }
+            var bits = Enumerable.Range(0, runs.Count).Where(run => runs[run].Contains(stage)).Sum(run => 1 << run);
+            if (bits == 0)
+            {
+                continue;
+            }
 
-        var first = Tracked(shape).First();
-        var live = Reached(owner, chain, owner.HolderLevel(first)).Member("_" + Live);
-        var passed = NodeFactory.Conditional(
-            Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0)), Cs.Literal(bits), Cs.Literal(0));
-        yield return Cs.Statement(Cs.Assign(
-            live, stage == first ? passed : Cs.Binary(CsOperator.BitwiseOr, live, passed)));
+            var live = Reached(owner, chain, owner.HolderLevel(first)).Member("_" + name);
+            var passed = NodeFactory.Conditional(
+                Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0)), Cs.Literal(bits), Cs.Literal(0));
+            yield return Cs.Statement(Cs.Assign(
+                live, stage == first ? passed : Cs.Binary(CsOperator.BitwiseOr, live, passed)));
+        }
     }
 
     private static CsExpression Reached(ChainShape owner, CsExpression chain, int level) =>
@@ -120,23 +122,35 @@ internal static class CountState
             yield return (group.Position, type, group.Named(Upper));
         }
 
-        foreach (var first in Tracked(shape).Take(1))
+        foreach (var (name, first, _) in Words(shape))
         {
-            yield return (first, Cs.Type("int"), Live);
+            yield return (first, Cs.Type("int"), name);
         }
     }
 
     private static bool Owns(ChainShape owner, int stage) => stage >= owner.FirstStage && stage < owner.Stages;
 
-    private static PartitionGroup? Whole(ChainShape shape, IReadOnlyList<int> run) => shape.Stepped
-        ? null
-        : shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run));
+    private static PartitionGroup? Whole(ChainShape shape, IReadOnlyList<int> run) =>
+        shape.Stepped || shape.DeadSkips is null
+            ? null
+            : shape.Groups.FirstOrDefault(group => group.Links.SequenceEqual(run));
 
-    private static List<string> Runs(ChainShape shape) =>
-        [.. shape.DeadSkips.Runs().Where(run => Whole(shape, run) is null).Select(Text).Distinct()];
+    private static List<string> Runs(ChainShape shape) => shape.DeadSkips is { } tree
+        ? [.. tree.Runs().Where(run => Whole(shape, run) is null).Select(Text).Distinct()]
+        :
+        [
+            .. PartitionGroup.Of(shape.Plan).SelectMany(group => SkipPlace.Of(shape.Plan, group))
+                .Where(place => place.Skips.Count > 0)
+                .Select(place => Text(place.Skips)),
+        ];
 
-    private static IEnumerable<int> Tracked(ChainShape shape) =>
-        Runs(shape).SelectMany(run => run.Split(',')).Select(int.Parse).Distinct().Order();
+    private static IEnumerable<(string Name, int First, IReadOnlyList<int[]> Runs)> Words(ChainShape shape) =>
+        Runs(shape).Select(run => run.Split(',').Select(int.Parse).ToArray())
+            .Select((run, at) => (Run: run, Word: at / Word))
+            .GroupBy(pair => pair.Word, pair => pair.Run)
+            .Select(word => (Named(word.Key), word.Min(run => run[0]), (IReadOnlyList<int[]>)[.. word]));
+
+    private static string Named(int word) => word == 0 ? Live : Live + word;
 
     private static string Text(IReadOnlyList<int> run) => string.Join(",", run);
 }

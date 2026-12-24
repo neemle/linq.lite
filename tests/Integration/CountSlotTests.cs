@@ -89,7 +89,7 @@ public sealed class CountSlotTests
     public void ANullSourceFailsEveryCountOfEveryChainWithNoLambdaCall()
     {
         var rows = OracleRecords.Off
-            .Where(pair => pair.Key.StartsWith("CountRefusals.", StringComparison.Ordinal)
+            .Where(pair => pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
                 && pair.Key.EndsWith(".nullSource", StringComparison.Ordinal))
             .Select(pair => pair.Value.Split('\t'))
             .ToList();
@@ -102,20 +102,13 @@ public sealed class CountSlotTests
     }
 
     [Fact]
-    public void ACountChainThatStaysRefusedHasOneRunTimeChoiceTooManyAndIsRefusedAtItsSkip()
+    public void AChainWithMoreSkipsThanABodyEachIsWrittenWithEveryTerminalAndAccepted()
     {
-        var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.CountRefusals).ToList();
+        var chains = OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.DeepSkips).ToList();
 
         Assert.Equal(Enum.GetValues<RootKind>(), chains.Select(chain => chain.Root).Distinct().Order());
-        foreach (var chain in chains)
-        {
-            Assert.Equal(OperatorKind.Skip, chain.Operators[^1]);
-            Assert.Equal(
-                UnitTable.DeadSkipBound + 1,
-                chain.Operators.Count(operation => operation == OperatorKind.Skip));
-            Assert.Equal(
-                (RefusalReason.CodeSize, chain.Operators.Count - 1),
-                (chain.Fold.Refusal, chain.Fold.FailingLink));
-        }
+        Assert.Equal(Enum.GetValues<TerminalKind>(), chains.Select(chain => chain.Terminal).Distinct().Order());
+        Assert.All(chains, chain => Assert.True(chain.Fold.Accepted));
+        Assert.All(chains, chain => Assert.Null(SkipTree.Of(chain.Root, chain.Operators)));
     }
 }

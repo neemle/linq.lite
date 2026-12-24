@@ -123,14 +123,8 @@ public static class UnitTable
         return open;
     }
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
-    {
-        var links = operators.ToList();
-        var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && SkipTree.Of(root, links).FirstLinkPast(DeadSkipBound) is { } link
-            ? FoldResult.Refuse(RefusalReason.CodeSize, link)
-            : walked;
-    }
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
+        Walk(Start(root), operators, terminal);
 
     internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
