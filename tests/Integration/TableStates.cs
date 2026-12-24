@@ -58,6 +58,7 @@ internal static class TableStates
     private static UnitState[] Wrappers(UnitState root) =>
     [
         root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
+        root.Next(OperatorKind.Append)!.Next(OperatorKind.Prepend)!,
     ];
 
     private static UnitState[] SkipTakes(UnitState source) =>

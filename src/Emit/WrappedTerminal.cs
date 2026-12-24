@@ -14,6 +14,8 @@ internal static class WrappedTerminal
     private const string Span = "span";
     private const string Root = "root";
 
+    public const int ItemsThatAlwaysFit = int.MaxValue - 0x7FFFFFC7;
+
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
         exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
@@ -94,12 +96,12 @@ internal static class WrappedTerminal
         var operands = Operands(shape, segments).ToList();
         var total = operands.Aggregate(root, (sum, link) => Cs.Binary(CsOperator.Add, sum, operand(link)));
         var items = segments.Count - operands.Count - 1;
-        if (items > 0)
+        if (operands.Count == 0)
         {
-            total = Cs.Binary(CsOperator.Add, total, Cs.Literal(items));
+            return More(total, items, items > ItemsThatAlwaysFit && ForeignList.ChecksItemCounts(shape));
         }
 
-        return operands.Count > 0 ? NodeFactory.Checked(total) : NodeFactory.Unchecked(total);
+        return NodeFactory.Checked(items > 0 ? Cs.Binary(CsOperator.Add, total, Cs.Literal(items)) : total);
     }
 
     private static IEnumerable<int> Operands(ChainShape shape, IReadOnlyList<Segment> segments) =>
@@ -112,9 +114,9 @@ internal static class WrappedTerminal
     private static CsExpression OperandLength(ChainShape shape, int link) => Cs.Id(shape.Local(link))
         .Member(shape.Plan.Stages[link].OperandRoot == RootKind.List ? "Count" : "Length");
 
-    public static CsExpression OneMore(CsExpression length, bool overflows)
+    public static CsExpression More(CsExpression length, int items, bool overflows)
     {
-        var sum = Cs.Binary(CsOperator.Add, length, Cs.Literal(1));
+        var sum = Cs.Binary(CsOperator.Add, length, Cs.Literal(items));
         return overflows ? NodeFactory.Checked(sum) : NodeFactory.Unchecked(sum);
     }
 }

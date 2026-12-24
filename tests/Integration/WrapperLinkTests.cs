@@ -176,7 +176,7 @@ public sealed class WrapperLinkTests
     }
 
     [Theory]
-    [InlineData("a.Append(9).Append(8).Count()", "Append.Append.Count", "Append")]
+    [InlineData("a.Append(9).Append(8).Concat(b).Count()", "Append.Append.Concat.Count", "Concat")]
     [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Sum()", "Where.Prepend.Select.Sum", "Prepend")]
     [InlineData("a.Select(x => T.F(x)).Concat(b).ToList().Count", "Select.Concat.ToList", "Concat")]
     [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Where")]

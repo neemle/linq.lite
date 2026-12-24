@@ -1,5 +1,5 @@
-// One Append or Prepend over a bare array or list: each answer per root, at two sizes, the empty root and a
-// reference item.
+// Append and Prepend over a bare array or list: each answer per root, at two sizes, the empty root, a reference item
+// and several items in both orders.
 static class Wrappers
 {
     public static Scenario[] All(
@@ -28,6 +28,24 @@ static class Wrappers
         .. Empty([], []),
         new("reference-append-tolist", Gate.NoMore, () => words.Append("z").ToList().Count),
         .. Subclass(new Marked(data)),
+        .. Several(data, list),
+    ];
+
+    private static Scenario[] Several(int[] data, List<int> list) =>
+    [
+        new("append-prepend-count", Gate.Zero, () => data.Append(8).Prepend(7).Count()),
+        new("append-prepend-sum", Gate.Zero, () => data.Append(8).Prepend(7).Sum()),
+        new("prepend-append-tolist", Gate.NoMore, Items: () => data.Prepend(8).Append(7).ToList(), Capacity: false),
+        new("append-append-tolist", Gate.NoMore, Items: () => list.Append(8).Append(7).ToList(), Capacity: false),
+        new("list-prepend-prepend-count", Gate.Zero, () => list.Prepend(8).Prepend(7).Count()),
+        new("list-prepend-prepend-sum", Gate.Zero, () => list.Prepend(8).Prepend(7).Sum()),
+        new("five-items-count", Gate.Zero, () => data.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).Count()),
+        new("five-items-sum", Gate.Zero, () => data.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).Sum()),
+        new(
+            "list-five-items-tolist",
+            Gate.NoMore,
+            Items: () => list.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).ToList(),
+            Capacity: false),
     ];
 
     // System.Linq answers a list subclass from the link on. These rows read what the interception around its two calls

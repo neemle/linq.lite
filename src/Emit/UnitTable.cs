@@ -42,7 +42,7 @@ public static class UnitTable
 
     private static readonly EnumerableWhereRule Enumerable = new();
 
-    private static readonly AppendPrepend1Rule Wrapper = new();
+    private static readonly AppendPrependRule Wrapper = new();
 
     private static readonly SkipTakeRule SkipTake = new();
 
@@ -70,6 +70,9 @@ public static class UnitTable
 
     internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
         UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+
+    internal static UnitState WrapperNOver(UnitState root) =>
+        Interner.Intern(UnitKind.AppendPrependN, Wrapper, root);
 
     internal static UnitState ConcatOver(UnitState root) => Interner.Intern(UnitKind.Concat2, Concat, root);
 

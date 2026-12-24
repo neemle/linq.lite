@@ -15,6 +15,7 @@ public sealed class OracleExhaustiveTests
     private static readonly string[] Fixed =
         [
             "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "WrapperOrders",
         ];
 
     private static IReadOnlyList<Shape> Grown(IReadOnlyList<Shape> table) =>

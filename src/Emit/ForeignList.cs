@@ -42,6 +42,10 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
     }
 
+    public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
+        ? Cs.Return(Cs.Id(shape.SourceName(stage)))
+        : StandDown.Returned(shape, stage);
+
     private static IEnumerable<CsExpression> EmptyOperands(
         ChainShape shape,
         int stage,
@@ -82,8 +86,10 @@ internal static class ForeignList
 
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
         var count = NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count");
-        return WrappedTerminal.OneMore(count, shape.Plan.Terminal.LinqMajor >= CheckedCountMajor);
+        return WrappedTerminal.More(count, shape.Plan.Stages.Length, ChecksItemCounts(shape));
     }
+
+    public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
 
     private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
         && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);

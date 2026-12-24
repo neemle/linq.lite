@@ -139,7 +139,7 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: a wrapper over the root has one, and nothing follows it.
+    // The first link the table has no edge for: a wrapper over the root has one, and only items follow an item.
     private static string Refused(string operators, IReadOnlyList<string> forms)
     {
         if (forms.Contains(Literal))
@@ -149,7 +149,8 @@ internal static class WrapperArgumentPrograms
 
         if (operators[0] is 'A' or 'P' or 'C')
         {
-            return operators.Length == 1 ? "ToArray" : Method(operators[1]);
+            var after = operators.SkipWhile(letter => letter is 'A' or 'P').Skip(operators[0] == 'C' ? 1 : 0).ToList();
+            return after.Count == 0 ? "ToArray" : Method(after[0]);
         }
 
         return Method(operators.First(letter => letter is 'A' or 'P' or 'C'));

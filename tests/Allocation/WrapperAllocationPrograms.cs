@@ -76,7 +76,9 @@ internal static class WrapperAllocationPrograms
         @SITES@
         """;
 
-    private static readonly string[] Units = ["Append", "Prepend"];
+    // A unit is one link or, joined by a plus, several in their order.
+    private static readonly string[] Units =
+        ["Append", "Prepend", "Append+Prepend", "Prepend+Append+Append", "Append+Prepend+Append+Prepend+Prepend"];
 
     public static (int Rows, string Source) Source()
     {
@@ -99,6 +101,7 @@ internal static class WrapperAllocationPrograms
     {
         foreach (var unit in Units)
         {
+            var items = unit.Split('+').Length;
             foreach (var root in new[] { "Array", "List" })
             {
                 var empty = root == "Array" ? "Empty" : "EmptyList";
@@ -114,9 +117,9 @@ internal static class WrapperAllocationPrograms
 
                 yield return (words + " " + unit + " Count answers", words, "\"z\"", "Count", null);
                 yield return (words + " " + unit + " ToList collects", words, "\"z\"", "ToList", null);
-                yield return (root + " " + unit + " ToList exact", root, "7", "ToList", "new List<int>(9)");
-                yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(1)");
-                yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(3)");
+                yield return (root + " " + unit + " ToList exact", root, "7", "ToList", "new List<int>(" + (8 + items) + ")");
+                yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(" + items + ")");
+                yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(" + (2 + items) + ")");
                 yield return (large + " " + unit + " Sum throws", large, "1", "Sum", null);
                 yield return (missing + " " + unit + " Count throws", missing, "7", "Count", null);
                 yield return (missing + " " + unit + " ToList throws", missing, "7", "ToList", null);
@@ -143,9 +146,14 @@ internal static class WrapperAllocationPrograms
     private static string Site(int index, string unit, string root, string item, string terminal, string? expected)
     {
         var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
-        var fluent = sink + "Data." + root + "." + unit + "(" + item + ")." + terminal + "()";
+        var links = unit.Split('+');
+        var called = string.Concat(links.Select(link => "." + link + "(" + item + ")"));
+        var fluent = sink + "Data." + root + called + "." + terminal + "()";
+        var nested = links.Aggregate(
+            "Data." + root,
+            (source, link) => "Enumerable." + link + "(" + source + ", " + item + ")");
         var reference = expected is null
-            ? sink + "Enumerable." + terminal + "(Enumerable." + unit + "(Data." + root + ", " + item + "))"
+            ? sink + "Enumerable." + terminal + "(" + nested + ")"
             : "Sink.Value = " + expected;
         return "static class S" + index + "\n{\n    public static void Run(string name) => Cost.Row(name,\n"
             + "        static () => " + fluent + ",\n        static () => " + reference + ");\n}\n";

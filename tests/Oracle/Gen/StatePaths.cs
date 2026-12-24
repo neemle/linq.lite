@@ -6,6 +6,12 @@ internal static class StatePaths
 {
     public const int SourceDepth = 3;
 
+    private static readonly HashSet<UnitKind> WrappedSources =
+    [
+        UnitKind.ArrayRoot, UnitKind.ListRoot, UnitKind.IListSkipTake, UnitKind.ArraySelect, UnitKind.ListSelect,
+        UnitKind.ArrayWhere, UnitKind.ListWhere, UnitKind.AppendPrepend1, UnitKind.Concat2,
+    ];
+
     public static IReadOnlyDictionary<UnitState, IReadOnlyList<OperatorKind>> From(UnitState start)
     {
         var paths = new Dictionary<UnitState, IReadOnlyList<OperatorKind>> { [start] = [] };
@@ -26,14 +32,18 @@ internal static class StatePaths
         return paths;
     }
 
-    // One state per rule row (a kind over a class of source; LINQ-244 D5): flat in table order, then structural.
+    // One state per rule row (LINQ-244 D5), flat first; a wrapper over one source of each class it tells apart.
     public static IReadOnlyList<UnitState> Rows(RootKind root) =>
     [
         .. From(UnitTable.Start(root)).Keys
             .GroupBy(state => state.Row)
             .Select(row => row.First())
+            .Where(IsTabled)
             .OrderBy(state => state.Kind),
     ];
+
+    private static bool IsTabled(UnitState state) =>
+        !WrapperShapes.Builds(state.Kind) || WrappedSources.Contains(state.Source!.Kind);
 
     private static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
 }

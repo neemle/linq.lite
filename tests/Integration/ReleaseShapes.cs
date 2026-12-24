@@ -85,11 +85,12 @@ internal static class ReleaseShapes
         where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
         select new ReleaseShape(operators, terminal, overList, generic);
 
-    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    // Append (A) and Prepend (P) of int items over a closed root, with the terminals they answer: every order up to
+    // three links and one mix of five.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
         from terminal in new[] { "Count", "Sum", "ToList" }
-        from operators in new[] { "A", "P" }
+        from operators in Spelled(Enumerable.Range(1, 3), 'A', 'P').Append("APAPP")
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

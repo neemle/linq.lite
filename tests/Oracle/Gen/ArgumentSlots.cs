@@ -36,7 +36,7 @@ internal static class ArgumentSlots
     {
         var slots = Of(shape);
         var values = slots.Select(slot => Values(shape, slot, entry)).ToList();
-        return entry.IsValueEntry ? Product(values) : InTurn(slots, values);
+        return Crosses(slots, entry) ? Product(values) : InTurn(slots, values);
     }
 
     public static string Argument(Shape shape, ArgumentSlot slot, int index)
@@ -54,10 +54,14 @@ internal static class ArgumentSlots
     public static string Source(Shape shape, CorpusEntry entry)
     {
         var slots = Of(shape);
-        return entry.IsValueEntry && slots.Count > 1
+        return slots.Count > 1 && Crosses(slots, entry)
             ? "Trace.Product(" + string.Join(", ", slots.Select(slot => Items(Values(shape, slot, entry)))) + ")"
             : "new int[][] { " + string.Join(", ", Tuples(shape, entry).Select(Items)) + " }";
     }
+
+    // Counts act on each other; an item or an operand only takes its place, so past two slots each is swept alone.
+    private static bool Crosses(IReadOnlyList<ArgumentSlot> slots, CorpusEntry entry) => entry.IsValueEntry
+        && (slots.Count <= 2 || slots.All(slot => slot.Kind == SlotKind.Count));
 
     private static IReadOnlyList<int> Values(Shape shape, ArgumentSlot slot, CorpusEntry entry) => slot.Kind switch
     {

@@ -90,7 +90,7 @@ internal static class SiteBuilder
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());
-        var body = EmptyArray.InInterceptor(shape)
+        var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared)
             : Handed(shape, stage, argument, Shared);
         return method.Body([StandDown.Link(shape, stage), .. body]).End();
@@ -130,9 +130,9 @@ internal static class SiteBuilder
     // No carrier is the empty array of a collapsed link; over a LeavesIndexedLists shape it may also be what
     // System.Linq returned for a List<T> subclass, so System.Linq answers both.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
-        shape.LeavesIndexedLists
-            ? [StandDown.Returned(shape, stage)]
-            : EmptyArray.PassedOn(shape, stage, argument);
+        shape.LeavesIndexedLists ? [StandDown.Returned(shape, stage)]
+        : shape.LeavesAtTheLink ? [ForeignList.Later(shape, stage)]
+        : EmptyArray.PassedOn(shape, stage, argument);
 
     private static TypeBuilder<FileBuilder> AddTerminal(
         TypeBuilder<FileBuilder> type,

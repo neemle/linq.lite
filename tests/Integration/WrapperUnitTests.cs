@@ -324,6 +324,8 @@ public sealed class WrapperUnitTests
         }
         """;
 
+    private static readonly OperatorKind[] Items = [OperatorKind.Append, OperatorKind.Prepend];
+
     private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
 
     [Theory]
@@ -375,7 +377,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
+    public void OnlyCountSumAndToListAnswerAndOnlyAnotherItemStandsAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -385,10 +387,17 @@ public sealed class WrapperUnitTests
             Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
         }
 
-        foreach (var other in Enum.GetValues<OperatorKind>())
+        foreach (var other in Enum.GetValues<OperatorKind>().Except(Items))
         {
             Assert.Equal(1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
         }
+
+        var many = UnitTable.Start(root).Next(wrapper)!.Next(OperatorKind.Append)!;
+        Assert.Equal("AppendPrependN[" + root + "Root]", many.Name);
+        Assert.All(Items, item => Assert.Same(many, many.Next(item)));
+        Assert.All(
+            Enum.GetValues<TerminalKind>(),
+            terminal => Assert.Equal(Answered.Contains(terminal), many.Answer(terminal) is not null));
 
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })
         {

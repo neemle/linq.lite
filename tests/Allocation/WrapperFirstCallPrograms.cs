@@ -34,7 +34,7 @@ internal static class WrapperFirstCallPrograms
         var shapes =
             from order in new[] { GeneratedFirst, LinqFirst }
             from root in Roots
-            from unit in new[] { "Append", "Prepend" }
+            from unit in new[] { "Append", "Prepend", "Append+Prepend", "Append+Append+Prepend+Append+Prepend" }
             from terminal in Terminals
             select (order, root, unit, terminal);
         foreach (var (order, root, unit, (terminal, item)) in shapes)
@@ -64,9 +64,10 @@ internal static class WrapperFirstCallPrograms
         var linq = "        var firstLinq = Cost.Of(() => " + sink + "Linq(l, li));\n";
         return declared + own + "\nstatic class Row" + index + "\n{\n"
             + "    static " + Result(terminal, g) + " Fused(" + Root(root, g) + " items, " + g + " item) =>\n"
-            + "        items." + unit + "(item)." + terminal + "();\n\n"
+            + "        items" + string.Concat(unit.Split('+').Select(link => "." + link + "(item)")) + "." + terminal
+            + "();\n\n"
             + "    static " + Result(terminal, l) + " Linq(" + Root(root, l) + " items, " + l + " item) =>\n"
-            + "        Enumerable." + terminal + "(Enumerable." + unit + "(items, item));\n\n"
+            + "        Enumerable." + terminal + "(" + Nested(unit) + ");\n\n"
             + "    public static void Run(string name, bool print)\n    {\n"
             + "        var g = " + Made(index, root, g) + ";\n"
             + "        var l = " + Made(index, root, l) + ";\n"
@@ -78,6 +79,9 @@ internal static class WrapperFirstCallPrograms
             + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq));\n"
             + "    }\n}\n\n";
     }
+
+    private static string Nested(string unit) => unit.Split('+')
+        .Aggregate("items", (source, link) => "Enumerable." + link + "(" + source + ", item)");
 
     private static string Result(string terminal, string item) => terminal == "ToList" ? "List<" + item + ">" : "int";
 

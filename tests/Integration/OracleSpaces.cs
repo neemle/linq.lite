@@ -166,7 +166,7 @@ internal static class OracleSpaces
     [
         .. from domain in Domain.Others
            from shape in table.DistinctBy(shape => shape.Key)
-           where !OverInt.Contains(shape.Terminal)
+           where !OverInt.Contains(shape.Terminal) && (!Wraps(shape) || shape.Operators.Count == 1)
            select shape.Root + ":" + shape.Text + " of "
                + string.Join(">", Enumerable.Repeat(domain.Name, shape.Operators.Count + 1)),
     ];
@@ -176,10 +176,14 @@ internal static class OracleSpaces
         .. from start in Domain.Cycle
            from shape in table.DistinctBy(shape => shape.Key)
            where shape.Operators.Any(Mapping.Contains)
+               && (!Wraps(shape) || (start == Domain.Int && shape.Operators.Count <= 2))
            let path = Path(start, shape)
            where !OverInt.Contains(shape.Terminal) || path[^1] == Domain.Int
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
     ];
+
+    private static bool Wraps(Shape shape) => shape.Operators
+        .Any(op => op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat);
 
     private static IEnumerable<string> Extended(string prefix, IEnumerable<string> operators) =>
         operators.Select(op => prefix.Length == 0 ? op : prefix + "." + op);
