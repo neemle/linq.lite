@@ -14,8 +14,13 @@ internal static class ReducingTerminalPrograms
         "v.Select(x => T.Map(x)).Where(x => T.Keep())",
         "v.Skip(1)",
         "v.Skip(1).Take(2).Select(x => T.Map(x))",
-        "v.Append(v.Length > 0 ? v[0] : default!).Where(x => T.Keep())",
+        "v.Append(head).Where(x => T.Keep())",
+        "v.Prepend(head)",
+        "v.Concat(v).Select(x => T.Map(x))",
         "v.Where((x, i) => i != 1)",
+        "v.Select((x, i) => x)",
+        "v.Select(x => T.Map(x)).Skip(1)",
+        "v.Take(1..)",
     ];
 
     private static readonly Dictionary<string, (string Elements, string[] Terminals)> Families = new()
@@ -75,8 +80,11 @@ internal static class ReducingTerminalPrograms
     public static string Source(string family)
     {
         var (elements, terminals) = Families[family];
-        var sources = new[] { "all", "all.Take(1).ToArray()", "all.Take(0).ToArray()" };
-        var blocks = sources.Select(source => "{ var v = " + source + ";\n" + string.Join(
+        var sources = new[]
+        {
+            "all", "all.Take(1).ToArray()", "all.Take(0).ToArray()", "T.Listed(all)",
+        };
+        var blocks = sources.Select(source => "{ var v = " + source + "; var head = T.Head(v);\n" + string.Join(
             "\n",
             from chain in Chains
             from terminal in terminals
@@ -98,6 +106,10 @@ internal static class ReducingTerminalPrograms
             public static bool Keep() { s_calls++; Console.WriteLine("p" + s_calls); return s_calls % 5 != 0; }
 
             public static TItem Map<TItem>(TItem item) { Console.WriteLine("f" + item); return item; }
+
+            public static List<TItem> Listed<TItem>(TItem[] items) => new(items);
+
+            public static TItem Head<TItem>(IList<TItem> items) => items.Count > 0 ? items[0] : default!;
 
             public static int Key(int key) { Console.WriteLine("k" + key); return key; }
 
