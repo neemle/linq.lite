@@ -14,7 +14,7 @@ internal static class WorkflowRules
     private const string TestsPassed = "    if: ${{ !cancelled() && needs.test.result == 'success' }}";
 
     private const string Builds = @"docker\s+(buildx\s+)?build|dotnet\s+(build|publish|pack|msbuild)"
-        + @"|samples/Demo|--\s+(demo-aot|demo-jit|consumer|measure-compact)\b";
+        + @"|samples/Demo|--\s+(demo-aot|demo-jit|consumer|measure-compact|emit-for-scan|docker-build)\b";
 
     public static IEnumerable<string> Problems(string file, string[] lines)
     {

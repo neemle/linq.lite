@@ -93,6 +93,8 @@ public sealed class CheckWorkflowCommandTests
     [InlineData(Measured, "-- demo-jit", "job measure-leg builds the Demo")]
     [InlineData(Measured, "-- measure-compact 10 x", "job measure-leg builds the Demo")]
     [InlineData(Measured, "-- consumer samples/X", "job measure-leg builds the Demo")]
+    [InlineData(Measured, "-- emit-for-scan x", "job measure-leg builds the Demo")]
+    [InlineData(Measured, "-- docker-build -- x", "job measure-leg builds the Demo")]
     [InlineData(Measured, "&& dotnet build x", "job measure-leg builds the Demo")]
     [InlineData(Measured, "&& tools/demo-aot.sh 10", "of .github/workflows/ci.yml calls a shell script")]
     [InlineData(Measured, "&& docker build .", "job measure-leg builds the Demo")]
