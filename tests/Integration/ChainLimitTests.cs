@@ -73,6 +73,22 @@ public sealed class ChainLimitTests
     }
 
     [Theory]
+    [InlineData("new[] { 1 }.AsQueryable()", ".Where(x => x > 0)")]
+    [InlineData("new Own { 1 }", ".Where(1)")]
+    public void ALongChainOfCallsThatAreNotSystemLinqEnumerablesBuildsWithoutTheWarning(string root, string link)
+    {
+        var program = "Console.WriteLine(" + root
+            + string.Concat(Enumerable.Repeat(link, ChainLimit.CallsBeforeTheLast + 1)) + ".ToList().Count);\n"
+            + "sealed class Own : List<int> { public Own Where(int least) => this; }\n";
+
+        var build = ConsumerBuild.Run(program);
+
+        Assert.True(build.ExitCode == 0, build.BuildLog);
+        Assert.Empty(Codes(build.BuildLog));
+        Assert.Empty(WarningLines(build.ErrorLog));
+    }
+
+    [Theory]
     [InlineData("false", "false")]
     [InlineData("true", "true")]
     public void AStoodDownGeneratorDoesNotWarn(string enabled, string embedded)
@@ -111,6 +127,10 @@ public sealed class ChainLimitTests
         AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Within).Single(), null);
         AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Query).Single(),
             RefusalReason.QuerySyntax);
+        Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Foreign),
+            line => AssertEntry(log, line, RefusalReason.LinkOutsideUnitTable));
+        Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.ForeignRoot),
+            line => AssertEntry(log, line, RefusalReason.RootTypeNotSupported));
         Assert.DoesNotContain(log, d => ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Unlisted)
             .Contains(d.Line) && d.Id.StartsWith("LQL", StringComparison.Ordinal));
     }

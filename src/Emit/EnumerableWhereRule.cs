@@ -13,6 +13,7 @@ internal sealed class EnumerableWhereRule : IUnitRule
         (UnitKind.IEnumerableWhere, OperatorKind.Select) => new UnitEdge(UnitTable.WhereSelectOver(state.Source!)),
         (_, OperatorKind.Select) => new UnitEdge(state),
         (_, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
+        (_, OperatorKind.WhereIndexed or OperatorKind.SelectIndexed) => new UnitEdge(UnitTable.OpaqueOver(state)),
         _ => SkipTakeRule.Over(state, op),
     };
 

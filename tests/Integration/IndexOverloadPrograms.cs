@@ -2,13 +2,15 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// One site per chain, terminal and root: Where (W), Select (S), index forms (X, Y), Skip (K), Take (T).
+// One site per chain, terminal and root: Where (W), Select (S), index forms (X, Y), Skip (K),
+// Take (T), Append (A), Prepend (P), Concat with an array (C) and with a list (D).
 internal static class IndexOverloadPrograms
 {
     public static readonly string[] Chains =
         [
-            "X", "Y", "XX", "YY", "XY", "WX", "XW", "SY", "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "XS", "YSS",
-            "WYS", "YSW", "XSY",
+            .. IndexChains.Of("WSXYKTAPCD", 2),
+            "YWS", "XWY", "SXW", "WYW", "XWK", "YWT", "YSS", "WYS", "YSW", "XSY", "SKX", "WTY", "WKSX", "KYSW",
+            "KXAY", "AXWT", "CXWK", "DXWT", "XPYWK",
         ];
 
     private static readonly (string Call, string Slots)[] Terminals =
@@ -90,7 +92,7 @@ internal static class IndexOverloadPrograms
                 var many = Sources[^1];
                 for (var link = 0; link < ops.Length; link++)
                 {
-                    if (ops[link] is 'K' or 'T') continue;
+                    if (ops[link] is not ('W' or 'S' or 'X' or 'Y')) continue;
                     Once(name + " null" + link, ops, go, make(many), link);
                     fails = link;
                     Once(name + " throw" + link, ops, go, make(many), -1);
@@ -131,7 +133,11 @@ internal static class IndexOverloadPrograms
 
         """;
 
-    public static int Interceptors => 2 * Terminals.Length * Chains.Sum(chain => chain.Length + 1);
+    public static int Interceptors => 2 * Chains.Sum(chain => Answered(chain).Count() * (chain.Length + 1));
+
+    // A chain that ends with an added item or operand answers Count, Sum and ToList.
+    private static IEnumerable<(string Call, string Slots)> Answered(string chain) =>
+        "APCD".Contains(chain[^1]) ? Terminals.Take(3) : Terminals;
 
     public static string Source()
     {
@@ -142,7 +148,7 @@ internal static class IndexOverloadPrograms
         {
             foreach (var chain in Chains)
             {
-                foreach (var (call, slots) in Terminals)
+                foreach (var (call, slots) in Answered(chain))
                 {
                     var name = (overList ? "list." : "array.") + chain + "." + call;
                     calls.Append(overList ? "H.List(\"" : "H.Array(\"").Append(name).Append("\", \"").Append(chain)
@@ -172,6 +178,10 @@ internal static class IndexOverloadPrograms
         'X' => ".Where((Func<int, int, bool>)d[" + link + "]!)",
         'Y' => ".Select((Func<int, int, int>)d[" + link + "]!)",
         'K' => ".Skip(1)",
+        'A' => ".Append(7)",
+        'P' => ".Prepend(7)",
+        'C' => ".Concat(new[] { 7, 8 })",
+        'D' => ".Concat(new List<int> { 7, 8 })",
         _ => ".Take(3)",
     };
 }

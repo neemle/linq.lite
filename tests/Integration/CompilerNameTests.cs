@@ -75,6 +75,23 @@ public sealed class CompilerNameTests
         Assert.Empty(Harness.Build(Program, generatorsOn: true, library));
     }
 
+    public static TheoryData<string> Doubled() => new(FrameworkNames.Warned);
+
+    [Theory]
+    [MemberData(nameof(Doubled))]
+    public void ALibraryThatDeclaresACompilerTypeTooGivesTheConsumerNoWarningOfTheGenerator(string name)
+    {
+        var library = Harness.Library(Declared(name, "public class"));
+
+        var reported = Harness.Reported(Program, library).Where(d => d.Id != ReportDescriptors.SummaryId).ToList();
+
+        Assert.NotEmpty(reported);
+        Assert.All(reported, d => Assert.True(Reserved(d), d.ToString()));
+        Assert.Equal(
+            Messages(Harness.Build(Program, generatorsOn: false, library)),
+            Messages(Harness.Build(Program, generatorsOn: true, library)));
+    }
+
     [Fact]
     public void NoOtherTypeTheCompilerLooksUpByNameIsNeededForTheGeneratedCode()
     {
@@ -99,6 +116,33 @@ public sealed class CompilerNameTests
 
         Assert.True(broken.Length == 0, Messages(broken));
         Assert.Contains(Harness.Reported(Hostile(names)), d => d.Id == ReportDescriptors.InterceptedId);
+    }
+
+    [Fact]
+    public void AConsumerMemoryMarshalThatTheCompilerCouldCallIsNeverCalledForAChain()
+    {
+        const string callable = """
+            namespace System.Runtime.InteropServices
+            {
+                internal static class MemoryMarshal
+                {
+                    public static Span<T> CreateSpan<T>(scoped ref T reference, int length) =>
+                        throw new InvalidOperationException();
+
+                    public static ReadOnlySpan<T> CreateReadOnlySpan<T>(scoped ref readonly T reference, int length) =>
+                        throw new InvalidOperationException();
+                }
+            }
+            """;
+
+        var classic = Harness.Classic(Program + callable);
+        var generated = Harness.Run(Program + callable);
+
+        Assert.Null(classic.Failure);
+        Assert.NotEmpty(classic.Output);
+        Assert.Null(generated.Failure);
+        Assert.Equal(classic.Output, generated.Output);
+        Assert.Empty(generated.GeneratedSources);
     }
 
     private static bool Reserved(Diagnostic diagnostic) =>

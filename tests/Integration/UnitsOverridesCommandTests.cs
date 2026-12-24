@@ -68,6 +68,15 @@ public sealed class UnitsOverridesCommandTests : IDisposable
     }
 
     [Fact]
+    public void AnIndentedRowAndAnEscapedBarAreRead()
+    {
+        WriteBranch("main", Speed);
+        var beta = "  " + Beta.Replace("because", "one \\| two", StringComparison.Ordinal);
+
+        Assert.Equal(0, Check(Header + Alpha + beta + Base).Code);
+    }
+
+    [Fact]
     public void TheBranchesAreJoinedAndADifferenceNamesTheBranchesThatHaveTheOverride()
     {
         WriteBranch("main", Speed);
@@ -97,6 +106,8 @@ public sealed class UnitsOverridesCommandTests : IDisposable
     [InlineData(Header + "| AlphaIterator | a | b | c | Skip and Take are those (x) |\n", "Skip and Take are those")]
     [InlineData(Header + Alpha + Alpha, "more than one row for AlphaIterator")]
     [InlineData(Header + "| AlphaIterator | a |\n", "the row of AlphaIterator")]
+    [InlineData(Header + "| AlphaIterator | a | b | c | - | more |\n", "has 6 cells where the header has 5")]
+    [InlineData("| Reference class | Overrides |\n| AlphaIterator | - |\n| BetaIterator | - |\n", "table with rows")]
     [InlineData("| Reference class | Unit |\n| --- | --- |\n| A | a |\n", "has no Overrides column")]
     [InlineData("| State | Where |\n| --- | --- |\n| ArrayRoot | ArrayWhere |\n", "no '| Reference class |' table")]
     public void ADocumentItCannotReadExitsTwo(string document, string message)
@@ -172,6 +183,8 @@ public sealed class UnitsOverridesCommandTests : IDisposable
     [InlineData("units.md")]
     [InlineData("units.md", "--from")]
     [InlineData("units.md", "--other", "folder")]
+    [InlineData("", "main")]
+    [InlineData("units.md", " ")]
     public void AnUnusableCommandLineExitsTwoWithTheUsage(params string[] args)
     {
         var (code, output) = Run(new Upstream(0), args);

@@ -19,6 +19,10 @@ internal static class ChainLimitPrograms
 
     public const string Unlisted = "/*unlisted*/";
 
+    public const string Foreign = "/*foreign*/";
+
+    public const string ForeignRoot = "/*foreign root*/";
+
     private const string Marker = "/*chain ";
 
     private const string Support = """
@@ -68,6 +72,16 @@ internal static class ChainLimitPrograms
             public Own Where(Func<int, bool> predicate) => this;
 
             public int Count() => 7;
+        }
+
+        static class OwnLinks
+        {
+            public static int[] Where(this int[] items, int least) => items;
+        }
+
+        sealed class Grown : List<int>
+        {
+            public Grown Where(int least) => this;
         }
         """;
 
@@ -154,6 +168,7 @@ internal static class ChainLimitPrograms
     {
         var wheres = Links("W", Limit + 1);
         var plain = string.Concat(Enumerable.Repeat(".Where(x => x > 0)", Limit + 1));
+        var own = string.Concat(Enumerable.Repeat(".Where(1)", Limit + 1));
         return "int[] data = [1, 2, 3];\nint[]? none = null;\n"
             + "T.Run(\"null source\", () => none!" + wheres + ".Count()); " + Over + "\n"
             + "T.Run(\"null source within\", () => none!" + Links("W", Limit) + ".Count()); " + Within + "\n"
@@ -161,6 +176,11 @@ internal static class ChainLimitPrograms
             + "T.Run(\"throwing lambda\", () => data" + wheres + ".Select(x => x / (x - 2)).Count()); " + Over + "\n"
             + "T.Run(\"query root\", () => (from x in data select x)" + wheres + ".Count()); " + Query + "\n"
             + "T.Run(\"own fluent\", () => new Own()" + plain + ".Count()); " + Unlisted + "\n"
-            + "T.Run(\"queryable\", () => data.AsQueryable()" + plain + ".Count()); " + Unlisted + "\n\n";
+            + "T.Run(\"queryable\", () => data.AsQueryable()" + plain + ".Count()); " + Unlisted + "\n"
+            + "T.Run(\"queryable list\", () => data.AsQueryable()" + plain + ".ToList().Count); " + ForeignRoot + "\n"
+            + "T.Run(\"own list\", () => new Grown { 1 }" + own + ".ToList().Count); " + ForeignRoot + "\n"
+            + "T.Run(\"own first\", () => new Grown { 1 }.Where(1)" + plain + ".Count()); " + ForeignRoot + "\n"
+            + "T.Run(\"set\", () => new HashSet<int> { 1 }" + wheres + ".Count()); " + ForeignRoot + "\n"
+            + "T.Run(\"own links\", () => data" + own + ".ToList().Count); " + Foreign + "\n\n";
     }
 }

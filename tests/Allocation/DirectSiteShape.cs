@@ -25,10 +25,12 @@ internal sealed record DirectSiteShape(
     private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int"
         && !ClosedAccumulator;
 
-    private bool Fits => (!Outcome.NoneKept || Layout.Contains('W'))
+    private bool Fits => (!Outcome.NoneKept || Layout.Any(Filters))
         && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0));
 
-    private int FirstLambda => Layout.IndexOfAny(['W', 'S']);
+    private int FirstLambda => Layout.IndexOfAny(['W', 'X', 'S']);
+
+    private static bool Filters(char link) => link is 'W' or 'X';
 
     private string Type => Generic ? "T" : Element;
 
@@ -40,16 +42,14 @@ internal sealed record DirectSiteShape(
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.Of(list ? RootKind.List : RootKind.Array)
         from generic in new[] { false, true }
-        where !generic || !layout.Contains('S') || Stepped(kind, layout)
+        where !generic || !layout.Contains('S') || NamesItsAccumulator(kind)
         from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
         where shape.Fits
         select shape;
 
-    // Compiled with optimisation, a closed accumulator is converted after the carrier's call: the frame stays there.
-    public static IEnumerable<DirectSiteShape> BehindSelect(bool unoptimised) =>
+    public static IEnumerable<DirectSiteShape> BehindSelect() =>
         from kind in Enum.GetValues<TerminalKind>().Where(TerminalForms.OwnFrame)
-        where unoptimised || !NamesItsAccumulator(kind)
         from outcome in DirectSiteOutcome.Of(kind)
         from list in new[] { false, true }
         from layout in DirectSiteLayouts.BehindSelect
@@ -57,9 +57,6 @@ internal sealed record DirectSiteShape(
         select new DirectSiteShape(kind, outcome, list, layout, true, element, NamesItsAccumulator(kind)) into shape
         where shape.Fits
         select shape;
-
-    private static bool Stepped(TerminalKind kind, string layout) =>
-        NamesItsAccumulator(kind) && !layout.Contains('K');
 
     private static bool NamesItsAccumulator(TerminalKind kind) =>
         FormSignatures.Of(TerminalForms.Argument(kind)).TypeParameters.Count > 0;
@@ -103,6 +100,7 @@ internal sealed record DirectSiteShape(
     {
         'K' => "int",
         'W' => "Func<" + element + ", bool>",
+        'X' => "Func<" + element + ", int, bool>",
         _ => "Func<" + element + ", " + element + ">",
     };
 
@@ -112,7 +110,7 @@ internal sealed record DirectSiteShape(
         var declared = open + "(" + string.Join(", ", Parameters().Select(item => item.Type + " " + item.Name)) + ")";
         var given = string.Join(", ", Arguments(Type).Select(item => item.Name));
         var stages = Layout
-            .Select((link, at) => (Name: link == 'W' ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
+            .Select((link, at) => (Name: Filters(link) ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
             .ToList();
         var fluent = "a" + string.Concat(stages.Select(stage => "." + stage.Name + "(" + stage.Lambda + ")"));
         var classic = stages.Aggregate(
@@ -156,8 +154,8 @@ internal sealed record DirectSiteShape(
             return "1";
         }
 
-        var value = Layout[at] != 'W' ? "x" : Outcome.NoneKept ? "false" : "true";
-        return Lambda(at == FirstLambda ? 0 : at, "x", value, 2);
+        var value = !Filters(Layout[at]) ? "x" : Outcome.NoneKept ? "false" : "true";
+        return Lambda(at == FirstLambda ? 0 : at, Layout[at] == 'X' ? "(x, i)" : "x", value, 2);
     }
 
     private string Argument(string name) => name switch

@@ -72,7 +72,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
             Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
-            Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
+            Fixed(ChainFamily.DeepSkips, CountShapes.Deep()),
             Fixed(ChainFamily.WrapperRefusals, WrapperShapes.Refused()),
         ];
     }
@@ -209,7 +209,8 @@ internal static class FamilySelections
            where operators.Any(ArgumentSlots.Holds)
            from terminal in Enum.GetValues<TerminalKind>()
            where next?.Answer(terminal) is not null
-           select new Shape(root, operators, terminal),
+           from shape in new Shape(root, operators, terminal).OverOperands()
+           select shape,
     ];
 
     private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>

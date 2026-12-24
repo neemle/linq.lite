@@ -6,52 +6,33 @@ namespace LinqLite.Emit;
 
 internal static class AccumulatingTerminal
 {
-    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
-    {
-        var accumulator = Cs.Id(shape.Accumulator);
-        yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        foreach (var segment in Segment.Of(shape.Plan))
-        {
-            var part = segment.Link is not { } link ? Walked(shape)
-                : shape.IsSequence(link) ? Operand(shape, link)
-                : Item(shape, link);
-            foreach (var statement in part)
-            {
-                yield return statement;
-            }
-        }
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
+        Counts(shape) && shape.OnlyMaps
+            ? Mapped(shape, exit)
+            : Parts(shape, exit).Fused(shape, Counts(shape), link => Whole(shape, link));
 
-        foreach (var statement in exit.Answer(accumulator))
-        {
-            yield return statement;
-        }
-    }
-
-    private static IEnumerable<CsStatement> Walked(ChainShape shape)
+    // System.Linq calls the selectors and answers the length it read before the first one.
+    private static IEnumerable<CsStatement> Mapped(ChainShape shape, TerminalExit exit)
     {
         var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, Counts(shape), body);
-        body.Add(Added(shape, current));
-        return FusedLoop.Over(shape, body);
+        FusedLoop.Stages(shape, true, body);
+        var length = shape.ReadsByIndex
+            ? Cs.Id(FusedLoop.Size)
+            : Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
+        return [.. FusedLoop.Over(shape, body), .. exit.Answer(length)];
     }
 
-    // A list operand is walked as a span, taken where its part starts.
-    private static CsStatement[] Operand(ChainShape shape, int link)
-    {
-        var operand = Cs.Id(shape.Local(link));
-        var walked = shape.Plan.Stages[link].OperandRoot == RootKind.List
-            ? ToListNames.Marshal("AsSpan").Call(operand)
-            : operand;
-        var body = Cs.Body(Added(shape, FusedLoop.Item));
-        return [Cs.ForEach(shape.Element(0), FusedLoop.Item, walked, body)];
-    }
+    public static TerminalParts Parts(ChainShape shape, TerminalExit exit) => new(
+        [Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0))],
+        current => [Added(shape, Counts(shape) ? Cs.Literal(1) : Cs.Id(current))],
+        [.. exit.Answer(Cs.Id(shape.Accumulator))]);
 
-    private static CsStatement[] Item(ChainShape shape, int link) => [Added(shape, shape.Local(link))];
+    private static CsStatement? Whole(ChainShape shape, int link) =>
+        Counts(shape) ? Added(shape, WrappedLoop.Length(shape, link)) : null;
 
-    private static CsStatement Added(ChainShape shape, string current)
+    private static CsStatement Added(ChainShape shape, CsExpression addend)
     {
         var accumulator = Cs.Id(shape.Accumulator);
-        var addend = Counts(shape) ? Cs.Literal(1) : Cs.Id(current);
         return Cs.Statement(Cs.Assign(accumulator,
             NodeFactory.Checked(Cs.Binary(CsOperator.Add, accumulator, addend))));
     }

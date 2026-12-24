@@ -20,7 +20,7 @@ public sealed class ChainRefusalTests
         { "Take after a Select over an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0)"
             + ".Select(" + F + ").Take(1).Sum());" },
         { "Skip after an indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Skip(1).Sum());" },
-        { "indexed Select after Take", "Console.WriteLine(a.Take(2).Select((x, i) => T.F(x) + i).Count());" },
+        { "Take after an indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Take(2).Count());" },
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },
         { "Count with a predicate on the root", "Console.WriteLine(a.Count(" + P + "));" },
@@ -33,13 +33,8 @@ public sealed class ChainRefusalTests
         { "Sum over nullable int", "Console.WriteLine(a.Select(x => (int?)T.F(x)).Sum());" },
         { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());" },
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
-        { "indexed Select after a skip-take",
-            "Console.WriteLine(a.Where(" + P + ").Take(2).Select((x, i) => T.F(x) + i).Sum());" },
-        { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Where(" + P + ").Skip(1).Count());" },
-        { "a third Skip that a count can drop over a list behind a Select",
-            "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Sum());" },
+        { "Append after a Select over an indexed Select",
+            "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Select(" + F + ").Append(1).Sum());" },
         { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
     };
 

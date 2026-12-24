@@ -389,7 +389,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
+    public void OnlyCountSumAndToListAnswerAndOnlyAnIndexFormStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -401,7 +401,8 @@ public sealed class WrapperUnitTests
 
         foreach (var other in Enum.GetValues<OperatorKind>())
         {
-            Assert.Equal(1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
+            var behind = OperatorTraits.Indexed(other) ? -1 : 1;
+            Assert.Equal(behind, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
         }
 
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })

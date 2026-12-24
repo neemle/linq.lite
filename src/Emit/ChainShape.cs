@@ -18,14 +18,26 @@ internal sealed class ChainShape
 
     private ChainShape? _terminal;
 
-    public ChainShape(ChainPlan plan)
+    private bool _shares;
+
+    private int _place = -1;
+
+    private HashSet<int>? _uppersRead;
+
+    public ChainShape(ChainPlan plan, ChainShape? upstream = null)
     {
         Plan = plan;
+        Upstream = upstream;
         Groups = PartitionGroup.Of(plan);
         State = Folded(plan.Stages.Select(stage => stage.Operator));
+        DeadSkips = SkipTree.Of(Start, [.. plan.Stages.Select(stage => stage.Operator)]);
     }
 
     public ChainPlan Plan { get; private set; }
+
+    public ChainShape? Upstream { get; }
+
+    public bool Pulled { get; init; }
 
     public UnitState? State { get; private set; }
 
@@ -49,7 +61,9 @@ internal sealed class ChainShape
 
     internal IEnumerable<PartitionGroup> SkipTakeGroups => Groups.Where(group => !group.Window);
 
-    internal SkipTree DeadSkips => SkipTree.Of(Plan.Root, [.. Plan.Stages.Select(stage => stage.Operator)]);
+    internal SkipTree? DeadSkips { get; }
+
+    internal HashSet<int> UppersRead => _uppersRead ??= CountState.UppersRead(this);
 
     public ChainShape Without(IEnumerable<int> stages)
     {
@@ -82,11 +96,32 @@ internal sealed class ChainShape
         return shape;
     }
 
-    public ChainShape Source() => Without(Groups[^1].Links);
+    internal ChainShape Sharing(UnitState state, bool cuts, int place)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy._shares = true;
+        copy._place = place;
+        copy.State = state;
+        copy.Groups = cuts ? [.. Groups.Where(group => !group.Window || state.Window is not null)] : [];
+        return copy;
+    }
+
+    internal IReadOnlyList<SkipPlace> Places(PartitionGroup group) =>
+        _shares ? SkipPlace.Of(Plan, group) : [new SkipPlace(group.Position, [], true)];
+
+    public ChainShape Source() => !_shares
+        ? Without(Groups[^1].Links)
+        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, -1).Behind(Groups[^1]);
+
+    private ChainShape Behind(PartitionGroup last)
+    {
+        Groups = [.. Groups.Where(group => group != last)];
+        return this;
+    }
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 
-    public bool HasCounts => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Count);
+    public bool HasCounts => Plan.Stages.Any(IsCount) || Upstream is { HasCounts: true };
 
     public bool Counted(int stage) => IsCount(Plan.Stages[stage]);
 
@@ -94,13 +129,20 @@ internal sealed class ChainShape
 
     public bool IsSequence(int stage) => Plan.Stages[stage].ArgumentKind == ArgumentKind.Sequence;
 
-    public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+    public bool Wraps => Plan.Stages.Any(Adds);
 
-    public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
-        || (Wraps && Plan.Root == RootKind.List);
+    public bool OnlyMaps => Upstream is null && Plan.Stages.All(stage =>
+        OperatorTraits.Maps(stage.Operator) && !OperatorTraits.Indexed(stage.Operator));
 
-    public bool LeavesIndexedLists => Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
+    public bool WrapsTheRoot => Plan.Stages.Take(1).Any(Adds);
+
+    public bool LeavesAtTheLink => WrapsTheRoot && (Plan.Root == RootKind.List || IsSequence(0));
+
+    public bool TakesReturned => LeavesIndexedLists || (Wraps && Plan.Stages.Length > 1)
+        || Upstream is { TakesReturned: true };
+
+    public bool LeavesIndexedLists => Upstream?.LeavesIndexedLists ?? (Plan.Root == RootKind.List
+        && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator)));
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
@@ -108,10 +150,12 @@ internal sealed class ChainShape
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
 
-    public int TrailingCut => Enumerable.Range(Groups[^1].Position, Stages - Groups[^1].Position)
+    public int TrailingCut => Enumerable.Range(Trailing, Stages - Trailing)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
         .DefaultIfEmpty(Stages)
         .First();
+
+    private int Trailing => _place < 0 ? Groups[^1].Position : _place;
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
@@ -120,8 +164,8 @@ internal sealed class ChainShape
         || Emission != TerminalEmission.WrappedCount;
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => Counted(stage) || IsSequence(stage)
-            || !(CheapLength || Emission == TerminalEmission.WrappedCount));
+        Enumerable.Range(0, Stages).Where(stage => IsSequence(stage)
+            || (!Counted(stage) && !(CheapLength || Emission == TerminalEmission.WrappedCount)));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -144,9 +188,6 @@ internal sealed class ChainShape
     public Terminal? Declared { get; init; }
 
     public Terminal Signature => Declared ?? Plan.Terminal;
-
-    public bool DefersSelector =>
-        !Stepped && Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
 
     public bool HoldsTheCursor => Stepped && ThroughInterface;
 
@@ -225,7 +266,9 @@ internal sealed class ChainShape
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>
-        Signatures is null || !IsDelegate(stage) ? Delegate(stage) : TypeText.Parse(SignatureDelegateText(stage));
+        Signatures is null || Counted(stage) ? Delegate(stage)
+        : IsDelegate(stage) ? TypeText.Parse(SignatureDelegateText(stage))
+        : TypeText.Parse(SignatureText(stage));
 
     public CsType SignatureArgument(int stage) =>
         IsSequence(stage) ? SignatureSequence(stage) : SignatureDelegate(stage);
@@ -244,8 +287,8 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => State?.Walk(Plan.Terminal.Kind) == WalkForm.Index;
 
-    public CsType Root => Plan.Root == RootKind.List
-        ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
+    public CsType Root => Upstream is not null ? SteppedForm.Of(Element(0))
+        : Plan.Root == RootKind.List ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
 
     public CsType Items => WalksWindow && Plan.Root == RootKind.List
@@ -265,12 +308,20 @@ internal sealed class ChainShape
 
     public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
 
-    public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
+    public bool OwnFrame =>
+        !PerSite && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole);
+
+    public bool FillsAWindow =>
+        Emission is TerminalEmission.MappedWindowToArray or TerminalEmission.MappedWindowToList;
+
+    private bool FillsAWhole => Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
+        && Cut == 0
+        && !Wraps;
 
     public bool IsTheSitesOwn => OwnFrame || Arguments is not null;
 
     public IEnumerable<string> DistinctElementTexts =>
-        Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);
+        Enumerable.Range(1, TerminalIndex).Select(ElementText).DistinctBy(TypeText.RunTimeType);
 
     public string Method(int stage) => OperatorName(stage) + stage;
 
@@ -291,14 +342,20 @@ internal sealed class ChainShape
         : OperatorTraits.Filters(Plan.Stages[stage].Operator) ? "predicate"
         : "selector";
 
+    private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
+
     private static bool IsCount(Stage stage) => stage.ArgumentKind == ArgumentKind.Count;
 
     private UnitEdge? EdgeAt(int stage) => Plan.Stages.Take(stage)
-        .Aggregate(UnitTable.Start(Plan.Root), (state, link) => state.Next(link.Operator)!)
+        .Aggregate(Start, (state, link) => state.Next(link.Operator)!)
         .Edge(Plan.Stages[stage].Operator);
 
     private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
-        UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;
+        operators.Aggregate((UnitState?)Start, (state, op) => state?.Next(op));
+
+    internal UnitState Start => Upstream is null
+        ? UnitTable.Start(Plan.Root)
+        : UnitTable.Of(UnitKind.ListOpaqueSequence);
 
     private IEnumerable<CsType> CarrierArguments =>
         Arguments?.Select(TypeText.Parse) ?? Parameters.Select(Cs.TypeParameter);

@@ -23,7 +23,7 @@ internal static partial class OracleNeeds
         return plain ? text : text.Safe();
     }
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_-]*: (failure|cancelled|skipped|no result|not in the needs results)$")]
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_-]*: (failure|cancelled|skipped|no result|not in the needs results)\z")]
     private static partial Regex KnownFailure();
 
     private static IEnumerable<string> Unnamed(string? needs, IReadOnlyList<string> jobs)

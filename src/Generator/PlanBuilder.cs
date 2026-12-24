@@ -202,7 +202,7 @@ internal static class PlanBuilder
         var last = walk.Links[^1];
         var reason = ExpressionTreeContext.Contains(model, last, cancellationToken)
             ? RefusalReason.ChainShapeNotSupported
-            : CompilationSupport.Refusal(model, last, plan);
+            : CompilationSupport.Refusal(model, last, plan, cancellationToken);
         return reason is { } refused ? PlanAttempt.Refuse(refused, string.Empty) : PlanAttempt.Accept(plan);
     }
 

@@ -11,11 +11,14 @@ internal sealed record TerminalParts(
     Func<string, CsStatement[]> Element,
     CsStatement[] After)
 {
-    public IEnumerable<CsStatement> Fused(ChainShape shape)
+    public IEnumerable<CsStatement> Fused(
+        ChainShape shape,
+        bool discardLast = false,
+        Func<int, CsStatement?>? whole = null)
     {
         var body = new List<CsStatement>();
-        var current = FusedLoop.Stages(shape, false, body);
+        var current = FusedLoop.Stages(shape, discardLast, body);
         body.AddRange(Element(current));
-        return Before.Concat(FusedLoop.Over(shape, body)).Concat(After);
+        return Before.Concat(FusedLoop.Over(shape, body, whole)).Concat(After);
     }
 }

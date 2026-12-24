@@ -15,5 +15,4 @@ public enum EmissionRequirement
     IndexArgument = 64,
     ValueArgument = 128,
     FormArguments = 256,
-    ClosedOverWindow = 512,
 }

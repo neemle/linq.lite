@@ -56,20 +56,6 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Select(x => x).Skip(1).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
     [InlineData("a.Skip(1).Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
     [InlineData("l.Select(x => x).Take(2).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
-    public void ASeededFormOverAnAccumulatorOfATypeParameterBehindASelectAndAWindowStaysOnSystemLinq(
-        string statement)
-    {
-        var source = Header + Generic.Replace("STATEMENT", statement, StringComparison.Ordinal);
-
-        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-
-        Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
-        Assert.Equal("TerminalNotEmitted", chain.Reason);
-        Assert.Equal("Aggregate", chain.Link);
-        Parity.Untouched(source);
-    }
-
-    [Theory]
     [InlineData("a.Where(x => true).Aggregate(seed, (t, x) => x)")]
     [InlineData("a.Select(x => x).Aggregate(seed, (t, x) => x)")]
     [InlineData("a.Select(x => x).Aggregate(0, (n, x) => n + 1, n => new List<T>().Count + n + \"\" + default(T))"

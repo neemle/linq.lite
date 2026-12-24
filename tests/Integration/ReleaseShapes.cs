@@ -17,7 +17,7 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking()).Concat(Indexed());
+            .Concat(SkipTaking()).Concat(Indexed()).Concat(CountedIndexes);
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
@@ -28,11 +28,14 @@ internal static class ReleaseShapes
         where HoldsAnIndex(chain)
         select chain;
 
-    public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
+    // Every sequence up to three links with a count beside an index form, then two of four links.
+    private static readonly string[] CountedIndexes =
+        [.. IndexChains.Of("WSXYKT", 3).Where(chain => chain.Any(link => link is 'K' or 'T')), "WKSX", "SWTY"];
 
-    private static bool RefusedInGenericCode(string operators) =>
-        Enumerable.Range(0, operators.Length).Any(link => Maps(operators[..link])
-            && (operators[link] == 'Y' || (operators[link] == 'S' && operators[link - 1] is 'X' or 'Y')));
+    private static readonly string[] Added =
+        ["A", "P", .. IndexChains.Of("WSXYKTAP", 3).Where(chain => chain.Any(link => link is 'A' or 'P'))];
+
+    public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
 
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
@@ -82,14 +85,15 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
+        where !generic || !OverInt(terminal) || Maps(operators)
         select new ReleaseShape(operators, terminal, overList, generic);
 
-    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    // One Append (A) or Prepend (P) of an int item over a closed root or beside an index form.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
-        from terminal in new[] { "Count", "Sum", "ToList" }
-        from operators in new[] { "A", "P" }
+        from terminal in Terminals
+        from operators in Added
+        where terminal is "Count" or "Sum" or "ToList" || operators[^1] is not ('A' or 'P')
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

@@ -12,12 +12,36 @@ public sealed class ArrayElementTerminalTests
 
         static class Show
         {
-            public static void Line<T>(T[] items) => Console.WriteLine(typeof(T[]) + " " + items.GetType()
-                + " " + items.Length);
+            public static void Line<T>(T[] items) =>
+                Console.WriteLine(typeof(T[]) + " " + items.GetType() + " " + Text(items));
 
-            public static void Line<T>(List<T> items) => Console.WriteLine(typeof(T) + " " + items.Count);
+            public static void Line<T>(List<T> items) => Console.WriteLine(typeof(T) + " " + Text(items));
 
-            public static void Value(object? item) => Console.WriteLine(item?.ToString() ?? "null");
+            public static void Value(object? item) => Console.WriteLine(Text(item));
+
+            private static string Text(object? item)
+            {
+                if (item is System.Runtime.CompilerServices.ITuple tuple)
+                {
+                    var fields = "<";
+                    for (var at = 0; at < tuple.Length; at++) fields += Text(tuple[at]) + ";";
+                    return fields + ">";
+                }
+
+                if (item is string || item is not System.Collections.IEnumerable many)
+                {
+                    return item?.ToString() ?? "null";
+                }
+
+                var text = "[";
+                if (item is Array sized)
+                {
+                    for (var rank = 0; rank < sized.Rank; rank++) text += sized.GetLength(rank) + ":";
+                }
+
+                foreach (var one in many) text += Text(one) + ",";
+                return text + "]";
+            }
         }
         """;
 
@@ -73,7 +97,7 @@ public sealed class ArrayElementTerminalTests
             + Collected(Selected.Select(chain => chain.Replace("V", value, StringComparison.Ordinal)))
             + Show;
 
-        AssertIntercepted(source);
+        ContinuedTerminalRun.Intercepted(source, [.. Selected.SelectMany(Reported)]);
     }
 
     [Theory]
@@ -91,18 +115,17 @@ public sealed class ArrayElementTerminalTests
             + "Show.Value(a.Skip(1).Contains(null));\nShow.Value(b.Take(1).Contains(null));\n"
             + Show;
 
-        AssertIntercepted(source);
+        string[] picked = ["Take.First", "Take.LastOrDefault", "Skip.Contains", "Take.Contains"];
+        ContinuedTerminalRun.Intercepted(source, [.. Rooted.SelectMany(Reported), .. picked]);
     }
 
     private static string Collected(IEnumerable<string> chains) => string.Concat(chains.SelectMany(chain =>
         new[] { "Show.Line(" + chain + ".ToArray());\n", "Show.Line(" + chain + ".ToList());\n" }));
 
-    private static void AssertIntercepted(string source)
+    // The names under which the report lists the two calls that Collected writes for a chain.
+    private static string[] Reported(string chain)
     {
-        Parity.Intercepted(source);
-
-        Assert.All(
-            ReportReader.Chains(Harness.Report(source).Report),
-            entry => Assert.Equal("Intercepted", entry.Outcome));
+        var links = string.Concat(chain.Split('.').Skip(1).Select(link => link.Split('(')[0] + "."));
+        return [links + "ToArray", links + "ToList"];
     }
 }

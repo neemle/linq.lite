@@ -16,18 +16,12 @@ public sealed class ReportMessageTests
         }
         """;
 
-    private const string Open = """
-
-        static class Folds
-        {
-            public static T Last<T>(T[] a, T seed) => a.Skip(1).Select(x => x).Aggregate(seed, (t, x) => x);
-        }
-        """;
-
     private const int OverTheLimit = ChainLimit.CallsBeforeTheLast + 1;
 
     private static readonly string[] ProvenByConsumerBuilds =
         ["LanguageVersionNotSupported", "LocationNotInterceptable"];
+
+    private static readonly string[] OfAPlanBuiltByHandOnly = ["TerminalNotEmitted"];
 
     public static TheoryData<string, string, string> Messages => new()
     {
@@ -57,16 +51,6 @@ public sealed class ReportMessageTests
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
             "Refused [ReservedNameTaken] Where.Count" },
         {
-            "TerminalNotEmitted",
-            "Console.WriteLine(Folds.Last(a, 0));" + Open,
-            "Refused [TerminalNotEmitted] Skip.Select.Aggregate at link Aggregate"
-        },
-        {
-            "CodeSize",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x)).Skip(1)", 3)) + ".Count());",
-            "Refused [CodeSize] Where.Skip.Where.Skip.Where.Skip.Count at link Skip"
-        },
-        {
             "ChainTooLong",
             "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
                 + ".Count());",
@@ -90,6 +74,8 @@ public sealed class ReportMessageTests
     {
         var tested = Messages.Select(row => row.Data.Item1).Distinct();
 
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(ProvenByConsumerBuilds).Order());
+        Assert.Equal(
+            Enum.GetNames<RefusalReason>().Order(),
+            tested.Concat(ProvenByConsumerBuilds).Concat(OfAPlanBuiltByHandOnly).Order());
     }
 }

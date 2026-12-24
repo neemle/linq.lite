@@ -2,13 +2,13 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind and no index, short and long.
+// One chain (W Where, X index form, S Select, K Skip) per state of the unit table with a flagged kind, long and short.
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;
 
-    // Behind a Select at a generic site: one stage, a Where before it, and several levels.
-    public static readonly string[] BehindSelect = ["S", "WS", "SWSW"];
+    // Behind a Select at a generic site: one stage, a Where or an index form before it, counts, several levels.
+    public static readonly string[] BehindSelect = ["S", "WS", "XS", "SK", "KS", "SWK", "SWSW"];
 
     public static List<string> Of(RootKind root)
     {
@@ -43,6 +43,7 @@ internal static class DirectSiteLayouts
         OperatorKind.Where => 'W',
         OperatorKind.Select => 'S',
         OperatorKind.Skip => 'K',
+        OperatorKind.WhereIndexed => 'X',
         _ => throw new NotSupportedException("No rows for " + op + "."),
     };
 }

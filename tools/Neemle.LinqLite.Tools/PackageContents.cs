@@ -44,6 +44,11 @@ internal static class PackageContents
         var licence = metadata.SingleOrDefault(element =>
             element.Name.LocalName == "license" && (string?)element.Attribute("type") == "expression")
             ?? throw new ToolFailure("the nuspec declares no licence expression");
+        if (!Names(licence.Value))
+        {
+            throw new ToolFailure("the licence expression of the nuspec is blank");
+        }
+
         return new PackageComponent(Value(metadata, "id"), Value(metadata, "version"), licence.Value, null);
     }
 
@@ -95,6 +100,8 @@ internal static class PackageContents
         var value = line?.StartsWith(LicencePrefix, StringComparison.Ordinal) == true
             ? line[LicencePrefix.Length..]
             : null;
-        return string.IsNullOrWhiteSpace(value) ? null : value;
+        return Names(value) ? value : null;
     }
+
+    private static bool Names(string? licence) => licence is not null && licence.Any(char.IsAsciiLetterOrDigit);
 }

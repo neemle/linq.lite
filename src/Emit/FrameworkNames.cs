@@ -34,10 +34,16 @@ public static class FrameworkNames
     public static IReadOnlyList<string> Compiled { get; } =
     [
         "System.Runtime.InteropServices.MemoryMarshal",
-
         "System.Runtime.CompilerServices.IsByRefLikeAttribute", "System.Runtime.CompilerServices.NullableAttribute",
         "System.Runtime.CompilerServices.NullableContextAttribute",
         "System.Runtime.CompilerServices.TupleElementNamesAttribute",
+    ];
+
+    public static IReadOnlyList<string> Warned { get; } =
+    [
+        "System.MarshalByRefObject", "System.Runtime.CompilerServices.CompilerGeneratedAttribute",
+        "System.Runtime.CompilerServices.RuntimeHelpers", "System.Security.Permissions.SecurityAttribute",
+        "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1",
     ];
 
     public static IReadOnlyList<string> Unqualified { get; } =

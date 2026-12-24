@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis.CSharp;
 
 namespace Neemle.LinqLite.Tools;
@@ -9,22 +10,24 @@ namespace Neemle.LinqLite.Tools;
 // The '| Reference class |' table of a document. An Overrides cell holds entries separated by <br>. An entry starts
 // with its override name, or names separated by commas, and they end at the first ':' or '('. An entry that starts
 // with "no " is a note and "-" stands for none; neither names an override.
-internal static class OverrideTable
+internal static partial class OverrideTable
 {
     private const string Header = "| Reference class |";
 
     public static string[][] Rows(string document)
     {
         var table = File.ReadLines(document)
+            .Select(line => line.Trim())
             .SkipWhile(line => !line.StartsWith(Header, StringComparison.Ordinal))
             .TakeWhile(line => line.StartsWith('|'))
             .Select(Cells)
             .ToArray();
-        if (table.Length < 3)
+        if (table.Length < 3 || !table[1].All(cell => Rule().IsMatch(cell)))
         {
             throw new ToolFailure($"no '{Header}' table with rows in {document}");
         }
 
+        RequireWholeRows(table[0].Length, table.Skip(2), document);
         RequireOneRowPerClass(table.Skip(2), document);
         return [table[0], .. table[2..]];
     }
@@ -43,12 +46,29 @@ internal static class OverrideTable
             throw new ToolFailure($"the Reference class table of {document} has no Overrides column");
         }
 
-        return table.Skip(1).SelectMany(cells => Row(cells, column, document)).ToHashSet();
+        return table.Skip(1).SelectMany(cells => Row(cells, column)).ToHashSet();
     }
 
     private static string[] Cells(string line)
     {
-        return line.Split('|')[1..].Select(cell => cell.Trim()).ToArray();
+        var cells = Bar().Split(line)[1..];
+        var closed = cells[^1].Length == 0 ? cells[..^1] : cells;
+        return closed.Select(cell => cell.Replace("\\|", "|", StringComparison.Ordinal).Trim()).ToArray();
+    }
+
+    [GeneratedRegex(@"(?<!\\)\|")]
+    private static partial Regex Bar();
+
+    [GeneratedRegex(@"\A:?-+:?\z")]
+    private static partial Regex Rule();
+
+    private static void RequireWholeRows(int width, IEnumerable<string[]> rows, string document)
+    {
+        if (rows.FirstOrDefault(row => row.Length != width) is { } odd)
+        {
+            var found = $"{odd.Length} cells where the header has {width}";
+            throw new ToolFailure($"the row of {ClassName(odd)} in {document} has {found}");
+        }
     }
 
     private static void RequireOneRowPerClass(IEnumerable<string[]> rows, string document)
@@ -60,14 +80,9 @@ internal static class OverrideTable
         }
     }
 
-    private static IEnumerable<(string Class, string Name)> Row(string[] cells, int column, string document)
+    private static IEnumerable<(string Class, string Name)> Row(string[] cells, int column)
     {
         var name = ClassName(cells);
-        if (cells.Length <= column)
-        {
-            throw new ToolFailure($"the row of {name} in {document} has no Overrides cell");
-        }
-
         return cells[column]
             .Split("<br>", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .SelectMany(entry => Names(name, entry))

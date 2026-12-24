@@ -12,6 +12,8 @@ internal static class ForeignList
 
     private const string Collection = "global::System.Collections.Generic.ICollection";
 
+    private const string Counted = "count";
+
     private const int CheckedCountMajor = 11;
 
     public static CsStatement Link(ChainShape shape, int stage, string argument)
@@ -66,23 +68,44 @@ internal static class ForeignList
         return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
     }
 
-    public static CsStatement[] Carried(CsType carrier, string name, CsStatement otherwise) =>
+    public static CsStatement[] Carried(
+        CsExpression source,
+        CsType carrier,
+        string name,
+        params CsStatement[] otherwise) =>
     [
-        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, Cs.Id("source"))),
+        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, source)),
         Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(otherwise)),
     ];
 
-    public static CsExpression Terminal(ChainShape shape, CsExpression source)
+    public static CsStatement[] Terminal(ChainShape shape, CsExpression source)
     {
         var held = NodeFactory.NullForgiving(source);
-        if (!Counts(shape))
-        {
-            return Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held);
-        }
+        return Counts(shape)
+            ? OneMore(shape, held)
+            : [Cs.Return(Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held))];
+    }
 
+    private static CsStatement[] OneMore(ChainShape shape, CsExpression held)
+    {
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
-        var count = NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count");
-        return WrappedTerminal.OneMore(count, shape.Plan.Terminal.LinqMajor >= CheckedCountMajor);
+        var count = Cs.Id(Counted);
+        var sum = Cs.Binary(CsOperator.Add, count, Cs.Literal(1));
+        var wrapped = NodeFactory.Conditional(Wraps(count), NodeFactory.Unchecked(sum), NodeFactory.Checked(sum));
+        return
+        [
+            Cs.Var(Counted, NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count")),
+            Cs.Return(shape.Plan.Terminal.LinqMajor >= CheckedCountMajor ? NodeFactory.Checked(sum) : wrapped),
+        ];
+    }
+
+    private static CsExpression Wraps(CsExpression count)
+    {
+        var major = NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("Version").Member("Major");
+        return Cs.Binary(
+            CsOperator.OrElse,
+            Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(int.MaxValue)),
+            Cs.Binary(CsOperator.LessThan, major, Cs.Literal(CheckedCountMajor)));
     }
 
     private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount

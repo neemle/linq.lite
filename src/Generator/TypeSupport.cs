@@ -79,13 +79,25 @@ internal static class TypeSupport
         };
 
     private static bool IsFoundByFullName(INamedTypeSymbol named, Compilation compilation) =>
-        named.SpecialType != SpecialType.None
-        || Merged(compilation.GlobalNamespace, named.ContainingNamespace)?
-            .GetTypeMembers(named.Name, named.Arity)
-            .Where(type => compilation.IsSymbolAccessibleWithin(type, compilation.Assembly))
-            .SequenceEqual([named.OriginalDefinition], SymbolEqualityComparer.Default) == true;
+        TypeFormat.IsKeyword(named)
+        || (Reached(named.ContainingNamespace, compilation) is { } space
+            && FrameworkNameGuard.Visible(compilation, space, named.Name, named.Arity)
+                .SequenceEqual([named.OriginalDefinition], SymbolEqualityComparer.Default)
+            && (named.Arity > 0 || Inner(space, named.Name) is null));
 
-    private static INamespaceSymbol? Merged(INamespaceSymbol root, INamespaceSymbol space) => space.IsGlobalNamespace
-        ? root
-        : Merged(root, space.ContainingNamespace)?.GetMembers(space.Name).OfType<INamespaceSymbol>().SingleOrDefault();
+    private static INamespaceSymbol? Reached(INamespaceSymbol space, Compilation compilation)
+    {
+        if (space.IsGlobalNamespace)
+        {
+            return compilation.GlobalNamespace;
+        }
+
+        var outer = Reached(space.ContainingNamespace, compilation);
+        return outer is null || FrameworkNameGuard.Visible(compilation, outer, space.Name, 0).Any()
+            ? null
+            : Inner(outer, space.Name);
+    }
+
+    private static INamespaceSymbol? Inner(INamespaceSymbol outer, string name) =>
+        outer.GetMembers(name).OfType<INamespaceSymbol>().SingleOrDefault();
 }

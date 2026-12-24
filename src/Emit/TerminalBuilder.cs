@@ -76,7 +76,7 @@ internal static class TerminalBuilder
     {
         if (shape.OwnFrame)
         {
-            return type;
+            return SizedFill.AddTo(type, shape);
         }
 
         var method = TakesCarrier(shape)
@@ -98,11 +98,12 @@ internal static class TerminalBuilder
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         string name,
-        Location location) =>
-        Signature(type, shape, name)
-            .Attribute(LocationAttribute.Usage(location))
-            .Body([StandDown.Terminal(shape), .. Interception(shape, false)])
-            .End();
+        Location location)
+    {
+        var method = Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
+        method = shape.FillsAWindow ? method.Attribute(SiteBuilder.Inlined()) : method;
+        return method.Body([StandDown.Terminal(shape), .. Interception(shape, false)]).End();
+    }
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
     {
@@ -122,10 +123,16 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
+            var carried = ForeignList.Carried(source, shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];
+        }
+
+        if (shape.LeavesAtTheLink)
+        {
+            var foreign = ForeignList.Terminal(shape, source);
+            return [.. ForeignList.Carried(source, shape.Carrier, Link, foreign), .. Statements(shape, link, slot)];
         }
 
         if (!arrays)
@@ -141,7 +148,6 @@ internal static class TerminalBuilder
         ];
     }
 
-    // The interceptor has tested the source and hands on the carrier it is.
     public static bool TakesCarrier(ChainShape shape) =>
         EmptyArray.InInterceptor(shape) || shape.LeavesAtTheLink;
 
@@ -172,14 +178,31 @@ internal static class TerminalBuilder
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         type = SizedFill.AddTo(type, shape);
-        var body = Statements(shape, NodeFactory.This(), shape.RootPutSlot);
-        return Walks(shape)
-            ? Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body])
-            : Instance(type, shape, body);
+        var self = NodeFactory.This();
+        var slot = shape.RootPutSlot;
+        if (!Walks(shape))
+        {
+            return Instance(type, shape, Statements(shape, self, slot));
+        }
+
+        List<CsStatement> walked = [.. Untested(shape, self, slot)];
+        type = walked.Where(IsHelper).Aggregate(type, (members, helper) => members.Add(Shared(helper.Function!)));
+        IEnumerable<CsStatement> body =
+            [.. Tested(shape, self, slot), UnderJit(shape), .. walked.Where(line => !IsHelper(line))];
+        return Instance(StaticBody(type, shape), shape, body);
     }
 
+    private static bool IsHelper(CsStatement statement) => statement.Kind == StatementKind.LocalFunction;
+
+    private static CsMethod Shared(CsMethod helper) =>
+        helper with { Modifiers = new Values<string>(["internal", "static"]) };
+
+    // The static body is for optimised code: without optimisation it would only be one more frame of a throw.
     private static bool Walks(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List
+        shape.Plan.Optimized
+        && shape.Plan.Root != RootKind.List
+        && shape.Upstream is null
+        && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -193,7 +216,8 @@ internal static class TerminalBuilder
         }
 
         return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
-            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName))]).End();
+            .Body([.. Untested(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName)).Where(line => !IsHelper(line))])
+            .End();
     }
 
     private static CsStatement UnderJit(ChainShape shape)
@@ -226,12 +250,20 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(shape.Carrier, Chain, carrier);
-        foreach (var argument in shape.CheckedArguments)
-        {
-            yield return ArgumentChecks.Releasing(shape, chain, argument.Name, slot);
-        }
+        return [Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
+    }
 
+    private static CsStatement[] Untested(ChainShape shape, CsExpression carrier, CsExpression slot) =>
+        [Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
+
+    private static CsStatement Held(ChainShape shape, CsExpression carrier) =>
+        Cs.Local(shape.Carrier, Chain, carrier);
+
+    private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
+    {
         foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
         {
             yield return statement;
@@ -239,33 +271,23 @@ internal static class TerminalBuilder
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
         yield return DeadSkip.Source(shape, source);
-        foreach (var statement in Loaded(shape))
+        foreach (var statement in Loaded(shape).Concat(CountState.Loaded(shape, level => Holder(shape, level))))
         {
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        foreach (var statement in CarrierRelease.Flatten(shape, level => Holder(shape, level), slot))
         {
             yield return statement;
         }
 
-        foreach (var statement in Answered(shape))
+        foreach (var statement in shape.Upstream is null ? Answered(shape) : [Pulling(shape)])
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        Bounds(shape).Concat(DeadSkip.Choosing(shape, Answer));
-
-    private static IEnumerable<CsStatement> Bounds(ChainShape shape)
-    {
-        CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
-        var length = DeadSkip.Length(shape);
-        return shape.Groups.SelectMany(group => group.Window
-            ? WindowBounds.Fold(shape, group.Links, Held, length)
-            : SkipTakeBounds.Fold(shape, group, group.Links, Held));
-    }
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) => DeadSkip.Choosing(shape, Answer);
 
     private static IEnumerable<CsStatement> Answer(ChainShape shape) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, Body)
@@ -284,10 +306,10 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Released(ChainShape shape, CsExpression chain, CsExpression slot) =>
-        shape.Level > 1
-            ? CarrierRelease.Flatten(shape, level => Holder(shape, level), slot)
-            : CarrierRelease.Statements(shape, chain, slot);
+    private static CsStatement Pulling(ChainShape shape) => Cs.Try(
+        Cs.Body([.. Answered(shape)]),
+        null,
+        Cs.Body(Cs.Statement(DeadSkip.Held(shape).Member(StepClass.Release).Call())));
 
     public static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
