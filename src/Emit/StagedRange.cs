@@ -629,13 +629,7 @@ internal static class StagedRange
         yield return Cs.Var(Span, Cs.Literal(long.MaxValue));
         foreach (var link in Partitions(shape))
         {
-            var pending = Cs.Id(Pending + link);
-            yield return Cs.If(
-                Cs.Binary(CsOperator.Equal, Cs.Id(Final), Cs.Literal(link)),
-                Cs.Body(
-                    Cs.Statement(Cs.Assign(target, Arithmetic.Sum(target, pending))),
-                    Cs.Statement(Cs.Assign(pending, Cs.Literal(0))),
-                    Cs.Statement(Cs.Assign(Cs.Id(Span), Cs.Id(Left + link)))));
+            yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Final), Cs.Literal(link)), Cs.Body(Joined(link)));
         }
 
         var inside = Cs.Binary(
@@ -643,13 +637,28 @@ internal static class StagedRange
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
             Cs.Binary(
                 CsOperator.AndAlso,
-                Cs.Binary(CsOperator.LessThan, target, Cs.Id(Span)),
+                Cs.Binary(CsOperator.LessThan, index, Cs.Id(Span)),
                 Cs.Binary(CsOperator.LessThanOrEqual, target, Cs.Literal((long)int.MaxValue))));
         yield return Cs.If(inside, Cs.Body([.. Over(shape, body)]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
+    }
+
+    // The number is asked of what the count lets through; the skipped ones pass the count as the walk goes by them.
+    private static CsStatement[] Joined(int link)
+    {
+        var pending = Cs.Id(Pending + link);
+        var left = Cs.Id(Left + link);
+        var both = Arithmetic.Sum(NodeFactory.Cast(Cs.Type("long"), left), pending);
+        return
+        [
+            Cs.Statement(Cs.Assign(Cs.Id(Span), left)),
+            Cs.Statement(Cs.Assign(Cs.Id(Target), Arithmetic.Sum(Cs.Id(Target), pending))),
+            Cs.Statement(Cs.Assign(left, Clamped(both))),
+            Cs.Statement(Cs.Assign(pending, Cs.Literal(0))),
+        ];
     }
 
     private static CsExpression Behind(int cut) =>
