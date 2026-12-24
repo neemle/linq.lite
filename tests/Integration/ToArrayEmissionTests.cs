@@ -116,7 +116,9 @@ public sealed class ToArrayEmissionTests
         TerminalKind kind,
         bool canThrow)
     {
-        var terminals = TerminalMethods(Render(EmitterPlans.Build("WS", kind)), kind);
+        // Two sites: the interceptors then hold the path without a carrier alone, and the walk is shared.
+        var plan = EmitterPlans.Build("WS", kind);
+        var terminals = TerminalMethods(Emitter.Emit([plan, plan]).Render(), kind);
 
         Assert.NotEmpty(terminals);
         Assert.DoesNotContain(
@@ -229,6 +231,6 @@ public sealed class ToArrayEmissionTests
 
     private static MethodDeclarationSyntax Terminal(string text) =>
         Parse(text).DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .First(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+(_0)?$")
+            .Single(method => Regex.IsMatch(method.Identifier.Text, "^ToArray[0-9]+(_0)?$")
                 && method.Parent is ClassDeclarationSyntax { Identifier.Text: "Interceptors" });
 }

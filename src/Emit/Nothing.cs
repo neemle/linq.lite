@@ -13,12 +13,13 @@ internal static class Nothing
 
     private const string Element = "T";
 
-    public static CsStatement Answered(Terminal terminal) =>
-        Cs.Return(NodeFactory.Generic(ClassName, Of, TypeText.Parse(terminal.ResultType)).Call());
+    public static CsStatement Answered(Terminal terminal) => Answered(TypeText.Parse(terminal.ResultType));
+
+    public static CsStatement Answered(CsType type) => Cs.Return(NodeFactory.Generic(ClassName, Of, type).Call());
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (TerminalForms.Result(shape.Plan.Terminal.Kind) != ResultForm.ElementOrDefault)
+        if (TerminalForms.Result(shape.Plan.Terminal.Kind) != ResultForm.ElementOrDefault && !shape.Stepped)
         {
             yield break;
         }

@@ -163,12 +163,17 @@ public sealed class EmitterTests
         Assert.DoesNotContain("value1", text);
     }
 
-    [Fact]
-    public void TerminalReleasesTheCarrierBeforeItRunsUserCode()
+    // The only site of a shape names its slot accessor; a shared body takes the slot by reference.
+    [Theory]
+    [InlineData(1, "Volatile.Write(ref Home0(), chain);")]
+    [InlineData(2, "Volatile.Write(ref slot, chain);")]
+    public void TerminalReleasesTheCarrierBeforeItRunsUserCode(int sites, string released)
     {
-        var text = Render(EmitterPlans.Build("WS", TerminalKind.Count));
+        var plan = EmitterPlans.Build("WS", TerminalKind.Count);
 
-        var release = text.IndexOf("Volatile.Write(ref slot, chain);", StringComparison.Ordinal);
+        var text = Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render();
+
+        var release = text.IndexOf(released, StringComparison.Ordinal);
         Assert.True(release >= 0);
         Assert.True(release < text.IndexOf("for (", StringComparison.Ordinal));
     }

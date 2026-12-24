@@ -140,12 +140,12 @@ public sealed partial class SlotStripeEmissionTests
     }
 
     [Theory]
-    [InlineData(1, false)]
+    [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(15, false)]
     [InlineData(16, false)]
     [InlineData(20, false)]
-    [InlineData(1, true)]
+    [InlineData(2, true)]
     [InlineData(3, true)]
     [InlineData(15, true)]
     [InlineData(16, true)]
@@ -158,7 +158,7 @@ public sealed partial class SlotStripeEmissionTests
 
         var added = Normalized(Added(plan, sites));
 
-        Assert.Equal(Normalized(Added(plan, 1)), added);
+        Assert.Equal(Normalized(Added(plan, 2)), added);
         Assert.DoesNotContain(added, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
         Assert.DoesNotContain(added, member => member.Contains("StructLayout", StringComparison.Ordinal));
         var suffix = generic ? string.Empty : "#";
