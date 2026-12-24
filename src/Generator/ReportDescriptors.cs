@@ -51,6 +51,21 @@ public static class ReportDescriptors
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
+    // A report id an .editorconfig section turned on: on by default at that severity, so that the diagnostic, which
+    // has no tree, is not dropped. The compilation options still apply on top of it.
+    public static DiagnosticDescriptor At(DiagnosticDescriptor report, ReportDiagnostic severity) =>
+        severity == ReportDiagnostic.Default
+            ? report
+            : new(report.Id, report.Title, "{0}", Category, Level(severity), isEnabledByDefault: true);
+
+    private static DiagnosticSeverity Level(ReportDiagnostic severity) => severity switch
+    {
+        ReportDiagnostic.Error => DiagnosticSeverity.Error,
+        ReportDiagnostic.Warn => DiagnosticSeverity.Warning,
+        ReportDiagnostic.Hidden => DiagnosticSeverity.Hidden,
+        _ => DiagnosticSeverity.Info,
+    };
+
     private static DiagnosticDescriptor Create(string id, string title) =>
         new(id, title, "{0}", Category, DiagnosticSeverity.Info, isEnabledByDefault: false);
 }
