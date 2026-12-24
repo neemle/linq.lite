@@ -21,7 +21,7 @@ internal static class DecoyTypes
         return string.Join("\n", types);
     }
 
-    private static IEnumerable<INamedTypeSymbol> Referred(Compilation output, SyntaxTree tree)
+    internal static IEnumerable<INamedTypeSymbol> Referred(Compilation output, SyntaxTree tree)
     {
         var model = output.GetSemanticModel(tree);
         foreach (var name in tree.GetRoot().DescendantNodes().OfType<SimpleNameSyntax>())
