@@ -27,18 +27,9 @@ internal static class EmitterPlans
                 continue;
             }
 
-            // X and Y are the index forms of W and S.
-            if (letter is 'W' or 'X')
-            {
-                var filter = letter == 'X' ? OperatorKind.WhereIndexed : OperatorKind.Where;
-                stages.Add(LambdaStage(filter, element, "bool", element, index));
-                continue;
-            }
-
-            var map = letter == 'Y' ? OperatorKind.SelectIndexed : OperatorKind.Select;
-            var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
-            stages.Add(LambdaStage(map, element, result, result, index));
-            element = result;
+            var stage = Delegated(letter, element, terminal, index);
+            stages.Add(stage);
+            element = stage.ResultElementType;
         }
 
         var list = "global::System.Collections.Generic.List<" + element + ">";
@@ -46,6 +37,20 @@ internal static class EmitterPlans
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
         return new ChainPlan(RootKind.Array, root, [.. stages], closed, []);
+    }
+
+    // X and Y are the index forms of W and S.
+    private static Stage Delegated(char letter, string element, TerminalKind terminal, int index)
+    {
+        if (letter is 'W' or 'X')
+        {
+            var filter = letter == 'X' ? OperatorKind.WhereIndexed : OperatorKind.Where;
+            return LambdaStage(filter, element, "bool", element, index);
+        }
+
+        var map = letter == 'Y' ? OperatorKind.SelectIndexed : OperatorKind.Select;
+        var result = TerminalForms.OverInt(terminal) || element == "string" ? "int" : "string";
+        return LambdaStage(map, element, result, result, index);
     }
 
     public static ChainPlan Generic(string chain, TerminalKind terminal = TerminalKind.Count)
