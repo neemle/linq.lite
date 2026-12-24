@@ -30,6 +30,12 @@ internal static class ForeignOperand
     {
         var operand = Cs.Id(shape.Local(link));
         var counted = Cs.Assign(Cs.Id(More), ForeignList.Linq("Count").Call(operand));
+        if (shape.Plan.Stages[link].OperandShape == OperandShape.Text)
+        {
+            var text = NodeFactory.Cast(Cs.Type("string"), operand);
+            return [Cs.Var(Size, Length(shape)), Cs.Var(More, text.Member("Length")), .. exit.Answer(Total())];
+        }
+
         return
         [
             Cs.Var(Size, Length(shape)),

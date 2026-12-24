@@ -16,19 +16,12 @@ public sealed class WrapperOracleTests
     private static IReadOnlyList<ChainSpec> Chains() =>
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
-    private static readonly string[] Answered = ["Count", "Sum", "ToList"];
-
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
 
+    // One wrapper with any terminal is intercepted, so no chain of one wrapper alone is of this family.
     private static IEnumerable<string> Expected(RootKind root)
     {
         var prefix = root + ":";
-        var terminals = Enum.GetNames<TerminalKind>();
-        // One wrapper with a terminal it answers is intercepted, so it is no chain of this family.
-        var alone = from wrapper in Wrappers
-                    from terminal in terminals
-                    where !Answered.Contains(terminal)
-                    select prefix + wrapper + "." + terminal;
         var placed =
             from wrapper in Wrappers
             from first in Plain
@@ -41,17 +34,11 @@ public sealed class WrapperOracleTests
             }
             select prefix + string.Join('.', links) + ".ToList";
         var pairs = from first in Wrappers from second in Wrappers select prefix + first + "." + second + ".ToList";
-        var typed =
-            from domain in Domain.Others
-            from wrapper in Wrappers
-            from terminal in new[] { "ToList", "Contains" }
-            where !Answered.Contains(terminal)
-            select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
-        return alone.Concat(placed).Concat(pairs).Concat(typed);
+        return placed.Concat(pairs);
     }
 
     [Fact]
-    public void TheFamilyHoldsEveryNewLinkAloneInEveryPositionInEveryPairAndOverEveryElementType()
+    public void TheFamilyHoldsEveryNewLinkInEveryPositionAndInEveryPair()
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
@@ -77,11 +64,14 @@ public sealed class WrapperOracleTests
     public void TheOperandKindIsInTheLabelAndNotInTheReportText()
     {
         var shapes = Chains().Select(chain => chain.Shape)
-            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.First" && shape.Path is null)
+            .Where(shape => shape.Root == RootKind.Array && shape.ReportText == "Concat.Where.Where.ToList"
+                && shape.Path is null)
             .DistinctBy(shape => shape.Key)
             .ToList();
 
-        Assert.Equal(["ConcatArray.First", "ConcatList.First"], shapes.Select(shape => shape.Label).Order());
+        Assert.Equal(
+            ["ConcatArray.Where.Where.ToList", "ConcatList.Where.Where.ToList"],
+            shapes.Select(shape => shape.Label).Order());
     }
 
     [Fact]

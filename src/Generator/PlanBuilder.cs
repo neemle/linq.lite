@@ -74,6 +74,11 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
+        if (stages.Count == 0 && IsWider(call, types[0]))
+        {
+            types[0] = call.Method.TypeArguments[0];
+        }
+
         var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
         if (LinkArgument(model, link, call, element, cancellationToken) is not { } argument)
         {
@@ -84,11 +89,17 @@ internal static class PlanBuilder
         types.Add(argument.Type);
         types.Add(result);
         var text = TypeFormat.Text(argument.Type);
-        stages.Add(new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot));
+        var stage = new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot);
+        stages.Add(stage with { OperandShape = argument.Shape });
         return null;
     }
 
-    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+    private static bool IsWider(LinqCall call, ITypeSymbol root) =>
+        call.Argument is ArgumentKind.Item or ArgumentKind.Sequence
+        && SymbolEqualityComparer.Default.Equals(call.Method.TypeArguments[0], root)
+        && TypeFormat.Text(call.Method.TypeArguments[0]) != TypeFormat.Text(root);
+
+    private static (ITypeSymbol Type, RootKind? OperandRoot, OperandShape Shape)? LinkArgument(
         SemanticModel model,
         InvocationExpressionSyntax link,
         LinqCall call,
@@ -102,14 +113,21 @@ internal static class PlanBuilder
 
         if (call.Argument != ArgumentKind.Sequence)
         {
-            return (call.Method.Parameters[0].Type, null);
+            return (call.Method.Parameters[0].Type, null, OperandShape.Open);
         }
 
         var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
         return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
-            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : (call.Method.Parameters[0].Type, RootKind.Collection);
+            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind, OperandShape.Open)
+            : (call.Method.Parameters[0].Type, RootKind.Collection, ShapeOf(type));
     }
+
+    private static OperandShape ShapeOf(ITypeSymbol? operand) => operand switch
+    {
+        { SpecialType: SpecialType.System_String } => OperandShape.Text,
+        { TypeKind: TypeKind.Class or TypeKind.Struct or TypeKind.Array } => OperandShape.Closed,
+        _ => OperandShape.Open,
+    };
 
     private static PlanAttempt Planned(
         SemanticModel model,
@@ -147,7 +165,7 @@ internal static class PlanBuilder
 
         return new ChainPlan(
             root.Kind,
-            TypeFormat.Text(root.Element),
+            TypeFormat.Text(types[0]),
             new EquatableArray<Stage>(stages),
             terminal,
             new EquatableArray<TypeParameter>(parameters.Value),

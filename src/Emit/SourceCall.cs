@@ -14,6 +14,11 @@ public sealed record SourceCall(string Method, Location Location, string Cell, b
         for (var index = 0; index < links.Count; index++)
         {
             var op = links[index];
+            if (op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat)
+            {
+                return index;
+            }
+
             if (OperatorTraits.Filters(op) || OperatorTraits.Indexed(op))
             {
                 return null;

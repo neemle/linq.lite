@@ -324,8 +324,6 @@ public sealed class WrapperUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
-
     [Theory]
     [InlineData(Values)]
     [InlineData(Subclass)]
@@ -375,14 +373,14 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
+    public void EveryTerminalAnswersAndNoLinkStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var fold = UnitTable.Fold(root, [wrapper], terminal);
 
-            Assert.Equal(Answered.Contains(terminal), fold.Accepted);
-            Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
+            Assert.True(fold.Accepted);
+            Assert.Equal(-1, fold.FailingLink);
         }
 
         foreach (var other in Enum.GetValues<OperatorKind>())

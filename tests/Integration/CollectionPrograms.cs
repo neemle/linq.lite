@@ -10,6 +10,9 @@ internal static class CollectionPrograms
 
     private const string Links = "WSXYKTZ";
 
+    // Append, Prepend, a Concat of an array and a Concat of a sequence: each only over the bare root.
+    private const string Wrappers = "APCD";
+
     // A bare collection has these of its own; a type argument makes the call System.Linq's.
     private static readonly TerminalKind[] Instance = [TerminalKind.Contains, TerminalKind.ToArray];
 
@@ -55,6 +58,19 @@ internal static class CollectionPrograms
             public static string Show<T>(List<T> value) => "[" + string.Join(",", value) + "]#" + value.Capacity;
 
             public static string Show(object? value) => value?.ToString() ?? "null";
+
+            public static IEnumerable<T> Sequence<T>(params T[] values)
+            {
+                Write("other<", 0);
+                try
+                {
+                    foreach (var value in values) yield return value;
+                }
+                finally
+                {
+                    Write(">other", 0);
+                }
+            }
 
             public static T Write<T>(string text, T value)
             {
@@ -121,6 +137,7 @@ internal static class CollectionPrograms
     [
         .. Enumerable.Range(0, 4).SelectMany(length => Sequences(Links, length)),
         .. Enumerable.Range(4, 2).SelectMany(length => Sequences("WS", length)),
+        .. Sequences(Wrappers, 1),
     ];
 
     private static IEnumerable<string> Sequences(string links, int length) => Enumerable.Range(0, length)
@@ -172,6 +189,10 @@ internal static class CollectionPrograms
                 'Y' => ".Select((x, i) => H.S(" + link + ", x))",
                 'K' => ".Skip(1)",
                 'T' => ".Take(2)",
+                'A' => ".Append(" + root.Probe + ")",
+                'P' => ".Prepend(" + root.Probe + ")",
+                'C' => ".Concat(new " + root.Element + "[] { " + root.Probe + " })",
+                'D' => ".Concat(H.Sequence(" + root.Probe + ", " + root.Probe + "))",
                 _ => ".Skip(0)",
             });
         }
@@ -189,6 +210,12 @@ internal static class CollectionPrograms
         }
 
         if (TerminalForms.OverInt(kind) && root.Element != "int" && !Mapped(chain))
+        {
+            return false;
+        }
+
+        // Such an operand searches itself before Any and Last are answered: that chain stays System.Linq's.
+        if (chain == "D" && kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault)
         {
             return false;
         }
@@ -221,6 +248,9 @@ internal static class CollectionPrograms
         'X' => OperatorKind.WhereIndexed,
         'Y' => OperatorKind.SelectIndexed,
         'T' => OperatorKind.Take,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        'C' or 'D' => OperatorKind.Concat,
         _ => OperatorKind.Skip,
     })];
 

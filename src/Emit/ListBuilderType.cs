@@ -16,9 +16,10 @@ internal static class ListBuilderType
         { TerminalKind.ToArray, ListBuilderMembers.ToArray },
     };
 
-    public static bool Uses(ChainShape shape) =>
-        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape)
-        && shape.Emission != TerminalEmission.GrownToList;
+    public static bool Uses(ChainShape shape) => shape.Segmented
+        ? Wrapping.Buffers(shape)
+        : Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape)
+            && shape.Emission != TerminalEmission.GrownToList;
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
@@ -30,7 +31,8 @@ internal static class ListBuilderType
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
         container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
         container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
-        yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
+        Func<Members, CsType, Members> finish = Finishes[shape.Plan.Terminal.Kind];
+        yield return Builder(container, finish, shape.Segmented).End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> InlineStruct(
@@ -45,7 +47,8 @@ internal static class ListBuilderType
 
     private static TypeBuilder<FileBuilder> Builder(
         TypeBuilder<FileBuilder> container,
-        Func<Members, CsType, Members> finish)
+        Func<Members, CsType, Members> finish,
+        bool parted)
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
@@ -61,7 +64,8 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
         type = finish(type, item);
-        type = ListBuilderMembers.CopyTo(type, item);
+        type = ListBuilderMembers.CopyTo(type, item, parted);
+        type = parted ? ListBuilderMembers.Size(type) : type;
         return ListBuilderMembers.Dispose(type, item).End();
     }
 }

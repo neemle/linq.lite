@@ -31,6 +31,7 @@ internal static class ShapeKey
             Line(key, stage.Operator.ToString());
             Line(key, Canonical(stage.ArgumentType));
             Line(key, Canonical(stage.ResultElementType));
+            Line(key, stage.OperandShape.ToString());
         }
 
         Line(key, plan.Terminal.Kind.ToString());

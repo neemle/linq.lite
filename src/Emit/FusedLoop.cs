@@ -60,6 +60,11 @@ internal static class FusedLoop
         List<CsStatement> body,
         CsStatement? ending = null)
     {
+        if (shape.Segmented)
+        {
+            return WrappedWalk.Over(shape, body);
+        }
+
         var left = SkipTakeLoop.Left(shape);
         return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
             shape.WalksWindow ? WindowLoop.Over(shape, left, body)

@@ -69,17 +69,31 @@ internal sealed class ChainShape
     {
         get
         {
-            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || CountedTerminal.Answered(Plan))
+            if (WrapsAList)
+            {
+                return Relisting(Plan with { Root = RootKind.Listed, Collection = CollectionRoot.DerivedList });
+            }
+
+            if (Plan is not { Root: RootKind.Collection, Collection.IsExact: false } || Wraps
+                || CountedTerminal.Answered(Plan))
             {
                 return null;
             }
 
-            var copy = (ChainShape)MemberwiseClone();
-            copy.Plan = Plan with { Root = RootKind.Listed };
-            copy.Groups = PartitionGroup.Of(copy.Plan);
-            copy.State = copy.Folded(Plan.Stages.Select(stage => stage.Operator));
+            var copy = Relisting(Plan with { Root = RootKind.Listed });
             return copy.State!.Walk(Plan.Terminal.Kind) == WalkForm.Enumerator ? null : copy;
         }
+    }
+
+    public bool WrapsAList => Plan.Root == RootKind.List && Wraps && !Segmented;
+
+    private ChainShape Relisting(ChainPlan plan)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.Plan = plan;
+        copy.Groups = PartitionGroup.Of(plan);
+        copy.State = copy.Folded(plan.Stages.Select(stage => stage.Operator));
+        return copy;
     }
 
     public bool WalksCollection =>
@@ -97,8 +111,10 @@ internal sealed class ChainShape
 
     public bool Wraps => Plan.Stages.Any(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
 
-    public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
-        || (Wraps && Plan.Root == RootKind.List);
+    public bool Segmented => Wraps && Emission is not (TerminalEmission.WrappedCount
+        or TerminalEmission.WrappedSum or TerminalEmission.WrappedToList);
+
+    public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence);
 
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));

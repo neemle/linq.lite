@@ -75,6 +75,7 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
         { TerminalEmission.WrappedToList, WrappedTerminal.ToList },
+        { TerminalEmission.WrappedCall, Wrapping.Called },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -124,7 +125,7 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
-        if (shape.LeavesIndexedLists)
+        if (shape.LeavesIndexedLists || shape.LeavesAtTheLink)
         {
             var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
             return [.. carried, .. Statements(shape, link, slot)];

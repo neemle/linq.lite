@@ -18,6 +18,21 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Matched = [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
     private static readonly WalkForm[] Grown = [WalkForm.Array, WalkForm.Enumerator];
 
+    private static readonly HashSet<TerminalKind> Asked =
+    [
+        TerminalKind.Count,
+        TerminalKind.ToList,
+        TerminalKind.Any,
+        TerminalKind.First,
+        TerminalKind.FirstOrDefault,
+        TerminalKind.Last,
+        TerminalKind.LastOrDefault,
+        TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+        TerminalKind.Contains,
+        TerminalKind.ToArray,
+    ];
+
     private static readonly Dictionary<TerminalEmission, WalkForm[]> Supported = new()
     {
         { TerminalEmission.FusedCount, Looped },
@@ -89,6 +104,7 @@ internal static class EmissionWalks
         { TerminalEmission.ListedElementAt, Endpoint },
         { TerminalEmission.ListedLastMatch, Endpoint },
         { TerminalEmission.ListedLastOrDefaultMatch, Endpoint },
+        { TerminalEmission.WrappedCall, Grown },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>
@@ -96,10 +112,16 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // Count, Sum and ToList over a bare root with more behind or before it.
+    // A wrapper over the bare root: over a T[] or List<T> Count, Sum and ToList read lengths and spans.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
         var array = state.Source!.Kind == UnitKind.ArrayRoot;
+        var read = array || state.Source.Kind == UnitKind.ListRoot ? Read(terminal, array) : null;
+        return read ?? Called(terminal, array ? WalkForm.Array : WalkForm.Enumerator);
+    }
+
+    private static UnitAnswer? Read(TerminalKind terminal, bool array)
+    {
         var walk = array ? WalkForm.Array : WalkForm.Span;
         return terminal switch
         {
@@ -109,4 +131,8 @@ internal static class EmissionWalks
             _ => null,
         };
     }
+
+    private static UnitAnswer? Called(TerminalKind terminal, WalkForm walk) => Asked.Contains(terminal)
+        ? Cell(TerminalEmission.WrappedCall, walk)
+        : UnitRows.Enumerated.TryGetValue(terminal, out var emission) ? Cell(emission, walk) : null;
 }

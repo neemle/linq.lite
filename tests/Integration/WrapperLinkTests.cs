@@ -69,7 +69,7 @@ public sealed class WrapperLinkTests
         { "b.Length > 0 ? b : null!", "int[]", RootKind.Array },
     };
 
-    public static TheoryData<string> RefusedOperands => new(["words.Concat(holes)", "words.Concat(objects)"]);
+    public static TheoryData<string> RefusedOperands => new(["words.Concat(objects)"]);
 
     public static TheoryData<string> OtherOperands => new(
     [
@@ -159,7 +159,10 @@ public sealed class WrapperLinkTests
             "global::System.Collections.Generic.IEnumerable<int>",
             "int",
             Nowhere,
-            RootKind.Collection);
+            RootKind.Collection,
+            chain.Contains(" new ", StringComparison.Ordinal) || chain.Contains("(new ", StringComparison.Ordinal)
+                ? OperandShape.Closed
+                : OperandShape.Open);
         Assert.Equal(expected, Assert.Single(stages));
     }
 
@@ -214,7 +217,6 @@ public sealed class WrapperLinkTests
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Append")]
     [InlineData("holes.Where(x => x != null).Append(null).Count()", "Where.Append.Count", "Append")]
     [InlineData("a.Select(x => new { x }).Append(null!).Count()", "Select.Append.Count", "Append")]
-    [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Contains")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);
 

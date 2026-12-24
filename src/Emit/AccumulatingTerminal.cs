@@ -10,7 +10,8 @@ internal static class AccumulatingTerminal
     {
         var accumulator = Cs.Id(shape.Accumulator);
         yield return Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), shape.Accumulator, Cs.Literal(0));
-        foreach (var segment in Segment.Of(shape.Plan))
+        IReadOnlyList<Segment> segments = shape.Segmented ? [new Segment(null)] : Segment.Of(shape.Plan);
+        foreach (var segment in segments)
         {
             var part = segment.Link is not { } link ? Walked(shape)
                 : shape.IsSequence(link) ? Operand(shape, link)

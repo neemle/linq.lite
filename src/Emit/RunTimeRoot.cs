@@ -29,6 +29,17 @@ internal static class RunTimeRoot
             CsOperator.NotEqual,
             origin.Member("GetType").Call(),
             NodeFactory.TypeOf(shape.Root));
+        if (shape.WrapsAList)
+        {
+            return
+            [
+                Cs.If(
+                    derived,
+                    Cs.Body([DeadSkip.Source(relisted, origin), .. answered(relisted)]),
+                    Cs.Block([DeadSkip.Source(shape, origin), .. answered(shape)])),
+            ];
+        }
+
         var listed = NodeFactory.Is(origin, Cs.DeclarationPattern(relisted.Root, Listed));
         var asked = shape.Plan.Collection!.Walk == CollectionWalk.Interface
             ? listed

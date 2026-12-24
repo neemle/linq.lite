@@ -88,7 +88,14 @@ internal static class PlanSupport
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) =>
-        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan);
+        state.Answer(plan.Terminal.Kind) is { } emission && EmissionRequirements.Met(emission, plan)
+        && !SearchesAnIterator(state, plan);
+
+    // Last and Any search the operand before the answer is known, and an operand that is an iterator searches itself.
+    private static bool SearchesAnIterator(UnitState state, ChainPlan plan) =>
+        state.Kind == UnitKind.Concat2
+        && plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault
+        && !Wrapping.OperandSearchable(plan);
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));

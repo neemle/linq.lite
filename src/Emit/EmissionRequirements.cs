@@ -103,6 +103,7 @@ public static class EmissionRequirements
         { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
         { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
+        { TerminalEmission.WrappedCall, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

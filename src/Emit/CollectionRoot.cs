@@ -14,6 +14,14 @@ public sealed record CollectionRoot(
 {
     public const string ElementMark = "{0}";
 
+    public static CollectionRoot DerivedList { get; } = new(
+        "global::System.Collections.Generic.List<" + ElementMark + ">",
+        string.Empty,
+        CollectionWalk.Interface,
+        "Count",
+        true,
+        true);
+
     public bool NamesElement => Owner.Contains(ElementMark, StringComparison.Ordinal);
 
     public bool IsUnderstood(string element) => TypeText.IsUnderstood(OwnerText(element));

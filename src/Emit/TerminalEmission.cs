@@ -71,4 +71,5 @@ public enum TerminalEmission
     ListedElementAt,
     ListedLastMatch,
     ListedLastOrDefaultMatch,
+    WrappedCall,
 }

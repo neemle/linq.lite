@@ -5,25 +5,16 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// System.Linq reads a List<T> subclass or an empty array operand of Concat otherwise: such a chain leaves here.
+// System.Linq reads a List<T> subclass or an empty array operand of Concat otherwise: such a Concat leaves here.
 internal static class ForeignList
 {
     private const string Enumerable = "global::System.Linq.Enumerable";
-
-    private const string Collection = "global::System.Collections.Generic.ICollection";
-
-    private const int CheckedCountMajor = 11;
 
     public static CsStatement Link(ChainShape shape, int stage, string argument)
     {
         var source = Cs.Id(shape.SourceName(stage));
         var other = Cs.Id(argument);
         var tests = new List<CsExpression>();
-        if (shape.Plan.Root == RootKind.List)
-        {
-            tests.Add(Foreign(source, shape.Root));
-        }
-
         if (shape.Plan.Stages[stage].OperandRoot == RootKind.List)
         {
             tests.Add(Foreign(other, shape.Delegate(stage)));
@@ -34,10 +25,8 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
-        var passed = shape.IsSequence(stage)
-            ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
-            : new CsExpression[] { source, other };
-        var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
+        var handed = Linq(shape.Plan.Stages[stage].Operator.ToString())
+            .Call(NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other));
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
     }
@@ -78,19 +67,10 @@ internal static class ForeignList
 
     public static CsExpression Terminal(ChainShape shape, CsExpression source)
     {
-        var held = NodeFactory.NullForgiving(source);
-        if (!Counts(shape))
-        {
-            return Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held);
-        }
-
-        var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
-        var count = NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count");
-        return WrappedTerminal.OneMore(count, shape.Plan.Terminal.LinqMajor >= CheckedCountMajor);
+        var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
+        return Linq(TerminalForms.Method(shape.Plan.Terminal.Kind))
+            .Call([NodeFactory.NullForgiving(source), .. arguments]);
     }
-
-    private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
-        && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);
 
     public static CsExpression Linq(string method) =>
         NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);

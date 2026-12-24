@@ -343,8 +343,6 @@ public sealed class ConcatUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
-
     [Theory]
     [InlineData(Values)]
     [InlineData(Subclass)]
@@ -391,14 +389,14 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root)
+    public void EveryTerminalAnswersAndNoLinkStandsBeforeOrAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var fold = UnitTable.Fold(root, [OperatorKind.Concat], terminal);
 
-            Assert.Equal(Answered.Contains(terminal), fold.Accepted);
-            Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
+            Assert.True(fold.Accepted);
+            Assert.Equal(-1, fold.FailingLink);
         }
 
         foreach (var other in Enum.GetValues<OperatorKind>())
@@ -417,8 +415,8 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array, RootKind.Array, 0)]
     [InlineData(RootKind.Array, RootKind.List, 1)]
-    [InlineData(RootKind.List, RootKind.Array, 1)]
-    [InlineData(RootKind.List, RootKind.List, 2)]
+    [InlineData(RootKind.List, RootKind.Array, 0)]
+    [InlineData(RootKind.List, RootKind.List, 1)]
     public void TheLinkNamesFirstAndSecondAndTestsOnlyAListOperand(RootKind root, RootKind operand, int tests)
     {
         var methods = Methods(Plan(root, operand, TerminalKind.Count, "int"));
