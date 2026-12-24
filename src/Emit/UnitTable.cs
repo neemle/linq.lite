@@ -194,7 +194,15 @@ public static class UnitTable
     {
         var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
             or OperatorKind.DefaultIfEmptyValue or OperatorKind.Reverse);
-        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : null;
+        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : Flushed(links);
+    }
+
+    // Zip disposes its cursors before Chunk gives its last, short chunk; the walk would dispose them after it.
+    private static int? Flushed(List<OperatorKind> links)
+    {
+        var chunk = links.LastIndexOf(OperatorKind.Chunk);
+        var zip = links.IndexOf(OperatorKind.Zip);
+        return zip >= 0 && chunk > zip ? chunk : null;
     }
 
     private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)

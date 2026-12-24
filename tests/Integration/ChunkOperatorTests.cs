@@ -39,6 +39,23 @@ public sealed class ChunkOperatorTests
             LaterOperatorPrograms.Wrap(chains, Locals), "Chunk");
     }
 
+    [Theory]
+    [InlineData("a.Zip(a).Chunk(2).Count()")]
+    [InlineData("a.Chunk(2).Skip(1).Count()")]
+    [InlineData("a.Chunk(2).Append(a).Count()")]
+    public void AShapeTheWalkCannotKeepStaysSystemLinqs(string chain)
+    {
+        var source = $$"""
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            Console.WriteLine({{chain}});
+            """;
+
+        Parity.Untouched(source);
+    }
+
     [Fact]
     public void TheLinkFailsAndSeesWritesWhereSystemLinqDoes()
     {
