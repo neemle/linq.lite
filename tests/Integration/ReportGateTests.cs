@@ -19,16 +19,16 @@ public sealed class ReportGateTests
             + string.Concat(Enumerable.Repeat(".Where(x => x > 0)", ChainLimit.CallsBeforeTheLast + 1))
             + ".Count());\n";
 
+    // A step that reaches no output is not tracked, so this shows the warning and not the absence of queries.
     [Theory]
     [InlineData("true", "false", 1)]
     [InlineData("false", "false", 0)]
     [InlineData("true", "true", 0)]
-    public void OnlyAnActiveGeneratorReadsALongChain(string enabled, string embedded, int read)
+    public void OnlyAnActiveGeneratorWarnsAboutALongChain(string enabled, string embedded, int warnings)
     {
         var run = Harness.TrackReport([LongChain], Properties(enabled, embedded), Off)[0];
 
-        Assert.Equal(read, Values(run, ReportTrackingNames.LongChains).Count());
-        Assert.Equal(read, run.Diagnostics.Count(d => d.Id == ReportDescriptors.ChainTooLongId));
+        Assert.Equal(warnings, run.Diagnostics.Count(d => d.Id == ReportDescriptors.ChainTooLongId));
         Assert.Null(run.Exception);
     }
 
@@ -38,8 +38,10 @@ public sealed class ReportGateTests
         var run = Harness.TrackReport([LongChain], Properties("true", "false"), Off, Off)[1];
 
         Assert.Single(run.Diagnostics, d => d.Id == ReportDescriptors.ChainTooLongId);
-        Assert.All(run.TrackedOutputSteps.SelectMany(steps => steps.Value).SelectMany(step => step.Outputs),
-            output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
+        Assert.Single(Values(run, ReportTrackingNames.LongChains));
+        var outputs = run.TrackedOutputSteps.SelectMany(steps => steps.Value).SelectMany(step => step.Outputs).ToList();
+        Assert.NotEmpty(outputs);
+        Assert.All(outputs, output => Assert.Equal(IncrementalStepRunReason.Cached, output.Reason));
     }
 
     [Theory]

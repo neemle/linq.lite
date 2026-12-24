@@ -67,8 +67,8 @@ public sealed class ChainLimitTests
         var warning = Assert.Single(run.Report, d => d.Id == ReportDescriptors.ChainTooLongId);
         Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Warning, warning.Severity);
         Assert.Equal(
-            "This chain makes " + (ChainLimit.CallsBeforeTheLast + 1) + " calls before its last call, over the limit of "
-                + ChainLimit.CallsBeforeTheLast + ", so it stays on System.Linq",
+            "This chain makes " + (ChainLimit.CallsBeforeTheLast + 1) + " calls before its last call, over the limit "
+                + "of " + ChainLimit.CallsBeforeTheLast + ", so it stays on System.Linq",
             warning.GetMessage(CultureInfo.InvariantCulture));
     }
 

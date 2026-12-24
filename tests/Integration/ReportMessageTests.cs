@@ -62,7 +62,8 @@ public sealed class ReportMessageTests
         },
         {
             "ChainTooLong",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit)) + ".Count());",
+            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
+                + ".Count());",
             "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Where.", OverTheLimit)) + "Count"
         },
     };
