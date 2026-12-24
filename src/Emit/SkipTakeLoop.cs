@@ -13,14 +13,15 @@ internal static class SkipTakeLoop
     private const string Position = "position";
 
     public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => shape.SkipTakeGroups
-        .Where(group => group.Position == stage)
+        .Where(group => SkippedWrapper.CountedFrom(shape, group) == stage)
         .SelectMany(group => Counting(shape, group));
 
     public static IEnumerable<CsStatement> Counters(ChainShape shape) =>
         shape.SkipTakeGroups.SelectMany(group => Declared(shape, group));
 
-    public static CsExpression? Left(ChainShape shape) => shape.SkipTakeGroups
-        .Where(group => Holds(shape, group, OperatorKind.Take))
+    // Whether every Take an element entering behind this link still passes has elements left.
+    public static CsExpression? Left(ChainShape shape, int entry = -1) => shape.SkipTakeGroups
+        .Where(group => Holds(shape, group, OperatorKind.Take) && SkippedWrapper.CountedFrom(shape, group) > entry)
         .Select(group => (CsExpression)Cs.Binary(
             CsOperator.NotEqual, Cs.Id(group.Named(Remaining)), Cs.Literal(0)))
         .Aggregate((CsExpression?)null, (all, one) =>

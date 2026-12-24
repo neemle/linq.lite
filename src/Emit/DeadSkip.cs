@@ -54,7 +54,7 @@ internal static class DeadSkip
             return [Chosen(shape, tree, dropped, answered)];
         }
 
-        var leaf = dropped.Count == 0 ? shape : shape.Without(dropped);
+        var leaf = dropped.Count == 0 ? shape : SkippedWrapper.Trimmed(shape.Without(dropped));
         return leaf.KeepsRoot ? [.. answered(leaf)] : [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
     }
 

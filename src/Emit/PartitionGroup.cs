@@ -23,6 +23,6 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
             .Select((links, number) => new PartitionGroup(number, [.. links], number == 0 && links.Key == 0)),
     ];
 
-    private static bool Separates(Stage stage) =>
-        OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator);
+    private static bool Separates(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
+        || OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator);
 }

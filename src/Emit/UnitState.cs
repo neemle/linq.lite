@@ -42,6 +42,9 @@ public sealed class UnitState
 
     public UnitState? SkipTake => Kind is UnitKind.IEnumerableSkipTake ? this : Source?.SkipTake;
 
+    // A skip-take over Append, Prepend or Concat, which the reference asks the wrapper through.
+    public bool SkipsAWrapper => SkipTake is { Source.HasWrapper: true };
+
     public string Name => Head
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
 
@@ -58,10 +61,10 @@ public sealed class UnitState
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
-    private bool Wrappable => Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
+    private bool Wrappable => Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false && !SkipsAWrapper
         && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
 
-    private bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
+    internal bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
         is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
         or UnitKind.ArrayIEnumerableSelect or UnitKind.ListIEnumerableSelect;
 
@@ -85,7 +88,7 @@ public sealed class UnitState
         _ => null,
     };
 
-    private UnitEdge? FromTheStart() => !BehindAnIndex
+    private UnitEdge? FromTheStart() => !BehindAnIndex && !HasWrapper
         && _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)

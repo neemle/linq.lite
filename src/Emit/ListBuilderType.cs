@@ -45,8 +45,13 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.Wraps && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
-        yield return Builder(container, (behind ? WithRoom : Finishes)[kind]).End().Build().Types[0];
+        // Over a wrapper the Skips of nothing leave a chain that may hold more behind the buffer, or may not.
+        var finish = shape.SkipsAWrapper ? Both(kind) : (behind ? WithRoom : Finishes)[kind];
+        yield return Builder(container, finish).End().Build().Types[0];
     }
+
+    private static Func<Members, CsType, Members> Both(TerminalKind kind) =>
+        (type, item) => WithRoom[kind](Finishes[kind](type, item), item);
 
     private static TypeBuilder<FileBuilder> InlineStruct(
         TypeBuilder<FileBuilder> container,

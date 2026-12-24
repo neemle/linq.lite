@@ -34,7 +34,8 @@ internal static class SkipTakeTerminal
         ChainShape shape,
         TerminalExit exit,
         Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
-        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape, exit) : looped(shape, exit);
+        shape.SkipsAWrapper ? SkippedWrapper.Statements(shape, exit, looped)
+        : Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape, exit) : looped(shape, exit);
 
     public static bool Nests(ChainShape shape) => OverSequence(shape)
         && shape.Emission != TerminalEmission.SkipTakeCount

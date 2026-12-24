@@ -66,7 +66,9 @@ internal static class FusedLoop
     public static IEnumerable<CsStatement> Sourced(ChainShape shape, List<CsStatement> body)
     {
         var left = SkipTakeLoop.Left(shape);
-        return RangeBounds.AtThePull(shape).Concat(Counted(shape)).Concat(
+        // A walk over the parts of a wrapper declares the counters itself, ahead of its first part.
+        var counted = shape.SkipsAWrapper ? [] : Counted(shape);
+        return RangeBounds.AtThePull(shape).Concat(counted).Concat(
             shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body));

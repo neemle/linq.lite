@@ -12,7 +12,7 @@ internal sealed class ConcatRule : IUnitRule
         OperatorKind.Concat => new UnitEdge(UnitTable.ConcatNOver(state.Source!)),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
-        _ => null,
+        _ => SkipTakeRule.Over(state, op),
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => EmissionWalks.Wrapped(state, terminal);

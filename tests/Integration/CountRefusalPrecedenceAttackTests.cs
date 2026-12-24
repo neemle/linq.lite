@@ -25,7 +25,7 @@ public sealed class CountRefusalPrecedenceAttackTests
         Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
         Assert.Equal(operation + ".Where." + operation + ".Append.Skip.Select.Count", entry.Chain);
         Assert.Equal(
-            ("LinkOutsideUnitTable", "Skip"),
+            ("LinkOutsideUnitTable", "Select"),
             (entry.Reason, entry.Link));
     }
 }

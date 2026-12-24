@@ -12,7 +12,7 @@ internal sealed class AppendPrependRule : IUnitRule
         OperatorKind.Append or OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperNOver(state.Source!)),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
-        _ => null,
+        _ => SkipTakeRule.Over(state, op),
     };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => EmissionWalks.Wrapped(state, terminal);

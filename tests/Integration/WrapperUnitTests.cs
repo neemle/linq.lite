@@ -389,7 +389,7 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
+    public void EveryTerminalIsAnsweredAndNoIndexFormStandsAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -421,6 +421,5 @@ public sealed class WrapperUnitTests
         }
     }
 
-    private static readonly OperatorKind[] Unlinked =
-        [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
+    private static readonly OperatorKind[] Unlinked = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 }
