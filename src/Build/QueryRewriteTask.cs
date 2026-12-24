@@ -25,6 +25,9 @@ public sealed class QueryRewriteTask : ITask
     // The key of a fully signed assembly; empty when the compiler wrote no signature a change would break.
     public string KeyFile { get; set; } = string.Empty;
 
+    // Where a relative key file of a source attribute is looked for first, as the compiler does.
+    public string ProjectDirectory { get; set; } = string.Empty;
+
     public bool Strict { get; set; }
 
     public bool Execute()
@@ -33,10 +36,10 @@ public sealed class QueryRewriteTask : ITask
         {
             return Rewritten();
         }
-        catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException
-            or System.Security.Cryptography.CryptographicException)
+        // Whatever stops the step leaves the queries on System.Linq, which only the strict mode makes a failure.
+        catch (Exception e)
         {
-            Report("The queries of " + Assembly + " stay on System.Linq: " + e.Message);
+            Report("The queries of " + Assembly + " stay on System.Linq: " + e.GetType().Name + ": " + e.Message);
             return !Strict;
         }
     }
@@ -70,7 +73,10 @@ public sealed class QueryRewriteTask : ITask
     {
         if (StrongName.IsSigned(image))
         {
-            var key = KeyFile.Length > 0 && File.Exists(KeyFile) ? SnkKey.Read(File.ReadAllBytes(KeyFile)) : null;
+            var file = KeyFile.Length > 0
+                ? KeyFile
+                : KeyFileAttribute.Find(image, ProjectDirectory, Path.GetDirectoryName(Assembly) ?? string.Empty);
+            var key = File.Exists(file) ? SnkKey.Read(File.ReadAllBytes(file)) : null;
             if (key is not { } found)
             {
                 return false;

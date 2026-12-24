@@ -39,6 +39,41 @@ public sealed class QuerySignedConsumerTests(Candidate candidate)
         Assert.NotEqual(unpatched, patched);
     }
 
+    [Fact]
+    public void AConsumerSignedByASourceAttributeIsPatchedAndSignedAgain()
+    {
+        using var key = new RSACryptoServiceProvider(2048);
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict + "<NoWarn>$(NoWarn);CS1699</NoWarn>");
+        File.WriteAllBytes(Path.Join(consumer.Root, "app", "key.snk"), key.ExportCspBlob(true));
+        consumer.Write("app/Signing.cs", "[assembly: System.Reflection.AssemblyKeyFile(\"key.snk\")]");
+
+        consumer.Build(Consumer.App);
+        var patched = File.ReadAllBytes(Directory
+            .EnumerateFiles(consumer.Folder(Consumer.App, "bin"), "App.dll", SearchOption.AllDirectories).Single());
+
+        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+        Assert.True(Verifies(patched, key), "the signature of the patched image");
+    }
+
+    // The compiler of the SDK reads no .pfx, so the switch is read from the evaluation and nothing is built.
+    [Theory]
+    [InlineData("key.snk", "true")]
+    [InlineData("key.pfx", "false")]
+    [InlineData("key.P12", "false")]
+    public void TheSwitchIsOnOnlyForAKeyFileTheStepCanRead(string file, string expected)
+    {
+        using var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, "<SignAssembly>true</SignAssembly>"
+            + "<AssemblyOriginatorKeyFile>" + file + "</AssemblyOriginatorKeyFile>");
+        consumer.Write("app/" + file, "not read by an evaluation");
+        consumer.Dotnet("restore", Consumer.App);
+
+        var value = consumer.Dotnet("msbuild", Consumer.App, "-getProperty:LinqLiteQueryRewrite", "-nodeReuse:false");
+
+        Assert.Equal(expected, value.Trim());
+    }
+
     [Theory]
     [InlineData("<PublicSign>true</PublicSign>")]
     [InlineData("<DelaySign>true</DelaySign>")]
