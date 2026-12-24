@@ -225,7 +225,7 @@ public sealed partial class SlotStripeEmissionTests
         var statics = Statics(far);
         Assert.Equal(SlotStripes.Count, statics.Count);
         Assert.All(statics, field => Assert.StartsWith(SlotStripes.Handle, field.Name, StringComparison.Ordinal));
-        Assert.All(statics, field => Assert.Equal("global::System.IntPtr", field.Type));
+        Assert.All(statics, field => Assert.Equal(FrameworkNames.NativeInteger, field.Type));
         Assert.All(statics, field => Assert.False(field.Initialized, field.Name));
         var accessor = Assert.Single(far.Members.OfType<MethodDeclarationSyntax>());
         Assert.Contains("NoInlining", accessor.AttributeLists.ToString());

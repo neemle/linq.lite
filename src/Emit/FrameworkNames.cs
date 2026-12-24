@@ -7,6 +7,8 @@ namespace LinqLite.Emit;
 // The names a consumer must leave free for generated code to bind what it means.
 public static class FrameworkNames
 {
+    public const string NativeInteger = "nint";
+
     private const string Suffix = "Attribute";
 
     public static IReadOnlyList<string> All { get; } =
@@ -19,7 +21,7 @@ public static class FrameworkNames
         "System.Collections.IEnumerator",
         "System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute",
         "System.Environment", "System.Exception", "System.Func`2", "System.Func`3", "System.GC",
-        "System.Index", "System.IntPtr", "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math",
+        "System.Index", "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math",
         "System.MemoryExtensions",
         "System.NotSupportedException", "System.Range", "System.ReadOnlySpan`1",
         "System.Runtime.CompilerServices.ExtensionAttribute", "System.Runtime.CompilerServices.InlineArrayAttribute",
@@ -45,7 +47,7 @@ public static class FrameworkNames
     public static IReadOnlyList<string> Unqualified { get; } =
     [
         "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",
-        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var",
+        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var", NativeInteger,
     ];
 
     public static IReadOnlyList<string> Rivals { get; } =

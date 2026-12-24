@@ -117,7 +117,7 @@ internal static class FarStripes
         ];
     }
 
-    private static CsType Address() => Cs.Type("global::System.IntPtr");
+    private static CsType Address() => Cs.Type(FrameworkNames.NativeInteger);
 
     private static CsType CellOf() => Cs.Generic(Cell, Cs.TypeParameter(Carried));
 

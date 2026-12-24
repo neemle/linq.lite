@@ -73,7 +73,8 @@ public sealed class FrameworkNameTests
         };
 
     private static bool Unlisted(SimpleNameSyntax name, INamedTypeSymbol type) =>
-        !Own(type) && Unqualified(name) && !name.IsVar && !FrameworkNames.Unqualified.Contains(type.MetadataName);
+        !Own(type) && Unqualified(name) && !name.IsVar && !name.IsNint
+        && !FrameworkNames.Unqualified.Contains(type.MetadataName);
 
     private static bool Own(ISymbol symbol) => symbol.Locations.Any(location => location.IsInSource);
 
