@@ -168,9 +168,10 @@ internal static class ListBuilderMembers
             Cs.Binary(CsOperator.LessThan, index, Cs.Binary(CsOperator.Subtract, count, Cs.Literal(1))),
             segment.Member("Length"),
             ListBuilderNames.This(ListBuilderNames.Used));
+        var clear = ListBuilderNames.System("Array").Member("Clear").Call(segment, Cs.Literal(0), cleared);
         var body = Cs.Body(
             Cs.Var(Segment, NodeFactory.Index(Cs.Id(Segments), index)),
-            Cs.Statement(ListBuilderNames.System("Array").Member("Clear").Call(segment, Cs.Literal(0), cleared)),
+            Cs.If(ListBuilderNames.HoldsReferences(), Cs.Body(Cs.Statement(clear))),
             Cs.Statement(ListBuilderNames.Pool.Member("Return").Call(segment, Cs.Literal(false))));
         var loop = Cs.For(
             Cs.ForVar(Index, Cs.Literal(0)),
