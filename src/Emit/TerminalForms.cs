@@ -94,6 +94,14 @@ public static class TerminalForms
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
+    // ElementAt and ElementAtOrDefault over a System.Index: the same terminals, the position read from the value.
+    public static bool CountsFromEnd(Terminal terminal) =>
+        Argument(terminal.Kind) == Index
+        && terminal.Arguments.Length == 1
+        && IsIndexValue(terminal.Arguments[0].TypeText);
+
+    public static bool IsIndexValue(string type) => type is "global::System.Index" or "System.Index";
+
     // An OrDefault overload that takes the default value: the same terminal with one argument more, the last one.
     public static TerminalArgument? Fallback(Terminal terminal) =>
         TakesFallback(terminal.Kind) && terminal.Arguments.Length > Declared(terminal.Kind)

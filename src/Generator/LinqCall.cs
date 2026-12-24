@@ -166,6 +166,8 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     {
         ITypeParameterSymbol => TerminalArgumentForm.Value,
         { SpecialType: SpecialType.System_Int32 } => TerminalArgumentForm.Index,
+        INamedTypeSymbol { Name: "Index", TypeArguments.Length: 0 } type when IsSystem(type) =>
+            TerminalArgumentForm.Index,
         _ when IsPredicate(declared) => TerminalArgumentForm.Predicate,
         _ => null,
     };

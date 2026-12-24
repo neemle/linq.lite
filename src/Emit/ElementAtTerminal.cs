@@ -13,7 +13,10 @@ internal static class ElementAtTerminal
             ? Indexed(shape, exit)
             : Counted(shape, exit);
 
-    public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
+    // The int the bodies read: the argument, or what a System.Index argument comes to.
+    public static string IndexName(ChainShape shape) => TerminalForms.CountsFromEnd(shape.Plan.Terminal)
+        ? IndexValueTerminal.Wanted
+        : shape.Plan.Terminal.Arguments[0].Name;
 
     private static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {

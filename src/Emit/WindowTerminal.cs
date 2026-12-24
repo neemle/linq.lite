@@ -123,7 +123,7 @@ internal static class WindowTerminal
 
     private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
     {
-        var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var read = shape.IsSelectWindow ? Stepped(shape, index, exit) : Listed(shape, index, exit);
         foreach (var statement in read.Concat(exit.Missing))
         {

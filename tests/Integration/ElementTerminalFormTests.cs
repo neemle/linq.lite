@@ -178,7 +178,7 @@ public sealed class ElementTerminalFormTests
     }
 
     [Fact]
-    public void TheOverloadsOfTheComparerAndTheIndexTypeStayClassicAndAreReportedRefused()
+    public void TheOverloadOfTheComparerStaysClassicAndIsReportedRefused()
     {
         const string source = """
             using System;
@@ -187,19 +187,15 @@ public sealed class ElementTerminalFormTests
 
             var array = new[] { 1, 2, 3 };
             Console.WriteLine(array.Where(x => x > 0).Contains(2, EqualityComparer<int>.Default));
-            Console.WriteLine(array.Select(x => x).ElementAt(^1));
-            Console.WriteLine(array.Select(x => x).ElementAtOrDefault(^5));
             """;
 
         var result = Parity.Untouched(source);
         var report = ReportReader.Chains(Harness.Report(source).Report);
 
         Assert.Null(result.Failure);
-        Assert.Equal(3, report.Length);
-        Assert.All(report, entry => Assert.Equal(LinqLite.Generator.ReportDescriptors.RefusedId, entry.Id));
-        Assert.All(report, entry => Assert.Equal("LinkOutsideUnitTable", entry.Reason));
-        Assert.Equal(
-            ["Contains", "ElementAt", "ElementAtOrDefault"],
-            report.Select(entry => entry.Link).ToArray());
+        var entry = Assert.Single(report);
+        Assert.Equal(LinqLite.Generator.ReportDescriptors.RefusedId, entry.Id);
+        Assert.Equal("LinkOutsideUnitTable", entry.Reason);
+        Assert.Equal("Contains", entry.Link);
     }
 }

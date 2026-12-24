@@ -323,6 +323,11 @@ internal static class TerminalBuilder
         group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
 
     public static IEnumerable<CsStatement> Answer(ChainShape shape, TerminalExit exit) =>
+        TerminalForms.CountsFromEnd(shape.Plan.Terminal)
+            ? IndexValueTerminal.Statements(shape, exit, Positioned)
+            : Positioned(shape, exit);
+
+    private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);

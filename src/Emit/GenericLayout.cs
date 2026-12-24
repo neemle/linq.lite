@@ -111,8 +111,8 @@ internal static class GenericLayout
         Terminal terminal,
         string last,
         string accumulated,
-        string selected) => EquatableArray.From(terminal.Arguments
-            .Zip(
+        string selected) => TerminalForms.CountsFromEnd(terminal) ? terminal.Arguments : EquatableArray.From(terminal
+            .Arguments.Zip(
                 FormSignatures.Of(TerminalForms.Argument(terminal.Kind)).Arguments,
                 (argument, row) => argument with { TypeText = row.Type(last, accumulated, selected) })
             .Concat(TerminalForms.Fallback(terminal) is { } given ? [given with { TypeText = last }] : []));

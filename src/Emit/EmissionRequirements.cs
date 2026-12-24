@@ -187,7 +187,8 @@ public static class EmissionRequirements
         result == LastElement(plan) || result == LastElement(plan) + "?";
 
     private static bool IsIndex(EquatableArray<TerminalArgument> arguments) =>
-        arguments.Length == 1 && IsInt(arguments[0].TypeText);
+        arguments.Length == 1
+        && (IsInt(arguments[0].TypeText) || TerminalForms.IsIndexValue(arguments[0].TypeText));
 
     private static bool IsValue(EquatableArray<TerminalArgument> arguments, string last) =>
         arguments.Length == 1 && TypeText.RunTimeType(arguments[0].TypeText) == TypeText.RunTimeType(last);

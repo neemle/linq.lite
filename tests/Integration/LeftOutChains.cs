@@ -78,8 +78,6 @@ internal static class LeftOutChains
     private static readonly (string Name, string Method, string Call)[] Overloads =
     [
         ("Contains with a comparer", "Contains", "Contains(3, EqualityComparer<int>.Default)"),
-        ("ElementAt from the end", "ElementAt", "ElementAt(^1)"),
-        ("ElementAtOrDefault from the end", "ElementAtOrDefault", "ElementAtOrDefault(^1)"),
         ("Max over another number type", "Max", "Select(x => (long)x).Max()"),
         ("Max over a type that is no number", "Max", "Select(x => x.ToString()).Max()"),
         ("Max with a selector", "Max", "Max(" + F + ")"),
