@@ -23,9 +23,10 @@ internal sealed record SteppedCursor(
 
     private static readonly SteppedCursor OverCollection = new(Held, Disposed, Walked);
 
-    public static SteppedCursor Of(ChainShape shape) => shape.WalksCollection
-        ? OverCollection
-        : Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)];
+    public static SteppedCursor Of(ChainShape shape) =>
+        !shape.WalksCollection ? Rows[shape.State!.Walk(shape.Plan.Terminal.Kind)]
+        : shape.Plan.Collection!.Walk == CollectionWalk.Index ? Rows[WalkForm.Array]
+        : OverCollection;
 
     private static TypeBuilder<FileBuilder> Indexed(TypeBuilder<FileBuilder> type, ChainShape shape) =>
         type.Field(Cs.Type("int"), Position).Internal().End();

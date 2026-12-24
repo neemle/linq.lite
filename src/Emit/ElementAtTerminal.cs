@@ -14,7 +14,7 @@ internal static class ElementAtTerminal
 
     public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
 
-    private static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));

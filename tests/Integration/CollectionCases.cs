@@ -1,3 +1,5 @@
+using LinqLite.Emit;
+
 namespace LinqLite.Integration.Tests;
 
 internal static class CollectionCases
@@ -48,6 +50,9 @@ internal static class CollectionCases
         }
         """;
 
+    private static CollectionRoot Walked(bool exact, bool holdsCount) =>
+        new(string.Empty, string.Empty, CollectionWalk.Enumerator, "Count", exact, holdsCount);
+
     private static string[] Makers(string type, string emptied) =>
     [
         "() => new " + type + "<int>(new[] { 1, 2, 3, 4, 5 })",
@@ -69,7 +74,7 @@ internal static class CollectionCases
         Makers("HashSet", "foreach (var x in new[] { 1, 2, 3 }) a.Remove(x)"),
         ["a => a.Add(100)", "a => a.Remove(2)", "a => a.Clear()"],
         Subclasses("HashSet"),
-        false);
+        Walked(false, true));
 
     public static CollectionCase Queue { get; } = new(
         "Queue",
@@ -79,7 +84,7 @@ internal static class CollectionCases
         Makers("Queue", "a.Clear()"),
         ["a => a.Enqueue(100)", "a => a.TryDequeue(out _)", "a => a.Clear()"],
         Subclasses("Queue"),
-        false);
+        Walked(false, false));
 
     public static CollectionCase Stack { get; } = new(
         "Stack",
@@ -89,7 +94,7 @@ internal static class CollectionCases
         Makers("Stack", "a.Clear()"),
         ["a => a.Push(100)", "a => a.TryPop(out _)", "a => a.Clear()"],
         Subclasses("Stack"),
-        false);
+        Walked(false, false));
 
     private const string Fill = """
         static class D
@@ -105,7 +110,8 @@ internal static class CollectionCases
 
             public static Dictionary<int, int> Emptied()
             {
-                foreach (var key in Of(1, 2, 3).Keys.ToArray()) Shared.Remove(key);
+                Of(1, 2, 3);
+                foreach (var key in new[] { 1, 2, 3 }) Shared.Remove(key);
                 return Shared;
             }
         }
@@ -132,7 +138,7 @@ internal static class CollectionCases
         ],
         [.. Refilled.Select(change => "_ => " + change)],
         Fill,
-        true);
+        Walked(true, true));
 
     public static CollectionCase Dictionary { get; } = new(
         "Dictionary",
@@ -145,8 +151,18 @@ internal static class CollectionCases
         ],
         ["a => a.Add(100, 1)", "a => a.Remove(2)", "a => a.Clear()"],
         Fill,
-        false);
+        Walked(false, true));
+
+    public static CollectionCase Text { get; } = new(
+        "String",
+        "string",
+        "char",
+        "'d'",
+        ["() => \"abcdefghijklmn\"", "() => \"d\"", "() => \"\"", "() => null!"],
+        [],
+        string.Empty,
+        new CollectionRoot("string", string.Empty, CollectionWalk.Index, "Length", true, false));
 
     public static IReadOnlyList<CollectionCase> All { get; } =
-        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary];
+        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text];
 }

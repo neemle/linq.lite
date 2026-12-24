@@ -9,7 +9,9 @@ namespace LinqLite.Generator;
 // The framework collections whose struct enumerator gives what their IEnumerable<T> does once they are not empty.
 internal static class CollectionRoots
 {
-    private static readonly Dictionary<string, (string Size, bool HoldsCount)> Rows = new(StringComparer.Ordinal)
+    private const string Text = "System.String";
+
+    private static readonly Dictionary<string, (string Size, bool HoldsCount)> Walked = new(StringComparer.Ordinal)
     {
         { "System.Collections.Generic.HashSet`1", ("Count", true) },
         { "System.Collections.Generic.Queue`1", ("Count", false) },
@@ -23,12 +25,12 @@ internal static class CollectionRoots
     {
         var definition = type.OriginalDefinition;
         var name = MetadataName(definition);
-        if (!Rows.TryGetValue(name, out var row) || !IsFramework(definition, name, compilation))
+        if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
         {
             return null;
         }
 
-        var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType;
+        var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
         var element = Element(type);
         if (element is null)
         {
@@ -39,13 +41,18 @@ internal static class CollectionRoots
         var root = new CollectionRoot(
             Written(owner, parameter),
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
-            CollectionWalk.Enumerator,
+            row.Walk,
             row.Size,
             created || type.IsSealed,
             row.HoldsCount);
         var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
         return new PlanRoot(RootKind.Collection, element, root, [type, .. owner.TypeArguments], others);
     }
+
+    private static (CollectionWalk Walk, string Size, bool HoldsCount)? Row(string name) =>
+        name == Text ? (CollectionWalk.Index, "Length", false)
+        : Walked.TryGetValue(name, out var row) ? (CollectionWalk.Enumerator, row.Size, row.HoldsCount)
+        : null;
 
     private static bool IsFramework(INamedTypeSymbol definition, string name, Compilation compilation) =>
         !definition.Locations.Any(location => location.IsInSource)
@@ -64,6 +71,11 @@ internal static class CollectionRoots
     private static string Written(INamedTypeSymbol owner, ITypeParameterSymbol? element)
     {
         var text = TypeFormat.Text(owner.OriginalDefinition);
+        if (owner.TypeArguments.Length == 0)
+        {
+            return text;
+        }
+
         var arguments = owner.TypeArguments.Select((argument, index) =>
             element?.Ordinal == index ? CollectionRoot.ElementMark : TypeFormat.Text(argument));
         return text.Substring(0, text.IndexOf('<')) + "<" + string.Join(", ", arguments) + ">";

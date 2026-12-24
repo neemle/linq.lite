@@ -1,3 +1,5 @@
+using LinqLite.Emit;
+
 namespace LinqLite.Integration.Tests;
 
 // One root type of the collection differential: its static type, its declarations and what is done to an instance.
@@ -9,7 +11,7 @@ public sealed record CollectionCase(
     string[] Makers,
     string[] Changes,
     string Declarations,
-    bool Exact)
+    CollectionRoot Sample)
 {
     public override string ToString() => Name;
 }

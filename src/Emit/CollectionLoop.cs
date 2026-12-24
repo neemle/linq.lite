@@ -4,9 +4,11 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The struct enumerator of exactly that collection, unless it is empty; a subclass is walked as IEnumerable<T>.
+// A string by its index, else the struct enumerator of exactly that collection; a subclass as IEnumerable<T>.
 internal static class CollectionLoop
 {
+    private const string Position = "position";
+
     public static CsStatement[] Over(
         ChainShape shape,
         CsExpression? left,
@@ -14,9 +16,11 @@ internal static class CollectionLoop
         CsStatement? ending)
     {
         var root = shape.Plan.Collection!;
-        if (root.Walk == CollectionWalk.Interface)
+        if (root.Walk != CollectionWalk.Enumerator)
         {
-            return [ThroughInterface(shape, left, body, ending)];
+            return root.Walk == CollectionWalk.Index
+                ? [ByIndex(shape, left, body)]
+                : [ThroughInterface(shape, left, body, ending)];
         }
 
         var direct = Direct(shape, left, body);
@@ -51,6 +55,17 @@ internal static class CollectionLoop
         return Cs.If(
             Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)),
             Cs.Body(FusedLoop.ByEnumerator(shape, left, body)));
+    }
+
+    private static CsStatement ByIndex(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var items = Cs.Id(ChainShape.ItemsName);
+        var position = Cs.Id(Position);
+        var read = Cs.Local(shape.Element(0), FusedLoop.Item, NodeFactory.Index(items, position));
+        var inside = Cs.Binary(CsOperator.LessThan, position, items.Member(shape.Plan.Collection!.Size));
+        var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
+        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 
     private static CsStatement ThroughInterface(

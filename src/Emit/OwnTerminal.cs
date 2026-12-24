@@ -10,17 +10,50 @@ internal static class OwnTerminal
 {
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfExact = new()
     {
-        { TerminalKind.ToArray, Copied },
-        { TerminalKind.ToList, shape => GrownToListTerminal.Statements(shape, TerminalExit.Of(shape)) },
+        { TerminalKind.ToArray, _ => Own("ToArray") },
+        { TerminalKind.ToList, Closed(GrownToListTerminal.Statements) },
         { TerminalKind.Contains, TerminalBuilder.Answered },
     };
 
-    public static bool Answers(CollectionRoot root, TerminalKind kind) =>
-        root is { IsExact: true, HoldsCount: false, Walk: CollectionWalk.Enumerator } && OfExact.ContainsKey(kind);
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> OfText = new()
+    {
+        { TerminalKind.Count, shape => [Cs.Return(Size(shape))] },
+        { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
+        { TerminalKind.ToArray, _ => Own("ToCharArray") },
+        { TerminalKind.ToList, Closed(GrownToListTerminal.Statements) },
+        { TerminalKind.Contains, shape => Own("Contains", Cs.Id(shape.Plan.Terminal.Arguments[0].Name)) },
+        { TerminalKind.First, Closed(AtEndTerminal.Front) },
+        { TerminalKind.FirstOrDefault, Closed(AtEndTerminal.Front) },
+        { TerminalKind.Last, Closed(AtEndTerminal.Closed) },
+        { TerminalKind.LastOrDefault, Closed(AtEndTerminal.Closed) },
+        { TerminalKind.ElementAt, Closed(ElementAtTerminal.Indexed) },
+        { TerminalKind.ElementAtOrDefault, Closed(ElementAtTerminal.Indexed) },
+    };
+
+    private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
+
+    public static bool Answers(CollectionRoot root, TerminalKind kind) => Table(root).ContainsKey(kind);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        OfExact.TryGetValue(shape.Plan.Terminal.Kind, out var answer) ? answer(shape) : TerminalBuilder.Answered(shape);
+        shape.Plan.Collection is { } root && Table(root).TryGetValue(shape.Plan.Terminal.Kind, out var answer)
+            ? answer(shape)
+            : TerminalBuilder.Answered(shape);
 
-    private static IEnumerable<CsStatement> Copied(ChainShape shape) =>
-        [Cs.Return(Cs.Id(ChainShape.ItemsName).Member("ToArray").Call())];
+    private static Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> Table(CollectionRoot root) =>
+        root switch
+        {
+            { Walk: CollectionWalk.Index } => OfText,
+            { Walk: CollectionWalk.Enumerator, IsExact: true, HoldsCount: false } => OfExact,
+            _ => None,
+        };
+
+    private static Func<ChainShape, IEnumerable<CsStatement>> Closed(
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> body) =>
+        shape => body(shape, TerminalExit.Of(shape));
+
+    private static CsExpression Size(ChainShape shape) =>
+        Cs.Id(ChainShape.ItemsName).Member(shape.Plan.Collection!.Size);
+
+    private static IEnumerable<CsStatement> Own(string member, params CsExpression[] arguments) =>
+        [Cs.Return(Cs.Id(ChainShape.ItemsName).Member(member).Call(arguments))];
 }

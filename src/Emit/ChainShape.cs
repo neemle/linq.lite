@@ -113,7 +113,9 @@ internal sealed class ChainShape
         .DefaultIfEmpty(Stages)
         .First();
 
-    public string LengthMember => Plan.Root == RootKind.Array || IteratesSpan ? "Length" : "Count";
+    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Size
+        : Plan.Root == RootKind.Array || IteratesSpan ? "Length"
+        : "Count";
 
     // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
     public bool Holds(int stage) => Plan.Stages[stage].ArgumentKind != ArgumentKind.Item

@@ -10,6 +10,9 @@ internal static class CollectionPrograms
 
     private const string Links = "WSXYKTZ";
 
+    // A bare collection has these of its own; a type argument makes the call System.Linq's.
+    private static readonly TerminalKind[] Instance = [TerminalKind.Contains, TerminalKind.ToArray];
+
     private const string Runtime = """
         static class H
         {
@@ -173,7 +176,8 @@ internal static class CollectionPrograms
         }
 
         var argument = Argument(kind, chain.Length, Mapped(chain) ? "13" : root.Probe);
-        return text + "." + TerminalForms.Method(kind) + "(" + argument + ")";
+        var bound = chain.Length == 0 && Instance.Contains(kind) ? "<" + root.Element + ">" : string.Empty;
+        return text + "." + TerminalForms.Method(kind) + bound + "(" + argument + ")";
     }
 
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
@@ -185,10 +189,8 @@ internal static class CollectionPrograms
 
         if (chain.Length == 0)
         {
-            var sample = new CollectionRoot(string.Empty, string.Empty, CollectionWalk.Enumerator, "Count",
-                root.Exact, true);
             return BareTerminal.Answers(new ChainPlan(RootKind.Collection, root.Element, [],
-                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], sample));
+                new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []), [], root.Sample));
         }
 
         return UnitTable.Fold(RootKind.Collection, Operators(chain), kind).Accepted
