@@ -28,14 +28,4 @@ internal static class CountShapes
 
     private static OperatorKind[][] Selected(RootKind root) =>
         root == RootKind.List ? [[S, K, W, K, W, K], [S, K, S, K, W, K, S, K, W]] : [];
-
-    private static IEnumerable<OperatorKind[]> PastTheBound()
-    {
-        OperatorKind[] twice = [OperatorKind.Where, OperatorKind.Skip, OperatorKind.Where, OperatorKind.Skip];
-        yield return [.. twice, OperatorKind.Where, OperatorKind.Skip];
-        yield return [OperatorKind.Select, OperatorKind.Skip, .. twice];
-    }
-
-    private static TerminalKind[] Terminals(int links) =>
-        links == 1 ? TerminalForms.Tabled : [TerminalKind.ToList];
 }
