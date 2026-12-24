@@ -334,7 +334,7 @@ jobs:
         shell: bash
         env:
           DEMO_OUT: ${{ runner.temp }}/demo-aot
-      - run: scripts/check-aot-size.sh ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-aot-size ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

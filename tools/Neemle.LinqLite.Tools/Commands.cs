@@ -28,6 +28,8 @@ internal static class Commands
         new ChannelsCommand(),
         new UseSdkCommand(),
         new CheckPackageCommand(),
+        new DemoVersionCommand(),
+        new CheckAotSizeCommand(),
     ];
 
     public static int Run(string[] args)
