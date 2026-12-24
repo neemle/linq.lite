@@ -17,6 +17,7 @@ public sealed class SizeOptAllocationTests
         List<int> list = [.. array];
         HashSet<int> set = [.. array];
         Queue<int> queue = new(array);
+        System.Collections.ObjectModel.ReadOnlyCollection<int> ruled = new(list);
         var raise = false;
         Func<int, bool> p = x => x % 3 != 0;
         Func<int, int> f = x => raise && x == 30 ? throw new InvalidOperationException() : x + 1;
@@ -141,13 +142,14 @@ public sealed class SizeOptAllocationTests
             Assert.True(bytes <= long.Parse(row[2], CultureInfo.InvariantCulture), string.Join(' ', row));
             var free = row[0].StartsWith("answering", StringComparison.Ordinal)
                 && !row[0].Contains("Skip", StringComparison.Ordinal)
+                && !row[0].Contains("ruled", StringComparison.Ordinal)
                 && Walked.Any(name => row[0].EndsWith(" " + name, StringComparison.Ordinal));
             Assert.True(!free || bytes == 0, string.Join(' ', row));
         }
     }
 
     private static IEnumerable<string> CollectionRows() =>
-        from root in new[] { "set", "queue" }
+        from root in new[] { "set", "queue", "ruled" }
         from chain in OverCollection
         from terminal in chain.Fluent == "@" ? Free.Append("ToArray<int>").Append("ToList") : Free.Concat(Copied)
         select Row(root, chain, terminal);

@@ -269,8 +269,13 @@ public sealed class SizeOptFormTests
     }
 
     [Theory]
-    [InlineData(TerminalKind.ToList)]
-    public void AChainOverAnIndexedCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(TerminalKind terminal)
+    [InlineData("W", TerminalKind.ToList, 1)]
+    [InlineData("W", TerminalKind.Sum, 0)]
+    [InlineData("v", TerminalKind.Last, 1)]
+    public void AChainOverAnIndexedCollectionKeepsGeneratedBodiesInBothSwitchPositions(
+        string chain,
+        TerminalKind terminal,
+        int second)
     {
         var held = new CollectionRoot(
             "global::System.Collections.Generic.IList<" + CollectionRoot.ElementMark + ">",
@@ -280,13 +285,10 @@ public sealed class SizeOptFormTests
             true,
             true);
 
-        var text = Emitter.Emit(Plan("W", terminal) with { Root = RootKind.Listed, Collection = held }).Render();
+        var text = Emitter.Emit(Plan(chain, terminal) with { Root = RootKind.Listed, Collection = held }).Render();
 
-        Assert.Empty(Named(text, terminal + "1Compact"));
-        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
-        Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
-        Assert.Contains(
-            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+        Assert.Equal(second, Named(text, terminal + "1Compact").Count());
+        Assert.DoesNotContain("global::System.Linq.Enumerable.", text, StringComparison.Ordinal);
     }
 
     private static CollectionRoot Set() => new(

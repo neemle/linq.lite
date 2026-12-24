@@ -94,7 +94,7 @@ internal sealed class SizeOptMode
     }
 
     private static bool Modelled(ChainPlan plan) => plan.Root is RootKind.Array or RootKind.List
-        || plan is { Root: RootKind.Collection, Opening: null };
+        || plan is { Root: RootKind.Collection or RootKind.Listed, Opening: null };
 
     private static bool MayBeIndexed(ChainPlan plan) =>
         plan is { Root: RootKind.Collection, Collection.IsExact: false };
