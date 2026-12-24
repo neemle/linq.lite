@@ -11,7 +11,18 @@ internal sealed record StartupArm(string Name, string Template, string Mode)
 
     public static readonly StartupArm Statics = new("statics", "Statics", "off");
 
-    public static readonly IReadOnlyList<StartupArm> All = [Off, On, Statics];
+    public static readonly StartupArm Single = new("single", "Single", "off");
+
+    public static readonly StartupArm ShapesOff = new("shapes-off", "Shapes", "off");
+
+    public static readonly StartupArm ShapesOn = new("shapes-on", "Shapes", "on");
+
+    public static readonly StartupArm GenericOff = new("generic-off", "Generic", "off");
+
+    public static readonly StartupArm GenericOn = new("generic-on", "Generic", "on");
+
+    public static readonly IReadOnlyList<StartupArm> All =
+        [Off, On, Statics, Single, ShapesOff, ShapesOn, GenericOff, GenericOn];
 
     public static readonly IReadOnlyList<int> Counts = [1, 10, 100];
 

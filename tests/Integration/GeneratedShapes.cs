@@ -117,6 +117,6 @@ internal static partial class GeneratedShapes
     [GeneratedRegex("^(Slot|Home|Pass|Missed|Returned)\\d+$")]
     private static partial Regex AccessorName();
 
-    [GeneratedRegex("^Wide\\d*$")]
+    [GeneratedRegex("^(Wide|Far)\\d*$")]
     private static partial Regex WideName();
 }

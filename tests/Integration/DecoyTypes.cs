@@ -32,7 +32,8 @@ internal static class DecoyTypes
                 : symbol as INamedTypeSymbol;
             var framework = type is not null
                 && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, model.Compilation.Assembly);
-            if (framework && name is not IdentifierNameSyntax { IsVar: true })
+            var keyword = name is IdentifierNameSyntax { IsVar: true } or IdentifierNameSyntax { IsNint: true };
+            if (framework && !keyword)
             {
                 yield return type!;
             }

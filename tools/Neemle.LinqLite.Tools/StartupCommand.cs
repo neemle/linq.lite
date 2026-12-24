@@ -1,75 +1,88 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// Builds tests/Startup with 1, 10 and 100 sites that are never called, for each arm of the stage, then counts them.
+// The start-up stage in one call: it writes the programs, builds every arm for JIT or NativeAOT and compares them.
 internal sealed class StartupCommand(
     Func<ProcessCall, ProcessResult>? run = null,
     ToolContext? context = null,
-    TextWriter? error = null,
-    ICommand? compare = null) : ICommand
+    TextWriter? error = null) : ICommand
 {
     private const string Project = "tests/Startup";
 
-    private const string Binary = "Startup";
+    private const string Assembly = "Startup";
 
-    private readonly Func<ProcessCall, ProcessResult> _run = run ?? ProcessCalls.Run;
+    private const string Native = "aot";
 
-    private readonly ToolContext _context = context ?? ToolContext.Process;
-
-    private readonly TextWriter _error = error ?? Console.Error;
+    private const string Map = "-p:IlcGenerateMapFile=true";
 
     public string Name => "startup";
 
+    private ToolContext Tool => context ?? ToolContext.Process;
+
+    private Func<ProcessCall, ProcessResult> Processes => run ?? ProcessCalls.Run;
+
+    private TextWriter Errors => error ?? Console.Error;
+
     public int Run(string[] args)
     {
-        return Execute(args, RepoRoot.Find());
+        Execute(args, args.Length == 4 ? RepoRoot.Find() : "");
+        return new StartupCompareCommand(Tool).Run([args[2], args[1], args[3]]);
     }
 
-    public int Execute(string[] args, string root)
+    public void Execute(string[] args, string root)
     {
-        if (args.Length != 4 || args[1] is not ("jit" or "aot") || !Path.IsPathRooted(args[3]))
+        if (args.Length != 4 || args[1] is not ("jit" or Native) || !Path.IsPathRooted(args[3]))
         {
             throw new ToolUsage("usage: startup <channel> <jit|aot> <label> <absolute dir>");
         }
 
         StartupSources.Write(Path.Join(root, Project));
-        foreach (var sites in StartupArm.Counts)
+        var programs = StartupArm.All.SelectMany(
+            arm => StartupArm.Counts.Select(sites => (Name: arm.Program(sites), arm.Mode)));
+        foreach (var program in programs)
         {
-            foreach (var arm in StartupArm.All)
+            if (args[1] == Native)
             {
-                Build(args, root, arm, arm.Program(sites));
+                Published(root, args[0], args[3], program.Name, program.Mode);
+            }
+            else
+            {
+                Built(root, args[3], program.Name, program.Mode);
             }
         }
-
-        return (compare ?? new StartupCompareCommand(_context)).Run([args[2], args[1], args[3]]);
     }
 
-    private void Build(string[] args, string root, StartupArm arm, string program)
+    private static string Chosen(string program)
     {
-        var property = "-p:StartupProgram=" + program;
-        var folder = Path.Join(args[3], program);
-        if (args[1] == "aot")
-        {
-            var request = DemoAotRequest.Read([args[0], arm.Mode, "startup-aot"], _context) with
-            {
-                Project = Project,
-                Binary = Binary,
-                Expected = "",
-                Extra = property,
-                Keep = folder,
-            };
-            new DemoAot(root, _run, _context.Output, _error).Run(request);
-            return;
-        }
+        return $"-p:StartupProgram={program}";
+    }
 
-        var consumer = new ConsumerRequest(
-            Project, Binary, $"{program}-{arm.Mode}", arm.Mode == "on", Path.Join(folder, arm.Mode))
+    private void Built(string root, string directory, string program, string mode)
+    {
+        var target = Path.Join(directory, program, mode);
+        var request = new ConsumerRequest(Project, Assembly, $"{program}-{mode}", mode == "on", target)
         {
-            Arguments = [property],
+            Arguments = [Chosen(program)],
         };
-        var count = new ConsumerBuilder(root, _run, _error).Build(consumer);
-        _context.Output.WriteLine($"{consumer.Name}: {count} generated sources");
+        new ConsumerBuilder(root, Processes, Errors).Build(request);
+    }
+
+    private void Published(string root, string channel, string directory, string program, string mode)
+    {
+        var read = DemoAotRequest.Read([channel, mode, "startup-aot"], Tool);
+        IEnumerable<string> extra = [read.Extra, Chosen(program), Map];
+        var request = read with
+        {
+            Extra = string.Join(' ', extra.Where(part => part.Length > 0)),
+            Project = Project,
+            Binary = Assembly,
+            Expected = "",
+            Keep = Path.Join(directory, program),
+        };
+        new DemoAot(root, Processes, Tool.Output, Errors).Run(request);
     }
 }

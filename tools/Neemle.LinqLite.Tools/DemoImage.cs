@@ -33,6 +33,7 @@ internal sealed class DemoImage(
         Require(needed == 0, "binary has DT_NEEDED entries");
         var warnings = log.Split('\n').Where(line => Regex.IsMatch(line, "IL[23][0-9]{3}")).ToList();
         Info(generated, binary, warnings.Count);
+        Maps();
         warnings.ForEach(error.WriteLine);
         Require(warnings.Count == 0, $"publish log has {warnings.Count} lines with IL2xxx or IL3xxx");
         return 0;
@@ -91,6 +92,21 @@ internal sealed class DemoImage(
                 $"PT_INTERP=0 DT_NEEDED=0 IL2xxx_IL3xxx_warnings={warnings}\n");
         output.Write(line);
         File.WriteAllText(Path.Join(request.Out, "info.txt"), line);
+    }
+
+    // Only a publish that asks ILC for its map file leaves one; its statics go to the build log.
+    private void Maps()
+    {
+        if (!Directory.Exists(request.Source))
+        {
+            return;
+        }
+
+        foreach (var map in Directory.GetFiles(request.Source, "*.map.xml", SearchOption.AllDirectories))
+        {
+            using var text = File.OpenText(map);
+            output.WriteLine(MapStatics.Line(text));
+        }
     }
 
     private ProcessCall Dotnet(IReadOnlyList<string> arguments)

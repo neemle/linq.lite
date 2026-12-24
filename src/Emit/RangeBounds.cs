@@ -219,8 +219,7 @@ internal static class RangeBounds
 
     private static CsExpression Plus(CsExpression left, CsExpression right) => Arithmetic.Sum(left, right);
 
-    private static CsExpression Minus(CsExpression left, CsExpression right) =>
-        Arithmetic.Difference(left, right);
+    private static CsExpression Minus(CsExpression left, CsExpression right) => Arithmetic.Difference(left, right);
 
     private static CsExpression Bound(string method, CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member(method).Call(left, right);

@@ -105,10 +105,13 @@ public sealed class SlotGateHammerTests
 
         """;
 
-    [Fact]
-    public void AHammerOnAClosedGateOpensItAndAllocatesNoMoreThanSystemLinq()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHammerOnAClosedGateOpensItAndAllocatesNoMoreThanSystemLinq(bool dynamicCode)
     {
-        var result = AllocationConsumer.Run(Source(), "-p:Configuration=Release", "-p:TieredCompilation=false");
+        var result = AllocationConsumer.Run(Source(), "-p:Configuration=Release", "-p:TieredCompilation=false",
+            "-p:DynamicCodeSupport=" + (dynamicCode ? "true" : "false"));
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);

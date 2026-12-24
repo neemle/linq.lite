@@ -664,19 +664,17 @@ jobs:
           path: ${{ runner.temp }}/time/*.tsv
           retention-days: 7
           if-no-files-found: error
-  # What call sites that are never called cost at start-up, generator on against off, with an ablation that names the
-  # share of the slot statics. Its NativeAOT rule is red while each site brings its own block of statics (LINQ-453),
-  # so the job does not hold up the others yet.
+  # What call sites that are never called cost at start-up, generator on against off, with ablations of the slot
+  # statics. Red when a NativeAOT site adds as much as a class with one reference static (LINQ-453).
   startup:
     needs: [pack, test, channels]
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -690,9 +688,43 @@ jobs:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup ${{ matrix.sdk }} jit jit-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-jit"
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup
+          ${{ matrix.sdk }} jit jit-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-jit"
+      # Both sides run the speed-optimised System.Linq, as the package sets it under NativeAOT.
       - if: ${{ !cancelled() }}
-        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup ${{ matrix.sdk }} aot aot-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-aot"
+        run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup
+          ${{ matrix.sdk }} aot aot-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-aot"
+        env:
+          MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
+  # Time of a chain while 2, 4 and 8 threads share its site, with the stripes as statics and as cells (LINQ-453).
+  # A figure of time is no proof, so nothing gates on it.
+  overlap:
+    needs: [pack, test, channels]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- overlap
+          ${{ matrix.sdk }} ${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/overlap"
   # Stack use, generator on against off, both built and read on this worker: a row that takes more with it on fails.
   stack:
     needs: [pack, test, channels]
@@ -749,7 +781,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, stack, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, stack, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:

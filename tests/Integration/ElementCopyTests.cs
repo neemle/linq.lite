@@ -154,8 +154,10 @@ public sealed class ElementCopyTests
         Assert.DoesNotContain(
             tree.DescendantNodes().OfType<ConditionalExpressionSyntax>(),
             choice => choice.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal));
-        Assert.Equal(2, tree.DescendantNodes().OfType<IfStatementSyntax>().Count(test =>
-            test.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal)
+        var interceptors = tree.DescendantNodes().OfType<MethodDeclarationSyntax>()
+            .Where(method => method.Identifier.Text.StartsWith("FirstOrDefault1_", StringComparison.Ordinal));
+        Assert.Equal(2, interceptors.SelectMany(method => method.DescendantNodes().OfType<IfStatementSyntax>()).Count(
+            test => test.Condition.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal)
             && !test.Ancestors().OfType<IfStatementSyntax>().Any(StandsDown)));
     }
 

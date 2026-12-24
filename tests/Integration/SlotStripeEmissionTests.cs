@@ -9,6 +9,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed partial class SlotStripeEmissionTests
 {
+    private const string DynamicCode = "global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported";
+
     private static readonly string[] Accessors =
         [SlotStripes.Take, SlotStripes.Put, SlotStripes.Later, SlotStripes.Miss, SlotStripes.Return];
 
@@ -35,6 +37,26 @@ public sealed partial class SlotStripeEmissionTests
             Assert.DoesNotMatch(SlotAssignment(), text);
             Assert.Equal(Count(text, "Interlocked.Exchange("), Count(text, "?? new "));
             audited++;
+        }
+
+        Assert.True(audited > 0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Variants))]
+    public void EveryReachIntoTheWideStaticsStandsBehindTheDynamicCodeTest(RootKind root, bool generic)
+    {
+        var audited = 0;
+        foreach (var plan in Plans(root, generic))
+        {
+            var reaches = Parse(Emitter.Emit(plan).Render()).DescendantNodes().OfType<InvocationExpressionSyntax>()
+                .Where(call => call.Expression.ToString().Contains(SlotStripes.Wide, StringComparison.Ordinal));
+            foreach (var reach in reaches)
+            {
+                var test = reach.Ancestors().OfType<IfStatementSyntax>().First();
+                Assert.Equal(DynamicCode, test.Condition.ToString());
+                audited++;
+            }
         }
 
         Assert.True(audited > 0);
@@ -82,10 +104,11 @@ public sealed partial class SlotStripeEmissionTests
             AssertAccessorsReach(holder, site, "<Tag" + site + ">");
         }
 
-        var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
-        Assert.Equal(SlotStripes.Wide, wide.Identifier.Text);
+        var (wide, far) = Nested(holder);
         Assert.Single(wide.TypeParameterList!.Parameters);
+        Assert.Single(far.TypeParameterList!.Parameters);
         AssertStripes(wide);
+        AssertHandles(far);
         Assert.Single(
             root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
             one => one.Identifier.Text == SlotStripes.Wide);
@@ -118,6 +141,9 @@ public sealed partial class SlotStripeEmissionTests
         Assert.Equal(2, wide.TypeParameterList!.Parameters.Count);
         Assert.Equal("T0", wide.TypeParameterList.Parameters[0].Identifier.Text);
         AssertStripes(wide);
+        var far = Assert.Single(classes, one => one.Identifier.Text == SlotStripes.Far);
+        Assert.Equal(2, far.TypeParameterList!.Parameters.Count);
+        AssertHandles(far);
     }
 
     [Theory]
@@ -136,9 +162,11 @@ public sealed partial class SlotStripeEmissionTests
         foreach (var holder in holders)
         {
             AssertSlotStatics(holder, string.Empty);
-            var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
+            var (wide, far) = Nested(holder);
             Assert.Null(wide.TypeParameterList);
+            Assert.Null(far.TypeParameterList);
             AssertStripes(wide);
+            AssertHandles(far);
         }
     }
 
@@ -181,6 +209,28 @@ public sealed partial class SlotStripeEmissionTests
         Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
     }
 
+    private static (ClassDeclarationSyntax Wide, ClassDeclarationSyntax Far) Nested(ClassDeclarationSyntax holder)
+    {
+        var nested = holder.Members.OfType<ClassDeclarationSyntax>().ToList();
+        Assert.Equal(2, nested.Count);
+        return (
+            Assert.Single(nested, one => one.Identifier.Text == SlotStripes.Wide),
+            Assert.Single(nested, one => one.Identifier.Text == SlotStripes.Far));
+    }
+
+    // No reference static and no initializer: NativeAOT allocates a block at start-up for any reference static.
+    private static void AssertHandles(ClassDeclarationSyntax far)
+    {
+        Assert.DoesNotContain(far.Members, member => member is ConstructorDeclarationSyntax);
+        var statics = Statics(far);
+        Assert.Equal(SlotStripes.Count, statics.Count);
+        Assert.All(statics, field => Assert.StartsWith(SlotStripes.Handle, field.Name, StringComparison.Ordinal));
+        Assert.All(statics, field => Assert.Equal(FrameworkNames.NativeInteger, field.Type));
+        Assert.All(statics, field => Assert.False(field.Initialized, field.Name));
+        var accessor = Assert.Single(far.Members.OfType<MethodDeclarationSyntax>());
+        Assert.Contains("NoInlining", accessor.AttributeLists.ToString());
+    }
+
     private static void AssertStripes(ClassDeclarationSyntax wide)
     {
         Assert.DoesNotContain(wide.Members, member => member is ConstructorDeclarationSyntax);
@@ -209,10 +259,13 @@ public sealed partial class SlotStripeEmissionTests
             var accessor = Assert.Single(
                 holder.Members.OfType<MethodDeclarationSyntax>(),
                 one => one.Identifier.Text == name + suffix);
-            var reached = accessor.DescendantNodes().OfType<GenericNameSyntax>()
-                .Where(one => one.Identifier.Text == SlotStripes.Wide).ToList();
-            Assert.NotEmpty(reached);
-            Assert.All(reached, one => Assert.Equal(arguments, one.TypeArgumentList.ToString()));
+            foreach (var stripes in new[] { SlotStripes.Wide, SlotStripes.Far })
+            {
+                var reached = accessor.DescendantNodes().OfType<GenericNameSyntax>()
+                    .Where(one => one.Identifier.Text == stripes).ToList();
+                Assert.NotEmpty(reached);
+                Assert.All(reached, one => Assert.Equal(arguments, one.TypeArgumentList.ToString()));
+            }
         }
     }
 

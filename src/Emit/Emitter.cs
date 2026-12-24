@@ -122,6 +122,7 @@ public static class Emitter
         .. Types(shape),
         .. SiteBuilder.Holders(shape, sites.Count),
         .. SiteBuilder.Tags(sites.Count),
+        .. FarStripes.Declarations(),
         Interceptors(shape, sites),
     ];
 

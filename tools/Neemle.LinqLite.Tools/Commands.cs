@@ -59,6 +59,7 @@ internal static class Commands
         new StartupSourcesCommand(),
         new StartupCompareCommand(),
         new StartupCommand(),
+        new OverlapCommand(),
         new StackCompareCommand(),
         new MeasureStackCommand(),
     ];

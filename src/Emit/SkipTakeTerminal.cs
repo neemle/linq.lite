@@ -105,8 +105,7 @@ internal static class SkipTakeTerminal
         CsExpression position,
         TerminalExit exit)
     {
-        var target = Cs.Var(
-            Target, OverSequence(shape) ? NodeFactory.Unsigned(position) : Arithmetic.Narrowed(position));
+        var target = Cs.Var(Target, Arithmetic.Converted(OverSequence(shape) ? "uint" : "int", position));
         var found = MapsAfterTheDispose(shape)
             ? KeptScan(shape, exit)
             : ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
