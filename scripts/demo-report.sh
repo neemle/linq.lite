@@ -68,6 +68,7 @@ for op in $ops; do
   case $op in *Predicate) pat="\\.${op%Predicate}\\([^)]" ;; esac
   case " $ops " in *" ${op}Predicate "*) pat="\\.$op\\(\\)" ;; esac
   case $op in *Seed) pat="\\.${op%Seed}\\(" ;; *Selector) pat="\\.${op%Selector}\\(" ;; esac
+  case $op in *Indexed) pat="\\.${op%Indexed}\\(\\([a-z]+, [a-z]+\\)" ;; esac
   grep -q -E "$pat" <<< "$scenarios" || { echo "demo report: $op of the unit table occurs in no scenario" >&2; fail=1; }
 done
 [ "$fail" -eq 0 ] || exit 1
