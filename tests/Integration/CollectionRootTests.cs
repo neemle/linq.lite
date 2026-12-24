@@ -4,19 +4,36 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class CollectionRootTests
 {
-    public static TheoryData<string> Names => [.. CollectionCases.All.Select(root => root.Name)];
+    public static TheoryData<string, int> Parts
+    {
+        get
+        {
+            var parts = new TheoryData<string, int>();
+            foreach (var root in CollectionCases.All)
+            {
+                for (var part = 0; part < CollectionPrograms.Parts(root); part++)
+                {
+                    parts.Add(root.Name, part);
+                }
+            }
+
+            return parts;
+        }
+    }
 
     [Theory]
-    [MemberData(nameof(Names))]
-    public void EveryLinkPairAndEveryTerminalOfEachStateAnswersAsSystemLinqDoes(string name)
+    [MemberData(nameof(Parts))]
+    public void EveryLinkSequenceAnswersEveryTerminalAsSystemLinqDoes(string name, int part)
     {
         var root = CollectionCases.All.Single(candidate => candidate.Name == name);
 
-        var result = Parity.Intercepted(CollectionPrograms.Source(root));
+        var sites = CollectionPrograms.Part(root, part);
+
+        var result = Parity.Intercepted(CollectionPrograms.Source(root, sites));
 
         Assert.Null(result.Failure);
         Assert.Equal(
-            CollectionPrograms.Sites(root).Sum(site => site.Chain.Length + (root.Opening is null ? 1 : 2)),
+            sites.Sum(site => site.Chain.Length + (root.Opening is null ? 1 : 2)),
             Parity.InterceptorCount(result));
     }
 

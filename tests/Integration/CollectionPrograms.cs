@@ -114,42 +114,38 @@ internal static class CollectionPrograms
         }
         """;
 
-    // Every link alone, every two adjacent links, and a third after a select, a where and a partition.
+    private const int PartSize = 240;
+
+    // As the oracle writes its roots: every sequence of up to three links, and of four and five of Where and Select.
     private static IEnumerable<string> Chains() =>
     [
-        string.Empty,
-        .. Links.Select(link => link.ToString()),
-        .. from first in Links from second in Links select string.Concat(first, second),
-        "SWS", "SSK", "SKS", "SZT", "WSK", "KSK", "KWS", "KST", "TSW", "TKK", "KTK", "ZSZ",
+        .. Enumerable.Range(0, 4).SelectMany(length => Sequences(Links, length)),
+        .. Enumerable.Range(4, 2).SelectMany(length => Sequences("WS", length)),
     ];
 
-    public static IReadOnlyList<(string Chain, TerminalKind Kind)> Sites(CollectionCase root)
-    {
-        var sites = new List<(string, TerminalKind)>();
-        var states = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (chain, turn) in Chains().Select((chain, turn) => (chain, turn)))
-        {
-            var kinds = Enum.GetValues<TerminalKind>().Where(kind => IsWritten(root, chain, kind)).ToList();
-            if (kinds.Count == 0)
-            {
-                continue;
-            }
+    private static IEnumerable<string> Sequences(string links, int length) => Enumerable.Range(0, length)
+        .Aggregate<int, IEnumerable<string>>([string.Empty], (chains, _) =>
+            [.. from chain in chains from link in links select chain + link]);
 
-            var listed = UnitTable.Fold(RootKind.Listed, Operators(chain), kinds[0]).State!.Row;
-            var state = UnitTable.Fold(RootKind.Collection, Operators(chain), kinds[0]).State!.Row;
-            var written = states.Add(state + listed) ? kinds : [kinds[turn % kinds.Count]];
-            sites.AddRange(written.Select(kind => (chain, kind)));
-        }
+    public static int Parts(CollectionCase root) => (Sites(root).Count + PartSize - 1) / PartSize;
 
-        return sites;
-    }
+    public static IReadOnlyList<(string Chain, TerminalKind Kind)> Part(CollectionCase root, int part) =>
+        [.. Sites(root).Skip(part * PartSize).Take(PartSize)];
 
-    public static string Source(CollectionCase root)
+    private static List<(string Chain, TerminalKind Kind)> Sites(CollectionCase root) =>
+    [
+        .. from chain in Chains()
+           from kind in Enum.GetValues<TerminalKind>()
+           where IsWritten(root, chain, kind)
+           select (chain, kind),
+    ];
+
+    public static string Source(CollectionCase root, IReadOnlyList<(string Chain, TerminalKind Kind)> sites)
     {
         var text = new StringBuilder(Header);
         text.Append("Func<" + root.Type + ">[] makers = [" + string.Join(", ", root.Makers) + "];\n");
         text.Append("Action<" + root.Type + ">[] changes = [" + string.Join(", ", root.Changes) + "];\n");
-        foreach (var (chain, kind) in Sites(root))
+        foreach (var (chain, kind) in sites)
         {
             text.Append("H.Site(\"" + chain + "." + kind + "\", makers, changes, a => H.Show("
                 + Expression("a", root, chain, kind) + "));\n");
