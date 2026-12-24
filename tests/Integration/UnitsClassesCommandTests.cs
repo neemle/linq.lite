@@ -51,6 +51,27 @@ public sealed class UnitsClassesCommandTests : IDisposable
         Assert.Contains("units-classes: 1 difference(s) with ", output, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("    const string Text = @\"\n/* \"\" class GhostIterator { }\n\";\n")]
+    [InlineData("    const string Text = @\"\n/*\nclass GhostIterator { }\n\";\n")]
+    [InlineData("    const string Text = \"\"\"\n        /*\n        class GhostIterator { }\n        \"\"\";\n")]
+    [InlineData("    static string Text(int n) => $\"\"\"\n        /* {n}\n        class Ghost { }\n        \"\"\";\n")]
+    [InlineData("    #region it doesn't open /* a comment\n    #endregion\n")]
+    [InlineData("    const char Quote = '\"'; // \" /*\n")]
+    public void ACommentOpenerThatOpensNoCommentHidesNoLaterClassAndAStringDeclaresNone(string before)
+    {
+        var folder = Directory.CreateDirectory(Path.Join(root, "upstream", "main")).FullName;
+        var text = "static class Enumerable\n{\n    class AlphaIterator { }\n" + before
+            + "    class LateIterator { }\n}\n";
+        File.WriteAllText(Path.Join(folder, "Concat.cs"), text);
+
+        var (code, output) = Check(Header + Alpha);
+
+        Assert.Equal(1, code);
+        Assert.StartsWith("upstream class LateIterator (main) has no row", output, StringComparison.Ordinal);
+        Assert.Contains("units-classes: 1 difference(s) with ", output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ARowWithoutAnUpstreamClassFailsAndIsNamed()
     {
