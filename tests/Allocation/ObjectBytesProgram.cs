@@ -129,6 +129,8 @@ internal static class ObjectBytesProgram
         }
         """;
 
+    public static readonly string[] Partitioned = ["WKT", "WSKT", "WKTW"];
+
     public static IReadOnlyList<string> ClosedShapes() => SiteText.Shapes(20).ToList();
 
     public static IReadOnlyList<string> GenericShapes()
@@ -141,7 +143,9 @@ internal static class ObjectBytesProgram
     }
 
     public static string Source(IReadOnlyList<string> shapes, bool generic) =>
-        SiteText.Program(shapes, generic, Support, Argument, Run);
+        SiteText.Program(shapes, generic, Support, Argument, Run, Count);
+
+    private static string Count(int link, string literal) => "Rec.Link(" + link + ", " + literal + ")";
 
     private static string Argument(int link, bool select) => "Rec.Link(" + link + ", " + (select ? "f" : "p") + ")";
 

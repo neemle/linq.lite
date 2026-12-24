@@ -6,6 +6,10 @@ namespace LinqLite.Emit;
 
 public static class UnitTable
 {
+    public const int DeadSkipBound = 2;
+
+    public const int BodyBound = 81;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -30,42 +34,301 @@ public static class UnitTable
 
     public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
 
+    private static readonly HashSet<UnitKind> OverArrays =
+    [
+        UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect, UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect, UnitKind.ArrayIEnumerableSelect, UnitKind.ArrayOpaqueSequence,
+    ];
+
     private static readonly UnitInterner Interner = new();
 
     private static readonly FlatRule Flat = new();
 
+    private static readonly WindowRule Window = new();
+
+    private static readonly SelectWindowRule SelectWindow = new();
+
+    private static readonly EnumerableWhereRule Enumerable = new();
+
+    private static readonly AppendPrependRule Wrapper = new();
+
+    private static readonly SkipTakeRule SkipTake = new();
+
+    private static readonly IteratorSelectRule Glued = new();
+
+    private static readonly ConcatRule Concat = new();
+
+    private static readonly OpaqueRule Opaque = new();
+
+    private static readonly RangeRule Range = new();
+
+    private static readonly RepeatRule Repeat = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
-    private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
+    public static IReadOnlyList<UnitState> CollectionStates { get; } =
+        [.. CollectionRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
+
+    private static readonly Dictionary<UnitKind, UnitState> ByKind =
+        States.Concat(CollectionStates).ToDictionary(state => state.Kind);
 
     internal static UnitState Of(UnitKind kind) => ByKind[kind];
+
+    internal static UnitState WindowOver(UnitState root) => Interner.Intern(UnitKind.IListSkipTake, Window, root);
+
+    internal static UnitState SelectWindowOver(UnitState root) =>
+        Interner.Intern(UnitKind.IListSkipTakeSelect, SelectWindow, root);
+
+    internal static UnitState WhereOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhere, Enumerable, source);
+
+    internal static UnitState WhereSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
+
+    internal static UnitState WrapperOver(UnitState source, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, source, new UnitParameter("appending", appending ? 1 : 0));
+
+    internal static UnitState WrapperNOver(UnitState source) =>
+        Interner.Intern(UnitKind.AppendPrependN, Wrapper, source);
+
+    internal static UnitState ConcatOver(UnitState source) => Interner.Intern(UnitKind.Concat2, Concat, source);
+
+    internal static UnitState ConcatNOver(UnitState source) => Interner.Intern(UnitKind.ConcatN, Concat, source);
+
+    internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
+        Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
+
+    internal static UnitState IteratorSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IteratorSelect, Glued, source);
+
+    internal static UnitState OpaqueOver(UnitState source) => source.Kind switch
+    {
+        UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence => source,
+        UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect => OpaqueOver(source.Source!),
+        UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect => OpaqueOver(source.Source!),
+        _ => Interner.Intern(UnitKind.OpaqueSequence, Opaque, source),
+    };
+
+    internal static UnitState EnumerableSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableSelect, Opaque, source);
+
+    // What a range from the end gives: the same compiler iterator, which Skip and Take may follow.
+    internal static UnitState RangedOver(UnitState source) =>
+        Interner.Intern(UnitKind.OpaqueSequence, Opaque, source, new UnitParameter("ranged", 1));
+
+    internal static UnitState RangeRoot => Interner.Intern(UnitKind.RangeRoot, Range, null);
+
+    internal static UnitState RepeatRoot => Interner.Intern(UnitKind.RepeatRoot, Repeat, null);
+
+    internal static UnitState RangeSelect => Interner.Intern(UnitKind.RangeSelect, Range, null);
 
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Range => RangeRoot,
+        RootKind.Repeat => RepeatRoot,
+        RootKind.Collection => Of(UnitKind.CollectionRoot),
+        RootKind.Listed => Of(UnitKind.IndexedRoot),
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    internal static UnitState? Viewed(UnitState state) =>
+        state.Kind == UnitKind.ArrayRoot ? null
+        : state.Source is not null ? OpaqueOver(state)
+        : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
+
+    public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
+    {
+        var links = stages.ToList();
+        var start = Start(root);
+        var state = start;
+        for (var index = 0; index < links.Count; index++)
+        {
+            var op = links[index].Operator;
+            if (links[index].Viewed || CollectionLinks.Leaves(start, state, op)
+                || (index > 0 && Parts(links[index - 1].Operator, op, state)))
+            {
+                return index;
+            }
+
+            if (state.Next(op) is not { } next)
+            {
+                return null;
+            }
+
+            state = next;
+        }
+
+        return null;
+    }
+
+    private static bool Parts(OperatorKind before, OperatorKind op, UnitState state) =>
+        (Adds(before) && !OperatorTraits.Indexed(op)) || (Adds(op) && !IsSequence(state.Kind));
+
+    private static bool IsSequence(UnitKind kind) =>
+        kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence;
+
+    private static bool Adds(OperatorKind op) =>
+        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
+    private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)
+    {
+        var added = links.FindIndex(Adds);
+        var range = links.IndexOf(OperatorKind.TakeRange);
+        if (added >= 0 && range >= 0)
+        {
+            return Math.Max(added, range);
+        }
+
+        return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
+            ? links.LastIndexOf(OperatorKind.Skip)
+            : null;
+    }
+
+    public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
+    {
+        var links = stages.ToList();
+        return terminal.Viewed || links.Exists(stage => stage.Viewed)
+            ? WiderRead(root, links, terminal)
+            : Fold(root, links.Select(stage => stage.Operator), terminal.Kind);
+    }
+
+    private static FoldResult WiderRead(RootKind root, List<Stage> links, Terminal terminal)
     {
         var state = Start(root);
-        var index = 0;
-        foreach (var op in operators)
+        var wider = false;
+        var plain = IsPlain(root, links);
+        for (var index = 0; index < links.Count; index++)
         {
-            var next = state.Next(op);
-            if (next is null)
+            wider |= links[index].Viewed;
+            var held = !wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate);
+            if (!held || state.Edge(LinkStep.Of(links[index])) is not { } edge)
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }
 
-            state = next;
+            state = edge.Next;
+        }
+
+        if (!plain || links.Count == 0 || PlanFold.Read(state, terminal) is not { } read)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
+        }
+
+        return SkipTree.Of(Start(root), [.. links.Select(LinkStep.Of)]) is null
+            ? FoldResult.Refuse(
+                RefusalReason.LinkOutsideUnitTable, links.FindLastIndex(link => link.Operator == OperatorKind.Skip))
+            : FoldResult.Accept(read);
+    }
+
+    private static bool IsPlain(RootKind root, List<Stage> links) => root is RootKind.Array or RootKind.List
+        && links.TakeWhile(link => !link.Viewed)
+            .All(link => link.ArgumentKind is ArgumentKind.Delegate or ArgumentKind.Count);
+
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    {
+        var links = operators.ToList();
+        var walked = Walk(Start(root), links, terminal);
+        return walked.Accepted && Unjoined(root, links, walked.State!) is { } link
+            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
+            : walked;
+    }
+
+    internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    {
+        List<UnitState> states = [start];
+        var index = 0;
+        foreach (var op in operators)
+        {
+            var next = After(states, op);
+            if (next.Contains(null) || states.Exists(state => CollectionLinks.Leaves(start, state, op)))
+            {
+                return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
+            }
+
+            states = [.. next.OfType<UnitState>()];
             index++;
         }
 
-        return state.Answer(terminal) is null
+        return states.Any(state => state.Answer(terminal) is null)
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index)
-            : FoldResult.Accept(state);
+            : FoldResult.Accept(states[0]);
+    }
+
+    internal static UnitState? Follow(UnitState start, IEnumerable<LinkStep> steps) =>
+        steps.Aggregate((UnitState?)start, (state, step) => state?.Edge(step)?.Next);
+
+    internal static List<UnitState?> After(IEnumerable<UnitState> states, OperatorKind op) =>
+        [.. states.SelectMany(state => Continued(state, op)).Distinct()];
+
+    private static IEnumerable<UnitState?> Continued(UnitState state, OperatorKind op) =>
+        op == OperatorKind.TakeRange
+            ? [state.Next(op), state.Edge(new LinkStep(op, true)) is { } ended ? Settled(ended.Next) : null]
+            : [state.Next(op)];
+
+    private static UnitState Settled(UnitState state)
+    {
+        if (state.Kind != UnitKind.OpaqueSequence || state.Parameters.Length == 0)
+        {
+            return state;
+        }
+
+        var bottom = state.Source!;
+        while (bottom.Source is { } source && bottom.Window != bottom)
+        {
+            bottom = source;
+        }
+
+        return RangedOver(bottom);
+    }
+
+    internal static bool OverBound(RootKind root, IReadOnlyList<OperatorKind> operators)
+    {
+        var most = 1;
+        var counted = true;
+        foreach (var op in operators)
+        {
+            if (op == OperatorKind.TakeRange)
+            {
+                most *= counted ? 2 : 3;
+                counted = false;
+            }
+
+            counted &= !OperatorTraits.Bars(op);
+            if (most > BodyBound)
+            {
+                return true;
+            }
+        }
+
+        List<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> plans = [([], Start(root), 1)];
+        foreach (var op in operators)
+        {
+            plans = [.. plans.SelectMany(plan => Planned(plan.Steps, plan.State, plan.Bodies, op))];
+        }
+
+        return plans.Sum(plan => (SkipTree.Of(Start(root), plan.Steps)?.Leaves ?? 1) * plan.Bodies) > BodyBound;
+    }
+
+    private static IEnumerable<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> Planned(
+        IReadOnlyList<LinkStep> steps,
+        UnitState state,
+        int bodies,
+        OperatorKind op)
+    {
+        if (state.Next(op) is not { } next)
+        {
+            yield break;
+        }
+
+        yield return ([.. steps, new LinkStep(op)], next, bodies);
+        if (op == OperatorKind.TakeRange)
+        {
+            var step = new LinkStep(op, true);
+            var forms = state.CheaplyCounted ? 1 : 2;
+            yield return ([.. steps, step], state.Edge(step)!.Value.Next, bodies * forms);
+        }
     }
 }

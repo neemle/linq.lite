@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -8,12 +12,41 @@ namespace LinqLite.Generator;
 internal static class ChainFinder
 {
     public static bool IsCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
-        node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax member }
-        && TerminalNames.TryGet(member.Name.Identifier.ValueText, out _);
+        node is InvocationExpressionSyntax
+        {
+            Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax or SimpleNameSyntax,
+        } call
+        && TerminalNames.TryGet(LinkName.Of(call), out _);
 
-    public static ChainPlan? Find(GeneratorSyntaxContext context, CancellationToken cancellationToken)
+    public static ImmutableArray<ChainPlan> FindAll(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        CancellationToken cancellationToken) => [.. Plans(compilation, candidates, planner, cancellationToken)];
+
+    private static IEnumerable<ChainPlan> Plans(
+        Compilation compilation,
+        ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        CancellationToken cancellationToken)
     {
-        var walk = ChainWalk.Of(context.SemanticModel, (InvocationExpressionSyntax)context.Node, cancellationToken);
-        return PlanBuilder.Build(context.SemanticModel, walk, cancellationToken);
+        foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
+        {
+            var model = compilation.GetSemanticModel(tree.Key);
+            foreach (var plan in tree.Select(candidate => planner(model, candidate, cancellationToken))
+                .OfType<ChainPlan>())
+            {
+                yield return plan;
+            }
+        }
+    }
+
+    public static ChainPlan? Find(
+        SemanticModel model,
+        InvocationExpressionSyntax end,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return PlanBuilder.Build(model, ChainWalk.Of(model, end, cancellationToken), cancellationToken);
     }
 }

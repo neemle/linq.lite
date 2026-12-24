@@ -18,7 +18,7 @@ internal static class TestExecutable
 
     private static IEnumerable<string> Candidates(string projectDirectory, string name)
     {
-        var bin = Path.Combine(projectDirectory, "bin");
+        var bin = Path.Join(projectDirectory, "bin");
         if (!Directory.Exists(bin))
         {
             return [];
@@ -26,7 +26,7 @@ internal static class TestExecutable
 
         return Directory.EnumerateDirectories(bin)
             .SelectMany(Directory.EnumerateDirectories)
-            .SelectMany(directory => new[] { Path.Combine(directory, name), Path.Combine(directory, name + ".exe") })
+            .SelectMany(directory => new[] { Path.Join(directory, name), Path.Join(directory, name + ".exe") })
             .Where(File.Exists);
     }
 }

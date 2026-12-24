@@ -2,8 +2,14 @@ using System;
 
 namespace Neemle.LinqLite.Tools;
 
-internal sealed record TrxCase(string Name, TimeSpan Duration)
+internal sealed record TrxCase(string Name, TimeSpan Duration, string Outcome = "", string Message = "")
 {
+    public const string Passed = "Passed";
+
+    public const string Failed = "Failed";
+
+    public const string NotExecuted = "NotExecuted";
+
     public string Class
     {
         get

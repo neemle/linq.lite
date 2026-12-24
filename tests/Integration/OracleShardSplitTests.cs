@@ -65,8 +65,26 @@ public sealed class OracleShardSplitTests
         Assert.Equal(plain.Printed, one.Printed.Replace(marker, string.Empty, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void TheRecordIdFileNamesEveryRecordOfItsProgramOnceAndTheShardsSplitTheWholeFile()
+    {
+        var whole = Lines(OracleGeneratorRun.With().Recorded);
+        var shards = Enumerable.Range(0, 2).Select(index => OracleGeneratorRun.Shard(index, 2)).ToList();
+
+        Assert.Equal(whole.Length, whole.Distinct().Count());
+        Assert.True(Ids.SetEquals(whole), "the file of the whole program names every chain");
+        Assert.All(shards, shard => Assert.True(
+            OracleGeneratorRun.Ids(shard.Source, Ids).ToHashSet().SetEquals(Lines(shard.Recorded)),
+            "the file of a shard names the records of its program"));
+        var split = shards.SelectMany(shard => Lines(shard.Recorded)).Order(StringComparer.Ordinal);
+        Assert.Equal(whole.Order(StringComparer.Ordinal), split);
+    }
+
+    private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
     [Theory]
     [InlineData("--shard")]
+    [InlineData("--ids")]
     [InlineData("--shard 3/3")]
     [InlineData("--shard 0/0")]
     [InlineData("--shard 1")]
@@ -87,7 +105,7 @@ public sealed class OracleShardSplitTests
     {
         var program = OracleProgram.Build(OracleSet.Default, new ShardSpec(1, 8));
 
-        var result = Harness.Run(program.Source, GeneratorOff);
+        var result = Harness.Run(string.Concat(program.Source), GeneratorOff);
 
         Assert.Empty(result.Diagnostics);
         Assert.Null(result.Failure);

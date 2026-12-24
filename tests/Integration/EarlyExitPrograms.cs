@@ -8,6 +8,10 @@ internal static class EarlyExitPrograms
 
     public static readonly string[] Flavours = ["P", "Q", "N", "B"];
 
+    // One chain per partition state: K is a Skip, T a Take.
+    private static readonly string[] Partitioned =
+        ["KT", "SK", "KTW", "SKWS", "WK", "WST", "SWK", "KWKT", "WKW", "WKS", "WTSK"];
+
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n";
 
     public static IEnumerable<string> Chains(int longest)
@@ -33,7 +37,7 @@ internal static class EarlyExitPrograms
         var declaration = root == "array"
             ? domain + "[] a = { " + items + " };\n"
             : "List<" + domain + "> a = new() { " + items + " };\n";
-        var chains = Chains(2).Append("SWS");
+        var chains = Chains(2).Append("SWS").Concat(Partitioned);
         var statements = (terminals ?? Terminals).Select(terminal => Statements(chains, terminal, "a"));
         return Header + "#nullable " + (nullable ? "enable" : "disable") + "\n" + declaration
             + string.Concat(statements) + "#nullable enable\n\n" + Helpers;
@@ -86,9 +90,8 @@ internal static class EarlyExitPrograms
             foreach (var flavour in Flavours)
             {
                 var label = root + "." + chain + flavour + "." + terminal;
-                var expression = root + string.Concat(chain.Select(letter => letter == 'W'
-                    ? ".Where(x => T.W" + flavour + "(x))"
-                    : ".Select(x => T.F(x))")) + "." + terminal + "()";
+                var expression = root + string.Concat(chain.Select(letter => Link(letter, flavour))) + "."
+                    + terminal + "()";
                 text.Append("T.Reset();\ntry { Console.WriteLine(\"").Append(label).Append(" = \" + T.Show(")
                     .Append(expression).Append(")); }\ncatch (Exception e) { Console.WriteLine(\"").Append(label)
                     .Append(" ! \" + e.GetType().FullName + \": \" + e.Message); }\n");
@@ -97,6 +100,14 @@ internal static class EarlyExitPrograms
 
         return text.ToString();
     }
+
+    private static string Link(char letter, string flavour) => letter switch
+    {
+        'W' => ".Where(x => T.W" + flavour + "(x))",
+        'K' => ".Skip(1)",
+        'T' => ".Take(2)",
+        _ => ".Select(x => T.F(x))",
+    };
 
     private const string Helpers = """
         sealed class Box

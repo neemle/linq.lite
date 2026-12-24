@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Neemle.LinqLite.Tools;
+
+internal sealed class DemoSources
+{
+    private readonly List<(string File, string[] Lines)> files;
+
+    public DemoSources(string folder)
+    {
+        files = Directory.GetFiles(folder, "*.cs")
+            .Order(StringComparer.Ordinal)
+            .Select(path => (Path.GetFileName(path), File.ReadAllLines(path)))
+            .ToList();
+    }
+
+    public IReadOnlyList<string> Scenarios =>
+        files.SelectMany(file => file.Lines.Where(line => Regex.IsMatch(line, "^ *new\\(\""))).ToList();
+
+    public DemoScenario? Find(string name)
+    {
+        var mark = $"new(\"{name}\",";
+        foreach (var (file, lines) in files)
+        {
+            var site = Array.FindIndex(lines, line => line.Contains(mark, StringComparison.Ordinal));
+            if (site < 0)
+            {
+                continue;
+            }
+
+            var chain = Chain(lines, site);
+            return new DemoScenario(name, $"{file}:{chain + 1}", Calls(lines, chain));
+        }
+
+        return null;
+    }
+
+    // The chain is the body of the scenario's lambda: on the line of its arrow, or on the line behind it.
+    private static int Chain(string[] lines, int site)
+    {
+        var arrow = Array.FindIndex(
+            lines, site, line => !line.EndsWith('(') && line.Contains("=>", StringComparison.Ordinal));
+        return arrow >= 0 && lines[arrow].EndsWith("=>", StringComparison.Ordinal) ? arrow + 1 : arrow;
+    }
+
+    private static List<string> Calls(string[] lines, int chain)
+    {
+        if (chain < 0)
+        {
+            return [];
+        }
+
+        var continued = lines.Skip(chain + 1).TakeWhile(line => Regex.IsMatch(line, @"^ *\."));
+        return continued.Prepend(lines[chain])
+            .SelectMany(line => Regex.Matches(line, @"\.([A-Za-z]*)\("))
+            .Select(match => match.Groups[1].Value)
+            .Where(call => call.Length > 0)
+            .ToList();
+    }
+}

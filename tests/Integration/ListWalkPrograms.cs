@@ -64,6 +64,12 @@ internal static class ListWalkPrograms
                 return (TOut)(object)(value + 10);
             }
 
+            public static List<int> O(int lambda)
+            {
+                Enter(lambda, 7);
+                return (List<int>)list;
+            }
+
             public static T F<T, TIn>(int lambda, T total, TIn x)
             {
                 var value = (int)(object)x!;
@@ -139,19 +145,91 @@ internal static class ListWalkPrograms
         }
         """;
 
-    public static IEnumerable<string> Chains() =>
-        from length in Enumerable.Range(1, LongestChain)
-        from bits in Enumerable.Range(0, 1 << length)
-        select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S'));
+    // Windows of Skip (K) and Take (T): their terminal lambdas change the list under the window's own walk.
+    // The same around a Select (S), where the selector changes it too; Z is Skip(0) and N is Skip(-1), which over a
+    // list select leave that select and its enumerator with the version check.
+    private static readonly string[] Windows =
+    [
+        "K", "T", "KK", "KT", "TK", "TT",
+        "SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK",
+        "SZ", "SN", "SZZ", "SZS", "SSNZ", "SZK", "ZS",
 
-    public static OperatorKind[] Operators(string chain) =>
-        [.. chain.Select(link => link == 'W' ? OperatorKind.Where : OperatorKind.Select)];
+        // Where (W) over a window walks the window; after a dead Skip over a list select it is the list where.
+        "KW", "TW", "KTW", "KWS", "KWW", "KSW", "KWSW", "KWSWS", "SKW", "STWS", "SKWSW", "SZW", "SNW", "SZWS",
+        "SNWSW",
+
+        // Skip and Take over a where and a where-select walk the list through the source class of their answer.
+        "WK", "WT", "WKK", "WKT", "WTK", "WSK", "WST", "WZ", "WN", "WZZ", "WSZ", "WZW", "WSNW",
+        "WKW", "WTW", "WKWS", "WSKWS",
+        "SWK", "SWT", "SWSK", "SWST", "KWK", "KWT", "KWSK", "KWST", "SKWK", "SKWT", "WKWK", "WKWT",
+        "SZWK", "SZWT", "SNWSK", "WZWK", "WKWZ", "WTWKW",
+
+        "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
+    ];
+
+    // Append (A), Prepend (P) and Concat: C of the walked list itself, V of a one-item array. An item or operand is
+    // taken at its link, after the source is read, and changes the list there as a lambda does. Only the terminals
+    // with a unit are intercepted, never at a generic call site. One chain for every class of source a wrapper stands
+    // over, then one wrapper over another, Where and Select over each wrapper class, and the wrappers behind an index
+    // link (X).
+    private static readonly string[] Sources =
+        ["", "W", "S", "WS", "SW", "SWS", "X", "XS", "K", "SK", "WK", "KW", "KWS", "WKS"];
+
+    private static readonly string[] Ends = ["A", "P", "AA", "C", "CC"];
+
+    private static readonly string[] Stacked =
+    [
+        "CA", "CP", "CCA", "CCP", "CAA", "CCAA", "AC", "AAC", "ACC", "AACC",
+        "AW", "AAW", "CW", "CCW", "AS", "AAS", "CS", "CCS", "AWS", "AAWS", "CWS", "CCWS",
+    ];
+
+    private static readonly string[] Wrappers =
+    [
+        .. Sources.SelectMany(source => Ends, (source, end) => source + end), .. Stacked,
+        "V", "XV", "KXA", "KXP", "KXV",
+    ];
+
+    private static readonly string[] Indexes =
+        [
+            "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "VX", "XK", "XT", "XZ", "XKT", "XSK",
+            "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK",
+        ];
+
+    private static readonly Dictionary<char, string> Counts = new()
+    {
+        { 'K', ".Skip(1)" }, { 'T', ".Take(3)" }, { 'Z', ".Skip(0)" }, { 'N', ".Skip(-1)" },
+    };
+
+    public static IEnumerable<string> Chains() =>
+        (from length in Enumerable.Range(1, LongestChain)
+         from bits in Enumerable.Range(0, 1 << length)
+         select string.Concat(Enumerable.Range(0, length).Select(link => (bits >> link & 1) == 0 ? 'W' : 'S')))
+        .Concat(Windows)
+        .Concat(Wrappers)
+        .Concat(Indexes);
+
+    public static OperatorKind[] Operators(string chain) => [.. chain.Select(Operator)];
+
+    private static OperatorKind Operator(char link) => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'X' => OperatorKind.WhereIndexed,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        'C' or 'V' => OperatorKind.Concat,
+        'T' => OperatorKind.Take,
+        _ => OperatorKind.Skip,
+    };
 
     public static (string Chain, bool Generic)[] Sites(TerminalKind kind) =>
     [
         .. from generic in new[] { false, true }
            from chain in Chains()
-           where !generic || !TerminalForms.OverInt(kind) || chain.Contains('S')
+           where Wrappers.Contains(chain) || Indexes.Contains(chain)
+               ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
+               : (!generic || !TerminalForms.OverInt(kind) || chain.Contains('S'))
+                   && (!generic || !TerminalForms.Keys(kind) || !chain.Contains('S') || chain.All(Delegated))
            select (chain, generic),
     ];
 
@@ -178,6 +256,11 @@ internal static class ListWalkPrograms
         return text.ToString();
     }
 
+    private static bool Delegated(char link) => link is 'W' or 'S';
+
+    private static string Keying(int lambda, string element) =>
+        "x => H.S<" + element + ", " + element + ">(" + lambda + ", x)";
+
     private static string Argument(TerminalKind kind, string chain, string element) =>
         TerminalForms.Argument(kind) switch
         {
@@ -188,10 +271,28 @@ internal static class ListWalkPrograms
             TerminalArgumentForm.SeededFold => "100, " + Folding(chain.Length),
             TerminalArgumentForm.SelectedFold =>
                 "100, " + Folding(chain.Length) + ", x => H.R(" + (chain.Length + 1) + ", x)",
+            TerminalArgumentForm.KeySelector => Keying(chain.Length, element),
+            TerminalArgumentForm.ElementSelectors => Keying(chain.Length, element) + ", "
+                + Keying(chain.Length + 1, element),
+            TerminalArgumentForm.Second => "new[] { default(" + element + ")! }",
             _ => string.Empty,
         };
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
+
+    private static string? Kept(char link, int at)
+    {
+        var item = "H.S<int, int>(" + at + ", 7)";
+        return link switch
+        {
+            'A' or 'P' => "." + Operator(link) + "(" + item + ")",
+            'C' => ".Concat(H.O(" + at + "))",
+            'V' => ".Concat(new[] { " + item + " })",
+            'W' => ".Where(x => H.W(" + at + ", x))",
+            'X' => ".Where((x, i) => H.W(" + at + ", x))",
+            _ => Counts.GetValueOrDefault(link),
+        };
+    }
 
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
@@ -201,9 +302,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (chain[link] == 'W')
+            if (Kept(chain[link], link) is { } kept)
             {
-                expression.Append(".Where(x => H.W(" + link + ", x))");
+                expression.Append(kept);
                 continue;
             }
 

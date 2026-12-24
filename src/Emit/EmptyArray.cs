@@ -5,18 +5,24 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array never takes a carrier (LINQ-235, Architecture Decision version 7, item 19).
+// An empty array never takes a carrier (LINQ-235 D7 item 19); a collapsed Skip or Take hands on that array (LINQ-244).
 internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool Applies(ChainShape shape) => shape.Plan.Root == RootKind.Array;
+    private const string Emptied = "emptied";
+
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0;
+
+    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts || shape.OverGenerated;
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
-    public static CsExpression Result(ChainShape shape, int stage) => NodeFactory
-        .Generic("global::System.Array", "Empty", TypeText.Parse(shape.SignatureText(stage + 1)))
-        .Call();
+    public static CsExpression Result(ChainShape shape, int stage) =>
+        Of(TypeText.Parse(shape.SignatureText(stage + 1)));
+
+    public static CsExpression Of(CsType element) =>
+        NodeFactory.Generic("global::System.Array", "Empty", element).Call();
 
     public static CsStatement Guard(ChainShape shape, int stage, CsExpression items) => Cs.If(
         Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0)),
@@ -29,7 +35,11 @@ internal static class EmptyArray
 
     public static IEnumerable<CsStatement> PassedOn(ChainShape shape, int stage, string argument)
     {
-        yield return Rejected(argument);
+        if (shape.IsDelegate(stage))
+        {
+            yield return ArgumentChecks.Rejected(argument);
+        }
+
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
             ? Cs.Id(Source)
             : Result(shape, stage));
@@ -38,30 +48,60 @@ internal static class EmptyArray
     public static CsStatement Terminal(ChainShape shape, CsExpression carrier) =>
         Cs.If(Cs.Binary(CsOperator.Equal, carrier, Cs.Literal(null)), Cs.Body([.. Absent(shape)]));
 
+    public static CsStatement[] Uncarried(ChainShape shape) => RaisesHere(shape)
+        ? [.. Raised(shape), StandDown.Returned(shape)]
+        : [StandDown.Returned(shape)];
+
+    private static bool RaisesHere(ChainShape shape) => Applies(shape)
+        && Failures.Throws(shape.Plan.Terminal.Kind)
+        && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
+
+    private static IEnumerable<CsStatement> Raised(ChainShape shape)
+    {
+        var emptied = Cs.Id(Emptied);
+        yield return Cs.Var(Emptied, NodeFactory.As(Cs.Type("global::System.Array"), Cs.Id(Source)));
+        var found = Cs.Binary(CsOperator.NotEqual, emptied, Cs.Literal(null));
+        var none = Cs.Binary(CsOperator.Equal, emptied.Member("Length"), Cs.Literal(0));
+        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, found, none), Cs.Body([.. Absent(shape)]));
+    }
+
     public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
-        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape) : Answered(shape);
+        TerminalForms.Folds(shape.Plan.Terminal.Kind) ? FoldTerminal.Absent(shape)
+        : TerminalForms.Reduces(shape.Plan.Terminal.Kind) ? ReducingTerminal.Absent(shape)
+        : Answered(shape);
 
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (kind == TerminalKind.SequenceEqual)
+        {
+            return
+            [
+                .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+                .. SequenceEqualTerminal.Absent(shape),
+            ];
+        }
+
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [
-            .. shape.CheckedArguments.Select(argument => Rejected(argument.Name)),
-            raises ? Failures.OverAnEmptyArray(shape) : Cs.Return(Answer(shape)),
+            .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+            raises ? Failures.OverAnEmptyArray(shape) : Answer(shape),
         ];
     }
 
-    private static CsStatement Rejected(string argument) => Cs.If(
-        Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-        Cs.Body(ArgumentChecks.Throw(argument)));
-
-    private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    private static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
-        ResultForm.Array => Result(shape, shape.TerminalIndex - 1),
-        ResultForm.List => NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType)),
-        ResultForm.Bool => Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate),
-        ResultForm.ElementOrDefault => NodeFactory.NullForgiving(NodeFactory.Default()),
-        _ => Cs.Literal(0),
+        ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
+            ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()
+            : Result(shape, shape.TerminalIndex - 1)),
+        ResultForm.Set or ResultForm.Dictionary => Cs.Return(NodeFactory.New(
+            TypeText.Parse(shape.Plan.Terminal.ResultType), ToHashSetTerminal.Comparers(shape))),
+        ResultForm.List => Cs.Return(NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType))),
+        ResultForm.Bool => Cs.Return(Cs.Literal(shape.Plan.Terminal.Kind == TerminalKind.AllPredicate)),
+        ResultForm.ElementOrDefault => TerminalForms.Fallback(shape.Plan.Terminal) is null
+            ? Nothing.Answered(shape.Signature)
+            : Cs.Return(TerminalExit.Defaulted(shape)),
+        _ => Cs.Return(Cs.Literal(0)),
     };
 }

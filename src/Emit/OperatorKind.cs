@@ -9,4 +9,7 @@ public enum OperatorKind
     Append,
     Prepend,
     Concat,
+    WhereIndexed,
+    SelectIndexed,
+    TakeRange,
 }

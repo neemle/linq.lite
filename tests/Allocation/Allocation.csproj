@@ -15,6 +15,7 @@
     <PackageReference Include="Neemle.CSharpComposer" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\Integration\ClassicCalls.cs" Link="Shared\ClassicCalls.cs" />
     <Compile Include="..\Integration\Harness.cs" Link="Shared\Harness.cs" />
     <Compile Include="..\Integration\GeneratedRun.cs" Link="Shared\GeneratedRun.cs" />
     <Compile Include="..\Integration\ProgramRunner.cs" Link="Shared\ProgramRunner.cs" />
@@ -32,6 +33,9 @@
     <Compile Include="..\Integration\GenericInstantiationPrograms.cs" Link="Shared\GenericInstantiationPrograms.cs" />
     <Compile Include="..\Integration\TerminalPredicatePrograms.cs" Link="Shared\TerminalPredicatePrograms.cs" />
     <Compile Include="..\Integration\ChainPrograms.cs" Link="Shared\ChainPrograms.cs" />
+    <Compile Include="..\Integration\CarriedKind.cs" Link="Shared\CarriedKind.cs" />
+    <Compile Include="..\Integration\CarriedPrograms.cs" Link="Shared\CarriedPrograms.cs" />
+    <Compile Include="..\Integration\CarriedRow.cs" Link="Shared\CarriedRow.cs" />
     <Compile Include="..\Integration\ToListPrograms.cs" Link="Shared\ToListPrograms.cs" />
     <Compile Include="..\Integration\ReportReader.cs" Link="Shared\ReportReader.cs" />
     <Compile Include="..\Integration\ConsumerBuild.cs" Link="Shared\ConsumerBuild.cs" />
