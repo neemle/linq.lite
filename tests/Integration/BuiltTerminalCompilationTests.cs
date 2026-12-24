@@ -29,12 +29,22 @@ public sealed class BuiltTerminalCompilationTests
         Console.WriteLine(words.Skip(1).SequenceEqual(second, StringComparer.OrdinalIgnoreCase));
         Console.WriteLine(words.Select(x => x).SequenceEqual(second));
         Console.WriteLine(words.Skip(1).Take(1).SequenceEqual(second));
+        var queue = new Queue<int>(numbers);
+        var set = new HashSet<int>(numbers);
+        Console.WriteLine(queue.Skip(1).Take(2).SequenceEqual(new[] { 2, 3 }));
+        Console.WriteLine(queue.Skip(1).SequenceEqual(new List<int> { 2, 3 }, EqualityComparer<int>.Default));
+        Console.WriteLine(set.Skip(1).Take(2).SequenceEqual(new HashSet<int> { 2, 3 }));
+        Console.WriteLine(set.Select(x => x + 1).ToDictionary(x => x).Count);
+        Console.WriteLine(queue.Select(x => x + 1).Take(2).ToDictionary(x => x, x => x).Count);
+        Console.WriteLine(queue.Skip(1).Take(2).ToHashSet().Count);
+        Console.WriteLine(queue.Select(x => x + 1).ElementAt(^1));
+        Console.WriteLine(set.Skip(1).Take(2).ElementAtOrDefault(^1));
         """;
 
     [Theory]
     [InlineData("enable")]
     [InlineData("disable")]
-    public void ADefaultValueBehindAListAndANullableSpellingOfTheElementCompileWithoutADiagnostic(string nullable)
+    public void DefaultValuesNullableSpellingsAndCollectionRootsCompileWithoutADiagnostic(string nullable)
     {
         var mode = "-p:Nullable=" + nullable;
         var annotations = "-p:NoWarn=" + (nullable == "enable" ? string.Empty : "CS8632");

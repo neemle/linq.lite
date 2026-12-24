@@ -14,7 +14,7 @@ internal static class SequenceEqualTerminal
     private const string Only = "only";
     private const string Equality = "equality";
     private const string Held = "collection";
-    private const string Listed = "listed";
+    private const string Listed = "paired";
     private const string Size = "capacity";
     private const string Position = "position";
     private const string Generics = "global::System.Collections.Generic.";

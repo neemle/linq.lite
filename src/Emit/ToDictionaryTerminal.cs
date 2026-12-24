@@ -11,7 +11,7 @@ internal static class ToDictionaryTerminal
 {
     private const string Capacity = "capacity";
 
-    private const string Listed = "listed";
+    private const string Listed = "probed";
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {

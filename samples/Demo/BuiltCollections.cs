@@ -1,4 +1,4 @@
-// The terminals that build or compare a collection: over a filtered select, a comparer, and each wrapper over each root.
+// The terminals that build or compare a collection: over a filtered select, a comparer, and each wrapper over a root.
 static class BuiltCollections
 {
     private static readonly int[] Second = [8, 9];
