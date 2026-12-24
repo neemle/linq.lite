@@ -111,10 +111,4 @@ internal static class WrappedTerminal
 
     private static CsExpression OperandLength(ChainShape shape, int link) => Cs.Id(shape.Local(link))
         .Member(shape.Plan.Stages[link].OperandRoot == RootKind.List ? "Count" : "Length");
-
-    public static CsExpression OneMore(CsExpression length, bool overflows)
-    {
-        var sum = Cs.Binary(CsOperator.Add, length, Cs.Literal(1));
-        return overflows ? NodeFactory.Checked(sum) : NodeFactory.Unchecked(sum);
-    }
 }

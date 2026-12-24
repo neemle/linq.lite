@@ -12,6 +12,7 @@ public sealed class WrapperForeignCountTests
         using System.Linq;
         using System.Runtime.CompilerServices;
 
+        Console.WriteLine("runtime " + Environment.Version.Major);
         Console.WriteLine("size optimized "
             + (AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var optimized) && optimized));
 
@@ -187,13 +188,16 @@ public sealed class WrapperForeignCountTests
     [InlineData("-p:Configuration=Debug", "-p:CheckForOverflowUnderflow=false", "size optimized False")]
     [InlineData("-p:Configuration=Release", "-p:CheckForOverflowUnderflow=true", "size optimized False")]
     [InlineData("-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true", "size optimized True")]
+    [InlineData("-p:ConsumerFramework=net10.0", "-p:RollForward=LatestMajor", "size optimized False")]
     public void ASubclassCountGivesWhatSystemLinqGives(string configuration, string setting, string printed)
     {
         var result = OffAndOn.Run(Program, configuration, setting);
 
         Assert.Contains(printed, result.Output, StringComparison.Ordinal);
-        // The consumer targets the runtime of this run: System.Linq 10 lets the sum wrap, 11 checks it.
-        var most = Environment.Version.Major < 11 ? "= -2147483648" : "! OverflowException";
+        // The System.Linq of the runtime decides, not the one of the build: 10 lets the sum wrap, 11 checks it.
+        var most = result.Output.Contains("runtime 10", StringComparison.Ordinal)
+            ? "= -2147483648"
+            : "! OverflowException";
         Assert.Contains("own int append " + most, result.Output, StringComparison.Ordinal);
         Assert.Contains("own text prepend ! NotSupportedException  same True", result.Output, StringComparison.Ordinal);
         Assert.Contains("null int append ! ArgumentNullException source", result.Output, StringComparison.Ordinal);
