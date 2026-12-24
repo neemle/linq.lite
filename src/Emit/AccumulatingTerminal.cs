@@ -8,7 +8,7 @@ internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        if (Counts(shape) && shape.OnlyMaps)
+        if (Counts(shape) && shape.OnlyMaps && shape.LengthMember.Length > 0)
         {
             return Mapped(shape, exit);
         }
