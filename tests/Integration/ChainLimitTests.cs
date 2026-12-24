@@ -68,7 +68,9 @@ public sealed class ChainLimitTests
         Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Warning, warning.Severity);
         Assert.Equal(
             "This chain makes " + (ChainLimit.CallsBeforeTheLast + 1) + " calls before its last call, over the limit "
-                + "of " + ChainLimit.CallsBeforeTheLast + ", so it stays on System.Linq",
+                + "of " + ChainLimit.CallsBeforeTheLast + " for a chain with a Select that names more than "
+                + ChainLimit.CallsBeforeTheLast + " distinct types or a type the generated code cannot write, "
+                + "so it stays on System.Linq",
             warning.GetMessage(CultureInfo.InvariantCulture));
     }
 
