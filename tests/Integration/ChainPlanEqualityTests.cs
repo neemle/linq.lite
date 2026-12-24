@@ -170,7 +170,7 @@ public sealed class ChainPlanEqualityTests
     [Theory]
     [InlineData(
         typeof(ChainPlan),
-        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language")]
+        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language,Views")]
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation")]
