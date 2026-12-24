@@ -50,7 +50,7 @@ internal static class CarriedPrograms
             }
         }
 
-        static class Rows
+        static partial class Rows
         {
             public static void Over@TYPES@(int n@PARAMETERS@)
             {

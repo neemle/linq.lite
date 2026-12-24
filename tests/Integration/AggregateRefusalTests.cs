@@ -126,7 +126,6 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Where(x => x > 0).Aggregate(Outer<int>.Kind.First, (t, x) => t)", "TypeTextNotSupported", Nested)]
     [InlineData("a.Where(x => x > 0).Aggregate(new @event(), (t, x) => t)", "TypeTextNotSupported", Keyword)]
     [InlineData("a.Where(x => x > 0).Aggregate((@class: 0, Other: 1), (t, x) => t)", "TypeTextNotSupported", "")]
-    [InlineData("Holder.Run(a)", "TypeNotNameable", Hidden)]
     [InlineData("a.Where(x => x > 0).Aggregate<int, dynamic>(0, (t, x) => t)", "TypeNotNameable", "")]
     [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",
         "LinkOutsideUnitTable", "")]
@@ -142,6 +141,14 @@ public sealed class AggregateRefusalTests
         Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
         Assert.Equal(reason, chain.Reason);
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void AnAccumulatorOfAPrivateTypeIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var source = Header + "Console.WriteLine(Holder.Run(new[] { 1, 2, 3 }));\n" + Hidden;
+
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Fact]

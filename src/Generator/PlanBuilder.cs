@@ -129,7 +129,7 @@ internal static class PlanBuilder
         Terminal terminal,
         PlanTypes types)
     {
-        if (types.Parameters() is not { } parameters || !types.CanBeWritten())
+        if (!types.CanBeWritten())
         {
             return null;
         }
@@ -139,7 +139,7 @@ internal static class PlanBuilder
             types.Text(root.Element),
             new EquatableArray<Stage>(stages),
             terminal,
-            new EquatableArray<TypeParameter>(parameters));
+            new EquatableArray<TypeParameter>(types.Parameters()));
     }
 
     private static PlanAttempt Checked(
@@ -168,7 +168,7 @@ internal static class PlanBuilder
 
         var symbol = (IMethodSymbol)model.GetSymbolInfo(walk.Links[^1], cancellationToken).Symbol!;
         var written = symbol.TypeArguments.Skip(1).ToArray();
-        return TypeParameterReader.Read(written) is not { IsEmpty: true }
+        return !TypeParameterReader.Read(written).IsEmpty
             || TypeSupport.CanBeWritten(written, false, model.Compilation);
     }
 
@@ -207,7 +207,7 @@ internal static class PlanBuilder
         RootKind root,
         PlanTypes types,
         IReadOnlyList<Stage> stages) =>
-        types.Parameters() is { IsEmpty: false } && UnitTable.OpenLink(root, stages) is { } index
+        !types.Parameters().IsEmpty && UnitTable.OpenLink(root, stages) is { } index
             ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, FailingLink(walk, index))
             : null;
 

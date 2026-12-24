@@ -29,6 +29,32 @@ internal sealed record CarriedKind(
     public static readonly CarriedKind Struct = new(
         "struct", "new[] { " + Five("new Row(@)") + " }", "readonly record struct Row(int V, long W = 9);");
 
+    public static readonly CarriedKind FileLocalClass = new(
+        "file-local class", "new[] { " + Five("new Hidden(@)") + " }", "file sealed class Hidden" + Body);
+
+    public static readonly CarriedKind FileLocalStruct = new(
+        "file-local struct", "new[] { " + Five("new Hidden(@)") + " }", "file struct Hidden" + Body);
+
+    public static readonly CarriedKind PrivateClass = new(
+        "private nested class", "new[] { " + Five("new Hidden(@)") + " }", "static partial class Rows\n{\n"
+            + "private sealed class Hidden" + Body + "\n}");
+
+    public static readonly CarriedKind PrivateStruct = new(
+        "private nested struct", "new[] { " + Five("new Hidden(@)") + " }", "static partial class Rows\n{\n"
+            + "private readonly struct Hidden" + Body + "\n}");
+
+    public static readonly CarriedKind GenericOfAPrivateType = new(
+        "generic type of a private type", "new[] { " + Five("new Box<Hidden>(@)") + " }",
+        "sealed record Box<T>(int V);\nstatic partial class Rows\n{\nprivate sealed class Hidden\n{\n}\n}");
+
+    public static readonly CarriedKind NestedInAGenericOfAPrivateType = new(
+        "type nested in a generic type of a private type", "new[] { " + Five("new Outer<Hidden>.Inner(@)") + " }",
+        "static class Outer<T>\n{\npublic sealed record Inner(int V);\n}\n"
+            + "static partial class Rows\n{\nprivate sealed class Hidden\n{\n}\n}");
+
+    private const string Body = "(int v)\n{\npublic int V => v;\n\n"
+        + "public override string ToString() => \"hidden \" + v;\n}";
+
     public IEnumerable<string> Calls =>
         (Arguments.Length == 0 ? [string.Empty] : Arguments).Select(argument => "Rows.Over(n" + argument + ");");
 

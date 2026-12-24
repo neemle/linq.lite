@@ -25,24 +25,23 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
 
     public string Text(ITypeSymbol type) => TypeFormat.Text(Written(type));
 
-    public ImmutableArray<TypeParameter>? Parameters()
+    public ImmutableArray<TypeParameter> Parameters()
     {
         foreach (var type in _types)
         {
             Written(type);
         }
 
-        return TypeParameterReader.Read(_types) is { } open
-            ? [.. open, .. _carried.Select((_, index) => new TypeParameter(Prefix + index, Carried: true))]
-            : null;
+        var carried = _carried.Select((_, index) => new TypeParameter(Prefix + index, Carried: true));
+        return [.. TypeParameterReader.Read(_types), .. carried];
     }
 
-    public bool CanBeWritten() => TypeParameterReader.Read(_types) is { } open
-        && TypeSupport.CanBeWritten(_types, !open.IsEmpty, compilation);
+    public bool CanBeWritten() =>
+        TypeSupport.CanBeWritten(_types, !TypeParameterReader.Read(_types).IsEmpty, compilation);
 
     private ITypeSymbol Written(ITypeSymbol type)
     {
-        if (TypeSupport.IsCarried(type))
+        if (TypeSupport.IsCarried(type, compilation))
         {
             return Placeholder(type);
         }

@@ -9,7 +9,12 @@ public sealed class CarriedTypeTests
     private const string Throwing =
         "Where(x => x.V < 3 ? H.Hit(true) : throw new InvalidOperationException(\"row\")).";
 
-    private static readonly CarriedKind[] Kinds = [CarriedKind.Anonymous, CarriedKind.AnonymousOfATypeParameter];
+    private static readonly CarriedKind[] Kinds =
+    [
+        CarriedKind.Anonymous, CarriedKind.AnonymousOfATypeParameter, CarriedKind.FileLocalClass,
+        CarriedKind.FileLocalStruct, CarriedKind.PrivateClass, CarriedKind.PrivateStruct,
+        CarriedKind.GenericOfAPrivateType, CarriedKind.NestedInAGenericOfAPrivateType,
+    ];
 
     private static readonly OperatorKind[] Straight =
         [OperatorKind.Where, OperatorKind.WhereIndexed, OperatorKind.Skip, OperatorKind.Take];
@@ -38,6 +43,42 @@ public sealed class CarriedTypeTests
     public void ASelectToAnAnonymousTypeIsInterceptedAndAnswersAsSystemLinq(string name) => AssertIntercepted(
         Named.Single(kind => kind.Name == name),
         [.. CarriedRow.Over([.. Mapping, .. Straight]).Where(row => row.Chain.Contains("Select(")), .. Mapped]);
+
+    [Theory]
+    [InlineData("private nested class")]
+    [InlineData("private nested struct")]
+    [InlineData("file-local class")]
+    [InlineData("file-local struct")]
+    public void ASelectToATypeTheFileCannotFindIsInterceptedAndAnswersAsSystemLinq(string name)
+    {
+        var hidden = Kind(name);
+        var kind = CarriedKind.Class with
+        {
+            Declarations = CarriedKind.Class.Declarations + "\n" + hidden.Declarations,
+        };
+
+        AssertIntercepted(kind, [.. Hiding]);
+    }
+
+    [Fact]
+    public void AParameterThatAllowsARefStructInsideTheElementTypeIsIntercepted()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(G.Run<int>([x => x, x => x + 1]));
+            Console.WriteLine(G.Run<ReadOnlySpan<char>>([x => x.Length]));
+
+            static class G
+            {
+                public static int Run<T>(Func<T, int>[] all) where T : allows ref struct =>
+                    all.Where(one => one is not null).ToList().Count;
+            }
+            """;
+
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
+    }
 
     [Fact]
     public void ACarrierTheTerminalNamesNeedsNoInterface()
@@ -76,6 +117,12 @@ public sealed class CarriedTypeTests
             "Select(x => new { x.V }).Aggregate(1, (t, x) => t + x.V, t => t > 0 ? throw new FormatException() : t)",
         }
         select new CarriedRow(root, chain);
+
+    private static IEnumerable<CarriedRow> Hiding =>
+        from root in Enum.GetValues<RootKind>()
+        from path in new[] { string.Empty, "Where(x => x.V != 2).", "Skip(1)." }
+        from call in new[] { "Count()", "ToList()", "ToArray()", "First()", "Contains(new Hidden(3))" }
+        select new CarriedRow(root, path + "Select(x => new Hidden(x.V)).Where(x => H.Hit(x.V > 1))." + call);
 
     private static TheoryData<string> NamesOf(IEnumerable<CarriedKind> kinds)
     {

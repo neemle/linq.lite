@@ -161,7 +161,7 @@ public sealed class ChainShapesTests
     }
 
     [Fact]
-    public void AnInaccessibleElementTypeStaysOnSystemLinq()
+    public void AnInaccessibleElementTypeIsIntercepted()
     {
         var source = """
             using System;
@@ -184,7 +184,7 @@ public sealed class ChainShapesTests
             }
             """;
 
-        Parity.Untouched(source);
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Fact]
