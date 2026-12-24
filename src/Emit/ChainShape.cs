@@ -158,6 +158,8 @@ internal sealed class ChainShape
 
     internal bool Dropped(int stage) => _dropped.Contains(stage);
 
+    internal bool DropsLinks => _dropped.Length > 0;
+
     // The chain without these Skips and Takes, its root held as this shape holds it.
     internal ChainShape Unskipped(IEnumerable<int> links)
     {
@@ -303,6 +305,7 @@ internal sealed class ChainShape
         copy.StageCount = -1;
         copy._signatures = _signatures is null ? null : [.. _signatures.Where((_, place) => place != link + 1)];
         copy.DecidesBy(null);
+        copy._asWritten = AsWritten ? true : null;
         copy._fold = new PlanFold(copy.Plan, Upstream is not null);
         copy.Groups = copy._fold.Groups;
         copy.State = copy.Folded();

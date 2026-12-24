@@ -206,7 +206,7 @@ public static class Emitter
         .. OperandBuilder.Declarations(shape),
         .. Failures.Declarations(shape),
         .. Nothing.Declarations(shape),
-        .. WindowBounds.Declarations(shape.Relisted ?? shape),
+        .. WindowBounds.Declarations(EmptyOperand.Arms(shape.Relisted ?? shape).Last()),
         .. SkipTakeBounds.Declarations(shape),
         .. RangeBounds.Declarations(shape),
         .. RangeRingType.Declarations(shape),

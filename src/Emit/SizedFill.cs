@@ -12,13 +12,11 @@ internal static class SizedFill
     private const string Suffix = "Fill";
     private const string Index = "index";
 
-    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
-    {
-        if (Sized(shape.Relisted ?? shape) is not { } sized)
-        {
-            return type;
-        }
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
+        Sized(shape.Relisted ?? shape).Aggregate(type, Added);
 
+    private static TypeBuilder<FileBuilder> Added(TypeBuilder<FileBuilder> type, ChainShape sized)
+    {
         var method = type.Method(Cs.Type("void"), Name(sized)).Private().Static();
         foreach (var parameter in Generics(sized))
         {
@@ -79,10 +77,16 @@ internal static class SizedFill
         return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
-    private static ChainShape? Sized(ChainShape shape) => DeadSkip.Leaves(shape)
-        .Select(leaf => EmptyOperand.Arms(leaf).FirstOrDefault(Filled)
-            ?? (Beside(leaf) is { } alone && Filled(alone) ? alone : null))
-        .FirstOrDefault(leaf => leaf is not null);
+    // One kernel a name: the bodies of one chain that end at the same link fill alike.
+    private static IEnumerable<ChainShape> Sized(ChainShape shape) => EmptyOperand.Arms(shape)
+        .SelectMany(DeadSkip.Leaves)
+        .SelectMany(Emitted)
+        .Select(leaf => Filled(leaf) ? leaf : Beside(leaf) is { } alone && Filled(alone) ? alone : null)
+        .OfType<ChainShape>()
+        .DistinctBy(Name);
+
+    // A leaf over a wrapper that ends in Skips of nothing is emitted as the wrapper itself.
+    private static ChainShape[] Emitted(ChainShape leaf) => [leaf, SkippedWrapper.Trimmed(leaf)];
 
     // The source of a wrapper whose last operand is an empty array answers by its own kernel.
     private static ChainShape? Beside(ChainShape shape) =>

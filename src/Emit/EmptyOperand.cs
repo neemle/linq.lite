@@ -108,13 +108,13 @@ internal static class EmptyOperand
     public static IEnumerable<ChainShape> Arms(ChainShape shape) =>
         Chosen(shape) is { } link ? [shape, shape.Excluding(link)] : [shape];
 
-    // Skips and Takes, a named carrier and a generated source are left as they were.
+    // A named carrier, a generated source and a range are left as they were; a dropped link has its own body.
     private static bool Choosable(ChainShape shape) => shape is
     {
         Compact: false, Ranged: false, Layered: false, Pulled: false, Stepped: false, ThroughInterface: false,
         Opened: false, Segmented: false, Upstream: null, Plan.Root: RootKind.Array or RootKind.List,
     }
-        && !shape.Plan.Stages.Any(PartitionGroup.Partitions) && !shape.HasGeneratedOperands && shape.ShowsParts;
+        && !shape.DropsLinks && !shape.HasGeneratedOperands && shape.ShowsParts;
 
     // The first link leaves at the call, where System.Linq hands the source itself on.
     private static bool Lone(ChainShape shape, int link) => link > 0 && IsArray(shape.Plan.Stages[link])

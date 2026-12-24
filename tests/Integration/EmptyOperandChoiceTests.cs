@@ -54,6 +54,9 @@ public sealed class EmptyOperandChoiceTests
     [InlineData("a.Select(x => T.F(x)).Concat(none).Append(7)")]
     [InlineData("a.Where(x => T.P(x)).Concat(none).Concat(l2)")]
     [InlineData("l.Concat(l2).Concat(none).Select(x => T.F(x))")]
+    [InlineData("a.Select(x => T.F(x)).Concat(none).Skip(1)")]
+    [InlineData("l.Append(5).Concat(none).Take(2)")]
+    [InlineData("a.Where(x => T.P(x)).Concat(none).Skip(1).Take(2).Select(x => T.F(x))")]
     public void EveryTerminalOverAnEmptyArrayOperandAnswersAsSystemLinqDoes(string chain) =>
         Parity.Intercepted(Program(chain, Terminals));
 
@@ -62,6 +65,7 @@ public sealed class EmptyOperandChoiceTests
     [InlineData("l.Where(x => T.P(x)).Concat(none)")]
     [InlineData("l.Append(5).Concat(none).Select(x => T.F(x))")]
     [InlineData("a.Select(x => T.F(x)).Concat(none).Where(x => T.P(x))")]
+    [InlineData("a.Select(x => T.F(x)).Concat(none).Skip(1)")]
     public void ACollectedChainOverAnEmptyArrayOperandHoldsWhatSystemLinqCollects(string chain) =>
         Parity.Intercepted(Program(chain, Collections));
 
