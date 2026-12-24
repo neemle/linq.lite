@@ -168,6 +168,10 @@ public static class TerminalForms
 
     public static bool Reduces(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Reduces);
 
+    // The reference enumerates a T[] or List<T> for these; for the others it may read the span, with vector code.
+    internal static bool EnumeratesRoot(TerminalKind kind) => kind == TerminalKind.LongCount
+        || (Reduces(kind) && Argument(kind) is not (None or Comparer or Equated));
+
     // The call has no type argument: its source is a sequence of one number type.
     internal static bool OverNumber(TerminalKind kind) => OverInt(kind) || ReadsNumbers(kind);
 

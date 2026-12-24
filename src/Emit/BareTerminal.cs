@@ -54,19 +54,37 @@ internal static class BareTerminal
         var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         if (shape.OwnFrame)
         {
-            return method.Body([StandDown.Terminal(shape), .. Body(shape)]).End();
+            return method.Body([.. Standing(shape), .. Body(shape)]).End();
         }
 
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
         return method.Attribute(SiteBuilder.Inlined())
-            .Body(StandDown.Terminal(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed)))
+            .Body([.. Standing(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
             .End();
     }
+
+    // A T[] or List<T> is enumerated by both System.Linq libraries alike, so only a collection root stands down.
+    private static IEnumerable<CsStatement> Standing(ChainShape shape) =>
+        shape.Plan.Collection is null ? [] : [StandDown.Terminal(shape)];
+
+    // A List<T> subclass may answer its enumeration itself, which System.Linq then calls.
+    private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
+        ?
+        [
+            Cs.If(
+                Cs.Binary(
+                    CsOperator.NotEqual,
+                    Cs.Id(Source).Member("GetType").Call(),
+                    NodeFactory.TypeOf(shape.Root)),
+                Cs.Body(StandDown.Returned(shape))),
+        ]
+        : [];
 
     private static IEnumerable<CsStatement> Body(ChainShape shape) =>
     [
         ArgumentChecks.Rejected(Source),
+        .. Leaving(shape),
         .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
         RunTimeRoot.Held(shape, shape.FromSource(Cs.Id(Source))),
         .. RunTimeRoot.Choosing(shape, OwnTerminal.Statements),

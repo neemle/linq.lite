@@ -95,11 +95,18 @@ public sealed class UnitState
             : null;
 
     // A reducing terminal enumerates what Aggregate enumerates, in the same walk.
-    internal UnitAnswer? Cell(TerminalKind terminal) => !TerminalForms.Reduces(terminal)
-        ? _rule.Answer(this, terminal)
+    internal UnitAnswer? Cell(TerminalKind terminal) => !TerminalForms.Reduces(terminal) ? _rule.Answer(this, terminal)
+        : IsRoot ? OverRoot(terminal)
         : _rule.Answer(this, TerminalKind.Aggregate) is { } fold
             ? fold with { Emission = TerminalEmission.FusedReduce }
             : null;
+
+    // Over a bare T[] or List<T> only where the reference enumerates it too: a List<T> through its own enumerator.
+    private UnitAnswer? OverRoot(TerminalKind terminal) => TerminalForms.EnumeratesRoot(terminal)
+        ? new UnitAnswer(
+            TerminalEmission.FusedReduce,
+            Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator)
+        : null;
 
     public TerminalEmission? Answer(TerminalKind terminal) => Cell(terminal)?.Emission;
 

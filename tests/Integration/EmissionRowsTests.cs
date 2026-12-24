@@ -81,7 +81,8 @@ public sealed class EmissionRowsTests
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
         // The reducing terminals have no hand-built plan: ReducingTerminalTests compiles them from source.
-        foreach (var emission in Enum.GetValues<TerminalEmission>().Except(Listed).Except([TerminalEmission.FusedReduce]))
+        var planned = Enum.GetValues<TerminalEmission>().Except(Listed).Except([TerminalEmission.FusedReduce]);
+        foreach (var emission in planned)
         {
             Assert.Contains(Plans(), plan => plan.Emission == emission);
         }

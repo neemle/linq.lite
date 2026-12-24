@@ -47,6 +47,65 @@ public sealed class ReducingTerminalTests
         Parity.Intercepted(source);
     }
 
+    // A T[] or List<T> the reference enumerates too; a List<T> subclass may enumerate as it likes, so it leaves.
+    [Fact]
+    public void ReducingTerminalOnAnArrayOrAListAnswersAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var array = new[] { 3, 1, 2 };
+            var none = new int[0];
+            var list = new List<string?> { "b", null, "a" };
+            List<int> odd = new Odd { 1, 2, 3 };
+            foreach (var v in new[] { array, none })
+            {
+                Show(() => v.Sum(x => (long)x));
+                Show(() => v.Average(x => (double)x));
+                Show(() => v.Min(x => -x));
+                Show(() => v.Max(x => x.ToString()));
+                Show(() => v.MinBy(x => x % 2));
+                Show(() => v.MaxBy(x => x % 2, Comparer<int>.Default));
+                Show(() => v.LongCount());
+                Show(() => v.LongCount(x => x > 1));
+            }
+
+            Show(() => list.Sum(x => x?.Length));
+            Show(() => list.Max(x => x));
+            Show(() => list.MinBy(x => x));
+            Show(() => list.Sum(x => { if (list.Count < 4) list.Add("c"); return 1; }));
+            Show(() => odd.Sum(x => x));
+            Show(() => odd.LongCount());
+            Show(() => new[] { new { A = 1 } }.Sum(x => x.A));
+            Show(() => new[] { new { A = 1 } }.MaxBy(x => x.A));
+
+            static void Show<T>(Func<T> answer)
+            {
+                try
+                {
+                    Console.WriteLine("= " + answer());
+                }
+                catch (Exception error)
+                {
+                    Console.WriteLine("! " + error.GetType().Name);
+                }
+            }
+
+            sealed class Odd : List<int>, IEnumerable<int>
+            {
+                IEnumerator<int> IEnumerable<int>.GetEnumerator()
+                {
+                    yield return 40;
+                }
+            }
+            """;
+
+        Parity.Intercepted(source);
+    }
+
     // Behind a Select to an anonymous type the site is generic: the terminal reaches the carrier by its interface.
     [Fact]
     public void ReducingTerminalAtAGenericSiteAnswersAsSystemLinq()
