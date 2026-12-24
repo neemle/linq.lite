@@ -42,15 +42,15 @@ internal static class WrapperShapes
 
     public static List<Shape> Orders() =>
     [
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from operators in ItemOrders(4)
            select new Shape(root, operators, TerminalKind.ToList),
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from terminal in Enum.GetValues<TerminalKind>()
            let shape = new Shape(root, LongMix, terminal)
            where shape.Fold.Accepted
            select shape,
-        .. from root in Enum.GetValues<RootKind>()
+        .. from root in CorpusRoots.All
            from operators in Concatenated
            from terminal in Enum.GetValues<TerminalKind>()
            from shape in new Shape(root, operators, terminal).Alternating()
@@ -71,7 +71,7 @@ internal static class WrapperShapes
 
     // Skip and Take stand nowhere after a wrapper, also not behind a lambda link that follows one.
     private static IEnumerable<Shape> Cut() =>
-        from root in Enum.GetValues<RootKind>()
+        from root in CorpusRoots.All
         from wrapper in Wrappers
         from count in new WrapperLink[] { new(OperatorKind.Skip), new(OperatorKind.Take) }
         from links in Plain.Select(link => new[] { wrapper, link, count }).Prepend([wrapper, count])

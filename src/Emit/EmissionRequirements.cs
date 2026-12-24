@@ -152,6 +152,18 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        {
+            TerminalEmission.ListedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

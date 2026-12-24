@@ -84,7 +84,11 @@ internal static class WindowCopy
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
             Cs.Body([.. exit.Answer(Cs.Literal(false))]));
-        yield return Cs.If(Exact(shape), Cs.Body([.. exit.Answer(held)]));
+        if (shape.Plan.Root != RootKind.Listed)
+        {
+            yield return Cs.If(Exact(shape), Cs.Body([.. exit.Answer(held)]));
+        }
+
         yield return Each(argument, exit);
         foreach (var statement in exit.Missing)
         {
@@ -102,12 +106,16 @@ internal static class WindowCopy
     private static IEnumerable<CsStatement> Into(ChainShape shape, CsExpression destination)
     {
         var at = WindowTerminal.Offset(Cs.Id(Position));
-        var copied = Slice(shape).Member("CopyTo").Call(destination);
         var read = Cs.Assign(NodeFactory.Index(destination, Cs.Id(Position)), WindowTerminal.Element(at));
-        yield return Cs.If(
-            Exact(shape),
-            Cs.Body(Cs.Statement(copied)),
-            Cs.Block(Loop([Cs.Statement(read)])));
+        var loop = Loop([Cs.Statement(read)]);
+        if (shape.Plan.Root == RootKind.Listed)
+        {
+            yield return loop;
+            yield break;
+        }
+
+        var copied = Slice(shape).Member("CopyTo").Call(destination);
+        yield return Cs.If(Exact(shape), Cs.Body(Cs.Statement(copied)), Cs.Block(loop));
     }
 
     private static CsStatement Loop(CsStatement[] body)
