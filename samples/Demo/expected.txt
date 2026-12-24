@@ -1,4 +1,5 @@
 where-select-count: 8
+where-longcount: 8
 where-select-sum: 80
 where-where-select-count: 7
 select-select-sum: 165
