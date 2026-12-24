@@ -159,7 +159,7 @@ public static class EmissionRequirements
         },
         {
             TerminalEmission.FusedToDictionary,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedSelects
+            EmissionRequirement.FormArguments | EmissionRequirement.SteppedSelects
         },
     };
 
@@ -178,8 +178,8 @@ public static class EmissionRequirements
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
             || SteppedForm.Walks(plan)),
-        // A key at a generic site behind a Select would be a type the carrier's interface cannot name.
-        (EmissionRequirement.ClosedSelects, plan => !GenericLayout.ThroughInterface(plan)),
+        // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
+        (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan) || SteppedForm.Walks(plan)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>
@@ -190,7 +190,7 @@ public static class EmissionRequirements
 
     private static bool HasFormArguments(ChainPlan plan) =>
         plan.Terminal.Arguments.Length - (TerminalForms.Trailing(plan.Terminal) is null ? 0 : 1)
-            == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
+            == TerminalForms.Declared(plan.Terminal);
 
     private static string LastElement(ChainPlan plan) =>
         plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;

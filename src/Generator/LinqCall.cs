@@ -112,12 +112,17 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
             : null;
     }
 
-    // ToDictionary of a key selector, an element selector and a comparer; the pair sources stay System.Linq's.
+    // ToDictionary of a key selector, an element selector and a comparer, or of pair elements and a comparer.
     private static TerminalKind? AsKeyedTerminal(IMethodSymbol method)
     {
         var definition = method.ReducedFrom!.OriginalDefinition;
         var types = definition.TypeParameters;
         var arguments = definition.Parameters.Skip(1).Select(parameter => parameter.Type).ToArray();
+        if (TakesPairs(method))
+        {
+            return TerminalKind.ToDictionaryElements;
+        }
+
         var selectors = types.Length - 1;
         if (selectors < 1
             || arguments.Length < selectors
@@ -130,6 +135,23 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
         var form = selectors == 1 ? TerminalArgumentForm.KeySelector : TerminalArgumentForm.ElementSelectors;
         return TerminalForms.TryForm(form, method.Name, out var kind) ? kind : null;
+    }
+
+    // The KeyValuePair and the tuple overloads of ToDictionary: TKey and TValue are the parts of the element.
+    public static bool TakesPairs(IMethodSymbol method)
+    {
+        var definition = method.ReducedFrom!.OriginalDefinition;
+        var types = definition.TypeParameters;
+        var parameters = definition.Parameters;
+        return definition.Name == "ToDictionary"
+            && types.Length == 2
+            && parameters.Length is 1 or 2
+            && parameters[0].Type is INamedTypeSymbol { TypeArguments.Length: 1 } sequence
+            && sequence.TypeArguments[0] is INamedTypeSymbol { TypeArguments.Length: 2 } pair
+            && (pair.IsTupleType || pair.Name == "KeyValuePair")
+            && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[0], types[0])
+            && SymbolEqualityComparer.Default.Equals(pair.TypeArguments[1], types[1])
+            && (parameters.Length == 1 || IsComparerOf(parameters[1].Type, types[0]));
     }
 
     private static bool Selects(ITypeSymbol type, ITypeParameterSymbol source, ITypeParameterSymbol result) =>

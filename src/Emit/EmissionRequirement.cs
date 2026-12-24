@@ -16,5 +16,5 @@ public enum EmissionRequirement
     ValueArgument = 128,
     FormArguments = 256,
     ClosedOverWindow = 512,
-    ClosedSelects = 1024,
+    SteppedSelects = 1024,
 }

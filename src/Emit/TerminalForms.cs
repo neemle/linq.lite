@@ -113,7 +113,7 @@ public static class TerminalForms
     // A default value or a comparer makes an overload the same terminal with one argument more, the last one.
     public static TerminalArgument? Trailing(Terminal terminal) =>
         (TakesFallback(terminal.Kind) || TakesComparer(terminal.Kind))
-        && terminal.Arguments.Length > Declared(terminal.Kind)
+        && terminal.Arguments.Length > Declared(terminal)
             ? terminal.Arguments[terminal.Arguments.Length - 1]
             : null;
 
@@ -139,7 +139,17 @@ public static class TerminalForms
 
     // The arguments a terminal calls or compares with, without a default value or a comparer.
     public static IEnumerable<TerminalArgument> Applied(Terminal terminal) =>
-        terminal.Arguments.Take(Declared(terminal.Kind));
+        terminal.Arguments.Take(Declared(terminal));
+
+    // A dictionary of KeyValuePair or tuple elements names no selector: the element is its own key and value.
+    public static bool TakesPairs(Terminal terminal) =>
+        Keys(terminal.Kind)
+        && terminal.SourceElement is not null
+        && (terminal.Arguments.Length == 0 || terminal.Arguments[0].Name == "comparer");
+
+    public static bool TakesKeyValuePairs(Terminal terminal) => TakesPairs(terminal)
+        && terminal.SourceElement!.StartsWith(
+            "global::System.Collections.Generic.KeyValuePair<", StringComparison.Ordinal);
 
     // The terminal's own lambda sees every element, and it may change a list that is walked.
     internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind) || Builds(kind);
@@ -199,7 +209,8 @@ public static class TerminalForms
         || Folds(kind)
         || Argument(kind) is Predicate or Value;
 
-    private static int Declared(TerminalKind kind) => FormSignatures.Of(Argument(kind)).Arguments.Count;
+    internal static int Declared(Terminal terminal) =>
+        TakesPairs(terminal) ? 0 : FormSignatures.Of(Argument(terminal.Kind)).Arguments.Count;
 
     private static Form Row(TerminalKind kind) =>
         Rows.TryGetValue(kind, out var row) ? row : (kind.ToString(), None, ResultForm.Int, Plain);

@@ -26,6 +26,105 @@ public sealed class ToDictionaryTerminalTests
     }
 
     [Fact]
+    public void BehindASelectAtAGenericSiteTheDictionaryHasTheCapacityAndTheKeysOfSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var length in new[] { 0, 1, 2, 5 })
+            {
+                var numbers = new int[length];
+                for (var i = 0; i < length; i++) numbers[i] = i + 1;
+                Run(numbers, x => x % 2 != 0, x => x * 10, null);
+                Run(numbers, x => x > 1, x => x % 3, null);
+            }
+
+            Run(new[] { "a", "bb", "ccc" }, x => x.Length > 1, x => x + "!", StringComparer.OrdinalIgnoreCase);
+            Run(new[] { "a", "A" }, x => true, x => x, StringComparer.OrdinalIgnoreCase);
+            Run(new[] { "a", null! }, x => true, x => x, null);
+
+            static void Run<T>(T[] source, Func<T, bool> where, Func<T, T> select, IEqualityComparer<T>? comparer)
+                where T : notnull
+            {
+                var list = new List<T>(source);
+                Show(() => source.Select(select).ToDictionary(x => x, comparer));
+                Show(() => list.Select(select).ToDictionary(x => x, x => x, comparer));
+                Show(() => source.Where(where).Select(select).ToDictionary(x => x, comparer));
+                Show(() => list.Select(select).Where(where).ToDictionary(x => x));
+                Show(() => source.Select(select).Select(select).ToDictionary(x => x.ToString()!, x => x));
+                Show(() => list.Where(where).Select(select).Select(select).ToDictionary(x => x, x => 1));
+            }
+
+            static void Show<TKey, TValue>(Func<Dictionary<TKey, TValue>> make) where TKey : notnull
+            {
+                try
+                {
+                    var map = make();
+                    Console.WriteLine(string.Join(",", map) + " " + map.Count + " " + map.EnsureCapacity(0));
+                }
+                catch (ArgumentException e)
+                {
+                    Console.WriteLine(e.GetType().Name + " " + e.ParamName);
+                }
+            }
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+    }
+
+    [Fact]
+    public void DictionariesOfKeyValuePairAndTupleElementsHoldWhatSystemLinqPutsInThem()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var length in new[] { 0, 1, 2, 5 })
+            {
+                var pairs = new KeyValuePair<string, int>[length];
+                for (var i = 0; i < length; i++) pairs[i] = new KeyValuePair<string, int>("k" + i, i);
+                var pairList = new List<KeyValuePair<string, int>>(pairs);
+                Show(() => pairs.Where(x => x.Value % 2 == 0).ToDictionary());
+                Show(() => pairList.Where(x => x.Value > 0).ToDictionary(StringComparer.OrdinalIgnoreCase));
+                Show(() => pairs.Skip(1).ToDictionary());
+                Show(() => pairList.Take(3).ToDictionary(StringComparer.OrdinalIgnoreCase));
+                Show(() => pairs.Select(x => x).ToDictionary());
+                Show(() => pairs.Select(x => (x.Key, x.Value)).ToDictionary());
+                Show(() => pairList.Select(x => (Name: x.Key, Age: x.Value)).ToDictionary(StringComparer.Ordinal));
+                Show(() => pairs.Skip(1).Select(x => (x.Key, x.Value)).ToDictionary());
+                Show(() => pairList.Select(x => (x.Value, x.Key)).ToDictionary());
+            }
+
+            var twice = new[] { 1, 2 };
+            Show(() => twice.Select(x => (x == 1 ? "a" : "A", x)).ToDictionary(StringComparer.OrdinalIgnoreCase));
+            Show(() => twice.Select(x => new KeyValuePair<string, int>("a", x)).ToDictionary());
+
+            static void Show<TKey, TValue>(Func<Dictionary<TKey, TValue>> make) where TKey : notnull
+            {
+                try
+                {
+                    var map = make();
+                    Console.WriteLine(string.Join(",", map) + " " + map.Count + " " + map.EnsureCapacity(0));
+                }
+                catch (ArgumentException e)
+                {
+                    Console.WriteLine(e.GetType().Name + " " + e.ParamName);
+                }
+            }
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(23, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void NullSelectorsAreRejectedByNameInTheOrderOfTheirParametersAndNullKeysByTheDictionary()
     {
         const string source = """

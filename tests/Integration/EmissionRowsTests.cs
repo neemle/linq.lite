@@ -62,7 +62,7 @@ public sealed class EmissionRowsTests
     }
 
     private static bool Breakable(EmissionRequirement flag, string chain) =>
-        flag is not (EmissionRequirement.ClosedOverWindow or EmissionRequirement.ClosedSelects) || chain.Contains('S');
+        flag is not (EmissionRequirement.ClosedOverWindow or EmissionRequirement.SteppedSelects) || chain.Contains('S');
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -184,7 +184,11 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        EmissionRequirement.ClosedSelects => plan with { TypeParameters = [new TypeParameter("TOpen")] },
+        EmissionRequirement.SteppedSelects => plan with
+        {
+            Stages = [Skipped(plan), .. plan.Stages],
+            TypeParameters = [new TypeParameter("TOpen")],
+        },
         EmissionRequirement.ClosedOverWindow => plan with
         {
             Stages = [Skipped(plan), .. plan.Stages],

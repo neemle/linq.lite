@@ -209,7 +209,7 @@ internal static class ListWalkPrograms
            where Wrappers.Contains(chain) || Indexes.Contains(chain)
                ? !generic && UnitTable.Fold(RootKind.List, Operators(chain), kind).Accepted
                : (!generic || !TerminalForms.OverInt(kind) || chain.Contains('S'))
-                   && (!generic || !TerminalForms.Keys(kind) || !chain.Contains('S'))
+                   && (!generic || !TerminalForms.Keys(kind) || !chain.Contains('S') || chain.All(Delegated))
            select (chain, generic),
     ];
 
@@ -235,6 +235,8 @@ internal static class ListWalkPrograms
 
         return text.ToString();
     }
+
+    private static bool Delegated(char link) => link is 'W' or 'S';
 
     private static string Keying(int lambda, string element) =>
         "x => H.S<" + element + ", " + element + ">(" + lambda + ", x)";

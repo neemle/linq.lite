@@ -361,7 +361,7 @@ internal sealed class ChainShape
 
     public CsType Sequence(int position) => Cs.Generic("IEnumerable", Element(position));
 
-    public IEnumerable<TerminalArgument> CheckedArguments => Plan.Terminal.Arguments
+    public IEnumerable<TerminalArgument> CheckedArguments => TerminalForms.Applied(Plan.Terminal)
         .Zip(TerminalSignature.Arguments, (argument, row) => (argument, row.Checked))
         .Where(pair => pair.Checked)
         .Select(pair => pair.argument);

@@ -153,7 +153,9 @@ public sealed class PerSiteTerminalShapeTests
 
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {
-        var accepted = Chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
+        // A dictionary behind a Select at a generic site is stepped: the carrier has no method of its name.
+        var accepted = Chains.Where(chain => !(TerminalForms.Keys(kind) && chain.Contains('S'))
+            && Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
         Assert.NotEmpty(accepted);
         return accepted;
     }
