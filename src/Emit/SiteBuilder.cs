@@ -45,7 +45,36 @@ internal static class SiteBuilder
             type = AddTerminal(type, shape, sites[site], site);
         }
 
-        return type;
+        return shape.PerSite ? AddWrappers(type, shape) : type;
+    }
+
+    // A shape of one site has its bodies in the interceptor class itself; a wrapper takes each call of the site.
+    private static TypeBuilder<FileBuilder> AddWrappers(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        for (var stage = 0; stage < shape.Plan.Stages.Length; stage++)
+        {
+            var name = shape.Method(stage);
+            var method = StageBuilder.Signature(type, shape, stage, ThinName(name, 0))
+                .Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
+                .Attribute(Inlined());
+            var body = Body(name, shape.StageParameters(stage), [Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))]);
+            type = method.Body(StandDown.Link(shape, stage), body).End();
+        }
+
+        var terminal = shape.Plan.Terminal;
+        var arguments = terminal.Arguments.Select(argument => Cs.Id(argument.Name));
+        var call = Body(shape.TerminalMethod, shape.TerminalParameters, [Cs.Id("source"), .. arguments]);
+        return TerminalBuilder.Signature(type, shape, ThinName(shape.TerminalMethod, 0))
+            .Attribute(LocationAttribute.Usage(terminal.Location))
+            .Attribute(Inlined())
+            .Body(StandDown.Terminal(shape), call)
+            .End();
+    }
+
+    private static CsStatement Body(string method, IEnumerable<string> types, CsExpression[] arguments)
+    {
+        var target = NodeFactory.GenericName(method, types.Select(TypeText.Parse));
+        return Cs.Return(target.Call(arguments));
     }
 
     private static CsTypeDeclaration Tag(int site) =>
@@ -85,21 +114,27 @@ internal static class SiteBuilder
         var shared = shape.Method(stage);
         var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Put);
         var argument = shape.ArgumentName(stage);
-        var source = Cs.Id(shape.SourceName(stage));
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, Cs.Id(argument), slot);
         var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site))
-            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location));
-        if (EmptyArray.InInterceptor(shape))
-        {
-            return method.Attribute(Inlined()).Body([.. Deciding(shape, stage, argument, Shared)]).End();
-        }
-
-        return shape.LeavesForeignLists
-            ? method.Attribute(Inlined()).Body(
-                ForeignList.Link(shape, stage, argument),
-                Cs.Return(Shared(NodeFactory.NullForgiving(source)))).End()
-            : method.Body(Cs.Return(Shared(source))).End();
+            .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
+            .Attribute(Inlined());
+        var body = EmptyArray.InInterceptor(shape)
+            ? Deciding(shape, stage, argument, Shared)
+            : Handed(shape, stage, argument, Shared);
+        return method.Body([StandDown.Link(shape, stage), .. body]).End();
     }
+
+    private static IEnumerable<CsStatement> Handed(
+        ChainShape shape,
+        int stage,
+        string argument,
+        Func<CsExpression, CsExpression> shared) => shape.LeavesForeignLists
+        ?
+        [
+            ForeignList.Link(shape, stage, argument),
+            Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
+        ]
+        : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];
 
     private static IEnumerable<CsStatement> Deciding(
         ChainShape shape,
@@ -136,14 +171,16 @@ internal static class SiteBuilder
         var method = TerminalBuilder.Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(plan.Terminal.Location))
             .Attribute(Inlined());
+        var guard = StandDown.Terminal(shape);
         if (!TerminalBuilder.TakesCarrier(shape))
         {
-            return method.Body(Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
+            return method.Body(guard, Cs.Return(TerminalCall(shape, site, Cs.Id("source")))).End();
         }
 
         var link = Cs.Id(TerminalBuilder.Link);
         return method.Body(
         [
+            guard,
             CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
             .. NoCarrier(shape),
         ]).End();

@@ -16,5 +16,6 @@
     <Compile Include="..\Integration\ListChainPrograms.cs" />
     <Compile Include="..\Integration\PackedPackage.cs" />
     <Compile Include="..\Integration\RepoRoot.cs" />
+    <Compile Include="..\Integration\StandDownPrograms.cs" />
   </ItemGroup>
 </Project>

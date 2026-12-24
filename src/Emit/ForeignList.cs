@@ -36,11 +36,11 @@ internal static class ForeignList
     public static CsExpression Terminal(ChainShape shape, CsExpression source) =>
         Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(NodeFactory.NullForgiving(source));
 
+    public static CsExpression Linq(string method) =>
+        NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);
+
     private static CsExpression Foreign(CsExpression value, CsType exact) => Cs.Binary(
         CsOperator.AndAlso,
         Cs.Binary(CsOperator.NotEqual, value, Cs.Literal(null)),
         Cs.Binary(CsOperator.NotEqual, value.Member("GetType").Call(), NodeFactory.TypeOf(exact)));
-
-    private static CsExpression Linq(string method) =>
-        NodeFactory.TypeReference(Cs.Type(Enumerable)).Member(method);
 }

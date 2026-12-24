@@ -39,6 +39,7 @@ internal sealed class OraclePackWork : IDisposable
         Directory.CreateDirectory(Path.Join(Work, "off"));
         File.WriteAllText(Path.Join(Work, "off", "output.txt"), "chain0\tresult0\nchain1\tresult1\n");
         File.WriteAllText(Path.Join(Work, mode, "report.sarif"), "{\"version\":\"2.1.0\"}\n");
+        File.WriteAllText(Path.Join(Work, mode, "switch.txt"), "System.Linq.Enumerable.IsSizeOptimized=False\n");
         if (withLog)
         {
             File.WriteAllText(Path.Join(Work, "aot.log"), InfoLine(mode) + "\n");

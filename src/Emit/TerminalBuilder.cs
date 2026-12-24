@@ -81,15 +81,14 @@ internal static class TerminalBuilder
             return type;
         }
 
-        var terminal = shape.Plan.Terminal;
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
         method = shape.PerSite
-            ? method.Attribute(LocationAttribute.Usage(terminal.Location))
+            ? method
             : method.Generic(ChainShape.SiteTag)
                 .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        // A stepped interceptor holds the loop: no hint on it, so that it keeps tiering.
+        // A stepped method holds the loop: no hint on it, so that it keeps tiering.
         method = shape.PerSite && !shape.Stepped ? method.Attribute(SiteBuilder.Inlined()) : method;
         return method.Body([.. Interception(shape, TakesCarrier(shape))]).End();
     }
@@ -101,7 +100,7 @@ internal static class TerminalBuilder
         Location location) =>
         Signature(type, shape, name)
             .Attribute(LocationAttribute.Usage(location))
-            .Body([.. Interception(shape, false)])
+            .Body([StandDown.Terminal(shape), .. Interception(shape, false)])
             .End();
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)

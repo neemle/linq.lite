@@ -27,6 +27,10 @@ for m in off on; do
     { cat "$work/err/aot-$m.err" >&2; echo "NativeAOT, generator $m: the demo run failed" >&2; exit 1; }
 done
 dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- gcmode-check "$work/err"
+for f in jit-off jit-on aot-off aot-on; do
+  grep -qx 'context System.Linq.Enumerable.IsSizeOptimized=False' "$work/err/$f.err" ||
+    { echo "$f: the run did not see the speed-optimised System.Linq" >&2; exit 1; }
+done
 for f in jit aot; do
   cat "$work/err/$f-off.err" "$work/err/$f-on.err" > "$work/$f.err"
   grep -E '^(gcmode|context) ' "$work/$f.err" | sed "s/^/$f: /" >> "$work/context" || true

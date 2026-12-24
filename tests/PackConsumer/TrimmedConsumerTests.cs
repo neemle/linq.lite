@@ -7,11 +7,14 @@ namespace LinqLite.PackConsumer.Tests;
 
 public sealed class TrimmedConsumerTests(Candidate candidate)
 {
-    [Fact]
-    public void ATrimmedSelfContainedPublishPrintsWhatItPrintsWithTheGeneratorOff()
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public void ATrimmedSelfContainedPublishPrintsWhatItPrintsWithTheGeneratorOff(string compact)
     {
-        var off = Publish(OffAndOn.Off);
-        var on = Publish();
+        var linq = "-p:UseSizeOptimizedLinq=" + compact;
+        var off = Publish(OffAndOn.Off, linq);
+        var on = Publish(linq);
 
         Assert.Equal(0, off.Generated);
         Assert.NotEqual(0, on.Generated);

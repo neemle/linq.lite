@@ -162,7 +162,7 @@ public sealed class EmissionRowsTests
         var root = CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render()).GetRoot();
         var name = terminal.ToString();
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(method => method.AttributeLists.Count > 0);
+            .Where(method => method.AttributeLists.ToString().Contains("InterceptsLocation", StringComparison.Ordinal));
 
         return interceptors.Single(method => method.Identifier.Text.StartsWith(name, StringComparison.Ordinal)
             && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();

@@ -105,6 +105,7 @@ public static class Emitter
             Scoped(
                 scope,
                 [
+                    StandDown.Declaration(),
                     .. Types(shape),
                     .. SiteBuilder.Holders(shape, sites.Count),
                     .. SiteBuilder.Tags(sites.Count),

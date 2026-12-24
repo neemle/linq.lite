@@ -202,8 +202,11 @@ public sealed class ToArrayEmissionTests
     private static SyntaxNode Parse(string text) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
+    // The calls of the path of the generated code; the stand-down under the size-optimised System.Linq is not one.
     private static IEnumerable<string> Calls(SyntaxNode node) =>
-        node.DescendantNodes().OfType<InvocationExpressionSyntax>().Select(call => call.Expression.ToString());
+        node.DescendantNodes(child => child is not IfStatementSyntax guard
+                || guard.Condition.ToString() != "Mode.IsSizeOptimized")
+            .OfType<InvocationExpressionSyntax>().Select(call => call.Expression.ToString());
 
     private static int Count(string text, string part) => text.Split(part).Length - 1;
 

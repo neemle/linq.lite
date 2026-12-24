@@ -19,6 +19,7 @@ public static class FrameworkNames
         "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.IEnumerable`1",
         "System.Collections.Generic.IEnumerator`1", "System.Collections.Generic.IList`1",
         "System.Collections.Generic.List`1", "System.Collections.IEnumerable", "System.Collections.IEnumerator",
+        "System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute",
         "System.Environment", "System.Exception", "System.Func`2", "System.Func`3", "System.GC",
         "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions",
         "System.NotSupportedException", "System.ReadOnlySpan`1",
