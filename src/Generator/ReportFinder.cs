@@ -56,7 +56,8 @@ internal static class ReportFinder
 
     private static bool IsAbsorbed(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        ChainWalk.IsOperatorCall(model, call, cancellationToken)
+        (ChainWalk.IsOperatorCall(model, call, cancellationToken)
+            || OpenedRoot.Of(model, call, cancellationToken) is not null)
         && ReportSyntax.IsReceiverOfEnumerableCall(model, call, cancellationToken);
 
     private static bool IsAbsorbedQuery(SemanticModel model, QueryExpressionSyntax query,

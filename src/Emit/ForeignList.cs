@@ -66,6 +66,10 @@ internal static class ForeignList
         {
             yield return Empty(second, shape.Delegate(stage));
         }
+        else if (shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
+        {
+            yield return ForeignOperand.Empty(shape, second);
+        }
     }
 
     public static CsStatement IndexedFirst(ChainShape shape)

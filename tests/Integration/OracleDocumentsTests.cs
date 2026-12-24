@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
@@ -12,7 +13,7 @@ public sealed class OracleDocumentsTests
     private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources) Documents,
         SyntaxTree Moved)> First = new(() =>
         {
-            var input = Harness.Parse(DefaultOracle.Shapes(Enum.GetValues<RootKind>()));
+            var input = Harness.Parse(DefaultOracle.Shapes(CorpusRoots.All));
             return (Generate(input), input.WithFilePath("/checkout/one/tests/Oracle/Out/File0.cs"));
         });
 

@@ -100,15 +100,24 @@ public static class Emitter
             Version,
             Header,
             NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration()),
-            Scoped(
-                scope,
-                [
-                    .. StandDown.Declarations(shape),
-                    .. Types(shape),
-                    .. SiteBuilder.Holders(shape, sites.Count),
-                    .. SiteBuilder.Tags(sites.Count),
-                    Interceptors(shape, sites),
-                ]));
+            Scoped(scope, shape.Plan.Stages.Length == 0 ? Bare(shape, sites) : Carried(shape, sites)));
+
+    private static IEnumerable<CsTypeDeclaration> Bare(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+    [
+        .. StandDown.Declarations(shape),
+        .. Failures.Declarations(shape),
+        .. shape.Plan.Opening is { Method: "OfType" } ? ListBuilderType.Declarations(shape) : [],
+        BareTerminal.Interceptors(shape, sites),
+    ];
+
+    private static IEnumerable<CsTypeDeclaration> Carried(ChainShape shape, IReadOnlyList<ChainPlan> sites) =>
+    [
+        .. StandDown.Declarations(shape),
+        .. Types(shape),
+        .. SiteBuilder.Holders(shape, sites.Count),
+        .. SiteBuilder.Tags(sites.Count),
+        Interceptors(shape, sites),
+    ];
 
     private static CsNamespace Scoped(string scope, IEnumerable<CsTypeDeclaration> types)
     {
@@ -116,49 +125,18 @@ public static class Emitter
         return imports with { Items = new Values<CsNode>([.. imports.Items, LocationAttribute.Alias(), .. types]) };
     }
 
-    private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
-    {
-        if (shape.ThroughInterface)
-        {
-            yield return TerminalInterface.Declaration(shape);
-        }
-
-        var carriers = shape.Objects;
-        foreach (var declaration in StepClass.Declarations(carriers))
-        {
-            yield return declaration;
-        }
-
-        foreach (var prefix in shape.Prefix?.Objects ?? [])
-        {
-            yield return CarrierBuilder.Build(prefix);
-        }
-
-        foreach (var carrier in carriers)
-        {
-            yield return CarrierBuilder.Build(carrier);
-        }
-
-        foreach (var declaration in Failures.Declarations(shape))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in WindowBounds.Declarations(shape).Concat(SkipTakeBounds.Declarations(shape)))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in RangeBounds.Declarations(shape).Concat(RangeRingType.Declarations(shape)))
-        {
-            yield return declaration;
-        }
-
-        foreach (var declaration in ListBuilderType.Declarations(shape))
-        {
-            yield return declaration;
-        }
-    }
+    private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape) =>
+    [
+        .. shape.ThroughInterface ? new[] { TerminalInterface.Declaration(shape) } : [],
+        .. StepClass.Declarations(shape.Objects),
+        .. (shape.Prefix?.Objects ?? []).Concat(shape.Objects).Select(CarrierBuilder.Build),
+        .. Failures.Declarations(shape),
+        .. WindowBounds.Declarations(shape.Relisted ?? shape),
+        .. SkipTakeBounds.Declarations(shape),
+        .. RangeBounds.Declarations(shape),
+        .. RangeRingType.Declarations(shape),
+        .. ListBuilderType.Declarations(shape),
+    ];
 
     private static Exception Refusal(FoldResult support)
     {

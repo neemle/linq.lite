@@ -69,7 +69,9 @@ public sealed class WrapperLinkTests
         { "b.Length > 0 ? b : null!", "int[]", RootKind.Array },
     };
 
-    public static TheoryData<string> RefusedOperands => new(
+    public static TheoryData<string> RefusedOperands => new(["words.Concat(holes)", "words.Concat(objects)"]);
+
+    public static TheoryData<string> OtherOperands => new(
     [
         "a.Concat(e)",
         "a.Concat((ICollection<int>)b)",
@@ -81,10 +83,6 @@ public sealed class WrapperLinkTests
         "a.Concat((null)!)",
         "a.Concat(default!)",
         "a.Concat([1])",
-        "objects.Concat(words)",
-        "words.Concat(holes)",
-        "holes.Concat(words)",
-        "words.Concat(objects)",
     ]);
 
     [Theory]
@@ -139,13 +137,43 @@ public sealed class WrapperLinkTests
 
     [Theory]
     [MemberData(nameof(RefusedOperands))]
-    public void AnOperandThatIsNotExactlyAnArrayOrAListOfTheElementIsNoStage(string chain)
+    public void AnOperandThatChangesTheElementIsNoStage(string chain)
     {
         var (stages, stopped) = Read(chain + ".Count()");
 
         Assert.Empty(stages);
         Assert.Equal((RefusalReason.LinkOutsideUnitTable, "Concat"), (stopped!.Reason, stopped.Link));
         AssertRefused(chain + ".Count()", "Concat.Count", "Concat");
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherOperands))]
+    public void AnOperandOfAnyOtherTypeIsTakenAsASequence(string chain)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        var expected = new Stage(
+            OperatorKind.Concat,
+            ArgumentKind.Sequence,
+            "global::System.Collections.Generic.IEnumerable<int>",
+            "int",
+            Nowhere,
+            RootKind.Collection);
+        Assert.Equal(expected, Assert.Single(stages));
+    }
+
+    [Theory]
+    [InlineData("objects.Concat(words)", "object")]
+    [InlineData("holes.Concat(words)", "string?")]
+    public void AnOperandOfAnotherElementSpellingIsASequenceOfTheChainsElement(string chain, string element)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        Assert.Equal(
+            ("global::System.Collections.Generic.IEnumerable<" + element + ">", element),
+            (Assert.Single(stages).ArgumentType, stages[0].ResultElementType));
     }
 
     [Theory]
@@ -162,15 +190,15 @@ public sealed class WrapperLinkTests
     }
 
     [Theory]
-    [InlineData("a.Concat(null!)", false)]
-    [InlineData("a.Concat((int[])null!)", true)]
-    [InlineData("a.Concat(maybe!)", true)]
-    public void ANullOperandRaisesAsSystemLinqDoesAndNamesSecond(string chain, bool intercepted)
+    [InlineData("a.Concat(null!)")]
+    [InlineData("a.Concat((int[])null!)")]
+    [InlineData("a.Concat(maybe!)")]
+    public void ANullOperandRaisesAsSystemLinqDoesAndNamesSecond(string chain)
     {
         var statement = "try { Console.WriteLine(" + chain + ".Count()); }\n"
             + "catch (ArgumentNullException x) { Console.WriteLine(\"ANE \" + x.ParamName); }";
 
-        var result = intercepted ? Parity.Intercepted(Program(statement)) : Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal("ANE second" + Environment.NewLine, result.Output);
     }
