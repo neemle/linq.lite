@@ -248,25 +248,36 @@ internal static class PlanBuilder
         var bound = pairs ? ((INamedTypeSymbol)call.Method.ReceiverType!).TypeArguments[0]
             : call.Method.IsGenericMethod ? call.Method.TypeArguments[0]
             : null;
-        if (!Fits(model.Compilation, kind, bound, types) || (pairs && !Closed(bound!, types)))
+        var annotated = Annotates(kind) && Annotated(bound, types);
+        var fits = annotated || Fits(model.Compilation, kind, bound, types);
+        if (!fits || ((pairs || annotated) && !Closed(bound!, types)))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
             return null;
         }
 
-        var source = SpelledSource(call.Method, kind, bound, types);
+        var source = SpelledSource(call.Method, annotated || TerminalForms.SpellsSource(kind), bound, types);
         var result = types.Text(call.Method.ReturnType);
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
         return new Terminal(kind, result, location, Arguments(call.Method, types), source, linq);
     }
 
+    private static bool Annotates(TerminalKind kind) =>
+        TerminalForms.TakesFallback(kind) || TerminalForms.Argument(kind) == TerminalArgumentForm.Second;
+
+    // A default value or a second sequence may say the element is nullable: the same type, spelled as the call has it.
+    private static bool Annotated(ITypeSymbol? bound, PlanTypes types) =>
+        bound is not null
+        && types.Text(bound) != types.Text(types.Last)
+        && SymbolEqualityComparer.Default.Equals(bound, types.Last);
+
     private static string? SpelledSource(
         IMethodSymbol method,
-        TerminalKind kind,
+        bool spelled,
         ITypeSymbol? bound,
         PlanTypes types)
     {
-        if (bound is null || !TerminalForms.SpellsSource(kind))
+        if (bound is null || !spelled)
         {
             return null;
         }

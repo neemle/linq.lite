@@ -21,13 +21,7 @@ internal static class SequenceEqualTerminal
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        var element = shape.Element(shape.TerminalIndex);
-        if (TerminalForms.Comparer(shape.Plan.Terminal) is { } given)
-        {
-            var fallback = Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element));
-            yield return Cs.Var(Equality, fallback);
-        }
-
+        var element = Compared(shape);
         if (shape.State is { Kind: UnitKind.IListSkipTake })
         {
             yield return Indexed(shape, element, exit);
@@ -35,16 +29,23 @@ internal static class SequenceEqualTerminal
 
         var walked = SegmentWalk.Over(shape, shape.Stages, false, current => [Matched(shape, current, exit)]);
         var last = Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call());
-        foreach (var statement in Pulled(shape, element, Others, [.. walked, .. exit.Answer(last)]))
+        CsStatement[] body = [.. Defaulted(shape, element), .. walked, .. exit.Answer(last)];
+        foreach (var statement in Pulled(shape, element, Others, body))
         {
             yield return statement;
         }
     }
 
+    // A null comparer becomes the default one where System.Linq makes it so: behind the counts and both enumerators.
+    private static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
+        TerminalForms.Comparer(shape.Plan.Terminal) is { } given
+            ? [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element)))]
+            : [];
+
     // Over an empty array: a collection answers by its count, a list of none without an enumerator.
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
-        var element = shape.Element(shape.TerminalIndex);
+        var element = Compared(shape);
         var only = Cs.Id(Only);
         var list = NodeFactory.As(Cs.Generic(Generics + "IList", element), only);
         yield return Cs.If(
@@ -82,7 +83,7 @@ internal static class SequenceEqualTerminal
         return Cs.If(Cs.Unary(CsOperator.Not, same), Cs.Body([.. exit.Answer(Cs.Literal(false))]));
     }
 
-    // Two collections: unequal counts answer at once, two lists are read by index.
+    // Two collections: unequal counts answer at once; two lists are read by index, a list's count read again first.
     private static CsStatement Indexed(ChainShape shape, CsType element, TerminalExit exit)
     {
         var size = Cs.Id(Size);
@@ -101,12 +102,14 @@ internal static class SequenceEqualTerminal
         var more = Cs.Binary(CsOperator.LessThan, position, size);
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
+        var counted = Cs.Block([.. WindowTerminal.Counting(shape),
+            Cs.Statement(Cs.Assign(size, Cs.Id(WindowTerminal.Count)))]);
+        CsStatement[] again = shape.Plan.Root == RootKind.List ? [counted] : [];
         return Cs.If(
             Holds(shape, element, Held),
             Cs.Body(
                 Cs.Var(Size, Cs.Literal(0)),
-                Cs.Block([.. WindowTerminal.Counting(shape),
-                    Cs.Statement(Cs.Assign(size, Cs.Id(WindowTerminal.Count)))]),
+                counted,
                 Cs.If(
                     Cs.Binary(CsOperator.NotEqual, size, held.Member("Count")),
                     Cs.Body([.. exit.Answer(Cs.Literal(false))])),
@@ -114,6 +117,8 @@ internal static class SequenceEqualTerminal
                     isList,
                     Cs.Body(
                     [
+                        .. Defaulted(shape, element),
+                        .. again,
                         Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(compared)),
                         .. exit.Answer(Cs.Literal(true)),
                     ]))));
@@ -126,8 +131,13 @@ internal static class SequenceEqualTerminal
 
     private static CsExpression Comparer(ChainShape shape) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is null
-            ? Default(shape.Element(shape.TerminalIndex))
+            ? Default(Compared(shape))
             : Cs.Id(Equality);
+
+    // The element as the call binds it: the chain's own, or the nullable spelling the second sequence gave it.
+    private static CsType Compared(ChainShape shape) => shape.Signature.SourceElement is { } bound
+        ? TypeText.Parse(bound)
+        : shape.Element(shape.TerminalIndex);
 
     private static CsExpression Default(CsType element) => NodeFactory
         .TypeReference(Cs.Generic(Generics + "EqualityComparer", element))
