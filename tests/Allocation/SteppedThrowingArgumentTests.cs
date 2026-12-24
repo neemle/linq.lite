@@ -71,7 +71,7 @@ public sealed class SteppedThrowingArgumentTests
             "-p:TieredPGO=false");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
-        Assert.Contains(result.GeneratedFiles, text => text.Contains("IStepped<", StringComparison.Ordinal));
+        Assert.Contains(result.GeneratedFiles, text => text.Contains(" class Stepped<", StringComparison.Ordinal));
         var bytes = result.Output.Trim().Split('|')
             .Select(text => long.Parse(text, CultureInfo.InvariantCulture))
             .ToArray();
