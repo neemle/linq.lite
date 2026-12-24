@@ -11,7 +11,7 @@ internal static class CarrierBuilder
     public static CsTypeDeclaration Build(ChainShape shape)
     {
         var type = Fields(Header(shape), shape);
-        if (!shape.Steps)
+        if (!shape.Steps && shape.ImplementedTexts.Any())
         {
             type = Enumerators(type, shape);
         }
