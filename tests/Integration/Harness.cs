@@ -5,6 +5,7 @@ using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using LinqLite.Emit;
 using LinqLite.Generator;
+using LinqLite.Integration.Tests;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -59,6 +60,17 @@ public static class Harness
     }
 
     public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
+
+    // The generator's output under these properties, over trees a PDB can be written for.
+    public static GeneratedRun Generate(string source, IReadOnlyDictionary<string, string> buildProperties)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        var driver = Driver(properties, parseOptions).RunGeneratorsAndUpdateCompilation(
+            QuerySites.Encoded(Compile([source], parseOptions)), out var output, out var diagnostics);
+        var trees = driver.GetRunResult().GeneratedTrees;
+        return new GeneratedRun(output, diagnostics, [.. trees.Select(tree => tree.GetText().ToString())], []);
+    }
 
     public static SyntaxTree Parse(string source) =>
         Compile([source], ParseOptions(Properties(null))).SyntaxTrees.Single();
