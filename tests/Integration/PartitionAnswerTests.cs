@@ -111,6 +111,29 @@ public sealed class PartitionAnswerTests
             TerminalEmission.SingleOrDefaultMatch,
             TerminalEmission.SingleOrDefaultMatch,
             TerminalEmission.SingleOrDefaultMatch),
+        new(
+            TerminalKind.ElementAt,
+            (TerminalEmission.ElementAtIndexed, WalkForm.Index),
+            (TerminalEmission.ElementAtIndexed, WalkForm.Index),
+            TerminalEmission.SkipTakeElementAt,
+            TerminalEmission.IteratorSelectElementAt,
+            TerminalEmission.ElementAtCounted,
+            AsksTheSource: true),
+        new(
+            TerminalKind.ElementAtOrDefault,
+            (TerminalEmission.ElementAtOrDefaultIndexed, WalkForm.Index),
+            (TerminalEmission.ElementAtOrDefaultIndexed, WalkForm.Index),
+            TerminalEmission.SkipTakeElementAtOrDefault,
+            TerminalEmission.IteratorSelectElementAtOrDefault,
+            TerminalEmission.ElementAtOrDefaultCounted,
+            AsksTheSource: true),
+        new(
+            TerminalKind.Contains,
+            (TerminalEmission.WindowContains, WalkForm.Span),
+            (TerminalEmission.MappedWindowContains, WalkForm.Index),
+            TerminalEmission.ContainsValue,
+            TerminalEmission.ContainsValue,
+            TerminalEmission.ContainsValue),
     ];
 
     private static readonly UnitKind[] Kinds =

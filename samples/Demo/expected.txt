@@ -589,6 +589,7 @@ window-collapsed-skip-count: 0
 window-collapsed-toarray: [] Int32[] length 0
 hundred-window-toarray: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] Int32[] length 80
 hundred-window-tolist: [10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89] count 80 capacity 80
+hundred-window-contains: 1
 hundred-window-sum: 3960
 list-window-skip-count: 9
 list-window-take-first: 3
@@ -672,6 +673,8 @@ where-skip-take-elementat: 5
 where-skip-take-firstp: 5
 where-skip-take-lastp: 5
 where-skip-take-singlep: 9
+where-skip-elementat: 9
+where-skip-take-contains: 1
 where-skip-take-sum: 18
 where-skip-take-where-count: 3
 where-take-zero-count: 0
@@ -693,6 +696,7 @@ where-page-select-elementat: 10
 where-page-select-elementatordefault: 0
 where-page-select-last: 18
 list-where-page-select-lastordefault: 18
+where-page-select-contains: 1
 where-page-select-firstp: 10
 where-page-select-lastp: 10
 where-page-select-singlep: 18
