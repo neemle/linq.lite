@@ -67,8 +67,12 @@ internal static class SizeOptPrograms
 
     private static readonly string[] Wrapped = ["A", "P", "c", "e", "l", "o", "AP", "cc", "lP", "Al", "oc"];
 
-    // Links behind a wrapper, which are the same classes in both modes.
-    private static readonly string[] Over = ["AW", "Pv", "cs", "AWv", "Pvs", "lWK", "cvT", "AK", "PT", "ePW", "oWv"];
+    // Links behind a wrapper, which are the same classes in both modes, and links before one.
+    private static readonly string[] Over =
+    [
+        "AW", "Pv", "cs", "AWv", "Pvs", "lWK", "cvT", "AK", "PT", "ePW", "oWv", "WA", "vP", "sc", "WvAW", "vvc",
+        "Wlv", "vePW",
+    ];
 
     private static readonly string[] Whole =
     [
@@ -190,12 +194,8 @@ internal static class SizeOptPrograms
                 ? value.GetType().Name + Room(value) + " " + string.Join(",", items.Cast<object?>())
                 : value?.ToString() ?? "null";
 
-            private static string Room(object value) => value switch
-            {
-                List<int> numbers => " of " + numbers.Capacity,
-                List<string> texts => " of " + texts.Capacity,
-                _ => string.Empty,
-            };
+            private static string Room(object value) =>
+                value.GetType().GetProperty("Capacity") is { } room ? " of " + room.GetValue(value) : string.Empty;
 
             private sealed class Odd : List<int>, IEnumerable<int>, IList<int>
             {

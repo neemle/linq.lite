@@ -84,7 +84,7 @@ internal static class ForeignList
     }
 
     public static CsExpression Uncarried(ChainShape shape, int stage) =>
-        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id("source"))
+        stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id(shape.SourceName(stage)))
         : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
         : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
 

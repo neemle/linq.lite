@@ -45,10 +45,22 @@ internal sealed class SizeOptMode
 
         if (shape.Wraps)
         {
-            return WrapsARoot(shape.Plan) ? Unchanged : Left;
+            return Wrapping(shape);
         }
 
         return shape.Upstream is null && !shape.Pulled ? OfOnePart(shape) : Left;
+    }
+
+    private static SizeOptMode Wrapping(ChainShape shape)
+    {
+        if (WrapsARoot(shape.Plan))
+        {
+            return Unchanged;
+        }
+
+        return shape.Upstream is null && !shape.Pulled && SizeOptStreaming.Alike(shape.Plan)
+            ? new SizeOptMode(true, shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists, null, [])
+            : Left;
     }
 
     private static SizeOptMode OfOnePart(ChainShape shape) => shape.Ranged ? ReadRange(shape) : Followed(shape);

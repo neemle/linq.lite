@@ -1,0 +1,25 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LinqLite.Emit;
+
+// A terminal that loops over every element calls the lambdas alike whichever classes the links are made of.
+internal static class SizeOptStreaming
+{
+    private static readonly HashSet<TerminalKind> Looping =
+    [
+        TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max, TerminalKind.Aggregate, TerminalKind.AggregateSeed,
+        TerminalKind.AggregateSelector, TerminalKind.CountPredicate, TerminalKind.AnyPredicate,
+        TerminalKind.AllPredicate, TerminalKind.FirstPredicate, TerminalKind.FirstOrDefaultPredicate,
+        TerminalKind.LastPredicate, TerminalKind.LastOrDefaultPredicate, TerminalKind.Single,
+        TerminalKind.SingleOrDefault, TerminalKind.SinglePredicate, TerminalKind.SingleOrDefaultPredicate,
+    ];
+
+    public static bool Alike(ChainPlan plan) => !plan.Views && plan.Root is RootKind.Array or RootKind.List
+        && Looping.Contains(plan.Terminal.Kind) && plan.Stages.All(Read);
+
+    // A Skip or a Take reads how many selectors its source defers, which the classes do not share.
+    private static bool Read(Stage stage) => stage.OperandRoot != RootKind.Collection && stage.Operator
+        is OperatorKind.Where or OperatorKind.Select or OperatorKind.Append or OperatorKind.Prepend
+            or OperatorKind.Concat;
+}
