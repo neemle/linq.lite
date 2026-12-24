@@ -161,11 +161,13 @@ internal static class ListWalkPrograms
         "WKS", "WTS", "WSKS", "WKSK", "WKST", "WKSZ", "WZSK", "WKSW", "WKSWK", "WKSWS", "SWKS", "KWKS", "SZWKS",
     ];
 
-    // One Append (A) or Prepend (P) over the list. Its item is taken at the link, after the source is read, and changes
-    // the list there as a lambda does. Only the terminals with a unit are intercepted, never at a generic call site.
-    private static readonly string[] Wrappers = ["A", "P"];
+    // Append (A), Prepend (P) and Concat (C) over the list or behind an index link (X). The item is taken at the link,
+    // after the source is read, and changes the list there as a lambda does. Only the terminals with a unit are
+    // intercepted, never at a generic call site.
+    private static readonly string[] Wrappers = ["A", "P", "C", "XA", "XP", "XC", "KXA", "KXP", "KXC"];
 
-    private static readonly string[] Indexes = ["X", "XS"];
+    private static readonly string[] Indexes =
+        ["X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "CX"];
 
     private static readonly Dictionary<char, string> Counts = new()
     {
@@ -189,6 +191,7 @@ internal static class ListWalkPrograms
         'X' => OperatorKind.WhereIndexed,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
+        'C' => OperatorKind.Concat,
         'K' or 'Z' or 'N' => OperatorKind.Skip,
         _ => OperatorKind.Take,
     };
@@ -255,10 +258,11 @@ internal static class ListWalkPrograms
                 continue;
             }
 
-            if (Wrappers.Contains(chain))
+            if (chain[link] is 'A' or 'P' or 'C')
             {
-                var wrapper = Operator(chain[link]).ToString();
-                expression.Append("." + wrapper + "(H.S<int, int>(" + link + ", 7))");
+                var item = "H.S<int, int>(" + link + ", 7)";
+                var added = chain[link] == 'C' ? "new[] { " + item + " }" : item;
+                expression.Append("." + Operator(chain[link]) + "(" + added + ")");
                 continue;
             }
 

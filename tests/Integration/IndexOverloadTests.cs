@@ -109,6 +109,86 @@ public sealed class IndexOverloadTests
         }
         """;
 
+    private const string Operands = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        Func<int, int, bool> p = (x, i) => { Console.WriteLine("where " + x + "@" + i); return x > i; };
+        Func<int, int, int> y = (x, i) => { Console.WriteLine("select " + x + "@" + i); return x * 10 + i; };
+        var array = new[] { 3, 4 };
+        foreach (var fail in new[] { false, true })
+        {
+            Own.Fail = fail;
+            foreach (var made in new Func<List<int>?>[]
+                { () => new Own(), () => new List<int> { 8 }, () => new List<int>(), () => null })
+            {
+                T.Write(() => array.Where(p).Concat(made()!).Count());
+                T.Write(() => array.Where(p).Concat(made()!).Sum());
+                T.Write(() => T.Show(array.Select(y).Concat(made()!).ToList()));
+                T.Write(() => array.Where(p).Concat(made()!).Select(y).Last());
+                T.Write(() => T.Show(array.Where(p).Concat(made()!).Where(p).ToList()));
+                T.Write(() => array.Concat(made()!).Select(y).Sum());
+                T.Write(() => made()!.Append(9).Select(y).Max());
+                T.Write(() => made()!.Prepend(9).Where(p).First());
+                T.Write(() => made()!.Concat(array).Select(y).ElementAt(2));
+                T.Write(() => made()!.Where(p).Append(9).Count());
+                T.Write(() => T.Show(made()!.Select(y).Prepend(9).ToList()));
+                T.Write(() => made()!.Skip(1).Where(p).Concat(made()!).Select(y).Any());
+                T.Write(() => array.Concat(made()!).Where(p).Where(x => x > 3).Take(1).Sum());
+                T.Write(() => array.Where(p).Concat(made()!).Select(y).Where(x => x > 3).Skip(1).Take(2).Count());
+            }
+
+            // A second null, an empty first array, and a list its own lambda changes.
+            T.Write(() => array.Where(p).Concat((int[])null!).Count());
+            T.Write(() => T.Show(new int[0].Where(p).Append(9).ToList()));
+            T.Write(() => new int[0].Concat(array).Select(y).Count());
+            T.Write(() => array.Concat(new int[0]).Select(y).Count());
+            var grown = new List<int> { 1, 2 };
+            T.Write(() => grown.Select((x, i) => { grown.Add(x); return x; }).Append(9).Count());
+            T.Write(() => array.Select((x, i) => { grown.Add(x); return x; }).Concat(grown).Count());
+            T.Write(() => array.Concat(grown).Select((x, i) => { grown.Add(x); return x; }).Count());
+        }
+
+        static class T
+        {
+            public static string Show(List<int> value) => "[" + string.Join(",", value) + "]/" + value.Capacity;
+
+            public static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            }
+        }
+
+        sealed class Own : List<int>, ICollection<int>, IEnumerable<int>
+        {
+            public static bool Fail;
+
+            public Own() => AddRange(new[] { 1, 2 });
+
+            int ICollection<int>.Count => Log("Count", base.Count + 1);
+
+            void ICollection<int>.CopyTo(int[] array, int index)
+            {
+                Log("CopyTo", index);
+                for (var at = 0; at < base.Count + 1; at++) array[index + at] = at * 100;
+            }
+
+            IEnumerator<int> IEnumerable<int>.GetEnumerator()
+            {
+                Log("GetEnumerator", 0);
+                return new List<int> { 50, 60 }.GetEnumerator();
+            }
+
+            private static int Log(string name, int value)
+            {
+                Console.WriteLine(name);
+                return Fail ? throw new NotSupportedException(name) : value;
+            }
+        }
+        """;
+
     [Fact]
     public void AListThatReimplementsItsEnumeratorIsReadThroughItBehindAnIndexLinkAsSystemLinqReadsIt()
     {
@@ -122,6 +202,50 @@ public sealed class IndexOverloadTests
     }
 
     [Fact]
+    public void AnOperandBehindAnIndexLinkIsReadThroughItsOwnMembersAsSystemLinqReadsIt()
+    {
+        var result = Parity.Intercepted(Operands);
+
+        Assert.Null(result.Failure);
+        Assert.Contains("GetEnumerator", result.Output, StringComparison.Ordinal);
+        Assert.All(
+            ReportReader.Chains(Harness.Report(Operands).Report),
+            chain => Assert.Equal(string.Empty, chain.Reason));
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array)]
+    [InlineData(RootKind.List)]
+    public void AnIndexFormLeadsFromEveryStructuralStateToTheOpaqueOneOverItsClass(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+        var filtered = start.Next(OperatorKind.Where)!.Next(OperatorKind.Skip)!;
+        UnitState[] sources =
+        [
+            start.Next(OperatorKind.Take)!, start.Next(OperatorKind.Select)!.Next(OperatorKind.Take)!, filtered,
+            filtered.Next(OperatorKind.Select)!, start.Next(OperatorKind.Append)!, start.Next(OperatorKind.Concat)!,
+        ];
+
+        foreach (var source in sources)
+        {
+            var opaque = source.Next(OperatorKind.SelectIndexed)!;
+            var where = opaque.Next(OperatorKind.Where)!;
+            var selected = opaque.Next(OperatorKind.Select)!;
+
+            Assert.Equal((UnitKind.OpaqueSequence, source), (opaque.Kind, opaque.Source));
+            Assert.Null(opaque.ReferenceClass);
+            Assert.Same(opaque, source.Next(OperatorKind.WhereIndexed));
+            Assert.Equal((UnitKind.IEnumerableWhere, opaque), (where.Kind, where.Source));
+            Assert.Equal((UnitKind.IEnumerableSelect, opaque), (selected.Kind, selected.Source));
+            Assert.All([opaque, where, selected], state =>
+            {
+                Assert.Same(opaque, state.Next(OperatorKind.WhereIndexed));
+                Assert.Same(opaque, state.Next(OperatorKind.SelectIndexed));
+            });
+        }
+    }
+
+    [Fact]
     public void EveryChainWithAnIndexFormEqualsSystemLinqWithEveryFaultAtEveryLink()
     {
         var result = Parity.Intercepted(IndexOverloadPrograms.Source());
@@ -132,12 +256,13 @@ public sealed class IndexOverloadTests
 
     [Theory]
     [InlineData("a.Select((x, i) => x).Select(x => x).Take(1).Count()", "Take")]
-    [InlineData("a.Skip(1).Where((x, i) => i > 0).Count()", "Where")]
-    [InlineData("a.Select(x => x).Take(1).Select((x, i) => x).Sum()", "Select")]
-    [InlineData("a.Append(1).Select((x, i) => x).Sum()", "Select")]
+    [InlineData("a.Skip(1).Where((x, i) => i > 0).Skip(1).Count()", "Skip")]
+    [InlineData("a.Append(1).Select((x, i) => x).Take(1).Sum()", "Take")]
+    [InlineData("a.Append(1).Where(x => x > 0).Sum()", "Where")]
     [InlineData("a.Where((x, i) => i > 0).Take(1).Count()", "Take")]
-    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Sum()", "Prepend")]
-    [InlineData("a.Where((x, i) => i > 0).Concat(a).Count()", "Concat")]
+    [InlineData("a.Where((x, i) => i > 0).Prepend(1).First()", "First")]
+    [InlineData("a.Where((x, i) => i > 0).Concat(a).Select(x => x).Count()", "Select")]
+    [InlineData("a.Select((x, i) => x).Select(x => x).Append(1).Count()", "Append")]
     public void ALinkTheTableDoesNotHoldBesideAnIndexFormRefusesTheChain(string chain, string link)
     {
         var source = ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + chain + ");");
@@ -161,15 +286,15 @@ public sealed class IndexOverloadTests
         Assert.Same(selected, selected.Next(OperatorKind.Select));
         Assert.Same(opaque, selected.Next(OperatorKind.WhereIndexed));
         Assert.Same(opaque, selected.Next(OperatorKind.SelectIndexed));
-        OperatorKind[] refused =
-        [
-            OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat,
-        ];
-        Assert.All(refused, op => Assert.Null(opaque.Next(op)));
-        Assert.All(refused, op => Assert.Null(selected.Next(op)));
+        OperatorKind[] counts = [OperatorKind.Skip, OperatorKind.Take];
+        OperatorKind[] wrappers = [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
+        Assert.All(counts, op => Assert.Null(opaque.Next(op)));
+        Assert.All(wrappers, op => Assert.Same(opaque, opaque.Next(op)!.Source));
+        Assert.All(counts.Concat(wrappers), op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
-            .Select(emission => emission!.Value.ToString())
+            .OfType<TerminalEmission>()
+            .Select(emission => emission.ToString())
             .Distinct()
             .ToList();
         Assert.Contains("GrownToList", emissions);

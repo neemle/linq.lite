@@ -100,7 +100,7 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink
+        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink && stage == 0
         ?
         [
             ForeignList.Link(shape, stage, argument),
@@ -117,20 +117,20 @@ internal static class SiteBuilder
         var (type, name) = StageBuilder.Input(shape, stage);
         if (stage == 0)
         {
-            return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
+            IEnumerable<CsStatement> left = shape.LeavesAtTheLink ? [ForeignList.Link(shape, stage, argument)] : [];
+            return [.. left, .. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
 
         return
         [
-            CarrierGiven(type, name, shared(Cs.Id(name))),
+            CarrierGiven(Cs.Id(shape.SourceName(stage)), type, name, shared(Cs.Id(name))),
             .. Uncarried(shape, stage, argument),
         ];
     }
 
-    // No carrier is the empty array of a collapsed link; over a LeavesIndexedLists shape it may also be what
-    // System.Linq returned for a List<T> subclass, so System.Linq answers both.
+    // No carrier is the empty array of a collapsed link or a sequence System.Linq returned, which System.Linq answers.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
-        shape.LeavesIndexedLists
+        shape.TakesReturned
             ? [StandDown.Returned(shape, stage)]
             : EmptyArray.PassedOn(shape, stage, argument);
 
@@ -160,19 +160,19 @@ internal static class SiteBuilder
         return method.Body(
         [
             guard,
-            CarrierGiven(shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
+            CarrierGiven(Cs.Id("source"), shape.Carrier, TerminalBuilder.Link, TerminalCall(shape, site, link)),
             .. NoCarrier(shape),
         ]).End();
     }
 
     private static IEnumerable<CsStatement> NoCarrier(ChainShape shape) =>
-        shape.LeavesIndexedLists ? [StandDown.Returned(shape)]
+        shape.TakesReturned ? [StandDown.Returned(shape)]
         : shape.LeavesAtTheLink ? [Cs.Return(ForeignList.Terminal(shape, Cs.Id("source")))]
         : EmptyArray.Absent(shape);
 
-    private static CsStatement CarrierGiven(CsType carrier, string name, CsExpression call)
+    private static CsStatement CarrierGiven(CsExpression source, CsType carrier, string name, CsExpression call)
     {
-        var test = NodeFactory.Is(Cs.Id("source"), Cs.DeclarationPattern(carrier, name));
+        var test = NodeFactory.Is(source, Cs.DeclarationPattern(carrier, name));
         return Cs.If(test, Cs.Body(Cs.Return(call)));
     }
 

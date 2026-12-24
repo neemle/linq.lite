@@ -209,7 +209,8 @@ internal static class FamilySelections
            where operators.Any(ArgumentSlots.Holds)
            from terminal in Enum.GetValues<TerminalKind>()
            where next?.Answer(terminal) is not null
-           select new Shape(root, operators, terminal),
+           from shape in new Shape(root, operators, terminal).OverOperands()
+           select shape,
     ];
 
     private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>

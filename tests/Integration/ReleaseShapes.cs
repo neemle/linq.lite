@@ -17,7 +17,7 @@ internal static class ReleaseShapes
 
     public static IEnumerable<string> Sequences() =>
         Spelled(Enumerable.Range(1, LongestChain), 'W', 'S').Concat(Windows()).Concat(Selected()).Concat(Filtered())
-            .Concat(SkipTaking()).Concat(Indexed());
+            .Concat(SkipTaking()).Concat(Indexed()).Concat(CountedIndexes);
 
     public static bool HoldsAnIndex(string operators) => operators.Contains('X') || operators.Contains('Y');
 
@@ -27,6 +27,9 @@ internal static class ReleaseShapes
         let chain = string.Concat(Enumerable.Range(0, length).Select(link => "WSXY"[(number >> (2 * link)) & 3]))
         where HoldsAnIndex(chain)
         select chain;
+
+    // Every state of a count with an index form over it, and the links that follow.
+    private static readonly string[] CountedIndexes = ["KX", "TY", "SKX", "WTY", "WKSX", "KXS", "KYW"];
 
     public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
 
@@ -86,11 +89,12 @@ internal static class ReleaseShapes
         where !generic || (!LongInParts(operators) && (!OverInt(terminal) || Maps(operators)))
         select new ReleaseShape(operators, terminal, overList, generic);
 
-    // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.
+    // One Append (A) or Prepend (P) of an int item over a closed root or beside an index form.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
-        from terminal in new[] { "Count", "Sum", "ToList" }
-        from operators in new[] { "A", "P" }
+        from terminal in Terminals
+        from operators in new[] { "A", "P", "XA", "YP", "AX", "PY", "XAY" }
+        where terminal is "Count" or "Sum" or "ToList" || operators[^1] is 'X' or 'Y'
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

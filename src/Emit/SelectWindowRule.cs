@@ -44,6 +44,7 @@ internal sealed class SelectWindowRule : IUnitRule
         OperatorKind.Skip or OperatorKind.Take => new UnitEdge(state, true),
         OperatorKind.Select => new UnitEdge(state),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(UnitTable.OpaqueOver(state)),
         _ => null,
     };
 

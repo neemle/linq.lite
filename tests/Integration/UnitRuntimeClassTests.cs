@@ -108,7 +108,7 @@ public sealed class UnitRuntimeClassTests
         }
 
         private static bool Named(UnitState state, IEnumerable<int> built) =>
-            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
+            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence
                 ? Class(built).StartsWith('<')
                 : state.ReferenceClass == Class(built);
 

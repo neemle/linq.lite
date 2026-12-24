@@ -76,9 +76,9 @@ internal static class SteppedForm
     {
         var type = Type(shape);
         var stepped = Cs.Id(Stepped);
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(type, Stepped, StandDown.Returned(shape)))
+            foreach (var statement in ForeignList.Carried(source, type, Stepped, StandDown.Returned(shape)))
             {
                 yield return statement;
             }

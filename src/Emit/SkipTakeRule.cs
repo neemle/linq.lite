@@ -40,6 +40,7 @@ internal sealed class SkipTakeRule : IUnitRule
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(state.Source!, true), true),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.Select => new UnitEdge(UnitTable.IteratorSelectOver(state)),
+        OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(UnitTable.OpaqueOver(state)),
         _ => null,
     };
 

@@ -10,7 +10,7 @@ internal static class EmptyArray
 {
     private const string Source = "source";
 
-    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && !shape.Wraps;
+    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && !shape.WrapsTheRoot;
 
     public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
 

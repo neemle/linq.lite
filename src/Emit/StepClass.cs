@@ -86,9 +86,9 @@ internal static class StepClass
     public static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
         var source = Cs.Id("source");
-        if (shape.LeavesIndexedLists)
+        if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(type, Up, StandDown.Returned(shape, stage)))
+            foreach (var statement in ForeignList.Carried(source, type, Up, StandDown.Returned(shape, stage)))
             {
                 yield return statement;
             }

@@ -21,6 +21,7 @@ internal sealed class IteratorSelectRule : IUnitRule
     {
         OperatorKind.Select => new UnitEdge(state),
         OperatorKind.Where => new UnitEdge(UnitTable.WhereOver(state)),
+        OperatorKind.WhereIndexed or OperatorKind.SelectIndexed => new UnitEdge(UnitTable.OpaqueOver(state)),
         OperatorKind.Skip or OperatorKind.Take => Wrapped(state.Source!.Edge(op)!.Value),
         _ => null,
     };

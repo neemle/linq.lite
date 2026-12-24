@@ -54,13 +54,19 @@ internal static class FusedLoop
         return current;
     }
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Over(
+        ChainShape shape,
+        List<CsStatement> body,
+        Func<int, CsStatement?>? whole = null) => Indexes(shape)
+        .Concat(SkipTakeLoop.Counters(shape))
+        .Concat(shape.Wraps ? WrappedLoop.Over(shape, body, whole) : OverRoot(shape, body));
+
+    public static IEnumerable<CsStatement> OverRoot(ChainShape shape, List<CsStatement> body)
     {
         var left = SkipTakeLoop.Left(shape);
-        return Indexes(shape).Concat(SkipTakeLoop.Counters(shape)).Concat(
-            shape.WalksWindow ? WindowLoop.Over(shape, left, body)
+        return shape.WalksWindow ? WindowLoop.Over(shape, left, body)
             : left is null ? Walked(shape, body)
-            : SkipTakeLoop.Over(shape, left, body));
+            : SkipTakeLoop.Over(shape, left, body);
     }
 
     private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)
@@ -104,7 +110,7 @@ internal static class FusedLoop
         return Cs.While(Limited(left, part.Member(SteppedForm.Next).Call(item)), Cs.Body([.. body]));
     }
 
-    private static CsExpression Limited(CsExpression? left, CsExpression next) =>
+    public static CsExpression Limited(CsExpression? left, CsExpression next) =>
         left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
 
     private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>

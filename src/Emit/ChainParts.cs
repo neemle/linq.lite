@@ -18,6 +18,11 @@ internal static class ChainParts
         yield return Part(plan, from, plan.Stages.Length);
     }
 
+    public static int PullOverACount(IReadOnlyList<Stage> stages) => Cuts(stages)
+        .Where(cut => stages.Take(cut).Any(stage => stage.ArgumentKind == ArgumentKind.Count))
+        .DefaultIfEmpty(-1)
+        .First();
+
     private static IEnumerable<int> Cuts(IReadOnlyList<Stage> stages) => Enumerable.Range(0, stages.Count)
         .SkipWhile(link => !OperatorTraits.Maps(stages[link].Operator))
         .Skip(1)

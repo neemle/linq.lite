@@ -391,7 +391,7 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyCountSumAndToListAnswerAndNoLinkStandsBeforeOrAfter(RootKind root)
+    public void OnlyCountSumAndToListAnswerAndOnlyAnIndexFormStandsBeforeOrAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -403,12 +403,14 @@ public sealed class ConcatUnitTests
 
         foreach (var other in Enum.GetValues<OperatorKind>())
         {
-            Assert.Equal(1, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
+            var behind = OperatorTraits.Indexed(other) ? -1 : 1;
+            Assert.Equal(behind, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
         foreach (var first in Enum.GetValues<OperatorKind>().Where(op => op != OperatorKind.Concat))
         {
-            Assert.Equal(1, UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).FailingLink);
+            var before = OperatorTraits.Indexed(first) ? -1 : 1;
+            Assert.Equal(before, UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).FailingLink);
         }
 
         Assert.Equal("Concat2[" + root + "Root]", UnitTable.Start(root).Next(OperatorKind.Concat)!.Name);

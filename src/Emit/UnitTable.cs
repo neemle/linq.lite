@@ -50,6 +50,8 @@ public static class UnitTable
 
     private static readonly ConcatRule Concat = new();
 
+    private static readonly OpaqueRule Opaque = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -79,6 +81,17 @@ public static class UnitTable
     internal static UnitState IteratorSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IteratorSelect, Glued, source);
 
+    internal static UnitState OpaqueOver(UnitState source) => source.Kind switch
+    {
+        UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence => source,
+        UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect => OpaqueOver(source.Source!),
+        UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect => OpaqueOver(source.Source!),
+        _ => Interner.Intern(UnitKind.OpaqueSequence, Opaque, source),
+    };
+
+    internal static UnitState EnumerableSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableSelect, Opaque, source);
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
@@ -86,11 +99,13 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails, or before: a link that takes an item or an operand.
+    // Where a generic chain fails, or before: a link that takes an item or an operand, or one that pulls over a count.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
         var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+        var pulled = ChainParts.PullOverACount(links);
+        open = open < 0 || (pulled >= 0 && pulled < open) ? pulled : open;
         if (open < 0)
         {
             return null;
