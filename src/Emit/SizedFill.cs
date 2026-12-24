@@ -57,7 +57,7 @@ internal static class SizedFill
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(SpanFill.Write(index, Cs.Id(last)));
-        body.Add(Cs.Statement(Cs.PostIncrement(index)));
+        body.Add(Cs.Statement(Arithmetic.Next(index)));
         return
         [
             Cs.If(NodeFactory.DynamicCode(), Cs.Body([Cs.Statement(kernel.Call(passed)), .. answered])),
@@ -75,7 +75,7 @@ internal static class SizedFill
         var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, read) };
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(SpanFill.Write(index, Cs.Id(last)));
-        return SpanFill.Loop(Index, [Cs.PostIncrement(index)], body);
+        return SpanFill.Loop(Index, [Arithmetic.Next(index)], body);
     }
 
     private static ChainShape? Sized(ChainShape shape)

@@ -55,11 +55,11 @@ internal static class Handback
             yield break;
         }
 
-        var root = NodeFactory.Cast(Cs.Type("long"), DeadSkip.RootLength(shape));
+        var root = Arithmetic.Converted("long", DeadSkip.RootLength(shape));
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
             .Append(Cs.Literal(stages.Count(shape.IsItem)));
-        var most = parts.Aggregate(root, (sum, part) => Cs.Binary(CsOperator.Add, sum, part));
+        var most = parts.Aggregate(root, Arithmetic.Sum);
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)),
             Cs.Body(

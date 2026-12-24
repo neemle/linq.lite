@@ -32,9 +32,9 @@ internal static class ListedTerminal
         var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, position)) };
         body.AddRange(TerminalTest.Refused(shape, FusedLoop.Item));
         body.AddRange(exit.Answer(Cs.Id(FusedLoop.Item)));
-        var start = Cs.Binary(CsOperator.Subtract, items.Member(shape.LengthMember), Cs.Literal(1));
+        var start = Arithmetic.Difference(items.Member(shape.LengthMember), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
-        var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Previous(position)]);
         yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {
