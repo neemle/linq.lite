@@ -33,7 +33,8 @@ internal static class CountOutcomes
             : [];
 
     private static bool Counted(IReadOnlyList<OperatorKind> path) =>
-        path.Any(ArgumentSlots.Holds) && path.All(op => ArgumentSlots.Holds(op) || op == OperatorKind.Select);
+        path.Any(ArgumentSlots.Holds)
+        && path.All(op => ArgumentSlots.Holds(op) || OperatorTraits.Maps(op) || OperatorTraits.Filters(op));
 
     private static bool Collapses(ChainSpec chain, IReadOnlyList<int> counts)
     {
@@ -42,8 +43,10 @@ internal static class CountOutcomes
         var slot = 0;
         foreach (var op in chain.Operators)
         {
-            // A selector of the sweep changes values, not the class or the length that a later count is tested on.
+            // A lambda of the sweep changes values, not the class or the length that a later count is tested on; no
+            // chain the table accepts has a count after a Where.
             current = op == OperatorKind.Select ? current.Select(value => value)
+                : op == OperatorKind.Where ? current.Where(_ => true)
                 : op == OperatorKind.Skip ? current.Skip(counts[slot++])
                 : current.Take(counts[slot++]);
             if (current is int[] { Length: 0 })

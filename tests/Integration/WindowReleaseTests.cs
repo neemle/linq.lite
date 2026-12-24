@@ -54,6 +54,22 @@ public sealed class WindowReleaseTests
                 ("generic select take nothing", a => Nothing(a)),
                 ("generic select count throws", a => Thrown(a)),
                 ("generic window then select", a => Mapped(a)),
+                ("where result", a => a.Skip(1).Take(3).Where(x => x > 2).Sum()),
+                ("where raise", a => a.Skip(1).Where(x => x > 9).First()),
+                ("where lambda throws", a => a.Skip(1).Where(x => x > Throw()).Count()),
+                ("where null lambda", a => a.Skip(1).Where((Func<int, bool>)null!).Count()),
+                ("where terminal null lambda", a => a.Skip(1).Where(x => x > 0).Any((Func<int, bool>)null!)),
+                ("where collapsed", a => a.Take(2).Skip(3).Where(x => x > 0).Count()),
+                ("where over a collapsed chain null lambda", a => a.Take(0).Where((Func<int, bool>)null!).Count()),
+                ("where nested", a => string.Join(",", a.Skip(1).Where(x => x > 2).Select(x => x + 1)
+                    .Where(x => x > 3).Select(x => x * 2).ToArray())),
+                ("where nested throws", a => a.Skip(1).Where(x => x > 1).Select(x => x + 1).Where(x => x > Throw())
+                    .Select(x => x * 2).Last()),
+                ("select where", a => a.Select(x => x + 1).Skip(1).Where(x => x > 0).Count()),
+                ("generic where", a => Filtered(a, 1)),
+                ("generic where collapsed", a => Filtered(a, 9)),
+                ("generic select where", a => Sifted(a)),
+                ("generic select where throws", a => Broken(a)),
             ];
 
             public static readonly (string, Func<List<int>, object>)[] Lists =
@@ -75,6 +91,13 @@ public sealed class WindowReleaseTests
                 ("select lambda throws under a dead skip", a => a.Select(x => x > 0 ? Throw() : x).Skip(-1).Sum()),
                 ("generic select", a => Selected(a, 1)),
                 ("generic window then select", a => Mapped(a)),
+                ("where result", a => a.Skip(1).Take(3).Where(x => x > 2).Sum()),
+                ("where lambda throws", a => a.Skip(1).Where(x => x > Throw()).ToList().Count),
+                ("where raise", a => a.Skip(9).Where(x => x > 0).Last()),
+                ("select dead skip where", a => a.Select(x => x + 1).Skip(0).Where(x => x > 0).Count()),
+                ("select dead skip where throws", a => a.Select(x => x + 1).Skip(-1).Where(x => x > Throw()).Sum()),
+                ("generic where", a => Filtered(a, 1)),
+                ("generic select where", a => Sifted(a)),
             ];
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -126,6 +149,19 @@ public sealed class WindowReleaseTests
             private static int Mapped<T>(T[] a) => a.Skip(1).Select(x => x).Take(3).Count();
 
             private static int Mapped<T>(List<T> a) => a.Skip(1).Select(x => x).Take(3).Count();
+
+            private static int Filtered<T>(T[] a, int skip) => a.Take(4).Skip(skip).Where(x => x != null).Count();
+
+            private static int Filtered<T>(List<T> a, int skip) => a.Take(4).Skip(skip).Where(x => x != null).Count();
+
+            private static int Sifted<T>(T[] a) => a.Select(x => x).Skip(1).Where(x => x != null).Select(x => x)
+                .Count();
+
+            private static int Sifted<T>(List<T> a) => a.Select(x => x).Skip(1).Where(x => x != null).Select(x => x)
+                .Count();
+
+            private static int Broken<T>(T[] a) => a.Select(x => x).Skip(1).Where(x => Throw() > 0).Select(x => x)
+                .Count();
         }
         """;
 

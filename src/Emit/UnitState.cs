@@ -18,6 +18,9 @@ public sealed class UnitState
 
     internal EquatableArray<UnitParameter> Parameters { get; }
 
+    // The window a chain in this state walks: the state itself or the nearest source that is one.
+    public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
+
     public string Name => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")")
         + (Source is null ? string.Empty : "[" + Source.Name + "]");

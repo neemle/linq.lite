@@ -10,6 +10,10 @@ public sealed class UnitFoldTests
 
     private const OperatorKind S = OperatorKind.Select;
 
+    private const OperatorKind K = OperatorKind.Skip;
+
+    private const OperatorKind T = OperatorKind.Take;
+
     public static TheoryData<RootKind, OperatorKind[], UnitKind> AcceptedChains
     {
         get
@@ -17,6 +21,8 @@ public sealed class UnitFoldTests
             var data = new TheoryData<RootKind, OperatorKind[], UnitKind>();
             AddArrayChains(data);
             AddListChains(data);
+            AddWindowChains(data, RootKind.Array);
+            AddWindowChains(data, RootKind.List);
             return data;
         }
     }
@@ -71,6 +77,17 @@ public sealed class UnitFoldTests
         data.Add(RootKind.List, [S, W, S, S], UnitKind.ListIEnumerableWhereSelect);
         data.Add(RootKind.List, [W, S, W, S], UnitKind.ListIEnumerableWhereSelect);
         data.Add(RootKind.List, [S, W, S, W], UnitKind.ListIEnumerableWhere);
+    }
+
+    private static void AddWindowChains(TheoryData<RootKind, OperatorKind[], UnitKind> data, RootKind root)
+    {
+        data.Add(root, [K, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [S, T, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [K, S, T, W, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [K, W, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [S, K, W, S, S], UnitKind.IEnumerableWhereSelect);
+        data.Add(root, [T, W, S, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [T, W, S, W, S, W, S], UnitKind.IEnumerableWhereSelect);
     }
 
     public static TheoryData<RootKind, int> EverySequence()
@@ -196,10 +213,12 @@ public sealed class UnitFoldTests
 
         var start = UnitTable.Start(root);
         var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal))
-            .Append(start.Next(OperatorKind.Skip)!)
-            .Append(start.Next(OperatorKind.Select)!.Next(OperatorKind.Skip)!);
-        Assert.Equal(own, reached.OrderBy(state => state.Kind));
+            .Concat(TableStates.All.Where(state => state.Source is not null && Root(state) == start));
+        Assert.All(reached, state => Assert.Same(start, Root(state)));
+        Assert.Equal(own.Select(Row).Order(), reached.Select(Row).Distinct().Order());
     }
+
+    private static (UnitKind, UnitKind?) Row(UnitState state) => (state.Kind, state.Source?.Kind);
 
     [Fact]
     public void EachTerminalHasItsOwnEmission()

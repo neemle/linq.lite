@@ -46,7 +46,10 @@ internal static class WindowTerminal
     {
         var folded = WindowBounds.Fold(
             shape, shape.Stages, stage => Cs.Id(shape.Local(stage)), Cs.Id(ChainShape.ItemsName).Member("Length"));
-        var windowed = Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+        // A where over a window never answers from the window: its terminals enumerate.
+        var windowed = shape.IsWindow && Answers.TryGetValue(shape.Emission!.Value, out var answer)
+            ? answer(shape)
+            : looped(shape);
         if (!shape.MayDropEverySkip)
         {
             return folded.Concat(windowed);
@@ -62,7 +65,7 @@ internal static class WindowTerminal
     }
 
     private static CsStatement Items(ChainShape shape, CsExpression source) =>
-        shape.IteratesSpan && !shape.IsWindow
+        shape.IteratesSpan && !shape.WalksWindow
             ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
             : Cs.Local(shape.Items, ChainShape.ItemsName, source);
 

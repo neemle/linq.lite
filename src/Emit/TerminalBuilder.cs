@@ -160,7 +160,7 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.IsWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
+        foreach (var statement in shape.WalksWindow ? WindowTerminal.Statements(shape, Body) : Body(shape))
         {
             yield return statement;
         }

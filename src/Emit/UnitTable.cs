@@ -38,6 +38,8 @@ public static class UnitTable
 
     private static readonly SelectWindowRule SelectWindow = new();
 
+    private static readonly EnumerableWhereRule Enumerable = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -49,6 +51,12 @@ public static class UnitTable
 
     internal static UnitState SelectWindowOver(UnitState root) =>
         Interner.Intern(UnitKind.IListSkipTakeSelect, SelectWindow, root);
+
+    internal static UnitState WhereOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhere, Enumerable, source);
+
+    internal static UnitState WhereSelectOver(UnitState source) =>
+        Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
 
     public static UnitState Start(RootKind root) => root switch
     {

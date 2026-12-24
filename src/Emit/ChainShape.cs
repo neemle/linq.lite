@@ -32,15 +32,20 @@ internal sealed class ChainShape
 
     public bool IsSelectWindow => State?.Kind == UnitKind.IListSkipTakeSelect;
 
+    // A window, or a state of where over one: the loop takes the bounds of the counts.
+    public bool WalksWindow => State?.Window is not null;
+
     public bool SelectsBeforeCounting => HasCounts && !Counted(0);
 
-    public bool MayDropEverySkip => IsWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
+    public bool MayDropEverySkip => WalksWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
         && Plan.Stages.All(stage => stage.Operator != OperatorKind.Take);
 
+    // The plan without its Skip links, which the reference built where every count is zero or less.
     public ChainShape Unpartitioned()
     {
         var copy = (ChainShape)MemberwiseClone();
-        copy.State = UnitTable.ListSelect;
+        var kept = Plan.Stages.Select(stage => stage.Operator).Where(op => op != OperatorKind.Skip);
+        copy.State = UnitTable.Fold(Plan.Root, kept, Plan.Terminal.Kind).State;
         return copy;
     }
 
@@ -167,7 +172,7 @@ internal sealed class ChainShape
         ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
 
-    public CsType Items => IsWindow && Plan.Root == RootKind.List
+    public CsType Items => WalksWindow && Plan.Root == RootKind.List
         ? Cs.Generic("global::System.Collections.Generic.IList", Element(0))
         : Root;
 

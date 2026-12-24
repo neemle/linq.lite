@@ -16,16 +16,16 @@ public sealed class CountRefusalPrecedenceAttackTests
     {
         var source = ChainPrograms.Wrap(
             ChainPrograms.Array(5),
-            "Console.WriteLine(" + root + "." + operation
-            + "(1).Where(x => x > 0).Select(x => new { Value = x }).Count());");
+            "Console.WriteLine(" + root + "." + operation + "(1).Where(x => x > 0)." + operation
+            + "(1).Select(x => new { Value = x }).Count());");
 
         var run = Harness.Report(source);
         var entry = Assert.Single(ReportReader.Chains(run.Report));
 
         Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
-        Assert.Equal(operation + ".Where.Select.Count", entry.Chain);
+        Assert.Equal(operation + ".Where." + operation + ".Select.Count", entry.Chain);
         Assert.Equal(
-            ("LinkOutsideUnitTable", "Where"),
+            ("LinkOutsideUnitTable", operation),
             (entry.Reason, entry.Link));
     }
 }

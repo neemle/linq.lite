@@ -194,6 +194,72 @@ public sealed class CheckedConsumerTests
         Assert.DoesNotContain("OverflowException", generated.Output, StringComparison.Ordinal);
     }
 
+    private const string FilteredWindows = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 1, 2, 3 };
+        List<int> list = new() { 1, 2, 3 };
+        List<int> odd = new Odd { 1, 2, 3 };
+        int[] counts = { int.MinValue, -1, 0, 1, 2, 3, int.MaxValue - 1, int.MaxValue };
+
+        foreach (var a in counts)
+        {
+            foreach (var b in counts)
+            {
+                var of = " " + a + " " + b;
+                T.Run("skip where" + of, () => array.Skip(a).Take(b).Where(x => x > 1).Count());
+                T.Run("skip where at" + of, () => list.Skip(a).Where(x => x > 1).ElementAtOrDefault(b));
+                T.Run("skip where last" + of, () => list.Take(a).Skip(b).Where(x => x > 1).Select(x => x + 1).Last());
+                T.Run("select skip where" + of, () => list.Select(x => x + 1).Skip(a).Skip(b).Where(x => x > 1).Sum());
+                T.Run("generic" + of, () => G.Count(array, a, b));
+                T.Run("odd where" + of, () => odd.Skip(a).Take(b).Where(x => x > 1).Count());
+                T.Run("odd where at" + of, () => odd.Select(x => x + 1).Skip(a).Where(x => x > 1).ElementAt(b));
+            }
+        }
+
+        T.Run("sum overflow", () => new[] { 1, int.MaxValue, 1 }.Skip(1).Where(x => x > 0).Sum());
+
+        class Odd : List<int>, ICollection<int>
+        {
+            int ICollection<int>.Count => int.MinValue;
+        }
+
+        static class G
+        {
+            public static int Count<T>(T[] source, int a, int b) =>
+                source.Select(x => x).Skip(a).Take(b).Where(x => x != null).Count();
+        }
+
+        static class T
+        {
+            public static void Run<R>(string label, Func<R> go)
+            {
+                try { Console.WriteLine(label + " = " + go()); }
+                catch (Exception e)
+                {
+                    Console.WriteLine(label + " ! " + e.GetType().FullName + " " + (e as ArgumentException)?.ParamName);
+                }
+            }
+        }
+        """;
+
+    [Fact]
+    public void AWhereAfterAWindowGivesWhatSystemLinqGivesInAConsumerBuiltWithOverflowChecking()
+    {
+        var classic = ConsumerBuild.Run(FilteredWindows, "-p:CheckForOverflowUnderflow=true",
+            "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(FilteredWindows, "-p:CheckForOverflowUnderflow=true",
+            "-p:LinqLiteEnabled=true");
+
+        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
+        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        Assert.NotEmpty(generated.GeneratedFiles);
+        Assert.Equal(classic.Output, generated.Output);
+        Assert.Contains("sum overflow ! System.OverflowException", generated.Output, StringComparison.Ordinal);
+    }
+
     // Review provenance: LINQ-244, FULL pass, round 1.
     [Fact]
     public void OverflowingSkipBoundsCollapseInACheckedConsumer()

@@ -147,6 +147,10 @@ internal static class ListWalkPrograms
         "K", "T", "KK", "KT", "TK", "TT",
         "SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK",
         "SZ", "SN", "SZZ", "SZS", "SSNZ", "SZK", "ZS",
+
+        // Where (W) over a window walks the window; after a dead Skip over a list select it is the list where.
+        "KW", "TW", "KTW", "KWS", "KWW", "KSW", "KWSW", "KWSWS", "SKW", "STWS", "SKWSW", "SZW", "SNW", "SZWS",
+        "SNWSW",
     ];
 
     private static readonly Dictionary<char, string> Counts = new()
