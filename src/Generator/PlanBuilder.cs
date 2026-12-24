@@ -93,10 +93,7 @@ internal static class PlanBuilder
             return Unlocated(link, name);
         }
 
-        if (stages.Count == 0 && IsWider(call, types.Root))
-        {
-            types.Widen(call.Method.TypeArguments[0]);
-        }
+        WidenFirst(call, types, stages.Count);
 
         var (made, consumed) = (types.Last, call.Method.TypeArguments[0]);
         if (op is OperatorKind.TakeLast or OperatorKind.SkipLast)
@@ -209,6 +206,14 @@ internal static class PlanBuilder
 
     private static ITypeSymbol? Yielded(IMethodSymbol method) =>
         method.ReturnType is INamedTypeSymbol { TypeArguments.Length: 1 } sequence ? sequence.TypeArguments[0] : null;
+
+    private static void WidenFirst(LinqCall call, PlanTypes types, int stages)
+    {
+        if (stages == 0 && IsWider(call, types.Root))
+        {
+            types.Widen(call.Method.TypeArguments[0]);
+        }
+    }
 
     private static bool IsWider(LinqCall call, ITypeSymbol root) =>
         call.Argument is ArgumentKind.Item or ArgumentKind.Sequence
