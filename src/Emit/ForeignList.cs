@@ -86,7 +86,9 @@ internal static class ForeignList
         var held = NodeFactory.NullForgiving(source);
         if (!Counts(shape))
         {
-            return Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held);
+            return shape.Plan.Terminal.Arguments.Length > 0
+                ? StandDown.Called(shape, held)
+                : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held);
         }
 
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));

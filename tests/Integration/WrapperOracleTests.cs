@@ -17,7 +17,10 @@ public sealed class WrapperOracleTests
         [.. OracleSet.Default.Chains().Where(chain => chain.Family == ChainFamily.WrapperRefusals)];
 
     private static readonly string[] Answered =
-        ["Count", "Sum", "ToList", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault"];
+    [
+        "Count", "Sum", "ToList", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "ElementAt",
+        "ElementAtOrDefault", "Contains",
+    ];
 
     private static string[] Outcomes(string id) => OracleRecords.Off[id].Split('\t')[1].Split('|');
 
@@ -125,7 +128,7 @@ public sealed class WrapperOracleTests
     {
         Assert.EndsWith(
             "null]", Outcomes("Typed.Array.string-string.Append.ToList.n2")[^1], StringComparison.Ordinal);
-        var calls = OracleRecords.Off["WrapperRefusals.Array.Tracked-Tracked.Append.Contains.n2"].Split('\t')[2];
+        var calls = OracleRecords.Off["Typed.Array.Tracked-Tracked.Append.Contains.n2"].Split('\t')[2];
         Assert.Contains("Eq", calls, StringComparison.Ordinal);
     }
 

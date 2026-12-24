@@ -329,7 +329,8 @@ public sealed class WrapperUnitTests
     private static readonly TerminalKind[] Answered =
     [
         TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList, TerminalKind.Any, TerminalKind.First,
-        TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
+        TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault, TerminalKind.Contains,
     ];
 
     [Theory]

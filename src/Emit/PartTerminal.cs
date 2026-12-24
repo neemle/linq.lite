@@ -29,6 +29,13 @@ internal static class PartTerminal
     public static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit) =>
         Finished(PartEnds.Last(shape, shape.TerminalIndex, exit.Answer), exit);
 
+    public static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit) => Finished(
+        PartPlaces.At(shape, shape.TerminalIndex, Cs.Id(ElementAtTerminal.IndexName(shape)), exit.Answer),
+        exit);
+
+    public static IEnumerable<CsStatement> Contains(ChainShape shape, TerminalExit exit) =>
+        Finished(PartSearch.Has(shape, shape.TerminalIndex, exit), exit);
+
     private static IEnumerable<CsStatement> Finished(PartTry tried, TerminalExit exit) =>
         tried.Always ? tried.Statements : tried.Statements.Concat(exit.Missing);
 }

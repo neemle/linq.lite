@@ -82,6 +82,9 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedFirstOrDefault, Kept },
         { TerminalEmission.WrappedLast, Kept },
         { TerminalEmission.WrappedLastOrDefault, Kept },
+        { TerminalEmission.WrappedElementAt, Kept },
+        { TerminalEmission.WrappedElementAtOrDefault, Kept },
+        { TerminalEmission.WrappedContains, Kept },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -116,6 +119,9 @@ internal static class EmissionWalks
             TerminalKind.FirstOrDefault => TerminalEmission.WrappedFirstOrDefault,
             TerminalKind.Last => TerminalEmission.WrappedLast,
             TerminalKind.LastOrDefault => TerminalEmission.WrappedLastOrDefault,
+            TerminalKind.ElementAt => TerminalEmission.WrappedElementAt,
+            TerminalKind.ElementAtOrDefault => TerminalEmission.WrappedElementAtOrDefault,
+            TerminalKind.Contains => TerminalEmission.WrappedContains,
             _ => null,
         };
         return emission is not { } found ? null

@@ -113,6 +113,15 @@ public static class EmissionRequirements
         { TerminalEmission.WrappedFirstOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.WrappedLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.WrappedLastOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.WrappedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.WrappedElementAtOrDefault,
+            EmissionRequirement.IndexArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.WrappedContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

@@ -67,23 +67,35 @@ internal static class WindowCopy
             yield return statement;
         }
 
-        var value = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        var argument = shape.Plan.Terminal.Arguments[0];
+        var search = NodeFactory.TypeReference(Cs.Type("global::System.MemoryExtensions")).Member("IndexOf");
+        var found = search.Call(Slice(shape), Cs.Id(argument.Name), Cs.Literal(null));
+        var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
+        if (shape.KeepsRoot)
+        {
+            var some = Cs.Binary(CsOperator.NotEqual, Cs.Id(Count), Cs.Literal(0));
+            var tested = Cs.If(held, Cs.Body([.. exit.Answer(Cs.Literal(true))]));
+            var chosen = Cs.If(Exact(shape), Cs.Body(tested), Cs.Block([Each(argument, exit)]));
+            yield return Cs.If(some, Cs.Body(chosen));
+            yield break;
+        }
+
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)),
-            Cs.Body(Cs.Return(Cs.Literal(false))));
-        var search = NodeFactory.TypeReference(Cs.Type("global::System.MemoryExtensions")).Member("IndexOf");
-        var found = search.Call(Slice(shape), value, Cs.Literal(null));
-        var held = Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0));
-        yield return Cs.If(Exact(shape), Cs.Body(Cs.Return(held)));
-        yield return Each(shape.Plan.Terminal.Arguments[0]);
-        yield return Cs.Return(Cs.Literal(false));
+            Cs.Body([.. exit.Answer(Cs.Literal(false))]));
+        yield return Cs.If(Exact(shape), Cs.Body([.. exit.Answer(held)]));
+        yield return Each(argument, exit);
+        foreach (var statement in exit.Missing)
+        {
+            yield return statement;
+        }
     }
 
-    private static CsStatement Each(TerminalArgument argument)
+    private static CsStatement Each(TerminalArgument argument, TerminalExit exit)
     {
         var element = WindowTerminal.Element(WindowTerminal.Offset(Cs.Id(Position)));
         var equal = TerminalTest.Comparison(argument, element, Cs.Id(argument.Name));
-        return Loop([Cs.If(equal, Cs.Body(Cs.Return(Cs.Literal(true))))]);
+        return Loop([Cs.If(equal, Cs.Body([.. exit.Answer(Cs.Literal(true))]))]);
     }
 
     private static IEnumerable<CsStatement> Into(ChainShape shape, CsExpression destination)

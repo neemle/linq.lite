@@ -22,6 +22,9 @@ internal sealed class ChainShape
         TerminalEmission.WrappedFirstOrDefault,
         TerminalEmission.WrappedLast,
         TerminalEmission.WrappedLastOrDefault,
+        TerminalEmission.WrappedElementAt,
+        TerminalEmission.WrappedElementAtOrDefault,
+        TerminalEmission.WrappedContains,
     ];
 
     private CsExpression? _siteSlot;
@@ -76,16 +79,16 @@ internal sealed class ChainShape
     }
 
     // The first links as a chain of their own with the given terminal; indices and names stay as they are.
-    public ChainShape Before(int end, TerminalKind terminal)
+    public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
     {
         var copy = (ChainShape)MemberwiseClone();
         var result = TerminalForms.ResultType(terminal, ElementText(end));
         copy.Plan = Plan with
         {
             Stages = [.. Plan.Stages.Take(end)],
-            Terminal = Plan.Terminal.Kind == terminal
+            Terminal = Plan.Terminal.Kind == terminal && arguments.Length == 0
                 ? Plan.Terminal
-                : Plan.Terminal with { Kind = terminal, ResultType = result, Arguments = [] },
+                : Plan.Terminal with { Kind = terminal, ResultType = result, Arguments = [.. arguments] },
         };
         copy._keepsRoot = KeepsRoot;
         copy.StageCount = -1;

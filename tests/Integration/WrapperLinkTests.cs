@@ -187,7 +187,7 @@ public sealed class WrapperLinkTests
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
     [InlineData("holes.Where(x => x != null).Append(null).Skip(1).Count()", "Where.Append.Skip.Count", "Skip")]
     [InlineData("a.Select(x => new { x }).Append(null!).Skip(1).Count()", "Select.Append.Skip.Count", "Skip")]
-    [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Contains")]
+    [InlineData("a.Append(1).Contains(1, null)", "Append.Contains", "Contains")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);
 

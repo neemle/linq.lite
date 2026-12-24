@@ -92,7 +92,7 @@ internal static class WrapperAllocationPrograms
         "Concat+Concat+Select", "Append+Concat+Where+Select",
     ];
 
-    private static readonly string[] Ends = ["Any", "First", "LastOrDefault"];
+    private static readonly string[] Ends = ["Any()", "First()", "LastOrDefault()", "ElementAt(3)", "Contains(6)"];
 
     public static (int Rows, string Source) Source()
     {
@@ -180,7 +180,7 @@ internal static class WrapperAllocationPrograms
         var sink = terminal switch
         {
             "ToList" => "Sink.Value = ",
-            "Any" => "Sink.Flag = ",
+            "Any()" or "Contains(6)" => "Sink.Flag = ",
             _ => "Sink.Number = ",
         };
         var links = unit.Split('+');
@@ -194,12 +194,14 @@ internal static class WrapperAllocationPrograms
             _ => item,
         } + ")";
         var called = string.Concat(links.Select(link => "." + link + Argument(link)));
-        var fluent = sink + "Data." + root + called + "." + terminal + "()";
+        var open = terminal.IndexOf('(', StringComparison.Ordinal);
+        var (method, passed) = open < 0 ? (terminal, string.Empty) : (terminal[..open], terminal[(open + 1)..^1]);
+        var fluent = sink + "Data." + root + called + "." + method + "(" + passed + ")";
         var nested = links.Aggregate(
             "Data." + root,
             (source, link) => "Enumerable." + link + "(" + source + ", " + Argument(link)[1..]);
         var reference = expected is null
-            ? sink + "Enumerable." + terminal + "(" + nested + ")"
+            ? sink + "Enumerable." + method + "(" + nested + (passed.Length == 0 ? string.Empty : ", " + passed) + ")"
             : "Sink.Value = " + expected;
         return "static class S" + index + "\n{\n    public static void Run(string name) => Cost.Row(name,\n"
             + "        static () => " + fluent + ",\n        static () => " + reference + ");\n}\n";

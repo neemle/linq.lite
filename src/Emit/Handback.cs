@@ -78,9 +78,26 @@ internal static class Handback
         var items = stages.Count(shape.IsItem);
         var counts = Counting.Contains(shape.Plan.Terminal.Kind)
             || shape.Emission == TerminalEmission.WrappedAnyCounted;
+        if (PlacesOverItems(shape, stages))
+        {
+            return true;
+        }
+
         return counts && concat >= 0
             && (stages.FindLastIndex(shape.IsItem) > concat
                 || items > WrappedTerminal.ItemsThatAlwaysFit);
+    }
+
+    // ElementAt counts a source only under a Concat, so an item over a Concat matters where another Concat follows.
+    private static bool PlacesOverItems(ChainShape shape, List<int> stages)
+    {
+        if (!Failures.IsIndexed(shape.Plan.Terminal.Kind))
+        {
+            return false;
+        }
+
+        var item = stages.FindIndex(Math.Max(0, stages.FindIndex(shape.IsSequence)), shape.IsItem);
+        return stages.Exists(shape.IsSequence) && item >= 0 && stages.FindLastIndex(shape.IsSequence) > item;
     }
 
     private static CsExpression Rebuilt(ChainShape owner, int links, Func<int, CsExpression> holder) =>
