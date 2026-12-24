@@ -28,8 +28,9 @@ internal static class PlanBuilder
 
         var rootType = model.GetTypeInfo(walk.Root, cancellationToken).Type;
         var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
-        var opened = OpenedRoot.Of(model, walk.Root, cancellationToken);
-        if ((opened ?? PlanRoot.At(walk.Root, rootType, LinqCall.Bind(first), model.Compilation)) is not { } root)
+        var root = OpenedRoot.Of(model, walk.Root, cancellationToken)
+            ?? PlanRoot.At(model, walk.Root, rootType, LinqCall.Bind(first), cancellationToken);
+        if (root is null)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }

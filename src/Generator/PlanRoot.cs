@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -24,11 +25,13 @@ internal sealed record PlanRoot(
     };
 
     public static PlanRoot? At(
+        SemanticModel model,
         ExpressionSyntax expression,
         ITypeSymbol? type,
         LinqCall? first,
-        Compilation compilation)
+        CancellationToken cancellationToken)
     {
+        var compilation = model.Compilation;
         if (Of(type, compilation) is { } plain)
         {
             return plain;
@@ -36,7 +39,8 @@ internal sealed record PlanRoot(
 
         return type is not INamedTypeSymbol named ? null
             : ListOf(named, compilation) is { } list ? DerivedList.Of(list.TypeArguments[0], first)
-            : CollectionRoots.Of(named, IsCreated(expression), compilation)?.Through(first);
+            : CollectionRoots.Of(named, ExactRoot.Is(model, expression, cancellationToken), compilation)
+                ?.Through(first);
     }
 
     private static INamedTypeSymbol? ListOf(INamedTypeSymbol type, Compilation compilation)
@@ -67,12 +71,6 @@ internal sealed record PlanRoot(
 
         return Collection.NamesElement && TypeParameterReader.Read(Others!) is { IsEmpty: true };
     }
-
-    private static bool IsCreated(ExpressionSyntax expression) => expression switch
-    {
-        ParenthesizedExpressionSyntax inner => IsCreated(inner.Expression),
-        _ => expression is ObjectCreationExpressionSyntax,
-    };
 
     private static bool IsList(INamedTypeSymbol type, Compilation compilation) =>
         SymbolEqualityComparer.Default.Equals(type.OriginalDefinition,

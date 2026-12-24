@@ -100,7 +100,7 @@ public sealed class CollectionRootTests
     [Theory]
     [InlineData("new HashSet<int>(v).Single()", true)]
     [InlineData("(new HashSet<int>(v)).SingleOrDefault()", true)]
-    [InlineData("a.Single()", false)]
+    [InlineData("a.Single()", true)]
     [InlineData("a.ToList()", true)]
     [InlineData("a.Count()", true)]
     [InlineData("new Queue<int>(v).Count()", true)]
@@ -114,6 +114,34 @@ public sealed class CollectionRootTests
             + "var v = new[] { 4 };\nvar a = new HashSet<int>(v);\nConsole.WriteLine(" + call + ");\n";
 
         _ = intercepted ? Parity.Intercepted(source) : Parity.Untouched(source);
+    }
+
+    [Theory]
+    [InlineData("var a = new HashSet<int> { 4 };", true)]
+    [InlineData("HashSet<int> a = new() { 4 };", true)]
+    [InlineData("var a = new HashSet<int> { 4 }; a.Remove(3); Console.WriteLine(a.Count);", true)]
+    [InlineData("var a = new HashSet<int> { 4 }; a = new Own();", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; void Set() => a = new Own(); Set();", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; H.Give(out a);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; (a, var b) = (new Own(), 1);", false)]
+    [InlineData("var a = new HashSet<int> { 4 }; ref var r = ref a; r = new Own();", false)]
+    [InlineData("HashSet<int> a = new Own();", false)]
+    [InlineData("var a = H.Shared;", false)]
+    public void ALocalOrAPrivateReadonlyFieldThatIsNeverStoredIntoIsItsStaticType(string held, bool intercepted)
+    {
+        var root = held == "var a = H.Shared;" ? "H.Shared" : "a";
+        var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+            + held + "\nConsole.WriteLine(H.Single() + " + root + ".SingleOrDefault());\n"
+            + "class Own : HashSet<int>;\n"
+            + "static class H\n{\n    private static readonly HashSet<int> kept = new() { 4 };\n"
+            + "    public static readonly HashSet<int> Shared = new() { 4 };\n"
+            + "    public static int Single() => kept.Single();\n"
+            + "    public static void Give(out HashSet<int> a) => a = new Own();\n}\n";
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(intercepted ? 2 : 1, Parity.InterceptorCount(result));
     }
 
     [Theory]

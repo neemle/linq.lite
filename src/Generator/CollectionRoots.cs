@@ -34,7 +34,7 @@ internal static class CollectionRoots
         { "System.Collections.Generic.Dictionary`2+ValueCollection", ("Count", true) },
     };
 
-    public static PlanRoot? Of(INamedTypeSymbol type, bool created, Compilation compilation)
+    public static PlanRoot? Of(INamedTypeSymbol type, bool held, Compilation compilation)
     {
         var definition = type.OriginalDefinition;
         var name = MetadataName(definition);
@@ -47,7 +47,7 @@ internal static class CollectionRoots
         var kind = listed ? RootKind.Listed : RootKind.Collection;
         if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
         {
-            var closed = listed || type.IsSealed || type.IsValueType || created;
+            var closed = listed || type.IsSealed || type.IsValueType || held;
             return new PlanRoot(kind, element, Enumerated(type, closed), [element], []);
         }
 
@@ -58,7 +58,7 @@ internal static class CollectionRoots
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
             row.Walk,
             row.Size,
-            created || type.IsSealed || type.IsValueType,
+            held || type.IsSealed || type.IsValueType,
             row.HoldsCount);
         var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
         return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
