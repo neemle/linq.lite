@@ -76,7 +76,7 @@ internal static class FusedLoop
         ChainShape shape,
         List<CsStatement> body,
         Func<int, CsStatement?>? whole = null) => shape.IsStaged ? StagedRange.Over(shape, body)
-        : shape.Wraps ? Counted(shape).Concat(WrappedLoop.Over(shape, body, whole))
+        : shape.Opened ? Counted(shape).Concat(WrappedLoop.Over(shape, body, whole))
         : RangeRing.Over(shape, body);
 
     private static int First(ChainShape shape, int start) => shape.Fed is { } fed && start <= fed ? fed + 1 : start;

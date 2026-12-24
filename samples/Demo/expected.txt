@@ -753,6 +753,15 @@ subclass-list-append-tolist: [3,1,4,1,5,9,2,6,5,3,5,8] count 12
 subclass-list-prepend-count: 12
 subclass-list-prepend-sum: 52
 subclass-list-prepend-tolist: [8,3,1,4,1,5,9,2,6,5,3,5] count 12
+append-prepend-count: 13
+append-prepend-sum: 59
+prepend-append-tolist: [8,3,1,4,1,5,9,2,6,5,3,5,7] count 13
+append-append-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,7] count 13
+list-prepend-prepend-count: 13
+list-prepend-prepend-sum: 59
+five-items-count: 16
+five-items-sum: 59
+list-five-items-tolist: [5,4,2,3,1,4,1,5,9,2,6,5,3,5,1,3] count 16
 indexed-where-count: 4
 indexed-select-sum: 248
 where-indexed-select-first: 3
@@ -870,6 +879,358 @@ subclass-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13
 subclass-operand-concat-count: 22
 subclass-operand-concat-sum: 88
 subclass-operand-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22
+concat-concat-count: 15
+concat-concat-sum: 78
+concat-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9] count 15
+list-five-concat-count: 21
+list-five-concat-sum: 129
+list-five-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9,8,9,8,9,8,9] count 21
+mix-count: 17
+mix-sum: 86
+mix-tolist: [7,3,1,4,1,5,9,2,6,5,3,5,8,9,1,8,9] count 17
+deep-mix-count: 19
+deep-mix-sum: 94
+deep-mix-tolist: [7,6,3,1,4,1,5,9,2,6,5,3,5,1,8,9,8,9,2] count 19
+list-mix-count: 17
+list-mix-sum: 86
+list-mix-tolist: [7,3,1,4,1,5,9,2,6,5,3,5,8,9,1,8,9] count 17
+list-deep-mix-count: 19
+list-deep-mix-sum: 94
+list-deep-mix-tolist: [7,6,3,1,4,1,5,9,2,6,5,3,5,1,8,9,8,9,2] count 19
+where-append-count: 9
+where-append-sum: 48
+where-append-tolist: [3,4,5,9,6,5,3,5,8] count 9
+select-prepend-count: 12
+select-prepend-sum: 96
+select-prepend-tolist: [8,6,2,8,2,10,18,4,12,10,6,10] count 12
+where-select-append-prepend-count: 10
+where-select-append-prepend-sum: 95
+where-select-append-prepend-tolist: [7,6,8,10,18,12,10,6,10,8] count 10
+list-where-append-count: 9
+list-where-append-sum: 48
+list-where-append-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-select-prepend-count: 12
+list-select-prepend-sum: 96
+list-select-prepend-tolist: [8,6,2,8,2,10,18,4,12,10,6,10] count 12
+list-where-select-append-prepend-count: 10
+list-where-select-append-prepend-sum: 95
+list-where-select-append-prepend-tolist: [7,6,8,10,18,12,10,6,10,8] count 10
+where-concat-count: 10
+where-concat-sum: 57
+where-concat-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+select-concat-count: 13
+select-concat-sum: 105
+select-concat-tolist: [6,2,8,2,10,18,4,12,10,6,10,8,9] count 13
+where-append-two-concat-count: 13
+where-append-two-concat-sum: 81
+where-append-two-concat-tolist: [3,4,5,9,6,5,3,5,7,8,9,8,9] count 13
+list-where-concat-count: 10
+list-where-concat-sum: 57
+list-where-concat-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+list-select-concat-count: 13
+list-select-concat-sum: 105
+list-select-concat-tolist: [6,2,8,2,10,18,4,12,10,6,10,8,9] count 13
+list-where-append-two-concat-count: 13
+list-where-append-two-concat-sum: 81
+list-where-append-two-concat-tolist: [3,4,5,9,6,5,3,5,7,8,9,8,9] count 13
+append-where-count: 9
+append-where-sum: 48
+append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+append-select-count: 12
+append-select-sum: 104
+append-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16] count 12
+two-append-where-count: 9
+two-append-where-sum: 48
+two-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+two-append-select-count: 13
+two-append-select-sum: 106
+two-append-select-tolist: [2,6,2,8,2,10,18,4,12,10,6,10,16] count 13
+concat-where-count: 10
+concat-where-sum: 57
+concat-where-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+concat-select-count: 13
+concat-select-sum: 122
+concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18] count 13
+two-concat-where-count: 12
+two-concat-where-sum: 74
+two-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9,8,9] count 12
+two-concat-select-count: 15
+two-concat-select-sum: 156
+two-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18,16,18] count 15
+list-append-where-count: 9
+list-append-where-sum: 48
+list-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-append-select-count: 12
+list-append-select-sum: 104
+list-append-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16] count 12
+list-two-append-where-count: 9
+list-two-append-where-sum: 48
+list-two-append-where-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-two-append-select-count: 13
+list-two-append-select-sum: 106
+list-two-append-select-tolist: [2,6,2,8,2,10,18,4,12,10,6,10,16] count 13
+list-concat-where-count: 10
+list-concat-where-sum: 57
+list-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9] count 10
+list-concat-select-count: 13
+list-concat-select-sum: 122
+list-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18] count 13
+list-two-concat-where-count: 12
+list-two-concat-where-sum: 74
+list-two-concat-where-tolist: [3,4,5,9,6,5,3,5,8,9,8,9] count 12
+list-two-concat-select-count: 15
+list-two-concat-select-sum: 156
+list-two-concat-select-tolist: [6,2,8,2,10,18,4,12,10,6,10,16,18,16,18] count 15
+append-any: 1
+append-first: 3
+append-last: 8
+prepend-any: 1
+prepend-first: 8
+prepend-last: 5
+concat-any: 1
+concat-first: 3
+concat-last: 9
+where-append-any: 1
+where-append-first: 3
+where-append-last: 8
+select-concat-any: 1
+select-concat-first: 6
+select-concat-last: 9
+list-append-any: 1
+list-append-first: 3
+list-append-last: 8
+list-prepend-any: 1
+list-prepend-first: 8
+list-prepend-last: 5
+list-concat-any: 1
+list-concat-first: 3
+list-concat-last: 9
+list-where-append-any: 1
+list-where-append-first: 3
+list-where-append-last: 8
+list-select-concat-any: 1
+list-select-concat-first: 6
+list-select-concat-last: 9
+append-element-at: 9
+append-element-at-or-default: 0
+append-contains: 1
+prepend-element-at: 5
+prepend-element-at-or-default: 0
+prepend-contains: 1
+concat-element-at: 9
+concat-element-at-or-default: 0
+concat-contains: 1
+where-append-element-at: 5
+where-append-element-at-or-default: 0
+where-append-contains: 1
+select-concat-element-at: 18
+select-concat-element-at-or-default: 0
+select-concat-contains: 1
+list-append-element-at: 9
+list-append-element-at-or-default: 0
+list-append-contains: 1
+list-prepend-element-at: 5
+list-prepend-element-at-or-default: 0
+list-prepend-contains: 1
+list-concat-element-at: 9
+list-concat-element-at-or-default: 0
+list-concat-contains: 1
+list-where-append-element-at: 5
+list-where-append-element-at-or-default: 0
+list-where-append-contains: 1
+list-select-concat-element-at: 18
+list-select-concat-element-at-or-default: 0
+list-select-concat-contains: 1
+append-toarray: [3,1,4,1,5,9,2,6,5,3,5,8] Int32[] length 12
+prepend-toarray: [8,3,1,4,1,5,9,2,6,5,3,5] Int32[] length 12
+concat-toarray: [3,1,4,1,5,9,2,6,5,3,5,8,9] Int32[] length 13
+where-append-toarray: [3,4,5,9,6,5,3,5,8] Int32[] length 9
+select-concat-toarray: [6,2,8,2,10,18,4,12,10,6,10,8,9] Int32[] length 13
+list-append-toarray: [3,1,4,1,5,9,2,6,5,3,5,8] Int32[] length 12
+list-prepend-toarray: [8,3,1,4,1,5,9,2,6,5,3,5] Int32[] length 12
+list-concat-toarray: [3,1,4,1,5,9,2,6,5,3,5,8,9] Int32[] length 13
+list-where-append-toarray: [3,4,5,9,6,5,3,5,8] Int32[] length 9
+list-select-concat-toarray: [6,2,8,2,10,18,4,12,10,6,10,8,9] Int32[] length 13
+append-count-predicate: 9
+append-all-predicate: 0
+append-last-predicate: 8
+append-max: 9
+append-aggregate-seed: 53
+prepend-count-predicate: 9
+prepend-all-predicate: 0
+prepend-last-predicate: 5
+prepend-max: 9
+prepend-aggregate-seed: 53
+concat-count-predicate: 10
+concat-all-predicate: 0
+concat-last-predicate: 9
+concat-max: 9
+concat-aggregate-seed: 62
+where-append-count-predicate: 9
+where-append-all-predicate: 1
+where-append-last-predicate: 8
+where-append-max: 9
+where-append-aggregate-seed: 49
+select-concat-count-predicate: 11
+select-concat-all-predicate: 0
+select-concat-last-predicate: 9
+select-concat-max: 18
+select-concat-aggregate-seed: 106
+list-append-count-predicate: 9
+list-append-all-predicate: 0
+list-append-last-predicate: 8
+list-append-max: 9
+list-append-aggregate-seed: 53
+list-prepend-count-predicate: 9
+list-prepend-all-predicate: 0
+list-prepend-last-predicate: 5
+list-prepend-max: 9
+list-prepend-aggregate-seed: 53
+list-concat-count-predicate: 10
+list-concat-all-predicate: 0
+list-concat-last-predicate: 9
+list-concat-max: 9
+list-concat-aggregate-seed: 62
+list-where-append-count-predicate: 9
+list-where-append-all-predicate: 1
+list-where-append-last-predicate: 8
+list-where-append-max: 9
+list-where-append-aggregate-seed: 49
+list-select-concat-count-predicate: 11
+list-select-concat-all-predicate: 0
+list-select-concat-last-predicate: 9
+list-select-concat-max: 18
+list-select-concat-aggregate-seed: 106
+append-any-predicate: 1
+append-first-or-default: 3
+append-last-or-default: 8
+append-first-predicate: 3
+append-first-or-default-predicate: 0
+append-last-or-default-predicate: 0
+append-single: 4
+append-single-or-default: 0
+append-single-predicate: 4
+append-single-or-default-predicate: 4
+append-min: 1
+append-aggregate: 694436
+append-aggregate-selector: 106
+prepend-any-predicate: 1
+prepend-first-or-default: 8
+prepend-last-or-default: 5
+prepend-first-predicate: 8
+prepend-first-or-default-predicate: 0
+prepend-last-or-default-predicate: 0
+prepend-single: 4
+prepend-single-or-default: 0
+prepend-single-predicate: 4
+prepend-single-or-default-predicate: 4
+prepend-min: 1
+prepend-aggregate: 1648652
+prepend-aggregate-selector: 106
+concat-any-predicate: 1
+concat-first-or-default: 3
+concat-last-or-default: 9
+concat-first-predicate: 3
+concat-first-or-default-predicate: 0
+concat-last-or-default-predicate: 0
+concat-single: 4
+concat-single-or-default: 0
+concat-single-predicate: 4
+concat-single-or-default-predicate: 4
+concat-min: 1
+concat-aggregate: 2083317
+concat-aggregate-selector: 124
+where-append-any-predicate: 1
+where-append-first-or-default: 3
+where-append-last-or-default: 8
+where-append-first-predicate: 3
+where-append-first-or-default-predicate: 0
+where-append-last-or-default-predicate: 0
+where-append-single: 4
+where-append-single-or-default: 0
+where-append-single-predicate: 4
+where-append-single-or-default-predicate: 4
+where-append-min: 3
+where-append-aggregate: 34934
+where-append-aggregate-selector: 98
+select-concat-any-predicate: 1
+select-concat-first-or-default: 6
+select-concat-last-or-default: 9
+select-concat-first-predicate: 6
+select-concat-first-or-default-predicate: 0
+select-concat-last-or-default-predicate: 0
+select-concat-single: 4
+select-concat-single-or-default: 0
+select-concat-single-predicate: 4
+select-concat-single-or-default-predicate: 4
+select-concat-min: 2
+select-concat-aggregate: 4166601
+select-concat-aggregate-selector: 212
+list-append-any-predicate: 1
+list-append-first-or-default: 3
+list-append-last-or-default: 8
+list-append-first-predicate: 3
+list-append-first-or-default-predicate: 0
+list-append-last-or-default-predicate: 0
+list-append-single: 4
+list-append-single-or-default: 0
+list-append-single-predicate: 4
+list-append-single-or-default-predicate: 4
+list-append-min: 1
+list-append-aggregate: 694436
+list-append-aggregate-selector: 106
+list-prepend-any-predicate: 1
+list-prepend-first-or-default: 8
+list-prepend-last-or-default: 5
+list-prepend-first-predicate: 8
+list-prepend-first-or-default-predicate: 0
+list-prepend-last-or-default-predicate: 0
+list-prepend-single: 4
+list-prepend-single-or-default: 0
+list-prepend-single-predicate: 4
+list-prepend-single-or-default-predicate: 4
+list-prepend-min: 1
+list-prepend-aggregate: 1648652
+list-prepend-aggregate-selector: 106
+list-concat-any-predicate: 1
+list-concat-first-or-default: 3
+list-concat-last-or-default: 9
+list-concat-first-predicate: 3
+list-concat-first-or-default-predicate: 0
+list-concat-last-or-default-predicate: 0
+list-concat-single: 4
+list-concat-single-or-default: 0
+list-concat-single-predicate: 4
+list-concat-single-or-default-predicate: 4
+list-concat-min: 1
+list-concat-aggregate: 2083317
+list-concat-aggregate-selector: 124
+list-where-append-any-predicate: 1
+list-where-append-first-or-default: 3
+list-where-append-last-or-default: 8
+list-where-append-first-predicate: 3
+list-where-append-first-or-default-predicate: 0
+list-where-append-last-or-default-predicate: 0
+list-where-append-single: 4
+list-where-append-single-or-default: 0
+list-where-append-single-predicate: 4
+list-where-append-single-or-default-predicate: 4
+list-where-append-min: 3
+list-where-append-aggregate: 34934
+list-where-append-aggregate-selector: 98
+list-select-concat-any-predicate: 1
+list-select-concat-first-or-default: 6
+list-select-concat-last-or-default: 9
+list-select-concat-first-predicate: 6
+list-select-concat-first-or-default-predicate: 0
+list-select-concat-last-or-default-predicate: 0
+list-select-concat-single: 4
+list-select-concat-single-or-default: 0
+list-select-concat-single-predicate: 4
+list-select-concat-single-or-default-predicate: 4
+list-select-concat-min: 2
+list-select-concat-aggregate: 4166601
+list-select-concat-aggregate-selector: 212
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

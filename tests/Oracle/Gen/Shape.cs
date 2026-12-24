@@ -41,6 +41,18 @@ internal sealed record Shape(
         return choices.Select(chosen => chosen.Length == 0 ? this : this with { Operands = chosen });
     }
 
+    public IEnumerable<Shape> Alternating()
+    {
+        var operands = Operators.Count(op => op == OperatorKind.Concat);
+        var kinds = Enum.GetValues<RootKind>();
+        return operands == 0
+            ? [this]
+            : kinds.Select((_, first) => this with
+            {
+                Operands = [.. Enumerable.Range(first, operands).Select(at => kinds[at % kinds.Length])],
+            });
+    }
+
     public string LinkName(int index) =>
         index < Operators.Count ? OperatorTraits.Method(Operators[index]) : TerminalForms.Method(Terminal);
 

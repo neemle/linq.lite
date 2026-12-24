@@ -36,7 +36,7 @@ internal static class SpanFill
     {
         var position = Cs.Id(Position);
         var at = Cs.Id(At);
-        var body = WindowTerminal.Mapped(shape, at, false, value => Write(position, value));
+        var body = WindowTerminal.Mapped(shape, at, false, value => [Write(position, value)]);
         var loop = Loop(Position, [Cs.PostIncrement(position), Cs.PostIncrement(at)], body);
         var first = (new CsParameter(Cs.Type("int"), At), Cs.Id(WindowBounds.Min));
         return Called(shape, name, source, destination, loop, [first]);

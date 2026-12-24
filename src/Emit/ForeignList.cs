@@ -16,7 +16,7 @@ internal static class ForeignList
 
     private const int CheckedCountMajor = 11;
 
-    public static CsStatement Link(ChainShape shape, int stage, string argument)
+    public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
     {
         var source = Cs.Id(shape.SourceName(stage));
         var other = Cs.Id(argument);
@@ -36,13 +36,22 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
+        if (tests.Count == 0)
+        {
+            yield break;
+        }
+
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
         var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
+        yield return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
     }
+
+    public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
+        ? Cs.Return(Cs.Id(shape.SourceName(stage)))
+        : StandDown.Returned(shape, stage);
 
     private static IEnumerable<CsExpression> EmptyOperands(
         ChainShape shape,
@@ -81,32 +90,45 @@ internal static class ForeignList
     public static CsStatement[] Terminal(ChainShape shape, CsExpression source)
     {
         var held = NodeFactory.NullForgiving(source);
-        return Counts(shape)
-            ? OneMore(shape, held)
-            : [Cs.Return(Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held))];
+        if (Counts(shape))
+        {
+            return OneMore(shape, held);
+        }
+
+        return
+        [
+            Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
+                ? StandDown.Called(shape, held)
+                : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held)),
+        ];
     }
 
     private static CsStatement[] OneMore(ChainShape shape, CsExpression held)
     {
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
         var count = Cs.Id(Counted);
-        var sum = Cs.Binary(CsOperator.Add, count, Cs.Literal(1));
-        var wrapped = NodeFactory.Conditional(Wraps(count), NodeFactory.Unchecked(sum), NodeFactory.Checked(sum));
+        var items = shape.Plan.Stages.Length;
+        var sum = Cs.Binary(CsOperator.Add, count, Cs.Literal(items));
+        var wrapped = NodeFactory.Conditional(
+            Wraps(count, items), NodeFactory.Unchecked(sum), NodeFactory.Checked(sum));
         return
         [
             Cs.Var(Counted, NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count")),
-            Cs.Return(shape.Plan.Terminal.LinqMajor >= CheckedCountMajor ? NodeFactory.Checked(sum) : wrapped),
+            Cs.Return(ChecksItemCounts(shape) ? NodeFactory.Checked(sum) : wrapped),
         ];
     }
 
-    private static CsExpression Wraps(CsExpression count)
+    private static CsExpression Wraps(CsExpression count, int items)
     {
         var major = NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("Version").Member("Major");
+        var fits = items == 1
+            ? Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(int.MaxValue))
+            : Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(int.MaxValue - items));
         return Cs.Binary(
-            CsOperator.OrElse,
-            Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(int.MaxValue)),
-            Cs.Binary(CsOperator.LessThan, major, Cs.Literal(CheckedCountMajor)));
+            CsOperator.OrElse, fits, Cs.Binary(CsOperator.LessThan, major, Cs.Literal(CheckedCountMajor)));
     }
+
+    public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
 
     private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
         && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);

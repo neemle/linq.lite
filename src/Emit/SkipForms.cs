@@ -40,7 +40,7 @@ internal static class SkipForms
         : Bottom(state.Source);
 
     private static bool Ends(UnitKind kind) => kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect
-        or UnitKind.AppendPrepend1 or UnitKind.Concat2;
+        or UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
 
     private sealed class Growth(ChainShape shape)
     {

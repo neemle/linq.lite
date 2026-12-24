@@ -255,11 +255,14 @@ public sealed class IndexOverloadTests
     }
 
     [Theory]
-    [InlineData("a.Append(1).Select((x, i) => x).Append(2).Sum()", "Append")]
-    [InlineData("a.Append(1).Where(x => x > 0).Sum()", "Where")]
-    [InlineData("a.Where((x, i) => i > 0).Prepend(1).First()", "First")]
-    [InlineData("a.Where((x, i) => i > 0).Concat(a).Select(x => x).Count()", "Select")]
-    [InlineData("a.Select((x, i) => x).Select(x => x).Append(1).Count()", "Append")]
+    [InlineData("a.Append(1).Select((x, i) => x).Append(2).Append(3).Sum()", "Append")]
+    [InlineData("a.Append(1).Select((x, i) => x).Append(2).Where(x => x > 0).Sum()", "Where")]
+    [InlineData("a.Skip(1).Where((x, i) => i > 0).Prepend(1).First()", "First")]
+    [InlineData("a.Append(1).Where((x, i) => i > 0).Take(1..3).Count()", "Take")]
+    [InlineData("a.Where((x, i) => i > 0).Take(1).Append(1).Count()", "Append")]
+    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Skip(1).Sum()", "Skip")]
+    [InlineData("a.Where((x, i) => i > 0).Concat(a).Take(1).Count()", "Take")]
+    [InlineData("a.Where((x, i) => i > 0).Take(1..3).Append(1).Count()", "Append")]
     public void ALinkTheTableDoesNotHoldBesideAnIndexFormRefusesTheChain(string chain, string link)
     {
         var source = ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + chain + ");");
@@ -288,8 +291,9 @@ public sealed class IndexOverloadTests
         Assert.All(counts, op => Assert.Same(opaque, opaque.Next(op)!.Source));
         Assert.All(counts, op => Assert.Same(selected, selected.Next(op)!.Source));
         Assert.All(wrappers, op => Assert.Same(opaque, opaque.Next(op)!.Source));
-        Assert.All(wrappers, op => Assert.Null(selected.Next(op)));
+        Assert.All(wrappers, op => Assert.Same(selected, selected.Next(op)!.Source));
         var emissions = StatePaths.From(opaque).Keys
+            .Where(state => !state.IsWrapper)
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
             .OfType<TerminalEmission>()
             .Select(emission => emission.ToString())

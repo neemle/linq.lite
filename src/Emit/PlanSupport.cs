@@ -18,6 +18,11 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, open);
         }
 
+        if (plan.TypeParameters.Length > 0 && EndsOpen(plan))
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, plan.Stages.Length);
+        }
+
         var fold = UnitTable.Fold(plan.Root, plan.Stages.Select(s => s.Operator), plan.Terminal.Kind);
         if (!fold.Accepted)
         {
@@ -42,6 +47,11 @@ internal static class PlanSupport
 
         return fold;
     }
+
+    // Behind an index form of a generic site an added item or operand answers Count, Sum and ToList.
+    private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
+        && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
+        && !EmissionWalks.Answered(plan.Terminal.Kind);
 
     // A stepped carrier keeps its counts in two bounds that move; a Take(Range) has no such form.
     private static int? SteppedRange(ChainPlan plan)

@@ -44,7 +44,7 @@ public static class UnitTable
 
     private static readonly EnumerableWhereRule Enumerable = new();
 
-    private static readonly AppendPrepend1Rule Wrapper = new();
+    private static readonly AppendPrependRule Wrapper = new();
 
     private static readonly SkipTakeRule SkipTake = new();
 
@@ -72,10 +72,15 @@ public static class UnitTable
     internal static UnitState WhereSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
 
-    internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
-        UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+    internal static UnitState WrapperOver(UnitState source, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, source, new UnitParameter("appending", appending ? 1 : 0));
 
-    internal static UnitState ConcatOver(UnitState root) => Interner.Intern(UnitKind.Concat2, Concat, root);
+    internal static UnitState WrapperNOver(UnitState source) =>
+        Interner.Intern(UnitKind.AppendPrependN, Wrapper, source);
+
+    internal static UnitState ConcatOver(UnitState source) => Interner.Intern(UnitKind.Concat2, Concat, source);
+
+    internal static UnitState ConcatNOver(UnitState source) => Interner.Intern(UnitKind.ConcatN, Concat, source);
 
     internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
         Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));
@@ -105,17 +110,23 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain fails at an item or an operand, or before it.
+    // At a generic site an item or an operand stands on the root or behind an index form, and only one follows it.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
-        var open = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
         var state = Start(root);
-        for (var index = 0; index <= open; index++)
+        for (var index = 0; index < links.Count; index++)
         {
-            if (state.Next(links[index].Operator) is not { } next)
+            var behind = index > 0 && Adds(links[index - 1].Operator);
+            if ((behind && !OperatorTraits.Indexed(links[index].Operator))
+                || (index > 0 && Adds(links[index].Operator) && !IsSequence(state.Kind)))
             {
                 return index;
+            }
+
+            if (state.Next(links[index].Operator) is not { } next)
+            {
+                return null;
             }
 
             state = next;
@@ -124,8 +135,35 @@ public static class UnitTable
         return null;
     }
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
-        Walk(Start(root), operators, terminal);
+    private static bool IsSequence(UnitKind kind) =>
+        kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence;
+
+    private static bool Adds(OperatorKind op) =>
+        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
+    // What a chain that adds elements does not hold: a range, or more dropped Skips than a body of its own each.
+    private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state)
+    {
+        var added = links.FindIndex(Adds);
+        var range = links.IndexOf(OperatorKind.TakeRange);
+        if (added >= 0 && range >= 0)
+        {
+            return Math.Max(added, range);
+        }
+
+        return state.HasWrapper && SkipTree.Of(Start(root), [.. links.Select(op => new LinkStep(op))]) is null
+            ? links.LastIndexOf(OperatorKind.Skip)
+            : null;
+    }
+
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    {
+        var links = operators.ToList();
+        var walked = Walk(Start(root), links, terminal);
+        return walked.Accepted && Unjoined(root, links, walked.State!) is { } link
+            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
+            : walked;
+    }
 
     internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {

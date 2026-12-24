@@ -323,6 +323,8 @@ public sealed class TakeRangeTests
         const OperatorKind Ranged = OperatorKind.TakeRange;
         (OperatorKind[] Chain, int Link)[] refused =
         [
+            ([OperatorKind.Append, OperatorKind.WhereIndexed, Ranged], 2),
+            ([Ranged, OperatorKind.WhereIndexed, OperatorKind.Append], 2),
             ([OperatorKind.Append, Ranged], 1),
             ([Ranged, OperatorKind.Prepend], 1),
             ([OperatorKind.Where, Ranged, OperatorKind.Concat], 2),

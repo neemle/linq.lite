@@ -338,7 +338,7 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.List, "List")]
     public void EachRootReachesTheStatesOfItsOwnFamilyAndNoOther(RootKind root, string family)
     {
-        var reached = StatePaths.From(UnitTable.Start(root)).Keys;
+        var reached = StatePaths.Rows(root);
 
         var start = UnitTable.Start(root);
         var own = UnitTable.States.Where(state => state.Name.StartsWith(family, StringComparison.Ordinal))

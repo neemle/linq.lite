@@ -45,39 +45,64 @@ internal static class TableStates
         .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
+        .. Sources.SelectMany(source => Items(source).Concat(Operands(source))),
+        .. Items(UnitTable.ArrayRoot).Concat(Operands(UnitTable.ArrayRoot)).SelectMany(Mapped),
+        .. Items(UnitTable.ListRoot).Concat(Operands(UnitTable.ListRoot)).SelectMany(Mapped),
         .. Indexed(UnitTable.ArrayRoot),
         .. Indexed(UnitTable.ListRoot),
     ];
 
+    // The iterator sources a wrapper is tabled over: one of each class it tells apart.
+    private static IEnumerable<UnitState> Sources =>
+    [
+        UnitTable.ArrayWhere, UnitTable.ListWhere, UnitTable.ArraySelect, UnitTable.ListSelect,
+        UnitTable.ArrayRoot.Next(OperatorKind.Skip)!, UnitTable.ListRoot.Next(OperatorKind.Skip)!,
+    ];
+
     public static int Cells => All.Sum(state =>
         Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
-            .Sum(op => (op == OperatorKind.Concat ? 2 : 1) * Operands(state))
-        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null) * Operands(state)));
+            .Sum(op => op == OperatorKind.Concat || Concatenates(state) ? 2 : 1)
+        + (Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null)
+            * (Concatenates(state) ? 2 : 1)));
 
-    private static int Operands(UnitState? state) =>
-        state is null ? 1 : (state.Kind == UnitKind.Concat2 ? 2 : 1) * Operands(state.Source);
+    private static bool Concatenates(UnitState state) =>
+        state.Kind is UnitKind.Concat2 or UnitKind.ConcatN || (state.Source is { } source && Concatenates(source));
 
     private static RootKind Root(UnitState state) => state.Source is { } source ? Root(source)
         : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
         : RootKind.List;
 
-    private static UnitState[] Wrappers(UnitState root) =>
+    private static IEnumerable<UnitState> Wrappers(UnitState root) =>
     [
-        root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
+        .. Items(root),
+        .. Operands(root),
+        .. Items(root.Next(OperatorKind.Concat)!),
+        .. Operands(root.Next(OperatorKind.Append)!),
     ];
 
+    // An index form over each structural source, and what stands behind the first of them.
     private static IEnumerable<UnitState> Indexed(UnitState root)
     {
         var skipped = root.Next(OperatorKind.Where)!.Next(OperatorKind.Skip)!;
         UnitState[] sources =
         [
             root.Next(OperatorKind.Skip)!, root.Next(OperatorKind.Select)!.Next(OperatorKind.Skip)!, skipped,
-            skipped.Next(OperatorKind.Select)!, .. Wrappers(root),
+            skipped.Next(OperatorKind.Select)!, root.Next(OperatorKind.Append)!,
+            root.Next(OperatorKind.Append)!.Next(OperatorKind.Append)!, .. Operands(root),
         ];
-        return sources.Select(source => source.Next(OperatorKind.WhereIndexed)!)
-            .SelectMany(state => Wrappers(state).Concat([state, state.Next(OperatorKind.Select)!, .. Filtered(state)]))
-            .Concat(Wrappers(root.Next(OperatorKind.WhereIndexed)!));
+        UnitState[] opaque = [.. sources.Select(source => source.Next(OperatorKind.WhereIndexed)!)];
+        return opaque.Append(opaque[0].Next(OperatorKind.Select)!)
+            .Concat(Filtered(opaque[0])).Concat(SkipTakes(opaque[0]));
     }
+
+    private static UnitState[] Items(UnitState source) =>
+    [
+        source.Next(OperatorKind.Append)!, source.Next(OperatorKind.Prepend)!,
+        source.Next(OperatorKind.Append)!.Next(OperatorKind.Prepend)!,
+    ];
+
+    private static UnitState[] Operands(UnitState source) =>
+        [source.Next(OperatorKind.Concat)!, source.Next(OperatorKind.Concat)!.Next(OperatorKind.Concat)!];
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];
@@ -102,6 +127,9 @@ internal static class TableStates
         var where = window.Next(OperatorKind.Where)!;
         return [where, where.Next(OperatorKind.Select)!];
     }
+
+    private static IEnumerable<UnitState> Mapped(UnitState wrapper) =>
+        Filtered(wrapper).Prepend(wrapper.Next(OperatorKind.Select)!);
 
     private static UnitState[] Nested(UnitState window) => Filtered(Filtered(window)[1]);
 }

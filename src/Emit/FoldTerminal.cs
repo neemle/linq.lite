@@ -42,19 +42,21 @@ internal static class FoldTerminal
         var accumulator = Cs.Id(shape.Accumulator);
         var found = Cs.Id(Found);
         var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
-        CsStatement First(string current) => Cs.If(
-            Cs.Unary(CsOperator.Not, found),
-            Cs.Body(
-                Cs.Statement(Cs.Assign(accumulator, NodeFactory.NullForgiving(Cs.Id(current)))),
-                Cs.Statement(Cs.Assign(found, Cs.Literal(true))),
-                Cs.Continue()));
+        var none = Cs.Unary(CsOperator.Not, found);
+        CsStatement[] Seed(string current) =>
+        [
+            Cs.Statement(Cs.Assign(accumulator, NodeFactory.NullForgiving(Cs.Id(current)))),
+            Cs.Statement(Cs.Assign(found, Cs.Literal(true))),
+        ];
+        CsStatement Next(string current) => Folded(shape.Plan.Terminal.Arguments[0], accumulator, current);
         return new TerminalParts(
             [
                 Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false)),
                 Cs.Local(result, shape.Accumulator, NodeFactory.NullForgiving(NodeFactory.Default())),
             ],
-            current => [First(current), Folded(shape.Plan.Terminal.Arguments[0], accumulator, current)],
-            [Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body([.. exit.Missing])), .. exit.Answer(accumulator)]);
+            current => [Cs.If(none, Cs.Body([.. Seed(current), Cs.Continue()])), Next(current)],
+            [Cs.If(none, Cs.Body([.. exit.Missing])), .. exit.Answer(accumulator)],
+            current => [Cs.If(none, Cs.Body(Seed(current)), Cs.Block([Next(current)]))]);
     }
 
     private static CsStatement Folded(TerminalArgument func, CsExpression accumulator, string current)

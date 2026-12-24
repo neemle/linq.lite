@@ -9,6 +9,20 @@ static class Concats
         .. Empty(data, [], [8, 9], []),
         new("reference-concat-tolist", Gate.NoMore, () => words.Concat(words).ToList().Count),
         .. Subclass(data, [8, 9], new Marked(data)),
+        .. Several(data, list, [8, 9], [8, 9]),
+    ];
+
+    private static Scenario[] Several(int[] data, List<int> list, int[] tail, List<int> tailList) =>
+    [
+        new("concat-concat-count", Gate.Zero, () => data.Concat(tail).Concat(tailList).Count()),
+        new("concat-concat-sum", Gate.Zero, () => data.Concat(tail).Concat(tailList).Sum()),
+        new("concat-concat-tolist", Gate.NoMore, Items: () => data.Concat(tail).Concat(tail).ToList(), Capacity: false),
+        new("list-five-concat-count", Gate.Zero, () =>
+            list.Concat(tailList).Concat(tail).Concat(tailList).Concat(tail).Concat(tail).Count()),
+        new("list-five-concat-sum", Gate.Zero, () =>
+            list.Concat(tailList).Concat(tail).Concat(tailList).Concat(tail).Concat(tail).Sum()),
+        new("list-five-concat-tolist", Gate.NoMore, Items: () =>
+            list.Concat(tailList).Concat(tail).Concat(tailList).Concat(tail).Concat(tail).ToList(), Capacity: false),
     ];
 
     private static Scenario[] Pairs(int[] data, List<int> list, int[] tail, List<int> tailList) =>

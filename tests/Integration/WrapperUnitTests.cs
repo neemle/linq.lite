@@ -336,7 +336,7 @@ public sealed class WrapperUnitTests
         }
         """;
 
-    private static readonly TerminalKind[] Answered = [TerminalKind.Count, TerminalKind.Sum, TerminalKind.ToList];
+    private static readonly OperatorKind[] Items = [OperatorKind.Append, OperatorKind.Prepend];
 
     [Theory]
     [InlineData(Values)]
@@ -389,25 +389,43 @@ public sealed class WrapperUnitTests
     [InlineData(RootKind.Array, OperatorKind.Prepend)]
     [InlineData(RootKind.List, OperatorKind.Append)]
     [InlineData(RootKind.List, OperatorKind.Prepend)]
-    public void OnlyCountSumAndToListAnswerAndOnlyAnIndexFormStandsBeforeOrAfter(RootKind root, OperatorKind wrapper)
+    public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root, OperatorKind wrapper)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
             var fold = UnitTable.Fold(root, [wrapper], terminal);
 
-            Assert.Equal(Answered.Contains(terminal), fold.Accepted);
-            Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
+            Assert.Equal((true, -1), (fold.Accepted, fold.FailingLink));
         }
 
-        foreach (var other in Enum.GetValues<OperatorKind>())
+        foreach (var other in Unlinked)
         {
-            var behind = OperatorTraits.Indexed(other) ? -1 : 1;
-            Assert.Equal(behind, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
+            var indexed = OperatorTraits.Indexed(other);
+            Assert.Equal(
+                indexed ? -1 : 1, UnitTable.Fold(root, [wrapper, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(
+                indexed ? -1 : 2,
+                UnitTable.Fold(root, [wrapper, OperatorKind.Where, other], TerminalKind.Count).FailingLink);
+            Assert.Equal(
+                indexed ? -1 : 2,
+                UnitTable.Fold(root, [wrapper, OperatorKind.Select, other], TerminalKind.Count).FailingLink);
         }
+
+        var many = UnitTable.Start(root).Next(wrapper)!.Next(OperatorKind.Append)!;
+        Assert.Equal("AppendPrependN[" + root + "Root]", many.Name);
+        Assert.All(Items, item => Assert.Same(many, many.Next(item)));
+        var joined = many.Next(OperatorKind.Concat)!;
+        Assert.Equal(("Concat2[" + many.Name + "]", UnitTable.Start(root)), (joined.Name, joined.Root));
+        Assert.All(
+            Enum.GetValues<TerminalKind>(),
+            terminal => Assert.NotNull(many.Answer(terminal)));
 
         foreach (var first in new[] { OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take })
         {
-            Assert.Equal(1, UnitTable.Fold(root, [first, wrapper], TerminalKind.Count).FailingLink);
+            Assert.True(UnitTable.Fold(root, [first, wrapper], TerminalKind.Count).Accepted);
         }
     }
+
+    private static readonly OperatorKind[] Unlinked =
+        [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 }

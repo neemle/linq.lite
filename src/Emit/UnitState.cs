@@ -18,6 +18,29 @@ public sealed class UnitState
 
     internal EquatableArray<UnitParameter> Parameters { get; }
 
+    public UnitState Root => Source?.Root ?? this;
+
+    public bool IsWrapper =>
+        Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
+
+    // An index form reads a wrapper as it reads any source, so none stands behind it.
+    public bool HasWrapper => IsWrapper || (Kind != UnitKind.OpaqueSequence && Source is { HasWrapper: true });
+
+    public bool IsOpen => Source is { } source && (source.Kind == UnitKind.OpaqueSequence || source.IsOpen);
+
+    public bool HoldsOnlyCollections => IsRoot || (IsWrapper && Source!.HoldsOnlyCollections);
+
+    public bool CheapCount => IsCollection || Kind switch
+    {
+        UnitKind.ArraySelect or UnitKind.ListSelect or UnitKind.IListSkipTakeSelect => true,
+        UnitKind.ConcatN => Source!.IsCollection,
+        _ => (IsWrapper || Kind == UnitKind.IteratorSelect) && Source!.CheapCount,
+    };
+
+    public bool IsCollection => IsRoot || Kind == UnitKind.IListSkipTake;
+
+    private bool IsRoot => Kind is UnitKind.ArrayRoot or UnitKind.ListRoot;
+
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
     public UnitState? SkipTake => Kind is UnitKind.IEnumerableSkipTake ? this : Source?.SkipTake;
@@ -25,7 +48,6 @@ public sealed class UnitState
     public string Name => Head
         + (Source is null ? string.Empty : "[" + Source.Name + "]");
 
-    // The rule row of the state: its kind and parameters over a class of source (LINQ-244 D5).
     public string Row => Head
         + (Source is null ? string.Empty : "[" + Source.Kind + "]");
 
@@ -39,18 +61,34 @@ public sealed class UnitState
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
+    private bool Wrappable => Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
+        && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
+
+    private bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
+        is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
+        or UnitKind.ArrayIEnumerableSelect or UnitKind.ListIEnumerableSelect;
+
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    internal UnitEdge? Edge(OperatorKind op) =>
-        op == OperatorKind.TakeRange ? FromTheStart() : _rule.Next(this, op);
+    // Enumerable.Append, Prepend and Concat wrap whatever class they get, unless it is their own.
+    internal UnitEdge? Edge(OperatorKind op) => op == OperatorKind.TakeRange
+        ? FromTheStart()
+        : _rule.Next(this, op) ?? (Wrappable ? Wrapped(op) : null);
 
     internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
         : FromTheStart() is { } window ? new UnitEdge(UnitTable.RangedOver(CheaplyCounted ? window.Next : this))
         : null;
 
-    private UnitEdge? FromTheStart() =>
-        _rule.Next(this, OperatorKind.Take) is { } taken
+    private UnitEdge? Wrapped(OperatorKind op) => op switch
+    {
+        OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(this, true)),
+        OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperOver(this, false)),
+        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(this)),
+        _ => null,
+    };
+
+    private UnitEdge? FromTheStart() => _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
             : null;

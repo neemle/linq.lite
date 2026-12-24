@@ -31,8 +31,8 @@ internal sealed class OpaqueRule : IUnitRule
     {
         UnitKind.ArrayRoot => WalkForm.Array,
         UnitKind.ListRoot => WalkForm.Enumerator,
-        UnitKind.AppendPrepend1 or UnitKind.Concat2 or UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect =>
-            Walk(state.Source!),
+        UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN
+            or UnitKind.OpaqueSequence or UnitKind.IEnumerableSelect => Walk(state.Source!),
         _ => state.Walk(TerminalKind.Sum),
     };
 

@@ -11,7 +11,8 @@ public sealed class EmissionRowsTests
 {
     // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
     // enumerable where and a second partition, a select over a skip-take, the two wrappers, and the two index forms.
-    private static readonly string[] Structural = ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "X", "Y"];
+    private static readonly string[] Structural =
+        ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "X", "Y"];
 
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
@@ -171,6 +172,7 @@ public sealed class EmissionRowsTests
         'S' => OperatorKind.Select,
         'A' => OperatorKind.Append,
         'P' => OperatorKind.Prepend,
+        'C' or 'L' => OperatorKind.Concat,
         'X' => OperatorKind.WhereIndexed,
         'Y' => OperatorKind.SelectIndexed,
         _ => OperatorKind.Skip,
