@@ -256,11 +256,10 @@ public sealed class CollectionRootTests
     }
 
     [Theory]
-    [InlineData("new int[,] { { 1, 2 } }.Cast<long>().Count()")]
-    [InlineData("new object[,] { { 1, 2 } }.Cast<int>().Where(x => x > 1).Count()")]
+    [InlineData("new int[,] { { 1, 2 } }.Cast<long>().Select(x => x + 1).ElementAt(0)")]
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Skip(1).First()")]
     [InlineData("new int[,] { { 1, 2 } }.Cast<int>().Select(x => x + 1).Any()")]
-    [InlineData("new object?[,] { { 1, null } }.OfType<int?>().Count()")]
+    [InlineData("new int[,] { { 1, 2 } }.OfType<long>().Count()")]
     public void ACastThatMayThrowOrAnAnswerItsIteratorKnowsStaysOnSystemLinq(string call)
     {
         var source = "using System;\nusing System.Linq;\n"
@@ -268,6 +267,39 @@ public sealed class CollectionRootTests
             + "catch (InvalidCastException e) { Console.WriteLine(e.GetType()); }\n";
 
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void ACastThatMayThrowConvertsEachCellAsTheWalkReachesIt()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var mixed = new object?[,] { { "x", 1 }, { null, 2 } };
+            var longs = new long?[,] { { 1, null } };
+            var ints = new int[,] { { 1, 2 } };
+            Write(() => mixed.Cast<int>().Count());
+            Write(() => mixed.Cast<int>().ElementAt(1));
+            Write(() => mixed.Cast<int>().First());
+            Write(() => mixed.Cast<string>().Where(x => x is not null).Count());
+            Write(() => longs.Cast<long>().First());
+            Write(() => longs.Cast<long>().Sum(x => 1));
+            Write(() => ints.Cast<long>().ToList().Count);
+            Write(() => ints.OfType<int?>().Count(x => x > 1));
+            Write(() => mixed.OfType<int?>().Count());
+            Write(() => mixed.OfType<string?>().Last());
+            Write(() => longs.OfType<long>().ToArray().Length);
+            Write(() => longs.OfType<long?>().ToList().Count);
+
+            static void Write<R>(Func<R> go)
+            {
+                try { Console.WriteLine(go()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+            }
+            """);
+
+        Assert.Null(result.Failure);
     }
 
     [Fact]

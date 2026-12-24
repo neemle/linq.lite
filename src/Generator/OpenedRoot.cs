@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
-// A chain over Cast<T>() or OfType<T>() of a multi-dimensional array, where no element's conversion can throw.
+// A chain over Cast<T>() or OfType<T>() of a multi-dimensional array, each cell read as its boxed form converts.
 internal static class OpenedRoot
 {
     private const string Cast = "Cast";
@@ -16,7 +16,7 @@ internal static class OpenedRoot
         if (ReportSyntax.Unparenthesized(expression) is not InvocationExpressionSyntax call
             || Opening(model, call, cancellationToken) is not { } method
             || Grid(model, call, cancellationToken) is not { } grid
-            || Filters(method, grid.ElementType, (CSharpCompilation)model.Compilation) is not { } filters
+            || Read(method, grid.ElementType, (CSharpCompilation)model.Compilation) is not { } read
             || LinkLocation.Of(model, call, cancellationToken) is not { } location)
         {
             return null;
@@ -31,7 +31,13 @@ internal static class OpenedRoot
             true,
             false);
         var cell = TypeFormat.Text(grid.ElementType);
-        var opening = new SourceCall(method.Name, location, cell, filters, grid.ElementType.IsValueType);
+        var opening = new SourceCall(
+            method.Name,
+            location,
+            cell,
+            read.Filters,
+            grid.ElementType.IsValueType,
+            read.Converts);
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
@@ -55,19 +61,33 @@ internal static class OpenedRoot
             ? grid
             : null;
 
-    private static bool? Filters(IMethodSymbol method, ITypeSymbol cell, CSharpCompilation compilation)
+    private static (bool Filters, bool Converts)? Read(
+        IMethodSymbol method,
+        ITypeSymbol cell,
+        CSharpCompilation compilation)
     {
         var element = method.TypeArguments[0];
         var conversion = compilation.ClassifyConversion(cell, element);
         var kept = IsKept(conversion);
-        if (method.Name == Cast || cell.IsValueType)
+        if (method.Name == Cast)
         {
-            return kept && (method.Name == Cast || !IsNullable(cell)) ? false : null;
+            return (false, !kept);
+        }
+
+        if (cell.IsValueType)
+        {
+            return IsWrapped(element, cell) ? (false, false)
+                : kept || IsWrapped(cell, element) ? (IsNullable(cell), false)
+                : null;
         }
 
         var tested = kept || conversion.IsReference || conversion.IsUnboxing;
-        return tested && cell.IsReferenceType && !IsNullable(element) ? true : null;
+        return tested && cell.IsReferenceType ? (true, false) : null;
     }
+
+    private static bool IsWrapped(ITypeSymbol nullable, ITypeSymbol value) =>
+        nullable is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } named
+        && SymbolEqualityComparer.Default.Equals(named.TypeArguments[0], value);
 
     private static bool IsKept(Conversion conversion) =>
         conversion.IsIdentity || (conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing));

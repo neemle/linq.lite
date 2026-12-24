@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace LinqLite.Emit;
 
@@ -8,7 +9,8 @@ public sealed record SourceCall(
     Location Location,
     string Cell,
     bool Filters,
-    bool Reinterpretable = false)
+    bool Reinterpretable = false,
+    bool Converts = false)
 {
     private bool KnowsCount => Method == "Cast";
 
@@ -39,8 +41,14 @@ public sealed record SourceCall(
             counted |= !maps && !mapped;
         }
 
-        return KnowsCount && Asks(links, terminal, mapped) ? links.Count : null;
+        return (KnowsCount && Asks(links, terminal, mapped)) || Passes(links, terminal) ? links.Count : null;
     }
+
+    private bool Passes(IReadOnlyList<OperatorKind> links, TerminalKind terminal) =>
+        Converts
+        && links.Count > 0
+        && terminal is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault
+        && links.All(OperatorTraits.Maps);
 
     private static bool Asks(IReadOnlyList<OperatorKind> links, TerminalKind terminal, bool mapped) => terminal switch
     {

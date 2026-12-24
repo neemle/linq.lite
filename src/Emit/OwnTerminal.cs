@@ -44,6 +44,8 @@ internal static class OwnTerminal
         { TerminalKind.Any, Closed(CheapLengthTerminal.Statements) },
         { TerminalKind.ToArray, Closed(GridLoop.ToArray) },
         { TerminalKind.ToList, Closed(GridLoop.ToList) },
+        { TerminalKind.ElementAt, Closed(GridLoop.At) },
+        { TerminalKind.ElementAtOrDefault, Closed(GridLoop.At) },
     };
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, IEnumerable<CsStatement>>> None = [];
