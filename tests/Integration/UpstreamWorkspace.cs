@@ -9,6 +9,8 @@ internal sealed class UpstreamWorkspace : IDisposable
 
     public const string ArcadeSha = "2222222222222222222222222222222222222222";
 
+    public const string RepositorySha = "3333333333333333333333333333333333333333";
+
     private const string Tests = """
         <Project Sdk="Microsoft.NET.Sdk">
           <ItemGroup>
@@ -68,6 +70,12 @@ internal sealed class UpstreamWorkspace : IDisposable
 
     public List<UpstreamStep> Steps { get; } = [];
 
+    public Dictionary<string, TrxCase[]> Results { get; } = new()
+    {
+        ["off"] = [new("N.C.A", TimeSpan.FromSeconds(1), TrxCase.Passed)],
+        ["on"] = [new("N.C.A", TimeSpan.FromSeconds(1), TrxCase.Passed)],
+    };
+
     public Dictionary<string, string> Variables { get; } = [];
 
     public Func<UpstreamStep, ProcessResult?> Answer { get; set; } = _ => null;
@@ -111,19 +119,40 @@ internal sealed class UpstreamWorkspace : IDisposable
         return Answer(step) ?? Default(step);
     }
 
-    private ProcessResult Default(UpstreamStep step)
+    private ProcessResult Default(UpstreamStep step) => step.File == "git" ? Git(step) : Dotnet(step);
+
+    private ProcessResult Dotnet(UpstreamStep step)
     {
         if (step.Arguments.Any(argument => argument.StartsWith(ReportProperty, StringComparison.Ordinal)))
         {
             WriteReport();
         }
 
+        foreach (var folder in step.Arguments.SkipWhile(argument => argument != "--results-directory").Skip(1).Take(1))
+        {
+            WriteResults(folder);
+        }
+
+        return new ProcessResult(0, step.Arguments[0] == "--version" ? "10.0.405\n" : "", "");
+    }
+
+    private void WriteResults(string directory)
+    {
+        if (Results.TryGetValue(Path.GetFileName(directory), out var cases))
+        {
+            TrxFixture.Write(directory, "tests.trx", cases);
+        }
+    }
+
+    private ProcessResult Git(UpstreamStep step)
+    {
         if (step.Arguments[0] == "clone")
         {
             WriteTree(Work);
         }
 
-        var sha = step.Arguments.Contains("runtime") ? RuntimeSha : ArcadeSha;
+        var fetched = step.Arguments.Contains("runtime") ? RuntimeSha : ArcadeSha;
+        var sha = step.Directory == Root ? RepositorySha : fetched;
         return new ProcessResult(0, step.Arguments.Contains("rev-parse") ? sha + "\n" : "", "");
     }
 }
