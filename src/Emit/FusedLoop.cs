@@ -26,6 +26,11 @@ internal static class FusedLoop
         var end = stages.End.Value;
         for (var stage = stages.Start.Value; stage < end; stage++)
         {
+            if (shape.Counted(stage))
+            {
+                continue;
+            }
+
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
             if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
             {
@@ -46,7 +51,8 @@ internal static class FusedLoop
     }
 
     public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
-        shape.ReadsByIndex
+        shape.WalksWindow ? WindowLoop.Over(shape, body)
+        : shape.ReadsByIndex
             ? ByIndex(shape, body)
             : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
 

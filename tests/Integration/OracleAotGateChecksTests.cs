@@ -56,6 +56,7 @@ public sealed class OracleAotGateChecksTests : IDisposable
     [InlineData(OracleArtifactFixture.AotOff, "aot.log")]
     [InlineData(OracleArtifactFixture.AotOn, "gen.txt")]
     [InlineData(OracleArtifactFixture.AotOn, "output.txt")]
+    [InlineData(OracleArtifactFixture.JitOn, "output-off.txt")]
     public void ARequiredFileThatTheManifestDoesNotListIsNamed(string slot, string name)
     {
         artifacts.Edit(slot, m => m with { Files = m.Files.Where(f => f.Path != name).ToList() });

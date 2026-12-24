@@ -11,19 +11,19 @@ public sealed class CountRefusalPrecedenceAttackTests
     [InlineData("a", "Take")]
     [InlineData("new List<int>(a)", "Skip")]
     [InlineData("new List<int>(a)", "Take")]
-    public void BoundCountLinkFailsBeforeAnonymousIntermediateNeedsEmission(
+    public void TheLinkWithNoEdgeFailsBeforeAnonymousIntermediateNeedsEmission(
         string root, string operation)
     {
         var source = ChainPrograms.Wrap(
             ChainPrograms.Array(5),
-            "Console.WriteLine(" + root + "." + operation
+            "Console.WriteLine(" + root + "." + operation + "(1).Where(x => x > 0)." + operation
             + "(1).Select(x => new { Value = x }).Count());");
 
         var run = Harness.Report(source);
         var entry = Assert.Single(ReportReader.Chains(run.Report));
 
         Assert.Equal(ReportDescriptors.RefusedId, entry.Id);
-        Assert.Equal(operation + ".Select.Count", entry.Chain);
+        Assert.Equal(operation + ".Where." + operation + ".Select.Count", entry.Chain);
         Assert.Equal(
             ("LinkOutsideUnitTable", operation),
             (entry.Reason, entry.Link));

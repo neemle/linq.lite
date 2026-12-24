@@ -20,6 +20,9 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     }
 
     internal static bool IsEnumerable(INamedTypeSymbol type) =>
+        IsNamedEnumerable(type) && type.ContainingAssembly.Name == "System.Linq";
+
+    internal static bool IsNamedEnumerable(INamedTypeSymbol type) =>
         type is
         {
             Name: "Enumerable",
@@ -28,8 +31,7 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
                 Name: "Linq",
                 ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true }
             }
-        }
-        && type.ContainingAssembly.Name == "System.Linq";
+        };
 
     private static OperatorKind? AsOperator(IMethodSymbol method) =>
         method.Parameters.Length != 1

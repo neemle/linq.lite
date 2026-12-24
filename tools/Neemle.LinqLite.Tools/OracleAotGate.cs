@@ -35,7 +35,7 @@ internal static class OracleAotGate
         Check(sets, OracleGateChecks.Il);
         var jit = sets.Select(s => s.JitOn).ToList();
         OracleShardSums.Require(input.WholeGen, jit);
-        OracleShardCoverage.Require(jit);
+        OracleShardCoverage.Require(jit, OracleRecordIds.Whole(input));
         publish(Summary(input.Channel, sets));
     }
 

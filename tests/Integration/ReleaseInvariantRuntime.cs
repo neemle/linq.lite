@@ -15,7 +15,7 @@ internal static class ReleaseInvariantRuntime
     public const string Support = """
         enum R { Normal, Null, Max, Empty }
 
-        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change }
+        enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change, Cut, Dead }
 
         static partial class P
         {
@@ -42,6 +42,12 @@ internal static class ReleaseInvariantRuntime
 
             public static Func<int, int> S(int link, K mode) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return mode == K.Max ? int.MaxValue : x + 1; };
+
+            public static Func<int> N(int link, K mode, char op) => () =>
+            {
+                Enter(link, mode);
+                return mode == K.Dead ? 0 : mode == K.Cut ? (op == 'K' ? 100 : 0) : op == 'K' ? 1 : 6;
+            };
 
             public static Func<int, bool> T(int link, K mode, string term) =>
                 mode == K.Null ? null! : x => { Enter(link, mode); return Decide(term, mode, Calls[link], x); };
@@ -115,7 +121,9 @@ internal static class ReleaseInvariantRuntime
                 Verify(name + " warm");
                 Attempt(name, ops, toList, go, "null-root", R.Null, Modes(ops, -1, K.Normal));
                 for (var link = 0; link < ops.Length; link++)
-                    foreach (var mode in new[] { K.Null, K.Throw1, K.Throw2 })
+                    foreach (var mode in Counted(ops[link])
+                        ? new[] { K.Throw1, K.Cut, K.Dead }
+                        : new[] { K.Null, K.Throw1, K.Throw2 })
                         Attempt(name, ops, toList, go, mode + "@" + link, R.Normal, Modes(ops, link, mode));
                 for (var link = ops.Length; link < ops.Length + Delegates; link++)
                     foreach (var mode in link == ops.Length ? TerminalModes() : new[] { K.Null, K.Throw1 })
@@ -140,6 +148,16 @@ internal static class ReleaseInvariantRuntime
                 Attempt(name, ops, toList, go, "overflow", last < 0 ? R.Max : R.Normal, Modes(ops, last, K.Max));
             }
 
+            static bool Counted(char op) => op is 'K' or 'T';
+
+            // A count that throws leaves the carrier with the abandoned chain: a normal call fills the slot again.
+            static void Refill(string ops, int link, K mode, Func<R, Delegate?[], string> go)
+            {
+                if (mode != K.Throw1 || link < 0 || !Counted(ops[link])) return;
+                try { go(R.Normal, Build(ops, Modes(ops, -1, K.Normal))); }
+                catch (Exception) { }
+            }
+
             static int Delegates => Term == string.Empty ? 0 : Term == "AggregateSelector" ? 2 : 1;
 
             static bool Folding => Term.StartsWith("Aggregate", StringComparison.Ordinal);
@@ -160,7 +178,8 @@ internal static class ReleaseInvariantRuntime
             {
                 var all = new Delegate?[ops.Length + Delegates];
                 for (var link = 0; link < ops.Length; link++)
-                    all[link] = ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
+                    all[link] = Counted(ops[link]) ? N(link, modes[link], ops[link])
+                        : ops[link] == 'W' ? W(link, modes[link]) : S(link, modes[link]);
                 if (Folding) all[ops.Length] = F(ops.Length, modes[ops.Length]);
                 else if (Term != string.Empty) all[ops.Length] = T(ops.Length, modes[ops.Length], Term);
                 if (Delegates == 2) all[ops.Length + 1] = Q(ops.Length + 1, modes[ops.Length + 1]);
@@ -176,6 +195,8 @@ internal static class ReleaseInvariantRuntime
                 try { outcome = "ok " + go(root, Build(ops, modes)); }
                 catch (Exception e) { outcome = "threw " + Describe(e); }
                 Console.WriteLine(name + " " + fault + " " + outcome + " calls " + string.Join(",", Calls));
+                var at = Array.FindIndex(modes, 0, ops.Length, mode => mode == K.Throw1);
+                Refill(ops, at, K.Throw1, go);
                 if (pooled is not null && !ReferenceEquals(pooled, Cycle()))
                     Console.WriteLine("~POOL " + name + " " + fault);
                 Verify(name + " " + fault);

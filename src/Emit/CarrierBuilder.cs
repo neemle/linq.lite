@@ -82,7 +82,8 @@ internal static class CarrierBuilder
 
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)
         {
-            type = type.Field(Cs.Nullable(shape.Delegate(stage)), shape.Field(stage)).Internal().End();
+            var held = shape.Counted(stage) ? shape.Delegate(stage) : Cs.Nullable(shape.Delegate(stage));
+            type = type.Field(held, shape.Field(stage)).Internal().End();
         }
 
         return Links(type, shape);

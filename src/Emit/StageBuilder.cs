@@ -94,10 +94,22 @@ internal static class StageBuilder
     public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
         yield return NullCheck("source");
-        yield return NullCheck(argument);
+        if (!shape.Counted(0))
+        {
+            yield return NullCheck(argument);
+        }
+        else if (shape.MayCollapse(0) && shape.Plan.Stages[0].Operator == OperatorKind.Take)
+        {
+            yield return WindowBounds.EmptyTake(shape, 0, argument);
+        }
+
         if (EmptyArray.Applies(shape))
         {
             yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
+        }
+
+        if (EmptyArray.OverArray(shape))
+        {
             yield return EmptyArray.Guard(shape, 0, Cs.Id(ChainShape.ItemsName));
         }
     }
@@ -134,7 +146,11 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return ArgumentChecks.Releasing(owner, chain, argument);
+        foreach (var statement in Admitted(shape, owner, stage, argument, chain))
+        {
+            yield return statement;
+        }
+
         yield return Store(owner, chain, stage, argument);
         yield return Cs.Return(NodeFactory.NullForgiving(chain));
     }
@@ -153,7 +169,11 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return ArgumentChecks.Releasing(input, up, argument);
+        foreach (var statement in Admitted(shape, input, stage, argument, up))
+        {
+            yield return statement;
+        }
+
         yield return Cs.Local(Cs.Nullable(target.Carrier), "next", up.Member(StepClass.Spare));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, next, Cs.Literal(null)),
@@ -199,6 +219,16 @@ internal static class StageBuilder
 
         yield return Cs.Return(chain);
     }
+
+    private static IEnumerable<CsStatement> Admitted(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain) =>
+        !shape.Counted(stage) ? [ArgumentChecks.Releasing(owner, chain, argument)]
+        : shape.MayCollapse(stage) ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
+        : [];
 
     // The carrier a later link takes from its source; over an empty array the source is no carrier (EmptyArray).
     private static IEnumerable<CsStatement> Taken(

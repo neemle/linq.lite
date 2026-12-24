@@ -10,8 +10,8 @@ need() {
     fail=1
   fi
 }
-need '^analyzers/dotnet/cs/Generator\.dll$' 'generator assembly under analyzers/dotnet/cs'
-need '^analyzers/dotnet/cs/Emit\.dll$' 'Emit assembly under analyzers/dotnet/cs'
+need '^analyzers/dotnet/cs/Neemle\.LinqLite\.Generator\.dll$' 'generator assembly under analyzers/dotnet/cs'
+need '^analyzers/dotnet/cs/Neemle\.LinqLite\.Emit\.dll$' 'Emit assembly under analyzers/dotnet/cs'
 need '^analyzers/dotnet/cs/Neemle\.CSharpComposer\.dll$' 'Neemle.CSharpComposer.dll under analyzers/dotnet/cs'
 props=$(printf '%s\n' "$list" | grep -Ec '^buildTransitive/[^/]+\.props$' || true)
 [ "$props" -eq 1 ] || { echo "expected one props file under buildTransitive, found $props" >&2; fail=1; }

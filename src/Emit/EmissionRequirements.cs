@@ -79,6 +79,27 @@ public static class EmissionRequirements
             TerminalEmission.FusedAggregateSelector,
             EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
         },
+        { TerminalEmission.WindowCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WindowSingle, EmissionRequirement.LastElementResult },
+        { TerminalEmission.WindowSingleOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.WindowLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.WindowLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.WindowToList, EmissionRequirement.None },
+        { TerminalEmission.WindowToArray, EmissionRequirement.None },
+        { TerminalEmission.WindowContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.MappedWindowCount, EmissionRequirement.IntResult },
+        { TerminalEmission.MappedWindowToList, EmissionRequirement.None },
+        { TerminalEmission.MappedWindowToArray, EmissionRequirement.None },
+        {
+            TerminalEmission.MappedWindowContains,
+            EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
