@@ -245,9 +245,7 @@ internal static class PlanBuilder
         }
 
         var pairs = TerminalForms.Keys(kind) && LinqCall.TakesPairs(call.Method);
-        var bound = pairs ? ((INamedTypeSymbol)call.Method.ReceiverType!).TypeArguments[0]
-            : call.Method.IsGenericMethod ? call.Method.TypeArguments[0]
-            : null;
+        var bound = Bound(call.Method, pairs);
         if (!Fits(model.Compilation, call.Method, kind, bound, types) || (pairs && !Closed(bound!, types)))
         {
             refusal = PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -259,6 +257,11 @@ internal static class PlanBuilder
         var linq = call.Method.ContainingAssembly.Identity.Version.Major;
         return new Terminal(kind, result, location, Arguments(call.Method, types), source, linq);
     }
+
+    private static ITypeSymbol? Bound(IMethodSymbol method, bool pairs) =>
+        pairs ? ((INamedTypeSymbol)method.ReceiverType!).TypeArguments[0]
+        : method.IsGenericMethod ? method.TypeArguments[0]
+        : null;
 
     private static string? SpelledSource(
         IMethodSymbol method,

@@ -247,17 +247,21 @@ public static class TerminalForms
 
     public static string ResultType(TerminalKind kind, string last) => Row(kind).Result switch
     {
-        ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
-        ResultForm.Array => last + "[]",
         ResultForm.Bool => "bool",
         ResultForm.Element => last,
         ResultForm.ElementOrDefault => last + "?",
+        ResultForm.Accumulator or ResultForm.Projected => FormSignatures.Accumulated,
+        ResultForm.Selected => FormSignatures.Selected,
+        _ => BuiltType(kind, last),
+    };
+
+    private static string BuiltType(TerminalKind kind, string last) => Row(kind).Result switch
+    {
+        ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
+        ResultForm.Array => last + "[]",
         ResultForm.Set => "global::System.Collections.Generic.HashSet<" + last + ">",
         ResultForm.Dictionary => "global::System.Collections.Generic.Dictionary<" + FormSignatures.Accumulated + ", "
             + (Argument(kind) == Keyed ? last : FormSignatures.Selected) + ">",
-        ResultForm.Accumulator => FormSignatures.Accumulated,
-        ResultForm.Selected => FormSignatures.Selected,
-        ResultForm.Projected => FormSignatures.Accumulated,
         _ => "int",
     };
 

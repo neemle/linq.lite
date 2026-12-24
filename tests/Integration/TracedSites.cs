@@ -57,9 +57,11 @@ internal static class TracedSites
 
             public static string Text(object? value) => value is Dictionary<int, int> map
                 ? "{" + string.Join(",", map) + "} of " + map.EnsureCapacity(0)
-                : value is IEnumerable<int> items
-                ? "[" + string.Join(",", items) + "]" + (value is HashSet<int> set ? " of " + set.EnsureCapacity(0) : "")
+                : value is IEnumerable<int> items ? "[" + string.Join(",", items) + "]" + Room(value)
                 : value?.ToString() ?? "null";
+
+            private static string Room(object value) =>
+                value is HashSet<int> set ? " of " + set.EnsureCapacity(0) : "";
 
             private sealed class Traced : IEqualityComparer<int>
             {
@@ -97,7 +99,8 @@ internal static class TracedSites
         }
         """;
 
-    private static readonly string[] Data = ["", "4", "3, 7", "5, 5, 5", "3, 1, 2, 9, 4", "1, 3, 7, 11, 0", "5, 5, 5, 5, 5, 5, 5, 5"];
+    private static readonly string[] Data =
+        ["", "4", "3, 7", "5, 5, 5", "3, 1, 2, 9, 4", "1, 3, 7, 11, 0", "5, 5, 5, 5, 5, 5, 5, 5"];
 
     public static readonly string[] Chains =
     [
@@ -127,7 +130,8 @@ internal static class TracedSites
         {
             text.Append("foreach (var values in new int[][] { " + data + " })\n{\n");
             text.Append("    var a = " + root + ";\n");
-            text.Append("    T.Show(\"" + index + ":\" + string.Join(\",\", values), () => a" + sites[index] + ");\n}\n");
+            text.Append("    T.Show(\"" + index + ":\" + string.Join(\",\", values), () => a");
+            text.Append(sites[index] + ");\n}\n");
         }
 
         return text.Append(Runtime).ToString();

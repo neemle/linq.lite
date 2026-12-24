@@ -70,7 +70,7 @@ internal sealed class SizeOptMode
         && plan.Stages[0].OperandRoot != RootKind.Collection
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // Another collection, a range, an index link's count, a position from the end, a built collection: no form of its own.
+    // Another collection, a range, an index link's count, a position from the end, a built collection: no form for it.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
