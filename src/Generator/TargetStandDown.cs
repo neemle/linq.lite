@@ -30,9 +30,14 @@ internal static class TargetStandDown
             QueryExpressionSyntax => true,
             InvocationExpressionSyntax call =>
                 model.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol method
-                && LinqCall.IsNamedEnumerable(method.ContainingType),
+                && IsFrameworkEnumerable(method.ContainingType, model.Compilation),
             _ => false,
         });
+
+    // By name, since the assembly differs per framework; a type the consumer declares itself is not System.Linq.
+    private static bool IsFrameworkEnumerable(INamedTypeSymbol type, Compilation compilation) =>
+        LinqCall.IsNamedEnumerable(type)
+        && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
 
     private static void Report(SourceProductionContext context, string? target)
     {

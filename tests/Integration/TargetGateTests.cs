@@ -125,6 +125,38 @@ public sealed class TargetGateTests
         CSharpCompilationOptions options) =>
         Harness.TrackReport([source], Properties(identifier, version), options)[0];
 
+    // Provenance: item LINQ-331, rule 803 pass FULL, round 2.
+    [Fact]
+    public void AUserDefinedEnumerableMethodIsNotAChain()
+    {
+        const string source = """
+            #pragma warning disable CS0436
+            namespace System.Linq
+            {
+                public static class Enumerable
+                {
+                    public static void Hello() { }
+                }
+            }
+
+            class Program
+            {
+                static void Main() => System.Linq.Enumerable.Hello();
+            }
+            """;
+
+        var supported = Report(source, NetCore, "v10.0",
+            On(ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId,
+               ReportDescriptors.SummaryId));
+        var unsupported = Report(source, NetCore, "v9.0",
+            On(ReportDescriptors.TargetNotSupportedId));
+
+        Assert.Null(supported.Exception);
+        Assert.Empty(supported.Diagnostics);
+        Assert.Null(unsupported.Exception);
+        Assert.Empty(unsupported.Diagnostics); // Currently receives LQL0004.
+    }
+
     private static Dictionary<string, string> Properties(string? identifier, string? version)
     {
         var properties = new Dictionary<string, string>
