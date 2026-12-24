@@ -85,4 +85,5 @@ public enum TerminalEmission
     GrownToList,
     FusedToHashSet,
     FusedToDictionary,
+    FusedSequenceEqual,
 }

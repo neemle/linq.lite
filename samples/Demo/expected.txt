@@ -1290,3 +1290,11 @@ concat-to-dictionary-elements: 102
 list-append-to-dictionary-elements: 101
 list-prepend-to-dictionary-elements: 101
 list-concat-to-dictionary-elements: 102
+list-select-sequence-equal: 1
+where-select-sequence-equal: 0
+append-sequence-equal: 0
+prepend-sequence-equal: 0
+concat-sequence-equal: 0
+list-append-sequence-equal: 0
+list-prepend-sequence-equal: 0
+list-concat-sequence-equal: 0

@@ -33,6 +33,22 @@ internal static class TracedSites
 
             public static readonly IEqualityComparer<int> C = new Traced();
 
+            public static IEnumerable<int> Y(int[] values)
+            {
+                try
+                {
+                    foreach (var value in values)
+                    {
+                        trace.Append('y').Append(value);
+                        yield return value;
+                    }
+                }
+                finally
+                {
+                    trace.Append('z');
+                }
+            }
+
             public static int K(int x)
             {
                 trace.Append('k').Append(x);

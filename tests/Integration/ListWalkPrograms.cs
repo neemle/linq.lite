@@ -252,6 +252,7 @@ internal static class ListWalkPrograms
             TerminalArgumentForm.KeySelector => Keying(chain.Length, element),
             TerminalArgumentForm.ElementSelectors => Keying(chain.Length, element) + ", "
                 + Keying(chain.Length + 1, element),
+            TerminalArgumentForm.Second => "new[] { default(" + element + ")! }",
             _ => string.Empty,
         };
 

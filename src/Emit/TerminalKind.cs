@@ -33,4 +33,5 @@ public enum TerminalKind
     ToHashSet,
     ToDictionary,
     ToDictionaryElements,
+    SequenceEqual,
 }

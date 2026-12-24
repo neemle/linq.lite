@@ -11,4 +11,5 @@ public enum TerminalArgumentForm
     SelectedFold,
     KeySelector,
     ElementSelectors,
+    Second,
 }

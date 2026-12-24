@@ -118,6 +118,7 @@ internal static class EmissionWalks
         { TerminalEmission.GrownToList, Grown },
         { TerminalEmission.FusedToHashSet, Looped },
         { TerminalEmission.FusedToDictionary, Looped },
+        { TerminalEmission.FusedSequenceEqual, Looped },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

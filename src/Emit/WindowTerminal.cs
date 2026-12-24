@@ -194,7 +194,7 @@ internal static class WindowTerminal
         }
     }
 
-    private static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
+    public static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
         shape.Plan.Root == RootKind.List
             ? [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))]
             : [];

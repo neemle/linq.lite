@@ -16,6 +16,20 @@ static class BuiltCollections
         new("list-prepend-to-hash-set", Gate.NoMore, () => list.Prepend(8).ToHashSet().Count),
         new("list-concat-to-hash-set", Gate.NoMore, () => list.Concat(Second).ToHashSet().Count),
         .. Keyed(hundred, hundredList),
+        .. Compared(data, list),
+    ];
+
+    private static Scenario[] Compared(int[] data, List<int> list) =>
+    [
+        new("list-select-sequence-equal", Gate.NoMore, () => list.Select(x => x).SequenceEqual(data) ? 1 : 0),
+        new("where-select-sequence-equal", Gate.NoMore, () => data
+            .Where(x => x > 2).Select(x => x * 2).SequenceEqual(Second) ? 1 : 0),
+        new("append-sequence-equal", Gate.NoMore, () => data.Append(8).SequenceEqual(Second) ? 1 : 0),
+        new("prepend-sequence-equal", Gate.NoMore, () => data.Prepend(8).SequenceEqual(Second) ? 1 : 0),
+        new("concat-sequence-equal", Gate.NoMore, () => data.Concat(Second).SequenceEqual(data) ? 1 : 0),
+        new("list-append-sequence-equal", Gate.NoMore, () => list.Append(8).SequenceEqual(Second) ? 1 : 0),
+        new("list-prepend-sequence-equal", Gate.NoMore, () => list.Prepend(8).SequenceEqual(Second) ? 1 : 0),
+        new("list-concat-sequence-equal", Gate.NoMore, () => list.Concat(Second).SequenceEqual(list) ? 1 : 0),
     ];
 
     // Distinct keys: the hundred and what is added around it.

@@ -96,8 +96,21 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
     private static bool ReturnsBool(INamedTypeSymbol function) =>
         function.TypeArguments[function.TypeArguments.Length - 1].SpecialType == SpecialType.System_Boolean;
 
-    private static TerminalKind? AsTerminal(IMethodSymbol method) =>
-        method.Name == "ToDictionary" ? AsKeyedTerminal(method) : AsOtherTerminal(method);
+    private static TerminalKind? AsTerminal(IMethodSymbol method) => method.Name switch
+    {
+        "ToDictionary" => AsKeyedTerminal(method),
+        "SequenceEqual" => AsSecondTerminal(method),
+        _ => AsOtherTerminal(method),
+    };
+
+    private static TerminalKind? AsSecondTerminal(IMethodSymbol method)
+    {
+        var definition = method.ReducedFrom!.OriginalDefinition;
+        var element = definition.TypeParameters[0];
+        return definition.Parameters.Length == 2 || IsComparerOf(definition.Parameters[2].Type, element)
+            ? TerminalKind.SequenceEqual
+            : null;
+    }
 
     // ToDictionary of a key selector, an element selector and a comparer; the pair sources stay System.Linq's.
     private static TerminalKind? AsKeyedTerminal(IMethodSymbol method)

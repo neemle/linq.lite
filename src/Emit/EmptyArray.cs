@@ -50,6 +50,15 @@ internal static class EmptyArray
     private static IEnumerable<CsStatement> Answered(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
+        if (kind == TerminalKind.SequenceEqual)
+        {
+            return
+            [
+                .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+                .. SequenceEqualTerminal.Absent(shape),
+            ];
+        }
+
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [

@@ -154,6 +154,10 @@ public static class EmissionRequirements
         { TerminalEmission.GrownToList, EmissionRequirement.None },
         { TerminalEmission.FusedToHashSet, EmissionRequirement.None },
         {
+            TerminalEmission.FusedSequenceEqual,
+            EmissionRequirement.FormArguments | EmissionRequirement.BoolResult
+        },
+        {
             TerminalEmission.FusedToDictionary,
             EmissionRequirement.FormArguments | EmissionRequirement.ClosedSelects
         },

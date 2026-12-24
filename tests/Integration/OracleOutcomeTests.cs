@@ -111,6 +111,7 @@ public sealed class OracleOutcomeTests
         TakesPredicate(row) ? "!System.ArgumentNullException(predicate)"
         : Folds(row) ? "!System.ArgumentNullException(func)"
         : Keys(row) ? "!System.ArgumentNullException(keySelector)"
+        : row.Terminal == "SequenceEqual" ? NullSecond
         : string.Empty;
 
     private static bool TakesPredicate(Row row) => row.Terminal.EndsWith("Predicate", StringComparison.Ordinal);

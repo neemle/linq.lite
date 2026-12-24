@@ -91,6 +91,7 @@ public static class TerminalForms
         { TerminalKind.ToHashSet, ("ToHashSet", None, ResultForm.Set, Plain) },
         { TerminalKind.ToDictionary, ("ToDictionary", Keyed, ResultForm.Dictionary, Plain) },
         { TerminalKind.ToDictionaryElements, ("ToDictionary", KeyedElements, ResultForm.Dictionary, Plain) },
+        { TerminalKind.SequenceEqual, ("SequenceEqual", TerminalArgumentForm.Second, ResultForm.Bool, Plain) },
     };
 
     private static readonly Dictionary<TerminalArgumentForm, Dictionary<string, TerminalKind>> Maps =
@@ -131,7 +132,8 @@ public static class TerminalForms
         : "global::System.Collections.Generic.IEqualityComparer<" + (Keys(kind) ? key : last) + ">?";
 
     // The terminals whose source System.Linq hands to a collection it builds or compares with.
-    public static bool Builds(TerminalKind kind) => Row(kind).Result == ResultForm.Set || Keys(kind);
+    public static bool Builds(TerminalKind kind) =>
+        Row(kind).Result == ResultForm.Set || Keys(kind) || Argument(kind) == TerminalArgumentForm.Second;
 
     public static bool Keys(TerminalKind kind) => Row(kind).Result == ResultForm.Dictionary;
 
@@ -191,7 +193,8 @@ public static class TerminalForms
     };
 
     internal static bool InterfaceNamesElement(TerminalKind kind) =>
-        Row(kind).Result is ResultForm.List or ResultForm.Array or ResultForm.Set or ResultForm.Dictionary
+        Row(kind).Result is ResultForm.List or ResultForm.Array
+        || Builds(kind)
         || ReturnsElement(kind)
         || Folds(kind)
         || Argument(kind) is Predicate or Value;

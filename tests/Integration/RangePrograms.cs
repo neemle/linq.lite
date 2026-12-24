@@ -104,6 +104,7 @@ internal static class RangePrograms
         { TerminalArgumentForm.SelectedFold, ["100, H.F, H.R"] },
         { TerminalArgumentForm.KeySelector, ["x => x"] },
         { TerminalArgumentForm.ElementSelectors, ["x => x, x => x"] },
+        { TerminalArgumentForm.Second, ["new[] { 3, 5 }", "a"] },
     };
 
     public static int Interceptors(TerminalKind kind, string[] chains) =>

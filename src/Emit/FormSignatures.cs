@@ -40,9 +40,13 @@ public static class FormSignatures
         },
         { TerminalArgumentForm.KeySelector, new FormSignature([Keying], [Accumulated]) },
         { TerminalArgumentForm.ElementSelectors, new FormSignature([Keying, Valuing], [Accumulated, Selected]) },
+        { TerminalArgumentForm.Second, Plain(("second", (last, _, _) => Enumerated(last), true)) },
     };
 
     public static FormSignature Of(TerminalArgumentForm form) => Rows[form];
+
+    private static string Enumerated(string element) =>
+        "global::System.Collections.Generic.IEnumerable<" + element + ">";
 
     internal static string Func(params string[] types) => "global::System.Func<" + string.Join(", ", types) + ">";
 
