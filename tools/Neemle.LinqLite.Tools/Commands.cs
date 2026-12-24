@@ -32,6 +32,7 @@ internal static class Commands
         new StartupSourcesCommand(),
         new StartupCompareCommand(),
         new StartupCommand(),
+        new OverlapCommand(),
         new UpstreamLinqCommand(),
         new NeedsGateCommand(),
         new ChannelsCommand(),

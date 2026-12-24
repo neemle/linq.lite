@@ -698,6 +698,33 @@ jobs:
           ${{ matrix.sdk }} aot aot-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-aot"
         env:
           MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
+  # Time of a chain while 2, 4 and 8 threads share its site, with the stripes as statics and as cells (LINQ-453).
+  # A figure of time is no proof, so nothing gates on it.
+  overlap:
+    needs: [pack, test, channels]
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- overlap
+          ${{ matrix.sdk }} ${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/overlap"
   units-table:
     continue-on-error: true
     runs-on: ubuntu-26.04
@@ -731,7 +758,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:
