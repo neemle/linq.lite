@@ -46,7 +46,6 @@ internal static class WindowTerminal
     {
         var folded = WindowBounds.Fold(
             shape, shape.Stages, stage => Cs.Id(shape.Local(stage)), Cs.Id(ChainShape.ItemsName).Member("Length"));
-        // A where over a window never answers from the window: its terminals enumerate.
         var windowed = shape.IsWindow && Answers.TryGetValue(shape.Emission!.Value, out var answer)
             ? answer(shape)
             : looped(shape);

@@ -32,7 +32,6 @@ internal sealed class ChainShape
 
     public bool IsSelectWindow => State?.Kind == UnitKind.IListSkipTakeSelect;
 
-    // A window, or a state of where over one: the loop takes the bounds of the counts.
     public bool WalksWindow => State?.Window is not null;
 
     public bool SelectsBeforeCounting => HasCounts && !Counted(0);
@@ -40,7 +39,6 @@ internal sealed class ChainShape
     public bool MayDropEverySkip => WalksWindow && Plan.Root == RootKind.List && SelectsBeforeCounting
         && Plan.Stages.All(stage => stage.Operator != OperatorKind.Take);
 
-    // The plan without its Skip links, which the reference built where every count is zero or less.
     public ChainShape Unpartitioned()
     {
         var copy = (ChainShape)MemberwiseClone();

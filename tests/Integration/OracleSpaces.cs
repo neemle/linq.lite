@@ -40,9 +40,10 @@ internal static class OracleSpaces
         ];
     }
 
-    // A count is taken by a window, by a select and by a window over a select; both windows also take a Select. A
-    // Reach family is, for each of the three, the first sequence in operator order of a length that stands on it,
-    // followed by each operator it takes that makes a chain with a count, with every terminal.
+    // A count is taken by a window, by a select and by a window over a select; both windows also take a Select and a
+    // Where, and the states a Where opens take Where and Select. A Reach family is, for each of these, the first
+    // sequence in operator order of a length that stands on it, followed by each operator it takes that makes a
+    // chain with a count, with every terminal.
     public static IReadOnlyList<string> Reach(int length) =>
     [
         .. from root in Enum.GetValues<RootKind>()
@@ -57,13 +58,34 @@ internal static class OracleSpaces
         var skips = Enumerable.Repeat(OperatorKind.Skip, length).ToArray();
         var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
         OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
-        OperatorKind[] windowed = [.. Counted, OperatorKind.Select];
+        OperatorKind[] windowed = [.. Counted, OperatorKind.Select, OperatorKind.Where];
         return
         [
             .. windowed.Select(last => (OperatorKind[])[.. skips, last]),
             .. Counted.Select(last => (OperatorKind[])[.. selects, last]),
             .. windowed.Select(last => (OperatorKind[])[.. cut, last]),
+            .. from prefix in Filtered(length)
+               from last in Delegating
+               select (OperatorKind[])[.. prefix, last],
         ];
+    }
+
+    // The states a Where opens over a window: where and where-select over the window and over the window over a
+    // select, and where over a where-select. The last two first stand at four links.
+    private static IEnumerable<OperatorKind[]> Filtered(int length)
+    {
+        OperatorKind[] wheres = [OperatorKind.Skip, .. Enumerable.Repeat(OperatorKind.Where, length - 1)];
+        OperatorKind[] selects = [.. Enumerable.Repeat(OperatorKind.Select, length - 2), OperatorKind.Skip];
+        yield return wheres;
+        yield return [.. wheres[..^1], OperatorKind.Select];
+        yield return [.. selects, OperatorKind.Where];
+        if (length < 4)
+        {
+            yield break;
+        }
+
+        yield return [.. selects[1..], OperatorKind.Where, OperatorKind.Select];
+        yield return [.. wheres[..^2], OperatorKind.Select, OperatorKind.Where];
     }
 
     public static IReadOnlyList<string> Typed(IReadOnlyList<Shape> table) =>
