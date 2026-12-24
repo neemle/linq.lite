@@ -391,7 +391,7 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void OnlyCountSumAndToListAnswerAndOnlyAnotherConcatStandsAfter(RootKind root)
+    public void OnlyCountSumAndToListAnswerAndOnlyAWrapperStandsAfter(RootKind root)
     {
         foreach (var terminal in Enum.GetValues<TerminalKind>())
         {
@@ -401,12 +401,13 @@ public sealed class ConcatUnitTests
             Assert.Equal(fold.Accepted ? -1 : 1, fold.FailingLink);
         }
 
-        foreach (var other in Enum.GetValues<OperatorKind>().Where(op => op != OperatorKind.Concat))
+        OperatorKind[] items = [OperatorKind.Append, OperatorKind.Prepend];
+        foreach (var other in Enum.GetValues<OperatorKind>().Except(items).Where(op => op != OperatorKind.Concat))
         {
             Assert.Equal(1, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
         }
 
-        foreach (var first in Enum.GetValues<OperatorKind>().Where(op => op != OperatorKind.Concat))
+        foreach (var first in Enum.GetValues<OperatorKind>().Except(items).Where(op => op != OperatorKind.Concat))
         {
             Assert.Equal(1, UnitTable.Fold(root, [first, OperatorKind.Concat], TerminalKind.Count).FailingLink);
         }
@@ -415,6 +416,8 @@ public sealed class ConcatUnitTests
         var many = one.Next(OperatorKind.Concat)!;
         Assert.Equal(("Concat2[" + root + "Root]", "ConcatN[" + root + "Root]"), (one.Name, many.Name));
         Assert.Same(many, many.Next(OperatorKind.Concat));
+        Assert.Equal("AppendPrepend1(appending=1)[" + many.Name + "]", many.Next(OperatorKind.Append)!.Name);
+        Assert.Equal("AppendPrepend1(appending=0)[" + one.Name + "]", one.Next(OperatorKind.Prepend)!.Name);
         Assert.All(
             Enum.GetValues<TerminalKind>(),
             terminal => Assert.Equal(Answered.Contains(terminal), many.Answer(terminal) is not null));

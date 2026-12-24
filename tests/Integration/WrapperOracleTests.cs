@@ -11,8 +11,6 @@ public sealed class WrapperOracleTests
 
     private static readonly string[] Wrappers = ["Append", "Prepend", "ConcatArray", "ConcatList"];
 
-    private static readonly string[] Items = ["Append", "Prepend"];
-
     private static readonly string[] Plain = ["Where", "Select"];
 
     private static IReadOnlyList<ChainSpec> Chains() =>
@@ -42,21 +40,17 @@ public sealed class WrapperOracleTests
                 new[] { first, second, wrapper },
             }
             select prefix + string.Join('.', links) + ".ToList";
-        var pairs = from first in Wrappers
-                    from second in Wrappers
-                    where Items.Contains(first) != Items.Contains(second)
-                    select prefix + first + "." + second + ".ToList";
         var typed =
             from domain in Domain.Others
             from wrapper in Wrappers
             from terminal in new[] { "ToList", "Contains" }
             where !Answered.Contains(terminal)
             select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
-        return alone.Concat(placed).Concat(pairs).Concat(typed);
+        return alone.Concat(placed).Concat(typed);
     }
 
     [Fact]
-    public void TheFamilyHoldsEveryNewLinkAloneInEveryPositionInEveryPairAndOverEveryElementType()
+    public void TheFamilyHoldsEveryNewLinkAloneInEveryPositionAndOverEveryElementType()
     {
         var keys = Chains().Select(chain => chain.Shape.Key).Distinct().ToList();
 
@@ -71,7 +65,7 @@ public sealed class WrapperOracleTests
         foreach (var chain in Chains())
         {
             var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
-            // A wrapper over the bare root has an edge, and only a wrapper of its own class follows it.
+            // A wrapper over the bare root has an edge, and only another wrapper follows it.
             var refused = first == 0 ? 1 : first;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));

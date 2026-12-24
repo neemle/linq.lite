@@ -20,8 +20,12 @@ internal static class WrapperShapes
         OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Prepend,
     ];
 
-    private static readonly OperatorKind[] FourOperands =
-        [OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat];
+    private static readonly OperatorKind[][] Concatenated =
+    [
+        [OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat],
+        [OperatorKind.Concat, OperatorKind.Append, OperatorKind.Concat, OperatorKind.Prepend],
+        [OperatorKind.Prepend, OperatorKind.Concat, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat],
+    ];
 
     private static readonly TerminalKind[] TypedTerminals = [TerminalKind.ToList, TerminalKind.Contains];
 
@@ -49,8 +53,9 @@ internal static class WrapperShapes
            where shape.Fold.Accepted
            select shape,
         .. from root in Enum.GetValues<RootKind>()
+           from operators in Concatenated
            from terminal in Enum.GetValues<TerminalKind>()
-           from shape in new Shape(root, FourOperands, terminal).Alternating()
+           from shape in new Shape(root, operators, terminal).Alternating()
            where shape.Fold.Accepted
            select shape,
     ];

@@ -68,15 +68,15 @@ public static class UnitTable
     internal static UnitState WhereSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IEnumerableWhereSelect, Enumerable, source);
 
-    internal static UnitState WrapperOver(UnitState root, bool appending) => Interner.Intern(
-        UnitKind.AppendPrepend1, Wrapper, root, new UnitParameter("appending", appending ? 1 : 0));
+    internal static UnitState WrapperOver(UnitState source, bool appending) => Interner.Intern(
+        UnitKind.AppendPrepend1, Wrapper, source, new UnitParameter("appending", appending ? 1 : 0));
 
-    internal static UnitState WrapperNOver(UnitState root) =>
-        Interner.Intern(UnitKind.AppendPrependN, Wrapper, root);
+    internal static UnitState WrapperNOver(UnitState source) =>
+        Interner.Intern(UnitKind.AppendPrependN, Wrapper, source);
 
-    internal static UnitState ConcatOver(UnitState root) => Interner.Intern(UnitKind.Concat2, Concat, root);
+    internal static UnitState ConcatOver(UnitState source) => Interner.Intern(UnitKind.Concat2, Concat, source);
 
-    internal static UnitState ConcatNOver(UnitState root) => Interner.Intern(UnitKind.ConcatN, Concat, root);
+    internal static UnitState ConcatNOver(UnitState source) => Interner.Intern(UnitKind.ConcatN, Concat, source);
 
     internal static UnitState SkipTakeOver(UnitState source, bool bounded) =>
         Interner.Intern(UnitKind.IEnumerableSkipTake, SkipTake, source, SkipTakeRule.Parameters(bounded));

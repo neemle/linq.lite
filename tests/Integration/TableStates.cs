@@ -58,12 +58,22 @@ internal static class TableStates
         : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
         : RootKind.List;
 
-    private static UnitState[] Wrappers(UnitState root) =>
+    private static IEnumerable<UnitState> Wrappers(UnitState root) =>
     [
-        root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!, root.Next(OperatorKind.Concat)!,
-        root.Next(OperatorKind.Append)!.Next(OperatorKind.Prepend)!,
-        root.Next(OperatorKind.Concat)!.Next(OperatorKind.Concat)!,
+        .. Items(root),
+        .. Operands(root),
+        .. Items(root.Next(OperatorKind.Concat)!),
+        .. Operands(root.Next(OperatorKind.Append)!),
     ];
+
+    private static UnitState[] Items(UnitState source) =>
+    [
+        source.Next(OperatorKind.Append)!, source.Next(OperatorKind.Prepend)!,
+        source.Next(OperatorKind.Append)!.Next(OperatorKind.Prepend)!,
+    ];
+
+    private static UnitState[] Operands(UnitState source) =>
+        [source.Next(OperatorKind.Concat)!, source.Next(OperatorKind.Concat)!.Next(OperatorKind.Concat)!];
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];

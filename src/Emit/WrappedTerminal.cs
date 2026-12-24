@@ -108,10 +108,10 @@ internal static class WrappedTerminal
         segments.Where(segment => segment.Link is { } link && shape.IsSequence(link))
             .Select(segment => segment.Link!.Value);
 
-    private static CsExpression Length(ChainShape shape) =>
+    public static CsExpression Length(ChainShape shape) =>
         Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
 
-    private static CsExpression OperandLength(ChainShape shape, int link) => Cs.Id(shape.Local(link))
+    public static CsExpression OperandLength(ChainShape shape, int link) => Cs.Id(shape.Local(link))
         .Member(shape.Plan.Stages[link].OperandRoot == RootKind.List ? "Count" : "Length");
 
     public static CsExpression More(CsExpression length, int items, bool overflows)

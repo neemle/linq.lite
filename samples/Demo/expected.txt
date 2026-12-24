@@ -796,6 +796,18 @@ concat-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9] count 15
 list-five-concat-count: 21
 list-five-concat-sum: 129
 list-five-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9,8,9,8,9,8,9,8,9] count 21
+mix-count: 17
+mix-sum: 86
+mix-tolist: [7,3,1,4,1,5,9,2,6,5,3,5,8,9,1,8,9] count 17
+deep-mix-count: 19
+deep-mix-sum: 94
+deep-mix-tolist: [7,6,3,1,4,1,5,9,2,6,5,3,5,1,8,9,8,9,2] count 19
+list-mix-count: 17
+list-mix-sum: 86
+list-mix-tolist: [7,3,1,4,1,5,9,2,6,5,3,5,8,9,1,8,9] count 17
+list-deep-mix-count: 19
+list-deep-mix-sum: 94
+list-deep-mix-tolist: [7,6,3,1,4,1,5,9,2,6,5,3,5,1,8,9,8,9,2] count 19
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

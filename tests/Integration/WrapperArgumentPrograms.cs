@@ -139,7 +139,7 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: a wrapper over the root has one, and its own class follows it.
+    // The first link the table has no edge for: over the root every wrapper has one, and only wrappers follow it.
     private static string Refused(string operators, IReadOnlyList<string> forms)
     {
         if (forms.Contains(Literal))
@@ -147,13 +147,9 @@ internal static class WrapperArgumentPrograms
             return "Concat";
         }
 
-        if (operators[0] is 'A' or 'P' or 'C')
-        {
-            var same = operators[0] == 'C' ? "C" : "AP";
-            var after = operators.SkipWhile(same.Contains).ToList();
-            return after.Count == 0 ? "ToArray" : Method(after[0]);
-        }
-
-        return Method(operators.First(letter => letter is 'A' or 'P' or 'C'));
+        const string Wrapping = "APC";
+        var wraps = Wrapping.Contains(operators[0]);
+        var at = operators.ToList().FindIndex(letter => Wrapping.Contains(letter) != wraps);
+        return at < 0 ? "ToArray" : Method(operators[at]);
     }
 }

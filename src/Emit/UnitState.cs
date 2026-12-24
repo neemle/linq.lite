@@ -18,6 +18,8 @@ public sealed class UnitState
 
     internal EquatableArray<UnitParameter> Parameters { get; }
 
+    public UnitState Root => Source?.Root ?? this;
+
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
     public UnitState? SkipTake => Kind is UnitKind.IEnumerableSkipTake ? this : Source?.SkipTake;

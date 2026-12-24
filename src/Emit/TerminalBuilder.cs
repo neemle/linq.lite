@@ -242,7 +242,8 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Released(shape, chain, slot))
+        var released = Released(shape, chain, slot).ToList();
+        foreach (var statement in Handback.Terminal(shape, level => Holder(shape, level), released).Concat(released))
         {
             yield return statement;
         }

@@ -131,9 +131,9 @@ public sealed class WrapperLinkTests
         var result = Parity.Intercepted(source);
         var chains = ReportReader.Chains(Harness.Report(source).Report);
 
-        Assert.Equal(2, Parity.InterceptorCount(result));
+        Assert.Equal(5, Parity.InterceptorCount(result));
         Assert.Equal(
-            ["Append.Concat.Count:LinkOutsideUnitTable", "Where.ToArray:"],
+            ["Append.Concat.Count:", "Where.ToArray:"],
             chains.Select(chain => chain.Chain + ":" + chain.Reason).Order(StringComparer.Ordinal));
     }
 
@@ -176,7 +176,7 @@ public sealed class WrapperLinkTests
     }
 
     [Theory]
-    [InlineData("a.Append(9).Append(8).Concat(b).Count()", "Append.Append.Concat.Count", "Concat")]
+    [InlineData("a.Append(9).Append(8).Concat(b).Skip(1).Count()", "Append.Append.Concat.Skip.Count", "Skip")]
     [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Sum()", "Where.Prepend.Select.Sum", "Prepend")]
     [InlineData("a.Select(x => T.F(x)).Concat(b).ToList().Count", "Select.Concat.ToList", "Concat")]
     [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Where")]
@@ -291,7 +291,7 @@ public sealed class WrapperLinkTests
     [Fact]
     public void AnEditOfAnItemOrAnOperandLeavesTheOutputOfThePipelineAsItWas()
     {
-        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Count());");
+        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Distinct().Count());");
         var after = before.Replace("Append(1).Concat(b)", "Append(2).Concat(maybe!)", StringComparison.Ordinal);
 
         // A run with no document to render tracks no step, so a chain of another file is intercepted.

@@ -40,12 +40,13 @@ internal static class StandDown
 
     public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
 
-    public static CsStatement Returned(ChainShape shape)
+    public static CsStatement Returned(ChainShape shape) => Cs.Return(Called(shape, Cs.Id("source")));
+
+    public static CsExpression Called(ChainShape shape, CsExpression source)
     {
         var kind = shape.Plan.Terminal.Kind;
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        return Cs.Return(
-            Call(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]));
+        return Call(TerminalForms.Method(kind), TypeArguments(shape, kind), [source, .. arguments]);
     }
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)

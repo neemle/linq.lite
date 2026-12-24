@@ -96,7 +96,7 @@ internal static class EmissionWalks
     // Count, Sum and ToList over a bare root with more behind or before it.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
-        var array = state.Source!.Kind == UnitKind.ArrayRoot;
+        var array = state.Root.Kind == UnitKind.ArrayRoot;
         var walk = array ? WalkForm.Array : WalkForm.Span;
         return terminal switch
         {

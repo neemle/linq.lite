@@ -86,12 +86,12 @@ internal static class ReleaseShapes
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // Append (A) and Prepend (P) of int items over a closed root, with the terminals they answer: every order up to
-    // three links and one mix of five. Concat of an array (C) and of a list (L): every pair and one chain of four.
+    // three links and one mix of five. Concat of an array (C) and of a list (L): every pair and one chain of four, then mixes.
     private static IEnumerable<ReleaseShape> Wrapped() =>
         from overList in new[] { false, true }
         from terminal in new[] { "Count", "Sum", "ToList" }
         from operators in Spelled(Enumerable.Range(1, 3), 'A', 'P').Append("APAPP")
-            .Concat(Spelled(Enumerable.Range(1, 2), 'C', 'L')).Append("CLLC")
+            .Concat(Spelled(Enumerable.Range(1, 2), 'C', 'L')).Concat(["CLLC", "AC", "PL", "CA", "LP", "CALP", "PCAPL"])
         select new ReleaseShape(operators, terminal, overList, false);
 
     public static IEnumerable<string> Batches() => All().Select(shape => shape.Batch).Distinct();

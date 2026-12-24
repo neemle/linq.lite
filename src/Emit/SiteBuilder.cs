@@ -103,7 +103,7 @@ internal static class SiteBuilder
         Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink
         ?
         [
-            ForeignList.Link(shape, stage, argument),
+            .. ForeignList.Link(shape, stage, argument),
             Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
         ]
         : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];

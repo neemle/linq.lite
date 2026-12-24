@@ -14,7 +14,7 @@ internal static class ForeignList
 
     private const int CheckedCountMajor = 11;
 
-    public static CsStatement Link(ChainShape shape, int stage, string argument)
+    public static IEnumerable<CsStatement> Link(ChainShape shape, int stage, string argument)
     {
         var source = Cs.Id(shape.SourceName(stage));
         var other = Cs.Id(argument);
@@ -34,12 +34,17 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
+        if (tests.Count == 0)
+        {
+            yield break;
+        }
+
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
         var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
+        yield return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
     }
 
     public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)

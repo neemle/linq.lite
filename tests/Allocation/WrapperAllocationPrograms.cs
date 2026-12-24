@@ -2,7 +2,7 @@ using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
-// One program of Append and Prepend sites. Each row runs a chain in the fluent form, which is intercepted, and a
+// One program of Append, Prepend and Concat sites. Each row runs a chain in the fluent form, which is intercepted, and a
 // reference: the same chain in the static form, which stays System.Linq's, or, for a row that names the exact size of a
 // result, the list that result has to be.
 internal static class WrapperAllocationPrograms
@@ -78,7 +78,10 @@ internal static class WrapperAllocationPrograms
 
     // A unit is one link or, joined by a plus, several in their order.
     private static readonly string[] Units =
-        ["Append", "Prepend", "Append+Prepend", "Prepend+Append+Append", "Append+Prepend+Append+Prepend+Prepend"];
+    [
+        "Append", "Prepend", "Append+Prepend", "Prepend+Append+Append", "Append+Prepend+Append+Prepend+Prepend",
+        "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
+    ];
 
     public static (int Rows, string Source) Source()
     {
@@ -101,25 +104,35 @@ internal static class WrapperAllocationPrograms
     {
         foreach (var unit in Units)
         {
-            var items = unit.Split('+').Length;
+            var links = unit.Split('+');
+            var operands = links.Count(link => link == "Concat");
+            var items = links.Length - operands + (8 * operands);
+            var texts = links.Length - operands + (2 * operands);
             foreach (var root in new[] { "Array", "List" })
             {
                 var empty = root == "Array" ? "Empty" : "EmptyList";
                 var words = root == "Array" ? "Words" : "WordList";
                 var large = root == "Array" ? "Large" : "LargeList";
                 var missing = root == "Array" ? "Missing" : "MissingList";
+                // Concat over an empty array is System.Linq's own from its first link.
+                var leaves = root == "Array" && links.Length > 1 && links[0] == "Concat";
                 foreach (var source in new[] { root, empty })
                 {
-                    yield return (source + " " + unit + " Count answers", source, "7", "Count", null);
-                    yield return (source + " " + unit + " Sum answers", source, "7", "Sum", null);
+                    var claim = leaves && source == empty ? string.Empty : " answers";
+                    yield return (source + " " + unit + " Count" + claim, source, "7", "Count", null);
+                    yield return (source + " " + unit + " Sum" + claim, source, "7", "Sum", null);
                     yield return (source + " " + unit + " ToList collects", source, "7", "ToList", null);
                 }
 
                 yield return (words + " " + unit + " Count answers", words, "\"z\"", "Count", null);
                 yield return (words + " " + unit + " ToList collects", words, "\"z\"", "ToList", null);
                 yield return (root + " " + unit + " ToList exact", root, "7", "ToList", "new List<int>(" + (8 + items) + ")");
-                yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(" + items + ")");
-                yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(" + (2 + items) + ")");
+                if (!leaves)
+                {
+                    yield return (empty + " " + unit + " ToList exact", empty, "7", "ToList", "new List<int>(" + items + ")");
+                }
+
+                yield return (words + " " + unit + " ToList exact", words, "\"z\"", "ToList", "new List<string>(" + (2 + texts) + ")");
                 yield return (large + " " + unit + " Sum throws", large, "1", "Sum", null);
                 yield return (missing + " " + unit + " Count throws", missing, "7", "Count", null);
                 yield return (missing + " " + unit + " ToList throws", missing, "7", "ToList", null);
@@ -147,11 +160,13 @@ internal static class WrapperAllocationPrograms
     {
         var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
         var links = unit.Split('+');
-        var called = string.Concat(links.Select(link => "." + link + "(" + item + ")"));
+        var operand = item.StartsWith('"') ? "Data.Words" : "Data.Array";
+        string Argument(string link) => "(" + (link == "Concat" ? operand : item) + ")";
+        var called = string.Concat(links.Select(link => "." + link + Argument(link)));
         var fluent = sink + "Data." + root + called + "." + terminal + "()";
         var nested = links.Aggregate(
             "Data." + root,
-            (source, link) => "Enumerable." + link + "(" + source + ", " + item + ")");
+            (source, link) => "Enumerable." + link + "(" + source + ", " + Argument(link)[1..]);
         var reference = expected is null
             ? sink + "Enumerable." + terminal + "(" + nested + ")"
             : "Sink.Value = " + expected;

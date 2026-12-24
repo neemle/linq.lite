@@ -1,6 +1,6 @@
 namespace LinqLite.Integration.Tests;
 
-// The first call of an Append or Prepend chain, each row in a process of its own, with each side once first: the
+// The first call of an Append, Prepend or Concat chain, each row in a process of its own, with each side once first: the
 // generated call that ran first is compared with the System.Linq call that ran first. An element type belongs to one
 // side of one row, so neither side finds what the other has set up; Sum takes int, and no two Sum rows are neighbours,
 // so the primer row of a Sum row sets up nothing of its instantiation.
@@ -22,6 +22,12 @@ internal static class WrapperFirstCallPrograms
 
     private static readonly string[] Roots = ["array", "list", "subclass"];
 
+    private static readonly string[] Units =
+    [
+        "Append", "Prepend", "Append+Prepend", "Append+Append+Prepend+Append+Prepend",
+        "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
+    ];
+
     private static readonly (string Terminal, string Item)[] Terminals =
     [
         ("Count", "struct"), ("Count", "class"), ("Sum", "int"), ("ToList", "struct"), ("ToList", "class"),
@@ -34,7 +40,7 @@ internal static class WrapperFirstCallPrograms
         var shapes =
             from order in new[] { GeneratedFirst, LinqFirst }
             from root in Roots
-            from unit in new[] { "Append", "Prepend", "Append+Prepend", "Append+Append+Prepend+Append+Prepend" }
+            from unit in Units
             from terminal in Terminals
             select (order, root, unit, terminal);
         foreach (var (order, root, unit, (terminal, item)) in shapes)
@@ -60,28 +66,32 @@ internal static class WrapperFirstCallPrograms
                 + "(IEnumerable<T> items) : base(items) { }\n}\n"
             : string.Empty;
         var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
-        var generated = "        var first = Cost.Of(() => " + sink + "Fused(g, gi));\n";
-        var linq = "        var firstLinq = Cost.Of(() => " + sink + "Linq(l, li));\n";
+        var generated = "        var first = Cost.Of(() => " + sink + "Fused(g, gi, gm));\n";
+        var linq = "        var firstLinq = Cost.Of(() => " + sink + "Linq(l, li, lm));\n";
         return declared + own + "\nstatic class Row" + index + "\n{\n"
-            + "    static " + Result(terminal, g) + " Fused(" + Root(root, g) + " items, " + g + " item) =>\n"
-            + "        items" + string.Concat(unit.Split('+').Select(link => "." + link + "(item)")) + "." + terminal
+            + "    static " + Result(terminal, g) + " Fused(" + Root(root, g) + " items, " + g + " item, " + g + "[] more) =>\n"
+            + "        items" + string.Concat(unit.Split('+').Select(link => "." + link + "(" + Argument(link) + ")")) + "." + terminal
             + "();\n\n"
-            + "    static " + Result(terminal, l) + " Linq(" + Root(root, l) + " items, " + l + " item) =>\n"
+            + "    static " + Result(terminal, l) + " Linq(" + Root(root, l) + " items, " + l + " item, " + l + "[] more) =>\n"
             + "        Enumerable." + terminal + "(" + Nested(unit) + ");\n\n"
             + "    public static void Run(string name, bool print)\n    {\n"
             + "        var g = " + Made(index, root, g) + ";\n"
             + "        var l = " + Made(index, root, l) + ";\n"
             + "        " + g + " gi = " + Item(g) + ";\n"
             + "        " + l + " li = " + Item(l) + ";\n"
+            + "        " + g + "[] gm = { gi, gi };\n"
+            + "        " + l + "[] lm = { li, li };\n"
             + (generatedFirst ? generated + linq : linq + generated)
-            + "        var again = Cost.Of(() => " + sink + "Fused(g, gi));\n"
-            + "        var againLinq = Cost.Of(() => " + sink + "Linq(l, li));\n"
+            + "        var again = Cost.Of(() => " + sink + "Fused(g, gi, gm));\n"
+            + "        var againLinq = Cost.Of(() => " + sink + "Linq(l, li, lm));\n"
             + "        if (print) Console.WriteLine(string.Join('|', name, first, firstLinq, again, againLinq));\n"
             + "    }\n}\n\n";
     }
 
     private static string Nested(string unit) => unit.Split('+')
-        .Aggregate("items", (source, link) => "Enumerable." + link + "(" + source + ", item)");
+        .Aggregate("items", (source, link) => "Enumerable." + link + "(" + source + ", " + Argument(link) + ")");
+
+    private static string Argument(string link) => link == "Concat" ? "more" : "item";
 
     private static string Result(string terminal, string item) => terminal == "ToList" ? "List<" + item + ">" : "int";
 
