@@ -249,6 +249,12 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
+    private static string Wrapped(char letter, int link)
+    {
+        var given = letter == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)";
+        return "." + Operator(letter) + "(" + given + ")";
+    }
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -265,9 +271,7 @@ internal static class ListWalkPrograms
 
             if (Wrappers.Contains(chain))
             {
-                var wrapper = Operator(chain[link]).ToString();
-                var given = chain[link] == 'C' ? "H.O(" + link + ")" : "H.S<int, int>(" + link + ", 7)";
-                expression.Append("." + wrapper + "(" + given + ")");
+                expression.Append(Wrapped(chain[link], link));
                 continue;
             }
 
