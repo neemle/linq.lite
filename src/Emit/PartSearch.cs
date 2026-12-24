@@ -52,11 +52,15 @@ internal static class PartSearch
     {
         var value = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
         var (held, _) = PartWalk.Collection(shape, link);
-        var listed = (link < 0 ? shape.Plan.Root : shape.Plan.Stages[link].OperandRoot) == RootKind.List;
+        var source = link < 0 ? shape.Plan.Root : shape.Plan.Stages[link].OperandRoot!.Value;
         var array = NodeFactory.TypeReference(Cs.Type("global::System.Array"));
-        var found = listed
-            ? held.Member("Contains").Call(value)
-            : Cs.Binary(CsOperator.GreaterThanOrEqual, array.Member("IndexOf").Call(held, value), Cs.Literal(0));
+        var found = source switch
+        {
+            RootKind.List or RootKind.Range => held.Member("Contains").Call(value),
+            RootKind.Repeat => TerminalTest.Comparison(
+                shape.Plan.Terminal.Arguments[0], NodeFactory.Index(held, Cs.Literal(0)), value),
+            _ => Cs.Binary(CsOperator.GreaterThanOrEqual, array.Member("IndexOf").Call(held, value), Cs.Literal(0)),
+        };
         return new PartTry([Cs.If(found, Cs.Body([.. exit.Answer(Cs.Literal(true))]))]);
     }
 }

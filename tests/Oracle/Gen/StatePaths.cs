@@ -45,5 +45,5 @@ internal static class StatePaths
     private static bool IsTabled(UnitState state) =>
         !WrapperShapes.Builds(state.Kind) || WrappedSources.Contains(state.Source!.Kind);
 
-    private static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
+    public static int Depth(UnitState state) => state.Source is null ? 0 : 1 + Depth(state.Source);
 }

@@ -13,9 +13,9 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LanguageVersionNotSupported, Root);
         }
 
-        if (!TypeText.IsUnderstood(plan.ElementType))
+        if (RootRefusal(plan) is { } refused)
         {
-            return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
+            return refused;
         }
 
         if (OpenLink(plan) is { } open)
@@ -48,6 +48,19 @@ internal static class PlanSupport
         return fold;
     }
 
+    // An element the generator cannot write, or a generated root whose call cannot be taken.
+    private static FoldResult? RootRefusal(ChainPlan plan)
+    {
+        if (!TypeText.IsUnderstood(plan.ElementType))
+        {
+            return FoldResult.Refuse(RefusalReason.RootElementNotSupported, Root);
+        }
+
+        return RootTraits.Generated(plan.Root) && plan.RootLocation is null
+            ? FoldResult.Refuse(RefusalReason.LocationNotInterceptable, Root)
+            : null;
+    }
+
     // The link a generic site refuses, or an operand of another collection type behind a link.
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
         ? CollectionLinks.OpenOperand(plan)
@@ -72,7 +85,8 @@ internal static class PlanSupport
         && !ChainParts.Of(plan).Skip(1).Any()
         && !MixesIndexes(plan)
         && plan.Stages.All(stage =>
-            stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection);
+            stage.ArgumentKind != ArgumentKind.Range && stage.OperandRoot != RootKind.Collection
+            && !(stage.OperandRoot is { } operand && RootTraits.Generated(operand)));
 
     private static bool MixesIndexes(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator))

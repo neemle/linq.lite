@@ -92,6 +92,20 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
         { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
         { TerminalEmission.FusedReduce, ReducingTerminal.Statements },
+        { TerminalEmission.RootCount, RootTerminal.Count },
+        { TerminalEmission.MappedCount, RootTerminal.MappedCount },
+        { TerminalEmission.RepeatToList, RootTerminal.RepeatToList },
+        { TerminalEmission.RootSingle, RootTerminal.Single },
+        { TerminalEmission.RootSingleOrDefault, RootTerminal.Single },
+        { TerminalEmission.RootLastMatch, RootTerminal.LastMatch },
+        { TerminalEmission.RootLastOrDefaultMatch, RootTerminal.LastMatch },
+        { TerminalEmission.RangeContains, RootTerminal.RangeContains },
+        { TerminalEmission.RepeatContains, RootTerminal.RepeatContains },
+        { TerminalEmission.RangeToArray, RootTerminal.RangeToArray },
+        { TerminalEmission.RangeToList, RootTerminal.RangeToList },
+        { TerminalEmission.RepeatToArray, RootTerminal.RepeatToArray },
+        { TerminalEmission.RootMin, RootTerminal.Extreme },
+        { TerminalEmission.RootMax, RootTerminal.Extreme },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
@@ -341,7 +355,9 @@ internal static class TerminalBuilder
     }
 
     public static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        shape.Choices is { } choices ? choices.Answered(shape, form => Bounds(form).Concat(Whole(form)))
+        shape.Choices is { } choices
+            ? choices.Answered(
+                shape, form => RootNarrowing.Applied(form).Concat(Bounds(form)).Concat(Whole(form)))
         : shape.Uniform ? StagedRange.Choosing(shape, Planned(shape), Whole)
         : RangeBounds.Choosing(shape, Planned);
 
@@ -387,7 +403,7 @@ internal static class TerminalBuilder
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             yield return Cs.Local(
-                shape.Delegate(stage),
+                shape.HeldType(stage),
                 shape.Local(stage),
                 shape.IsDelegate(stage) || shape.IsSequence(stage) ? NodeFactory.NullForgiving(held) : held);
         }

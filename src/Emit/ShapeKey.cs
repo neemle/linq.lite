@@ -31,6 +31,11 @@ internal static class ShapeKey
             Line(key, stage.Operator.ToString());
             Line(key, Canonical(stage.ArgumentType));
             Line(key, Canonical(stage.ResultElementType));
+            if (stage.OperandRoot is { } operand && RootTraits.Generated(operand))
+            {
+                Line(key, operand.ToString());
+            }
+
             Reads(key, stage.Consumed);
         }
 

@@ -9,4 +9,5 @@ public sealed record Stage(
     Location Location,
     RootKind? OperandRoot = null,
     string? Consumed = null,
-    bool Viewed = false);
+    bool Viewed = false,
+    Location? OperandLocation = null);

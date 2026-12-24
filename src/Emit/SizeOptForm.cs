@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 
 namespace LinqLite.Emit;
@@ -26,9 +27,13 @@ internal sealed record SizeOptForm(
         { TerminalKind.ElementAtOrDefault, TerminalEmission.SkipTakeElementAtOrDefault },
     };
 
+    // The parts of a wrapped source enumerated in order, every lambda as the element passes: no class is asked.
+    public static SizeOptForm Enumerated(ChainPlan plan) => new(
+        SizeOptObject.Root, plan.Stages.Length, [], [], ImmutableDictionary<int, bool>.Empty, []);
+
     public static SizeOptForm Of(ChainPlan plan, IReadOnlyList<int> idle, IReadOnlyDictionary<int, bool> toValue)
     {
-        var built = SizeOptObject.Root;
+        var built = SizeOptObject.RootOf(plan.Root);
         var cut = 0;
         var groups = new List<PartitionGroup>();
         var undecided = new List<int>();
@@ -37,6 +42,13 @@ internal sealed record SizeOptForm(
             var op = plan.Stages[stage].Operator;
             var known = toValue.TryGetValue(stage, out var value);
             var next = built.Next(op, value);
+            // No group and no selector for a count the bounds of the root take.
+            if (next.MovesBounds && RootTraits.Narrows(plan, stage))
+            {
+                built = next;
+                continue;
+            }
+
             if (plan.Stages[stage].ArgumentKind == ArgumentKind.Count)
             {
                 Group(groups, stage, built, next);
@@ -44,7 +56,7 @@ internal sealed record SizeOptForm(
 
             if (op != OperatorKind.Select || !next.Defers || next != built)
             {
-                cut = op == OperatorKind.Select && next.Defers ? stage : stage + 1;
+                cut = Barrier(op, next, stage);
                 undecided.Clear();
             }
             else if (!known)
@@ -57,6 +69,10 @@ internal sealed record SizeOptForm(
 
         return new SizeOptForm(built, cut, groups, idle, toValue, undecided);
     }
+
+    // The selector of a Select that defers runs behind the cut.
+    private static int Barrier(OperatorKind op, SizeOptObject next, int stage) =>
+        op == OperatorKind.Select && next.Defers ? stage : stage + 1;
 
     public SizeOptForm Without(ChainPlan plan, IEnumerable<int> stages) => Of(plan, [.. Idle, .. stages], ToValue);
 
@@ -79,7 +95,7 @@ internal sealed record SizeOptForm(
             return UnitTable.WindowOver(start).Cell(terminal)!.Value;
         }
 
-        if (Built.Kind == SizeOptKind.IListSkipTakeSelect && AskedOfWindow.Contains(terminal))
+        if (Built.IsWindow && AskedOfWindow.Contains(terminal))
         {
             return UnitTable.SelectWindowOver(start).Cell(terminal)!.Value;
         }

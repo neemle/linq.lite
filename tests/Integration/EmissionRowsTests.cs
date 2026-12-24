@@ -10,9 +10,9 @@ namespace LinqLite.Integration.Tests;
 public sealed class EmissionRowsTests
 {
     // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
-    // enumerable where and a second partition, a select over a skip-take, the two wrappers, and the two index forms.
+    // enumerable where and a second partition, a select over a skip-take, the wrappers, two index forms, Range, Repeat.
     private static readonly string[] Structural =
-        ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "X", "Y"];
+        ["K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "X", "Y", "R", "RS", "E", "ES"];
 
     private static readonly TerminalEmission[] Listed =
     [
@@ -31,7 +31,8 @@ public sealed class EmissionRowsTests
             {
                 foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
-                    var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
+                    var (root, links) = EmitterPlans.Rooted(chain);
+                    var fold = UnitTable.Fold(root, links.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
                     {
                         yield return (emission, terminal, chain);

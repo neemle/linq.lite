@@ -30,7 +30,8 @@ internal static class Handback
         }
 
         var type = shape.Delegate(stage);
-        var leaves = listed
+        var leaves = shape.IsGeneratedOperand(stage) ? OperandBuilder.Absent(shape, stage, second)
+            : listed
             ? Cs.Binary(CsOperator.NotEqual, second.Member("GetType").Call(), NodeFactory.TypeOf(type))
             : Cs.Binary(CsOperator.Equal, NodeFactory.Cast(type, second).Member("Length"), Cs.Literal(0));
         var prefix = Cs.Id(Prefix);
@@ -128,14 +129,21 @@ internal static class Handback
         int links,
         Func<int, CsExpression> holder,
         CsExpression? root = null) =>
-        Enumerable.Range(0, links).Aggregate(
-            root ?? NodeFactory.NullForgiving(holder(1).Member(ChainShape.SourceFieldName)),
+        Enumerable.Range(0, links).Where(link => !owner.Narrows(link)).Aggregate(
+            root ?? Source(owner, holder(1)),
             (source, link) => StandDown.Called(
                 owner,
                 link,
                 source,
                 Held(owner, link, holder(owner.HolderLevel(link)))));
 
-    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) => NodeFactory.NullForgiving(
-        owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
+    private static CsExpression Source(ChainShape owner, CsExpression first) => owner.OverGenerated
+        ? first.Member(ChainShape.SourceFieldName).Member(RootItems.Rebuilt).Call()
+        : NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
+
+    private static CsExpression Held(ChainShape owner, int link, CsExpression holder) =>
+        owner.IsGeneratedOperand(link)
+            ? holder.Member(owner.Field(link)).Member(RootItems.Rebuilt).Call()
+            : NodeFactory.NullForgiving(
+                owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
 }

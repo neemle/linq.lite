@@ -36,6 +36,12 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
+        // A null first operand throws in System.Linq, which also takes the operand's carrier out of the way.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            tests.Add(Cs.Binary(CsOperator.Equal, source, Cs.Literal(null)));
+        }
+
         if (tests.Count == 0)
         {
             yield break;
@@ -46,7 +52,9 @@ internal static class ForeignList
             : new CsExpression[] { source, other };
         var handed = Counts(shape) ? source : Linq(shape.Plan.Stages[stage].Operator.ToString()).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        yield return Cs.If(foreign, Cs.Body(Cs.Return(handed)));
+        yield return Cs.If(
+            foreign,
+            Cs.Body([.. OperandBuilder.Unwrapped(shape, stage, argument), Cs.Return(handed)]));
     }
 
     public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
@@ -71,6 +79,15 @@ internal static class ForeignList
         else if (shape.Plan.Stages[stage].OperandRoot == RootKind.Collection)
         {
             yield return ForeignOperand.Empty(shape, second);
+        }
+
+        // A generated operand that is no carrier is the empty array its call returned.
+        if (shape.IsGeneratedOperand(stage))
+        {
+            yield return Cs.Binary(
+                CsOperator.AndAlso,
+                Cs.Binary(CsOperator.NotEqual, second, Cs.Literal(null)),
+                OperandBuilder.Absent(shape, stage, second));
         }
     }
 

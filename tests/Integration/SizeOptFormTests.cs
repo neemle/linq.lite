@@ -259,6 +259,22 @@ public sealed class SizeOptFormTests
             "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
     }
 
+    // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
+    [Theory]
+    [InlineData("A", RootKind.Array, TerminalKind.First)]
+    [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    [InlineData("P", RootKind.Range, TerminalKind.ToArray)]
+    [InlineData("A", RootKind.Repeat, TerminalKind.Any)]
+    public void AWrapperThatTheCompactLibraryEnumeratesHasASecondBodyAndNeverCallsSystemLinqUnderTheSwitch(
+        string chain,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+
+        Assert.Single(Named(text, terminal + "1Compact"));
+    }
+
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
             .OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name);

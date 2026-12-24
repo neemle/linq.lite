@@ -70,8 +70,8 @@ internal sealed record SteppedCursor(
 
     private static TypeBuilder<FileBuilder> Enumerated(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        var list = Cs.Generic("global::System.Collections.Generic.List", shape.Element(0));
-        var enumerator = new CsType("Enumerator") { Form = TypeForm.Nested, Element = list };
+        var name = shape.OverGenerated ? RootItems.Walk : "Enumerator";
+        var enumerator = new CsType(name) { Form = TypeForm.Nested, Element = shape.Root };
         return type.Field(enumerator, Position).Internal().End()
             .Field(Cs.Type("bool"), Walking).Internal().End();
     }

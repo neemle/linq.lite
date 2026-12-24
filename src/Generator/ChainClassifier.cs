@@ -34,7 +34,7 @@ internal static class ChainClassifier
 
     private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
-        if (PlanBuilder.Root(model, walk, cancellationToken) is null)
+        if (PlanBuilder.Root(model, walk, cancellationToken, out _) is null)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }

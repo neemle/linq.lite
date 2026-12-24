@@ -10,6 +10,10 @@ internal sealed class OracleReportCheck(TextWriter output, TextWriter error)
 {
     private const string Refused = "\"message\": \"Refused ";
 
+    // The method of a Range or Repeat call, root or operand: an attribute, no body between, then its name.
+    private const string SourceCall =
+        @"InterceptsLocation\([^\r\n]*[^{;]*?\b(Range|Repeat|Sourced[0-9]+)(_[0-9]+)?(<[^<>()]*>)?\(";
+
     public void Run(string report, string[] generator, OracleExpectation expected, string generated)
     {
         var lines = File.ReadAllLines(report);
@@ -18,19 +22,25 @@ internal sealed class OracleReportCheck(TextWriter output, TextWriter error)
         var links = lines
             .SelectMany(line => Regex.Matches(line, "\"message\": \"Intercepted ([A-Za-z.]*)"))
             .Sum(match => match.Groups[1].Value.Split('.', StringSplitOptions.RemoveEmptyEntries).Length);
-        if (listed != expected.Intercepted || refusals != expected.Refused || links != expected.Interceptors)
+        var texts = Directory.Exists(generated)
+            ? Directory.EnumerateFiles(generated, "*", SearchOption.AllDirectories)
+                .Select(File.ReadAllText).ToList()
+            : [];
+
+        // The report names the links of a chain; a call that makes a source has an interceptor of its own.
+        var sources = texts.Sum(text => Regex.Count(text, SourceCall));
+        if (listed != expected.Intercepted || refusals != expected.Refused
+            || links + sources != expected.Interceptors)
         {
             Details(lines);
             throw new ToolFailure(
-                $"on: the report lists {listed} intercepted chains with {links} links and {refusals} refused, the "
-                + $"table expects {expected.Intercepted} with {expected.Interceptors} and {expected.Refused}");
+                $"on: the report lists {listed} intercepted chains with {links} links, {sources} source calls and "
+                + $"{refusals} refused, the table expects {expected.Intercepted} with {expected.Interceptors} and "
+                + $"{expected.Refused}");
         }
 
         Chains(generator, lines);
-        var calls = Directory.Exists(generated)
-            ? Directory.EnumerateFiles(generated, "*", SearchOption.AllDirectories)
-                .Sum(file => Regex.Count(File.ReadAllText(file), @"InterceptsLocation\("))
-            : 0;
+        var calls = texts.Sum(text => Regex.Count(text, @"InterceptsLocation\("));
         if (calls != expected.Interceptors)
         {
             throw new ToolFailure($"on: {calls} interceptors for {expected.Interceptors} expected by the table");

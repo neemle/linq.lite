@@ -56,9 +56,19 @@ internal static class ReportFinder
 
     private static bool IsAbsorbed(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        (ChainWalk.IsOperatorCall(model, call, cancellationToken)
+        ((ChainWalk.IsOperatorCall(model, call, cancellationToken)
             || OpenedRoot.Of(model, call, cancellationToken) is not null)
-        && LinkSource.IsConsumed(model, call, cancellationToken);
+        && LinkSource.IsConsumed(model, call, cancellationToken))
+        || (PlanRoot.IsCall(model, call, cancellationToken)
+            && (LinkSource.IsConsumed(model, ReportSyntax.Outermost(call), cancellationToken)
+                || IsConcatOperand(model, call, cancellationToken)));
+
+    private static bool IsConcatOperand(SemanticModel model, InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
+        ReportSyntax.Outermost(call).Parent
+            is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax consumer } }
+        && ChainWalk.IsOperatorCall(model, consumer, cancellationToken)
+        && LinkName.Of(consumer) == nameof(Emit.OperatorKind.Concat);
 
     private static bool IsAbsorbedQuery(SemanticModel model, QueryExpressionSyntax query,
         CancellationToken cancellationToken) =>

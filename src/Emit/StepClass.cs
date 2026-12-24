@@ -206,7 +206,11 @@ internal static class StepClass
                 Cs.Statement(Cs.Assign(chain, NodeFactory.New(next.Carrier))),
                 Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
                 Cs.Statement(Cs.Assign(self.Member(Spare), chain))));
-        yield return StageBuilder.Store(next, chain, stage, argument);
+        if (next.Holds(stage))
+        {
+            yield return StageBuilder.Store(next, chain, stage, argument);
+        }
+
         yield return Cs.Return(chain);
     }
 

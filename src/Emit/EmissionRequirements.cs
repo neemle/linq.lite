@@ -146,6 +146,26 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        { TerminalEmission.RootCount, EmissionRequirement.IntResult },
+        { TerminalEmission.MappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.RepeatToList, EmissionRequirement.None },
+        { TerminalEmission.RootSingle, EmissionRequirement.LastElementResult },
+        { TerminalEmission.RootSingleOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.RootLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.RootLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.RangeContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.RepeatContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.RangeToArray, EmissionRequirement.None },
+        { TerminalEmission.RangeToList, EmissionRequirement.None },
+        { TerminalEmission.RepeatToArray, EmissionRequirement.None },
+        { TerminalEmission.RootMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.RootMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         {
             TerminalEmission.ListedElementAt,
             EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
@@ -187,7 +207,10 @@ public static class EmissionRequirements
         // Behind a Select at a generic site an open accumulator is stepped: over delegate links only.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
-            || SteppedForm.Plain(plan)),
+            || SteppedForm.Plain(plan)
+            || (RootTraits.Generated(plan.Root) && Enumerable.Range(0, plan.Stages.Length).All(stage =>
+                RootTraits.Narrows(plan, stage) || (plan.Stages[stage].ArgumentKind != ArgumentKind.Count
+                    && !OperatorTraits.Indexed(plan.Stages[stage].Operator))))),
         // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
         (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan) || SteppedForm.Plain(plan)),
     ];

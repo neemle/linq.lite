@@ -9,7 +9,8 @@ public sealed record ChainPlan(
     Terminal Terminal,
     EquatableArray<TypeParameter> TypeParameters,
     CollectionRoot? Collection = null,
-    SourceCall? Opening = null)
+    SourceCall? Opening = null,
+    Location? RootLocation = null)
 {
     public bool Optimized { get; init; } = true;
 

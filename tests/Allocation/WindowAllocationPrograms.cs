@@ -170,16 +170,18 @@ internal static class WindowAllocationPrograms
                     var row = root + " " + name + " " + method + (arguments.Contains("=>") ? "-lambda" : "")
                         + (collects ? " collects" : " answers");
                     calls.Append("S" + index + ".Run(\"" + row + "\");\n");
-                    sites.Append(Site(index++, root, links, method, arguments));
+                    sites.Append(Site(index++, "Data." + root, links, method, arguments));
                 }
             }
         }
 
         calls.Append("G.Run();\n");
-        var text = Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
-            .Replace("@SITES@", sites + Generic, StringComparison.Ordinal);
-        return ("window", text);
+        return ("window", Fill(calls.ToString(), sites + Generic));
     }
+
+    public static string Fill(string calls, string sites) => Program
+        .Replace("@CALLS@", calls, StringComparison.Ordinal)
+        .Replace("@SITES@", sites, StringComparison.Ordinal);
 
     private const string Generic = """
         static class G
@@ -224,12 +226,12 @@ internal static class WindowAllocationPrograms
         }
         """;
 
-    private static string Site(int index, string root, string[] links, string method, string arguments)
+    public static string Site(int index, string root, string[] links, string method, string arguments)
     {
         var calls = links.Select(link => link.Split(':')).ToList();
-        var fluent = "Data." + root + string.Concat(calls.Select(call => "." + call[0] + "(" + call[1] + ")"));
+        var fluent = root + string.Concat(calls.Select(call => "." + call[0] + "(" + call[1] + ")"));
         var linq = calls.Aggregate(
-            "Data." + root,
+            root,
             (source, call) => "Enumerable." + call[0] + "(" + source + ", " + call[1] + ")");
 
         fluent += "." + method + "(" + arguments + ")";

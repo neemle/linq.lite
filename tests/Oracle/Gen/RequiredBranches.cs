@@ -67,6 +67,11 @@ internal static class RequiredBranches
             branches.Add(Branches.OverflowTail(family, shape));
         }
 
+        if (RootTraits.Generated(shape.Root))
+        {
+            branches.Add(Branches.RootThrows(family, shape));
+        }
+
         // The null entries null the last link that filters and the last one that maps.
         int[] nulled =
         [

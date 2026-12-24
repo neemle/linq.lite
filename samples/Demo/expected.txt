@@ -1307,3 +1307,46 @@ concat-sequence-equal: 0
 list-append-sequence-equal: 0
 list-prepend-sequence-equal: 0
 list-concat-sequence-equal: 0
+range-count: 10
+range-sum: 75
+range-select-count: 10
+range-select-sum: 150
+range-select-tolist: [6,8,10,12,14,16,18,20,22,24] count 10 capacity 10
+range-where-count: 7
+range-where-select-sum: 126
+range-select-where-tolist: [12,14,16,18,20,22,24] count 7 capacity 7
+range-empty-where-count: 0
+range-any: 1
+range-first: 3
+range-last: 12
+range-lastp: 8
+range-one-single: 3
+range-elementat: 7
+range-contains: 1
+range-select-last: 24
+range-select-contains: 1
+repeat-contains: 1
+repeat-select-elementat: 8
+range-tolist: [3,4,5,6,7,8,9,10,11,12] count 10 capacity 10
+range-toarray: 1000
+range-thousand-tolist: 1002
+range-select-toarray: 24
+range-min: 3
+range-max: 12
+range-select-max: 24
+range-aggregate: 75
+repeat-toarray: 7
+repeat-max: 7
+repeat-select-aggregate: 41
+range-skip-sum: 57
+range-take-last: 6
+range-select-skip-take-count: 3
+range-skip-past-count: 0
+repeat-skip-tolist: [7,7] count 2 capacity 2
+repeat-select-take-sum: 16
+repeat-count: 5
+repeat-sum: 35
+repeat-tolist: [7,7,7,7,7] count 5 capacity 5
+repeat-text-select-sum: 20
+repeat-select-tolist: [8,8,8,8,8] count 5 capacity 5
+repeat-where-count: 5

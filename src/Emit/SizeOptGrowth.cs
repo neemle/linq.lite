@@ -24,7 +24,11 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             .Select(stage => (Stage: stage, Value: ValueTypes.Known(plan.Stages[stage].ResultElementType)))
             .Where(pair => pair.Value is not null)
             .ToImmutableDictionary(pair => pair.Stage, pair => pair.Value == true);
-        var tree = From(0, SizeOptObject.Root, [], known);
+        // A Skip or a Take that moves the bounds of a generated root does so at its call, the same in both libraries.
+        var moved = Enumerable.Range(0, plan.Stages.Length)
+            .TakeWhile(stage => RootTraits.Narrows(plan, stage))
+            .ToImmutableArray();
+        var tree = From(moved.Length, SizeOptObject.RootOf(plan.Root), moved, known);
         return _grown > GrowthBound ? null : tree;
     }
 

@@ -32,14 +32,18 @@ public sealed class UnitState
 
     public bool CheapCount => IsCollection || Kind switch
     {
-        UnitKind.ArraySelect or UnitKind.ListSelect or UnitKind.IListSkipTakeSelect => true,
+        UnitKind.ArraySelect or UnitKind.ListSelect or UnitKind.RangeSelect or UnitKind.IListSkipTakeSelect => true,
         UnitKind.ConcatN => Source!.IsCollection,
         _ => (IsWrapper || Kind == UnitKind.IteratorSelect) && Source!.CheapCount,
     };
 
     public bool IsCollection => IsRoot || Kind == UnitKind.IListSkipTake;
 
-    private bool IsRoot => Kind is UnitKind.ArrayRoot or UnitKind.ListRoot;
+    // A bare Range or Repeat is an ICollection and an IList in the reference, as an array and a list are.
+    private bool IsRoot => Kind
+        is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.RangeRoot or UnitKind.RepeatRoot;
+
+    private bool OverGenerated => Root.Kind is UnitKind.RangeRoot or UnitKind.RangeSelect or UnitKind.RepeatRoot;
 
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
@@ -92,7 +96,7 @@ public sealed class UnitState
         _ => null,
     };
 
-    private UnitEdge? FromTheStart() => !OverACollection
+    private UnitEdge? FromTheStart() => !OverGenerated && !OverACollection
         && _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)

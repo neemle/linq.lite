@@ -50,6 +50,11 @@ public sealed class ChainPlanEqualityTests
         "Stage.Location.Data",
         "Stage.Location.Display",
         "Stage.OperandRoot",
+        "Stage.OperandLocation",
+        "Stage.Consumed",
+        "Stage.Viewed",
+        "Terminal.Viewed",
+        "Language",
         "Terminal.Kind",
         "Terminal.ResultType",
         "Terminal.Location.Version",
@@ -64,6 +69,7 @@ public sealed class ChainPlanEqualityTests
         "TypeParameter.Name",
         "Optimized",
         "TypeParameter.Carried",
+        "RootLocation",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -77,8 +83,10 @@ public sealed class ChainPlanEqualityTests
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> PlanVariations => new()
     {
         ["Root"] = plan => plan with { Root = RootKind.List },
+        ["RootLocation"] = plan => plan with { RootLocation = plan.Terminal.Location },
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["Optimized"] = plan => plan with { Optimized = false },
+        ["Language"] = plan => plan with { Language = plan.Language == default ? (LanguageForm)1 : default },
         ["Collection"] = plan => plan with
         {
             Collection = new CollectionRoot("Own<{0}>", string.Empty, CollectionWalk.Enumerator, "Count", true, true),
@@ -97,6 +105,9 @@ public sealed class ChainPlanEqualityTests
         ["Stage.ArgumentType"] = plan => WithStage(plan, s => s with { ArgumentType = IntToInt }),
         ["Stage.ResultElementType"] = plan => WithStage(plan, stage => stage with { ResultElementType = "long" }),
         ["Stage.OperandRoot"] = plan => WithStage(plan, stage => stage with { OperandRoot = RootKind.List }),
+        ["Stage.OperandLocation"] = plan => WithStage(plan, s => s with { OperandLocation = s.Location }),
+        ["Stage.Consumed"] = plan => WithStage(plan, stage => stage with { Consumed = "object" }),
+        ["Stage.Viewed"] = plan => WithStage(plan, stage => stage with { Viewed = true }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
@@ -116,6 +127,7 @@ public sealed class ChainPlanEqualityTests
         ["Terminal.Arguments.Count"] = plan => WithTerminal(plan, terminal => terminal with { Arguments = [] }),
         ["Terminal.SourceElement"] = plan => WithTerminal(plan, terminal => terminal with { SourceElement = "long" }),
         ["Terminal.LinqMajor"] = plan => WithTerminal(plan, terminal => terminal with { LinqMajor = 11 }),
+        ["Terminal.Viewed"] = plan => WithTerminal(plan, terminal => terminal with { Viewed = true }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> ArgumentVariations => new()
@@ -155,15 +167,20 @@ public sealed class ChainPlanEqualityTests
     }
 
     [Theory]
-    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,Optimized")]
-    [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
-    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
+    [InlineData(
+        typeof(ChainPlan),
+        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language")]
+    [InlineData(
+        typeof(Stage),
+        "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation")]
+    [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display")]
     [InlineData(typeof(TypeParameter), "Name,Carried")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
-        var actual = type.GetProperties().Where(p => p.Name != "EqualityContract").Select(p => p.Name);
+        // A computed property is no field of the plan.
+        var actual = type.GetProperties().Where(p => p.CanWrite).Select(p => p.Name);
 
         Assert.Equal(fields.Split(','), actual);
     }

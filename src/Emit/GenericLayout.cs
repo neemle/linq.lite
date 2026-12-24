@@ -222,7 +222,7 @@ internal static class GenericLayout
 
     private static PartSpec Prefixed(PartSpec part, bool stepped)
     {
-        if (part.First == 0)
+        if (part.First == 0 && !RootTraits.Generated(part.Plan.Root))
         {
             return part;
         }

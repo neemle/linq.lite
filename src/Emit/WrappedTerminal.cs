@@ -186,7 +186,7 @@ internal static class WrappedTerminal
         var readOnly = Cs.Generic("global::System.ReadOnlySpan", shape.Element(shape.TerminalIndex));
         if (segments.Any(segment => segment.Link is null))
         {
-            yield return Cs.Local(readOnly, Root, Cs.Id(ChainShape.ItemsName));
+            yield return Cs.Local(shape.OverGenerated ? shape.Root : readOnly, Root, Cs.Id(ChainShape.ItemsName));
         }
 
         foreach (var link in Operands(shape, segments))
@@ -195,7 +195,8 @@ internal static class WrappedTerminal
             var taken = shape.Plan.Stages[link].OperandRoot == RootKind.List
                 ? ToListNames.Marshal("AsSpan").Call(operand)
                 : operand;
-            yield return Cs.Local(readOnly, Part + link, taken);
+            var held = shape.IsGeneratedOperand(link) ? shape.HeldType(link) : readOnly;
+            yield return Cs.Local(held, Part + link, taken);
         }
     }
 

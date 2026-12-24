@@ -30,7 +30,7 @@ public sealed class UnitTableLookupTests
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
         UnitKind.IteratorSelect, UnitKind.Concat2, UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect,
-        UnitKind.AppendPrependN, UnitKind.ConcatN,
+        UnitKind.AppendPrependN, UnitKind.ConcatN, UnitKind.RangeRoot, UnitKind.RangeSelect, UnitKind.RepeatRoot,
     ];
 
     [Fact]

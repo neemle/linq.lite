@@ -22,7 +22,7 @@ internal static class DeadSkip
         Cs.Id(KeepsRoot(shape) ? Root : ChainShape.ItemsName);
 
     public static CsExpression RootLength(ChainShape shape) => KeepsRoot(shape)
-        ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.Array ? "Length" : "Count")
+        ? Cs.Id(Root).Member(shape.Plan.Root == RootKind.Array || shape.OverGenerated ? "Length" : "Count")
         : WrappedTerminal.Length(shape);
 
     private static bool HoldsRoot(ChainShape shape) =>
