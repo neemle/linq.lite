@@ -137,11 +137,19 @@ public sealed class UnitTableLookupTests
         }
     }
 
+    private static (UnitKind, UnitState?) Over(UnitState part)
+    {
+        var glued = part.Next(OperatorKind.Select)!;
+        return (glued.Kind, glued.Source);
+    }
+
     private static UnitState[] FilteredStates() =>
     [
         UnitTable.ArrayWhere, UnitTable.ListWhere, UnitTable.ArrayWhereSelect, UnitTable.ListWhereSelect,
         UnitTable.ArrayIEnumerableWhere, UnitTable.ListIEnumerableWhere, UnitTable.ArrayIEnumerableWhereSelect,
         UnitTable.ListIEnumerableWhereSelect,
+        .. UnitTable.States.Where(state =>
+            state.Kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence),
     ];
 
     [Fact]
@@ -159,8 +167,8 @@ public sealed class UnitTableLookupTests
             Assert.Same(open, open.Next(OperatorKind.Skip));
             Assert.Same(bounded, open.Next(OperatorKind.Take));
             Assert.All(Counting, op => Assert.Same(bounded, bounded.Next(op)));
-            Assert.Null(open.Next(OperatorKind.Select));
-            Assert.Null(bounded.Next(OperatorKind.Select));
+            Assert.Equal((UnitKind.IteratorSelect, open), Over(open));
+            Assert.Equal((UnitKind.IteratorSelect, bounded), Over(bounded));
         }
     }
 

@@ -61,7 +61,7 @@ internal sealed class FlatRule : IUnitRule
         is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect
         or UnitKind.ArrayIEnumerableWhere or UnitKind.ListIEnumerableWhere
         or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect
-        or UnitKind.CollectionSelect;
+        or UnitKind.CollectionSelect or UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
 
     private static UnitState Root(UnitKind select) =>
         UnitTable.Of(select == UnitKind.ListSelect ? UnitKind.ListRoot : UnitKind.IndexedRoot);
