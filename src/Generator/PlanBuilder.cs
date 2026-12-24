@@ -26,7 +26,7 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.ChainTooLong, string.Empty);
         }
 
-        if (PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellationToken).Type, model.Compilation) is not { } root)
+        if (Root(model, walk, cancellationToken) is not { } root)
         {
             return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
         }
@@ -49,6 +49,15 @@ internal static class PlanBuilder
 
         return TableRefusal(walk, root.Kind, types, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
+    }
+
+    private static PlanRoot? Root(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    {
+        var type = model.GetTypeInfo(walk.Root, cancellationToken).Type;
+        var first = model.GetSymbolInfo(walk.Links[0], cancellationToken).Symbol as IMethodSymbol;
+        return PlanRoot.Of(type, model.Compilation) is { } root
+            ? WiderArray.Read(model.Compilation, root, first?.TypeArguments.FirstOrDefault())
+            : null;
     }
 
     internal static PlanAttempt? AddStage(
@@ -109,10 +118,15 @@ internal static class PlanBuilder
         }
 
         var type = model.GetTypeInfo(LinkSource.Operand(link, call.Method), cancellationToken).Type;
-        return PlanRoot.Of(type, model.Compilation) is { } operand
-            && ElementSpelling.IsSame(model.Compilation, operand.Element, made)
-            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : null;
+        if (PlanRoot.Of(type, model.Compilation) is not { } operand)
+        {
+            return null;
+        }
+
+        var read = WiderArray.Read(model.Compilation, operand, made);
+        return !ElementSpelling.IsSame(model.Compilation, read.Element, made) ? null
+            : read == operand ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
+            : (model.Compilation.CreateArrayTypeSymbol(made), operand.Kind);
     }
 
     private static PlanAttempt Planned(
