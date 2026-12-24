@@ -36,7 +36,7 @@ internal static class RootShapes
         var paths = StatePaths.From(UnitTable.Start(root));
         var after = from state in StatePaths.Rows(root)
                     from wrapper in Wrappers
-                    from terminal in Enum.GetValues<TerminalKind>()
+                    from terminal in TerminalForms.Tabled
                     select new Shape(root, [.. paths[state], wrapper], terminal);
         var paired = from first in Wrappers
                      from second in Wrappers
@@ -45,7 +45,7 @@ internal static class RootShapes
         var mapped = from wrapper in Wrappers
                      from lambda in new[] { OperatorKind.Where, OperatorKind.Select }
                      from operators in new OperatorKind[][] { [wrapper, lambda], [lambda, wrapper, lambda] }
-                     from terminal in Enum.GetValues<TerminalKind>()
+                     from terminal in TerminalForms.Tabled
                      select new Shape(root, operators, terminal);
         return after.Concat(paired).Concat(mapped)
             .SelectMany(shape => shape.OverOperands())
@@ -60,7 +60,7 @@ internal static class RootShapes
         OperatorKind[] beside = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Append, OperatorKind.Prepend];
         var alone = from root in roots
                     from operand in RootTraits.Generators
-                    from terminal in Enum.GetValues<TerminalKind>()
+                    from terminal in TerminalForms.Tabled
                     select new Shape(root, [OperatorKind.Concat], terminal, Operands: [operand]);
         var paired = from root in roots
                      from operand in RootTraits.Generators
@@ -80,7 +80,7 @@ internal static class RootShapes
     private static IEnumerable<Shape> Sequences(RootKind root) =>
         from length in Enumerable.Range(0, Longest + 1)
         from operators in FamilySelections.Sequences(length, Operators(length))
-        from terminal in Enum.GetValues<TerminalKind>()
+        from terminal in TerminalForms.Tabled
         let shape = new Shape(root, operators, terminal)
         where shape.Accepted
         select shape;
@@ -98,7 +98,7 @@ internal static class RootShapes
         var shapes = new List<Shape>();
         foreach (var state in StatePaths.Rows(root))
         {
-            shapes.AddRange(Enum.GetValues<TerminalKind>().Where(kind => state.Answer(kind) is not null)
+            shapes.AddRange(TerminalForms.Tabled.Where(kind => state.Answer(kind) is not null)
                 .Select(kind => new Shape(root, paths[state], kind)));
             shapes.AddRange(Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null)
                 .Select(op => new Shape(root, [.. paths[state], op], TerminalKind.ToList)));

@@ -36,7 +36,7 @@ public sealed class ProvenSourceRootTests
         { "((IEnumerable<int>)new Mapped())", ".Where(x => T.P(x)).Count()" },
     };
 
-    public static TheoryData<TerminalKind> Terminals => [.. Enum.GetValues<TerminalKind>()];
+    public static TheoryData<TerminalKind> Terminals => [.. TerminalForms.Tabled];
 
     [Theory]
     [MemberData(nameof(Proven))]

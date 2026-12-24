@@ -196,7 +196,7 @@ public sealed class FrameworkNameTests
             : Emitter.Emit([plan, plan]).Render();
 
     private static IEnumerable<string> GeneratedDocuments() =>
-        from terminal in Enum.GetValues<TerminalKind>()
+        from terminal in TerminalForms.Tabled
         from chain in Generated
         let plan = EmitterPlans.Build(chain, terminal)
         where Emitter.Check(plan).Accepted
