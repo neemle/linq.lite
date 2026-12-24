@@ -32,6 +32,12 @@ public static class UnitTable
 
     public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
 
+    private static readonly HashSet<UnitKind> OverArrays =
+    [
+        UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect, UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect, UnitKind.ArrayIEnumerableSelect, UnitKind.ArrayOpaqueSequence,
+    ];
+
     private static readonly UnitInterner Interner = new();
 
     private static readonly FlatRule Flat = new();
@@ -86,6 +92,10 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
+    internal static UnitState? Viewed(UnitState state) =>
+        state.Source is not null || state.Kind == UnitKind.ArrayRoot ? null
+        : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
+
     // Where a generic chain fails, or before: an item, an operand, or a Next<U> System.Linq does not make.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
@@ -112,7 +122,8 @@ public static class UnitTable
 
     private static int FirstOpen(List<Stage> links)
     {
-        var item = links.FindIndex(stage => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
+        var item = links.FindIndex(stage => stage.Viewed
+            || stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence);
         var mapped = links.FindIndex(stage => OperatorTraits.Maps(stage.Operator));
         var behind = mapped < 0 ? -1 : FirstBehind(links, mapped);
         return item < 0 || (behind >= 0 && behind < item) ? behind : item;
@@ -133,33 +144,38 @@ public static class UnitTable
         return -1;
     }
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
+        Fold(root, UnitLinks.Of(operators), terminal);
+
+    public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal) =>
+        Fold(root, UnitLinks.Of(stages, terminal.Viewed), terminal.Kind);
+
+    internal static FoldResult Fold(RootKind root, UnitLinks links, TerminalKind terminal)
     {
-        var links = operators.ToList();
         var walked = Walk(root, links, terminal);
         return walked.Accepted && SkipTree.FirstLinkPast(root, links, DeadSkipBound) is { } link
             ? FoldResult.Refuse(RefusalReason.CodeSize, link)
             : walked;
     }
 
-    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
+    internal static FoldResult Walk(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
+        Walk(root, UnitLinks.Of(operators), terminal);
+
+    internal static FoldResult Walk(RootKind root, UnitLinks links, TerminalKind terminal)
     {
         var state = Start(root);
-        var index = 0;
-        foreach (var op in operators)
+        for (var index = 0; index < links.Count; index++)
         {
-            var next = state.Next(op);
-            if (next is null)
+            if (links.Edge(state, index) is not { } edge)
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }
 
-            state = next;
-            index++;
+            state = edge.Next;
         }
 
-        return state.Answer(terminal) is null
-            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index)
-            : FoldResult.Accept(state);
+        return links.Read(state, links.Count) is { } read && read.Answer(terminal) is not null
+            ? FoldResult.Accept(read)
+            : FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
     }
 }

@@ -20,7 +20,7 @@ internal static class BufferedCollection
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        var element = shape.Element(shape.TerminalIndex);
+        var element = shape.ReadElement;
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
         var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");

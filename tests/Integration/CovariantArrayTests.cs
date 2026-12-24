@@ -1,4 +1,3 @@
-using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -59,21 +58,5 @@ public sealed class CovariantArrayTests
 
         ContinuedTerminalRun.Intercepted(
             source, "Where.Count", "Select.Sum", "Skip.ToArray", "Where.ToArray", "Where.ToList", "Select.Last");
-    }
-
-    [Theory]
-    [InlineData("a.Where(s => s != null).Count<object>()")]
-    [InlineData("a.Where(s => s != null).Where<object>(o => true).Count()")]
-    [InlineData("new List<string>(a).Where<object>(o => true).Count()")]
-    public void AWiderReadBehindALinkOrOverAListStaysOnSystemLinq(string expression)
-    {
-        var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
-            + "string[] a = { \"x\", \"yy\" };\nConsole.WriteLine(" + expression + ");\n";
-
-        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-
-        Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
-        Assert.Equal("LinkOutsideUnitTable", chain.Reason);
-        Parity.Untouched(source);
     }
 }

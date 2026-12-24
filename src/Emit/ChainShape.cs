@@ -62,9 +62,10 @@ internal sealed class ChainShape
             .. Groups.Select(group => group with { Links = [.. group.Links.Except(stages)] })
                 .Where(group => group.Links.Count > 0),
         ];
-        copy.State = copy.Folded(Enumerable.Range(0, Plan.Stages.Length)
-            .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage)))
-            .Select(stage => Plan.Stages[stage].Operator));
+        copy.State = _fold.Without(
+            Enumerable.Range(0, Plan.Stages.Length)
+                .Where(stage => !Counted(stage) || copy.Groups.Any(group => group.Links.Contains(stage))),
+            Plan.Terminal.Kind);
         return copy;
     }
 
@@ -95,13 +96,21 @@ internal sealed class ChainShape
         || (Wraps && Plan.Root == RootKind.List);
 
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
-        && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
+        && Plan.Stages.Take(1).Any(stage => stage.Viewed || OperatorTraits.Indexed(stage.Operator));
 
     public bool MayCollapse(int stage) => _fold.EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => Array.FindLastIndex(
+    public int Cut => Plan.Terminal.Viewed ? Stages : Math.Max(LastRun + 1, LastView);
+
+    private int LastRun => Array.FindLastIndex(
         Plan.Stages.ToArray(),
-        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1;
+        stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator));
+
+    private int LastView => Array.FindLastIndex(Plan.Stages.ToArray(), stage => stage.Viewed);
+
+    public CsType ReadElement => Plan.Terminal is { Viewed: true, SourceElement: { } read }
+        ? TypeText.Parse(read)
+        : Element(TerminalIndex);
 
     public int TrailingCut => Enumerable.Range(Groups[^1].Position, Stages - Groups[^1].Position)
         .Where(stage => OperatorTraits.Maps(Plan.Stages[stage].Operator))
@@ -287,9 +296,6 @@ internal sealed class ChainShape
         : "selector";
 
     private static bool IsCount(Stage stage) => stage.ArgumentKind == ArgumentKind.Count;
-
-    private UnitState? Folded(IEnumerable<OperatorKind> operators) =>
-        UnitTable.Walk(Plan.Root, operators, Plan.Terminal.Kind).State;
 
     private FormSignature TerminalSignature => FormSignatures.Of(TerminalForms.Argument(Plan.Terminal.Kind));
 

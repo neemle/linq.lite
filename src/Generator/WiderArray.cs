@@ -11,7 +11,7 @@ internal static class WiderArray
             ? root with { Element = read }
             : root;
 
-    private static bool Widens(Compilation compilation, ITypeSymbol element, ITypeSymbol read) =>
+    public static bool Widens(Compilation compilation, ITypeSymbol element, ITypeSymbol read) =>
         compilation.ClassifyCommonConversion(element, read)
             is { IsImplicit: true, IsReference: true, IsIdentity: false };
 }

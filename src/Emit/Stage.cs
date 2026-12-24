@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// Consumed is the element text the link reads, where it is spelled otherwise than what the link before it made.
+// Consumed is the element text the link reads, where it differs from what is made; Viewed, where the type is wider.
 public sealed record Stage(
     OperatorKind Operator,
     ArgumentKind ArgumentKind,
@@ -8,4 +8,5 @@ public sealed record Stage(
     string ResultElementType,
     Location Location,
     RootKind? OperandRoot = null,
-    string? Consumed = null);
+    string? Consumed = null,
+    bool Viewed = false);

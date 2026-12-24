@@ -18,7 +18,12 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, open);
         }
 
-        var fold = UnitTable.Fold(plan.Root, plan.Stages.Select(s => s.Operator), plan.Terminal.Kind);
+        if (plan.TypeParameters.Length > 0 && plan.Terminal.Viewed)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, plan.Stages.Length);
+        }
+
+        var fold = UnitTable.Fold(plan.Root, plan.Stages, plan.Terminal);
         if (!fold.Accepted)
         {
             return fold;

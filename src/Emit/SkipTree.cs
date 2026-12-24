@@ -21,10 +21,15 @@ internal sealed class SkipTree
     public bool Splits => Run.Count > 0;
 
     public static SkipTree Of(RootKind root, IReadOnlyList<OperatorKind> operators) =>
-        new Growth(operators).From(UnitTable.Start(root), 0);
+        Of(root, UnitLinks.Of(operators));
+
+    public static SkipTree Of(RootKind root, UnitLinks links) => new Growth(links).From(UnitTable.Start(root), 0);
 
     // The first tree past the bound answers for the whole chain: a filter keeps the splits before it apart.
-    public static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators, int bound)
+    public static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators, int bound) =>
+        FirstLinkPast(root, UnitLinks.Of(operators), bound);
+
+    public static int? FirstLinkPast(RootKind root, UnitLinks operators, int bound)
     {
         var runs = 0;
         for (var end = 1; end <= operators.Count; end++)
@@ -34,7 +39,7 @@ internal sealed class SkipTree
             runs += ended ? 1 : 0;
             if (runs > bound
                 && (last || OperatorTraits.Filters(operators[end]))
-                && Of(root, [.. operators.Take(end)]).FirstLinkPast(bound) is { } link)
+                && Of(root, operators.Take(end)).FirstLinkPast(bound) is { } link)
             {
                 return link;
             }
@@ -57,7 +62,7 @@ internal sealed class SkipTree
         return level.Where(node => node.Splits).Select(node => (int?)node.Run[0]).Min();
     }
 
-    private sealed class Growth(IReadOnlyList<OperatorKind> operators)
+    private sealed class Growth(UnitLinks operators)
     {
         private readonly Dictionary<(UnitState State, int From), SkipTree> _grown = [];
         private readonly Dictionary<UnitState, SkipTree> _leaves = [];
@@ -73,15 +78,15 @@ internal sealed class SkipTree
             return tree;
         }
 
-        private static bool Splitting(UnitState state, OperatorKind op) =>
-            op == OperatorKind.Skip && state.Edge(op) is { SplitsAnswers: true };
+        private bool Splitting(UnitState state, int link) =>
+            operators[link] == OperatorKind.Skip && operators.Edge(state, link) is { SplitsAnswers: true };
 
         private SkipTree Grown(UnitState state, int from)
         {
             var link = from;
-            while (link < operators.Count && !Splitting(state, operators[link]))
+            while (link < operators.Count && !Splitting(state, link))
             {
-                state = state.Next(operators[link])!;
+                state = operators.Edge(state, link)!.Value.Next;
                 link++;
             }
 

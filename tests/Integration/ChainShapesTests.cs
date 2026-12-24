@@ -218,10 +218,11 @@ public sealed class ChainShapesTests
     }
 
     [Theory]
-    [InlineData("Console.WriteLine(new List<string>(a).Where<object>(o => o != null).Count());")]
-    [InlineData("Console.WriteLine(a.Where(s => s != null).Select<object, int>(o => 1).Sum());")]
-    [InlineData("Console.WriteLine(a.Where(s => s != null).Count<object>());")]
-    public void LinkWhoseInputElementTypeIsNotThePreviousResultElementTypeRefusesTheWholeChain(string statement)
+    [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Count());")]
+    [InlineData("Console.WriteLine(a.Where(s => s != null).Take(1).Select<object, int>(o => 1).Sum());")]
+    [InlineData("Console.WriteLine(a.Skip(1).Count<object>());")]
+    [InlineData("Console.WriteLine(new List<string>(a).Count<object>());")]
+    public void AWiderReadOverAWindowOrOfABareListRefusesTheWholeChain(string statement)
     {
         var source = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
             + "string[] a = { \"x\", \"yy\" };\n" + statement + "\n";
