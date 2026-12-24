@@ -93,6 +93,20 @@ internal static class SegmentWalk
         var walked = shape.Plan.Stages[link].OperandRoot == RootKind.List && !Passes(shape, segment)
             ? ToListNames.Marshal("AsSpan").Call(operand)
             : operand;
-        return TypeSpelling.ForEach(shape.Element(link), FusedLoop.Item, walked, Cs.Body([.. body]));
+        return HeldWalk.Releases(shape) && shape.Plan.Stages[link].OperandRoot == RootKind.Collection
+            ? Released(shape, link, walked, body)
+            : TypeSpelling.ForEach(shape.Element(link), FusedLoop.Item, walked, Cs.Body([.. body]));
+    }
+
+    private static CsStatement Released(ChainShape shape, int link, CsExpression operand, List<CsStatement> body)
+    {
+        var enumerator = Cs.Id(FusedLoop.Enumerator);
+        var read = Cs.Local(shape.Element(link), FusedLoop.Item, enumerator.Member("Current"));
+        var loop = Cs.While(enumerator.Member("MoveNext").Call(), Cs.Body([read, .. body]));
+        return Cs.Block(
+        [
+            Cs.Var(FusedLoop.Enumerator, operand.Member("GetEnumerator").Call()),
+            .. HeldWalk.Walked(enumerator, [loop]),
+        ]);
     }
 }

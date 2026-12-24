@@ -117,9 +117,11 @@ internal static class CollectionLoop
     {
         var walked = Walked(shape, Cs.Id(ChainShape.ItemsName));
         var loop = FusedLoop.Enumerated(shape, left, body);
-        return Cs.Using(
-            Cs.Local(EnumeratorOf(shape), FusedLoop.Enumerator, walked),
-            Cs.Body(ending is null ? [loop] : [loop, ending]));
+        CsStatement[] walk = ending is null ? [loop] : [loop, ending];
+        var taken = Cs.Local(EnumeratorOf(shape), FusedLoop.Enumerator, walked);
+        return HeldWalk.Releases(shape)
+            ? Cs.Block([taken, .. HeldWalk.Walked(Cs.Id(FusedLoop.Enumerator), walk)])
+            : Cs.Using(taken, Cs.Body(walk));
     }
 
     private static CsExpression Exactly(ChainShape shape) => Cs.Binary(

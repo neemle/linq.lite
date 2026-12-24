@@ -30,7 +30,7 @@ internal static class SequenceEqualTerminal
         var walked = SegmentWalk.Over(shape, shape.Stages, false, current => [Matched(shape, current, exit)]);
         var last = Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call());
         CsStatement[] body = [.. Defaulted(shape, element), .. walked, .. exit.Answer(last)];
-        foreach (var statement in Pulled(shape, element, Others, body))
+        foreach (var statement in HeldWalk.Around(shape, Pulled(shape, element, Others, body)))
         {
             yield return statement;
         }
