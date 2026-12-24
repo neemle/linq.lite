@@ -158,8 +158,7 @@ public sealed class UnitTableLookupTests
             Assert.Same(open, open.Next(OperatorKind.Skip));
             Assert.Same(bounded, open.Next(OperatorKind.Take));
             Assert.All(Counting, op => Assert.Same(bounded, bounded.Next(op)));
-            Assert.Null(open.Next(OperatorKind.Select));
-            Assert.Null(bounded.Next(OperatorKind.Select));
+            Assert.All([open, bounded], part => Assert.Same(part, part.Next(OperatorKind.Select)!.Source));
         }
     }
 

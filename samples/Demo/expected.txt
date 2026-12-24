@@ -660,6 +660,7 @@ where-skip-count: 7
 where-take-any: 1
 where-take-count: 3
 where-skip-take-first: 4
+where-skip-take-first-or-default: 4
 where-skip-take-last: 9
 where-skip-take-elementat: 5
 where-skip-take-sum: 18

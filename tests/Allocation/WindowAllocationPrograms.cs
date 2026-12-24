@@ -89,6 +89,8 @@ internal static class WindowAllocationPrograms
         ("where-take", ["Where:x => x > 2", "Take:3"]),
         ("where-page", ["Where:x => x > 2", "Skip:1", "Take:3"]),
         ("where-select-page", ["Where:x => x > 2", "Select:x => x + 1", "Skip:1", "Take:3"]),
+        ("select-where-page", ["Select:x => x + 1", "Where:x => x > 2", "Skip:1", "Take:3"]),
+        ("page-where-skip", ["Skip:1", "Take:6", "Where:x => x > 2", "Skip:1"]),
         ("where-page-where", ["Where:x => x > 2", "Skip:1", "Take:3", "Where:x => x > 3"]),
         ("where-dead-skip", ["Where:x => x > 2", "Skip:0"]),
         ("where-collapsed", ["Where:x => x > 2", "Take:0"]),

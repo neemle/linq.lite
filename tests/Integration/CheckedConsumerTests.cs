@@ -236,6 +236,10 @@ public sealed class CheckedConsumerTests
                     .ElementAtOrDefault(a));
                 T.Run("where skip select take" + of, () => list.Where(x => x > 0).Skip(a).Select(x => x + 1).Take(b)
                     .LastOrDefault());
+                T.Run("where skip skip any" + of, () => array.Where(x => x > 0).Skip(a).Skip(b).Any());
+                T.Run("where skip skip first" + of, () => list.Where(x => x > 0).Skip(a).Skip(b).First());
+                T.Run("where skip select first" + of, () => array.Where(x => x > 0).Skip(a).Select(x => x + 1).Skip(b)
+                    .FirstOrDefault());
             }
         }
 
