@@ -164,14 +164,18 @@ public sealed class OracleOutcomeTests
         }
     }
 
+    // How a call shows the armed number in each domain: int and int?, string, Box, Tracked.
+    private static string[] Shown(string number) =>
+        ["(" + number + ")", "(\"s" + number + "\")", "(Box" + number + ")", "(Tracked" + number + ")"];
+
     // Every run whose lambda of that operator gets the armed value throws; one does where it is the first.
     private static void AssertArmedRuns(Row row, string operatorName)
     {
-        var value = "(" + OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1] + ")";
+        var values = Shown(OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1]);
         var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
         var reaching = runs.Where(run => run.Calls.Split(' ').Any(call =>
             call.StartsWith(operatorName, StringComparison.Ordinal)
-            && call.EndsWith(value, StringComparison.Ordinal))).ToList();
+            && values.Any(value => call.EndsWith(value, StringComparison.Ordinal)))).ToList();
 
         Assert.True(reaching.All(run => run.Outcome == Invalid), row.Id);
         if (EarlyExits.Contains(row.Terminal))
