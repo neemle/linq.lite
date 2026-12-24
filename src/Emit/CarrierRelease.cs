@@ -42,7 +42,7 @@ internal static class CarrierRelease
             }
         }
 
-        yield return SlotStripes.Release(shape.RootLevel.PutSlot, holder(1));
+        yield return SlotStripes.Release(shape.RootPutSlot, holder(1));
     }
 
     private static IEnumerable<CsStatement> Direct(ChainShape shape, CsExpression chain)

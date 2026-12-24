@@ -11,7 +11,6 @@ internal static class SkipTakeLoop
     private const string Pending = "pending";
     private const string Remaining = "remaining";
     private const string Position = "position";
-    private const string Enumerator = "enumerator";
 
     public static IEnumerable<CsStatement> Stage(ChainShape shape, int stage) => shape.SkipTakeGroups
         .Where(group => group.Position == stage)
@@ -28,7 +27,9 @@ internal static class SkipTakeLoop
             all is null ? one : Cs.Binary(CsOperator.AndAlso, all, one));
 
     public static CsStatement[] Over(ChainShape shape, CsExpression left, List<CsStatement> body) =>
-        shape.Plan.Root == RootKind.Array ? ByIndex(shape, left, body) : ByEnumerator(shape, left, body);
+        shape.Plan.Root == RootKind.Array
+            ? ByIndex(shape, left, body)
+            : FusedLoop.ByEnumerator(shape, left, body);
 
     private static IEnumerable<CsStatement> Counting(ChainShape shape, PartitionGroup group)
     {
@@ -73,18 +74,6 @@ internal static class SkipTakeLoop
         var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
         var more = Cs.Binary(CsOperator.AndAlso, left, inside);
         return [Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]))];
-    }
-
-    private static CsStatement[] ByEnumerator(ChainShape shape, CsExpression left, List<CsStatement> body)
-    {
-        var enumerator = Cs.Id(Enumerator);
-        var read = Read(shape, enumerator.Member("Current"));
-        var more = Cs.Binary(CsOperator.AndAlso, left, enumerator.Member("MoveNext").Call());
-        return
-        [
-            Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
-            Cs.While(more, Cs.Body([read, .. body])),
-        ];
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression element) =>

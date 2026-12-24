@@ -14,6 +14,8 @@ internal sealed class ChainShape
     public const string SourceFieldName = "_source";
     public const string ItemsName = "items";
 
+    private CsExpression? _siteSlot;
+
     public ChainShape(ChainPlan plan)
     {
         Plan = plan;
@@ -160,6 +162,13 @@ internal sealed class ChainShape
 
     public IEnumerable<string> ImplementedTexts => Implemented ?? DistinctElementTexts;
 
+    public ChainShape AtSite(CsExpression slot)
+    {
+        var shape = (ChainShape)MemberwiseClone();
+        shape._siteSlot = slot;
+        return shape;
+    }
+
     public string ElementText(int position) =>
         position == 0 ? Plan.ElementType : Plan.Stages[position - 1].ResultElementType;
 
@@ -218,7 +227,12 @@ internal sealed class ChainShape
 
     public CsExpression TakeSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Take).Call() : Cs.Id(SlotName);
 
-    public CsExpression PutSlot => PerSite ? CarrierQualifier.Member(SlotStripes.Put).Call() : Cs.Id(SlotName);
+    public CsExpression PutSlot =>
+        _siteSlot ?? (PerSite ? CarrierQualifier.Member(SlotStripes.Put).Call() : Cs.Id(SlotName));
+
+    public CsExpression RootPutSlot => _siteSlot ?? RootLevel.PutSlot;
+
+    public bool OwnFrame => !PerSite && TerminalForms.OwnFrame(Plan.Terminal.Kind);
 
     public IEnumerable<string> DistinctElementTexts =>
         Enumerable.Range(0, TerminalIndex + 1).Select(ElementText).DistinctBy(TypeText.RunTimeType);

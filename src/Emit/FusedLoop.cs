@@ -10,6 +10,7 @@ internal static class FusedLoop
 {
     public const string Item = "item";
 
+    private const string Enumerator = "enumerator";
     private const string Size = "size";
     private const string Index = "index";
     private const string Position = "position";
@@ -81,9 +82,30 @@ internal static class FusedLoop
         .Where(stage => OperatorTraits.Indexed(shape.Plan.Stages[stage].Operator))
         .Select(stage => Cs.Local(Cs.Type("int"), Index + stage, Cs.Literal(-1)));
 
-    private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) => shape.ReadsByIndex
-        ? ByIndex(shape, body)
+    public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
+    {
+        var enumerator = Cs.Id(Enumerator);
+        var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
+        var next = enumerator.Member("MoveNext").Call();
+        var more = left is null ? next : Cs.Binary(CsOperator.AndAlso, left, next);
+        return
+        [
+            Cs.Var(Enumerator, Cs.Id(ChainShape.ItemsName).Member("GetEnumerator").Call()),
+            Cs.While(more, Cs.Body([read, .. body])),
+        ];
+    }
+
+    private static CsStatement[] Walked(ChainShape shape, List<CsStatement> body) =>
+        shape.ReadsByIndex ? ByIndex(shape, body)
+        : EndsInTheSelector(shape) ? ByEnumerator(shape, null, body)
         : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];
+
+    // foreach puts a try around the List<T> enumerator, and then the runtime cannot jump into the result selector.
+    private static bool EndsInTheSelector(ChainShape shape) =>
+        shape.OwnFrame
+        && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.Selected
+        && shape.Plan.Root == RootKind.List
+        && !shape.IteratesSpan;
 
     private static CsStatement[] ByIndex(ChainShape shape, List<CsStatement> body)
     {
