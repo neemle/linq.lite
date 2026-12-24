@@ -57,7 +57,7 @@ public sealed class OracleReentrancyTests
 
         Assert.Contains("NSelect1(", calls, StringComparison.Ordinal);
         Assert.Contains(" Select0(", " " + calls, StringComparison.Ordinal);
-        Assert.Contains("List<int> H", Program.Source, StringComparison.Ordinal);
+        Assert.Contains(Program.Source, chunk => chunk.Contains("List<int> H", StringComparison.Ordinal));
     }
 
     [Fact]
