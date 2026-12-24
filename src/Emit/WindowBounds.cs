@@ -18,6 +18,9 @@ internal static class WindowBounds
     private const string First = "first";
     private const string Last = "last";
     private const string Length = "length";
+    private const string Below = "below";
+    private const string Above = "above";
+    private const string Ended = "ended";
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
@@ -87,6 +90,11 @@ internal static class WindowBounds
             : CarrierRelease.Holder(owner, chain, owner.HolderLevel(link), "level").Member(owner.Field(link));
         var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
         var length = NodeFactory.NullForgiving(source).Member("Length");
+        if (shape.Uniform)
+        {
+            return Folded(shape, owner, stage, (argument, chain), released);
+        }
+
         var tested = RangeBounds.Tested(shape, stage, 0, Held, plan => Decides(plan, stage)
             ? Folding(plan, stage, Held, length, released)
             : []);
@@ -96,6 +104,70 @@ internal static class WindowBounds
         return !shape.IsRange(stage) ? folded
             : folded.Length == 0 ? [RangeBounds.EmptyAtTheLink(argument, released)]
             : [RangeBounds.EmptyAtTheLink(argument, released), RangeBounds.FromTheStart(argument, folded)];
+    }
+
+    // Past the bound on bodies the test walks the group once: a range from the end starts it again in long bounds.
+    private static CsStatement[] Folded(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        (string Argument, CsExpression Chain) link,
+        CsStatement[] released)
+    {
+        var (argument, chain) = link;
+        CsExpression Held(int at) => at == stage
+            ? Cs.Id(argument)
+            : CarrierRelease.Holder(owner, chain, owner.HolderLevel(at), "level").Member(owner.Field(at));
+        var source = CarrierRelease.Holder(owner, chain, 1, "level").Member(ChainShape.SourceFieldName);
+        var group = shape.GroupOf(stage);
+        List<CsStatement> folded = [.. CarrierRelease.Walk(owner, chain, "level")];
+        var long_ = (Cs.Id(Below), Cs.Id(Above));
+        folded.Add(Cs.Var(Below, Cs.Literal(0L)));
+        folded.Add(Cs.Var(Above, Cs.Literal(long.MaxValue)));
+        if (group.Window)
+        {
+            folded.Add(Cs.Var(Min, Cs.Literal(0)));
+            folded.Add(Cs.Var(Max, Cs.Literal(int.MaxValue)));
+            folded.Add(Cs.Var(Ended, Cs.Literal(false)));
+        }
+
+        var length = NodeFactory.NullForgiving(source).Member("Length");
+        CsExpression Long((OperatorKind Operator, CsExpression Count) step) =>
+            SkipTakeBounds.Narrow(long_, step.Operator, step.Count);
+        CsExpression Short((OperatorKind Operator, CsExpression Count) step) =>
+            Narrow(shape, step.Operator, (Cs.Id(Min), Cs.Id(Max), step.Count), length);
+        CsStatement Applied((OperatorKind, CsExpression) step) => group.Window
+            ? Cs.If(Cs.Id(Ended), Cs.Body(Cs.Statement(Long(step))), Cs.Block(Cs.Statement(Short(step))))
+            : Cs.Statement(Long(step));
+
+        foreach (var earlier in group.Links.Where(at => at < stage))
+        {
+            var steps = RangeBounds.Steps(shape, earlier, Held(earlier)).Select(Applied).ToArray();
+            if (!shape.IsRange(earlier))
+            {
+                folded.AddRange(steps);
+                continue;
+            }
+
+            CsStatement[] marked = group.Window ? [Cs.Statement(Cs.Assign(Cs.Id(Ended), Cs.Literal(true)))] : [];
+            CsStatement[] ended =
+            [
+                .. marked,
+                Cs.Statement(Cs.Assign(Cs.Id(Below), Cs.Literal(0L))),
+                Cs.Statement(Cs.Assign(Cs.Id(Above), Cs.Literal(long.MaxValue))),
+            ];
+            folded.Add(Cs.If(RangeBounds.FromEnd(Held(earlier)), Cs.Body(ended), Cs.Block(steps)));
+        }
+
+        var last = RangeBounds.Steps(shape, stage, Held(stage)).ToList();
+        folded.AddRange(last.SkipLast(1).Select(Applied));
+        var within = group.Window
+            ? NodeFactory.Conditional(Cs.Id(Ended), Long(last[^1]), Short(last[^1]))
+            : Long(last[^1]);
+        folded.Add(Cs.If(Cs.Unary(CsOperator.Not, within), Cs.Body(released)));
+        return !shape.IsRange(stage)
+            ? [.. folded]
+            : [RangeBounds.EmptyAtTheLink(argument, released), RangeBounds.FromTheStart(argument, [.. folded])];
     }
 
     private static bool Decides(ChainShape plan, int stage)
@@ -134,7 +206,7 @@ internal static class WindowBounds
         yield return Cs.If(Cs.Unary(CsOperator.Not, Narrowed(steps[^1])), Cs.Body(released));
     }
 
-    private static CsExpression Narrow(
+    public static CsExpression Narrow(
         ChainShape shape,
         OperatorKind op,
         (CsExpression Lower, CsExpression Upper, CsExpression Count) held,

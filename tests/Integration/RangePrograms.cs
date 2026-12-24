@@ -12,6 +12,12 @@ internal static class RangePrograms
     public static readonly string[] Followed =
         ["RW", "RS", "RWS", "RSW", "RSS", "SRS", "SRW", "KRW", "RWK", "RWT", "RSWK", "RWKS", "RWKWK", "KSRWSW"];
 
+    // More bodies than the bound: E, B and F are fixed ranges from the end, from the end alone and from the start.
+    public static readonly string[] Staged =
+    [
+        "RRRRR", "WRRRRR", "SRSERBRFR", "WFWRWBWERS", "RTREKSBRWRS", "KRWFTEKSBRS", "WKRSTRSERWKBR", "SFSESBSRSF",
+    ];
+
     public static readonly string[] Uncounted =
     [
         "WR", "WSR", "WKR", "WSKR", "WKSR", "WRW", "WRS", "WRSK", "WKRT", "WRR", "WRWR", "RR", "RK", "RSK", "RKR",
@@ -147,6 +153,9 @@ internal static class RangePrograms
         'S' => ".Select(x => H.M(" + at + ", x))",
         'W' => ".Where(x => H.W(" + at + ", x))",
         'R' => ".Take(range)",
+        'E' => ".Take(^6..)",
+        'B' => ".Take(..^1)",
+        'F' => ".Take(0..8)",
         _ => (letter == 'K' ? ".Skip" : ".Take") + "(count)",
     };
 }

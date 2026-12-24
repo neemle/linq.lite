@@ -15,5 +15,4 @@ public enum RefusalReason
     ChainTooLong,
     ReservedNameTaken,
     LanguageVersionNotSupported,
-    CodeSize,
 }

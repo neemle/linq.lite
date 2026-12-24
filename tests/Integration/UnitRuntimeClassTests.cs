@@ -148,6 +148,11 @@ public sealed class UnitRuntimeClassTests
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),
+            _ => Indexed(source, op),
+        };
+
+        private static IEnumerable<int> Indexed(IEnumerable<int> source, OperatorKind op) => op switch
+        {
             OperatorKind.WhereIndexed => source.Where((x, i) => x > 0),
             OperatorKind.SelectIndexed => source.Select((x, i) => x + 1),
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),

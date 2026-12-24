@@ -244,6 +244,24 @@ internal static class ListWalkPrograms
 
     private static string Folding(int lambda) => "(x, y) => H.F(" + lambda + ", x, y)";
 
+    // A link that keeps the element type, or null for a Select.
+    private static string? Kept(char letter, int link) =>
+        Counts.TryGetValue(letter, out var count) ? count
+        : letter is 'A' or 'P' or 'C' ? Added(letter, link)
+        : letter is 'W' or 'X' ? Filter(letter, link)
+        : null;
+
+    private static string Added(char letter, int link)
+    {
+        var item = "H.S<int, int>(" + link + ", 7)";
+        var added = letter == 'C' ? "new[] { " + item + " }" : item;
+        return "." + Operator(letter) + "(" + added + ")";
+    }
+
+    private static string Filter(char letter, int link) => letter == 'W'
+        ? ".Where(x => H.W(" + link + ", x))"
+        : ".Where((x, i) => H.W(" + link + ", x))";
+
     private static string Declaration(int index, TerminalKind kind, string chain, bool generic)
     {
         var element = generic ? "E" : "int";
@@ -252,29 +270,9 @@ internal static class ListWalkPrograms
         var current = element;
         for (var link = 0; link < chain.Length; link++)
         {
-            if (Counts.TryGetValue(chain[link], out var count))
+            if (Kept(chain[link], link) is { } written)
             {
-                expression.Append(count);
-                continue;
-            }
-
-            if (chain[link] is 'A' or 'P' or 'C')
-            {
-                var item = "H.S<int, int>(" + link + ", 7)";
-                var added = chain[link] == 'C' ? "new[] { " + item + " }" : item;
-                expression.Append("." + Operator(chain[link]) + "(" + added + ")");
-                continue;
-            }
-
-            if (chain[link] == 'W')
-            {
-                expression.Append(".Where(x => H.W(" + link + ", x))");
-                continue;
-            }
-
-            if (chain[link] == 'X')
-            {
-                expression.Append(".Where((x, i) => H.W(" + link + ", x))");
+                expression.Append(written);
                 continue;
             }
 

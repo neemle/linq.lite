@@ -29,7 +29,9 @@ internal static class SkipForms
     {
         UnitKind.IEnumerableWhere => UnitTable.WhereOver(Bottom(state.Source!)),
         UnitKind.IEnumerableWhereSelect => UnitTable.WhereSelectOver(Bottom(state.Source!)),
-        UnitKind.OpaqueSequence => UnitTable.OpaqueOver(Bottom(state.Source!)),
+        UnitKind.OpaqueSequence => state.Parameters.Length > 0
+            ? UnitTable.RangedOver(Bottom(state.Source!))
+            : UnitTable.OpaqueOver(Bottom(state.Source!)),
         _ => state,
     };
 
@@ -104,9 +106,8 @@ internal static class SkipForms
 
         private SkipPath Passed(SkipPath path, int link, ref int place)
         {
-            var op = Stages[link].Operator;
-            var state = Settled(path.State.Next(op)!);
-            if (OperatorTraits.Filters(op))
+            var state = Settled(shape.Followed(path.State, link)!);
+            if (OperatorTraits.Filters(Stages[link].Operator))
             {
                 return path with { State = state, Placed = false };
             }
@@ -116,13 +117,20 @@ internal static class SkipForms
                 return path with { State = state };
             }
 
+            // A range from the end stands in no window behind it; without a count it is in no window at all.
+            var form = shape.Form(link);
+            if (form is RangeForm.KeepsLast or RangeForm.HoldsBack)
+            {
+                return path with { State = state, Placed = false };
+            }
+
             if (!path.Placed && Trails)
             {
                 place = link;
                 _places.Add(link);
             }
 
-            return new SkipPath(state, true, path.Placed || Trails);
+            return new SkipPath(state, true, form == RangeForm.FromStart && (path.Placed || Trails));
         }
 
         private SkipForm Leaf(SkipPath path)

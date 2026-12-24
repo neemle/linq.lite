@@ -42,9 +42,11 @@ internal static class RangeRingType
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var links = shape.Plans.SelectMany(plan => plan.Forms)
-            .Where(form => form.Value is RangeForm.KeepsLast or RangeForm.HoldsBack)
-            .Select(form => form.Key).Distinct().Order().ToList();
+        var links = shape.Uniform
+            ? [.. shape.RangeLinks]
+            : shape.Plans.SelectMany(plan => plan.Forms)
+                .Where(form => form.Value is RangeForm.KeepsLast or RangeForm.HoldsBack)
+                .Select(form => form.Key).Distinct().Order().ToList();
         if (links.Count == 0)
         {
             yield break;

@@ -124,14 +124,8 @@ public static class UnitTable
         return null;
     }
 
-    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
-    {
-        var links = operators.ToList();
-        var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && links.Contains(OperatorKind.TakeRange) && FirstLinkPast(root, links) is { } link
-            ? FoldResult.Refuse(RefusalReason.CodeSize, link)
-            : walked;
-    }
+    public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal) =>
+        Walk(Start(root), operators, terminal);
 
     internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)
     {
@@ -179,24 +173,33 @@ public static class UnitTable
         return RangedOver(bottom);
     }
 
-    private static int? FirstLinkPast(RootKind root, IReadOnlyList<OperatorKind> operators)
+    // Whether a body for each mix of range forms and dropped Skips would pass the bound.
+    internal static bool OverBound(RootKind root, IReadOnlyList<OperatorKind> operators)
     {
-        List<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> plans = [([], Start(root), 1)];
-        for (var link = 0; link < operators.Count; link++)
+        var most = 1;
+        var counted = true;
+        foreach (var op in operators)
         {
-            var op = operators[link];
-            plans = [.. plans.SelectMany(plan => Planned(plan.Steps, plan.State, plan.Bodies, op))];
-            if (plans.Sum(plan => plan.Bodies) > BodyBound)
+            if (op == OperatorKind.TakeRange)
             {
-                return link;
+                most *= counted ? 2 : 3;
+                counted = false;
+            }
+
+            counted &= !OperatorTraits.Filters(op);
+            if (most > BodyBound)
+            {
+                return true;
             }
         }
 
-        var trees = plans.Select(plan => (Tree: SkipTree.Of(Start(root), plan.Steps), plan.Bodies)).ToList();
-        return trees.Any(plan => plan.Tree is null)
-            || trees.Sum(plan => plan.Tree!.Leaves * plan.Bodies) > BodyBound
-                ? operators.ToList().LastIndexOf(OperatorKind.TakeRange)
-                : null;
+        List<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> plans = [([], Start(root), 1)];
+        foreach (var op in operators)
+        {
+            plans = [.. plans.SelectMany(plan => Planned(plan.Steps, plan.State, plan.Bodies, op))];
+        }
+
+        return plans.Sum(plan => (SkipTree.Of(Start(root), plan.Steps)?.Leaves ?? 1) * plan.Bodies) > BodyBound;
     }
 
     private static IEnumerable<(IReadOnlyList<LinkStep> Steps, UnitState State, int Bodies)> Planned(
@@ -205,7 +208,12 @@ public static class UnitTable
         int bodies,
         OperatorKind op)
     {
-        yield return ([.. steps, new LinkStep(op)], state.Next(op)!, bodies);
+        if (state.Next(op) is not { } next)
+        {
+            yield break;
+        }
+
+        yield return ([.. steps, new LinkStep(op)], next, bodies);
         if (op == OperatorKind.TakeRange)
         {
             var step = new LinkStep(op, true);

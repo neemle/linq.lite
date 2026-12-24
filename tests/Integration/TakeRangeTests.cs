@@ -340,39 +340,27 @@ public sealed class TakeRangeTests
     }
 
     [Theory]
-    [InlineData(RootKind.Array)]
-    [InlineData(RootKind.List)]
-    public void TheRangeThatTakesTheBodiesPastTheirBoundIsTheOneRefused(RootKind root)
+    [MemberData(nameof(Terminals))]
+    public void AChainPastTheBoundOnBodiesGivesWhatSystemLinqGivesForEveryPairOfIndexes(TerminalKind kind) =>
+        AssertSameForEveryRange(kind, RangePrograms.Staged);
+
+    [Theory]
+    [InlineData("WR", TerminalKind.Count)]
+    [InlineData("WR", TerminalKind.Last)]
+    [InlineData("SRK", TerminalKind.ElementAt)]
+    [InlineData("WRST", TerminalKind.ToList)]
+    public void TheTextOfAChainPastTheBoundGrowsNoFasterThanTheLinks(string links, TerminalKind kind)
     {
-        OperatorKind[] held = [OperatorKind.Where, .. Enumerable.Repeat(OperatorKind.TakeRange, 4)];
+        var (six, twelve, twentyFour) = (Size(links, kind, 6), Size(links, kind, 12), Size(links, kind, 24));
 
-        var past = UnitTable.Fold(root, [.. held, OperatorKind.TakeRange], TerminalKind.Sum);
-
-        Assert.True(UnitTable.Fold(root, held, TerminalKind.Sum).Accepted);
-        Assert.Equal((RefusalReason.CodeSize, held.Length), (past.Refusal, past.FailingLink));
+        Assert.True(twentyFour - twelve <= (twelve - six) * 9 / 4, six + " " + twelve + " " + twentyFour);
     }
 
-    [Fact]
-    public void ARangeNeverRefusesAChainForItsCodeSizeThatWouldStandWithoutIt()
+    private static int Size(string links, TerminalKind kind, int times)
     {
-        OperatorKind[] letters = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Take];
-        IEnumerable<OperatorKind[]> tails = [[]];
-        for (var length = 0; length < 5; length++)
-        {
-            tails = [.. tails.SelectMany(tail => letters.Select<OperatorKind, OperatorKind[]>(op => [.. tail, op]))];
-        }
-
-        foreach (var root in Enum.GetValues<RootKind>())
-        {
-            foreach (var tail in tails)
-            {
-                var ranged = UnitTable.Fold(root, [OperatorKind.TakeRange, .. tail], TerminalKind.Last);
-                var cut = UnitTable.Fold(
-                    root, [OperatorKind.Take, OperatorKind.Skip, .. tail], TerminalKind.Last);
-
-                Assert.True(ranged.Refusal != RefusalReason.CodeSize || cut.Refusal == RefusalReason.CodeSize);
-            }
-        }
+        var plan = EmitterPlans.Build(string.Concat(Enumerable.Repeat(links, times)), kind);
+        Assert.True(Emitter.Check(plan).Accepted);
+        return Emitter.Emit(plan).Render().Length;
     }
 
     [Theory]

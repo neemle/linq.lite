@@ -12,6 +12,8 @@ internal sealed class SkipTree
         Live = live;
     }
 
+    public static SkipTree None { get; } = new([], null, null);
+
     public IReadOnlyList<int> Run { get; }
 
     public SkipTree? Dead { get; }

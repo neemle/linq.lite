@@ -50,7 +50,7 @@ internal static class DeadSkip
 
         foreach (var (step, at) in forms.Where(form => form.Leaf is null).Select((form, at) => (form, at)))
         {
-            var dead = CountState.Dead(shape, step.Run);
+            var dead = Dead(shape, step.Run);
             var next = NodeFactory.Conditional(
                 dead, Cs.Literal(step.Dead!.Value.Form.Id), Cs.Literal(step.Live!.Value.Form.Id));
             CsStatement[] moved = moves ? [.. Moved(dead, step)] : [];
@@ -136,7 +136,7 @@ internal static class DeadSkip
         return [Items(leaf, Cs.Id(Root)), .. answered(leaf)];
     }
 
-    private static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
+    public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
     {
         if (!shape.Ranged)
         {

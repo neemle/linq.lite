@@ -19,7 +19,8 @@ internal static class SkipTakeBounds
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var links = shape.Plans.SelectMany(plan => plan.SkipTakeGroups).SelectMany(group => group.Links).ToList();
+        var groups = shape.Uniform ? shape.Groups : shape.Plans.SelectMany(plan => plan.SkipTakeGroups);
+        var links = groups.SelectMany(group => group.Links).ToList();
         if (links.Count == 0)
         {
             yield break;
@@ -65,13 +66,17 @@ internal static class SkipTakeBounds
         }
     }
 
-    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count)
+    public static CsExpression Narrow(PartitionGroup group, OperatorKind op, CsExpression count) =>
+        Narrow((Cs.Id(group.Named(Lower)), Cs.Id(group.Named(Upper))), op, count);
+
+    public static CsExpression Narrow(
+        (CsExpression Lower, CsExpression Upper) held,
+        OperatorKind op,
+        CsExpression count)
     {
-        var lower = Cs.Id(group.Named(Lower));
-        var upper = Cs.Id(group.Named(Upper));
         CsExpression[] arguments = op == OperatorKind.Skip
-            ? [NodeFactory.Ref(lower), upper, count]
-            : [lower, NodeFactory.Ref(upper), count];
+            ? [NodeFactory.Ref(held.Lower), held.Upper, count]
+            : [held.Lower, NodeFactory.Ref(held.Upper), count];
         return Cs.Id(ClassName).Member(op.ToString()).Call(arguments);
     }
 

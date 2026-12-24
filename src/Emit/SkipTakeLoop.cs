@@ -29,7 +29,7 @@ internal static class SkipTakeLoop
             var places = shape.Places(group);
             for (var at = 0; at < places.Count - 1; at++)
             {
-                var dead = CountState.Dead(shape, places[at].Skips);
+                var dead = DeadSkip.Dead(shape, places[at].Skips);
                 yield return Cs.Var(Open(group, places[at]), And(at == 0 ? null : Opened(group, places[at - 1]), dead));
             }
         }

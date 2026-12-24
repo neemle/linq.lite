@@ -29,6 +29,22 @@ internal sealed class ChainShape
         Groups = PartitionGroup.Of(plan);
         State = Folded();
         DeadSkips = Tree();
+        Uniform = Ranged && UnitTable.OverBound(plan.Root, [.. plan.Stages.Select(stage => stage.Operator)]);
+    }
+
+    // More bodies than the bound: the terminal keeps one for every mix that has a range from the end.
+    public bool Uniform { get; }
+
+    public bool IsStaged { get; private set; }
+
+    internal ChainShape StagedAs(UnitState state)
+    {
+        var copy = (ChainShape)MemberwiseClone();
+        copy.IsStaged = true;
+        copy.State = state;
+        copy.Groups = [];
+        copy.DeadSkips = SkipTree.None;
+        return copy;
     }
 
     public ChainPlan Plan { get; }
@@ -68,7 +84,7 @@ internal sealed class ChainShape
     // A chain with a Take(Range) keeps its counts and ranges as they are written and folds them in the terminal.
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
-    internal IReadOnlyList<ChainShape> Plans => RangeLinks.Aggregate(
+    internal IReadOnlyList<ChainShape> Plans => Uniform ? [this] : RangeLinks.Aggregate(
         (IReadOnlyList<ChainShape>)[this],
         (plans, link) => [.. plans.SelectMany(plan => plan.At(link))]);
 
@@ -181,7 +197,7 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    public int Cut => Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max() + 1, Array.FindLastIndex(
+    public int Cut => IsStaged ? Stages : Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max() + 1, Array.FindLastIndex(
         Plan.Stages.ToArray(),
         stage => OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator)) + 1);
 
@@ -382,6 +398,9 @@ internal sealed class ChainShape
     private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence;
 
     private UnitEdge? EdgeAt(int stage) => StateAt(stage)!.Edge(StepOf(stage));
+
+    // The state behind one more link as this plan reads it.
+    internal UnitState? Followed(UnitState state, int link) => state.Edge(StepOf(link))?.Next;
 
     private LinkStep StepOf(int stage) => new(Plan.Stages[stage].Operator, Form(stage) != RangeForm.FromStart);
 

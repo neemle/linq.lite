@@ -18,8 +18,8 @@ internal static class ListBuilderType
     };
 
     public static bool Uses(ChainShape shape) =>
-        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && shape.Plans.Any(plan =>
-            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList);
+        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && (shape.Uniform || shape.Plans.Any(plan =>
+            BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {

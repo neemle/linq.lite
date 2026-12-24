@@ -106,6 +106,16 @@ internal static class RangeBounds
             : [Cs.If(fromEnd, Cs.Body(ended), Cs.Block(started))];
     }
 
+    public static CsExpression FromEnd(CsExpression range) => Called(EndsFromEnd, range);
+
+    // The bounds of a range from the end over a source with a count, inside the window folded so far.
+    public static CsStatement Resolved(ChainShape shape, int range, IReadOnlyList<int> earlier) => Cs.Statement(Called(
+        Resolve,
+        Cs.Id(shape.Local(range)),
+        Counted(shape, range, earlier),
+        NodeFactory.Ref(Cs.Id(Lower)),
+        NodeFactory.Ref(Cs.Id(Upper))));
+
     public static IEnumerable<CsStatement> AtThePull(ChainShape shape)
     {
         if (shape.Forms.Where(form => form.Value == RangeForm.Counted).Select(form => (int?)form.Key)
@@ -117,13 +127,7 @@ internal static class RangeBounds
         var earlier = shape.GroupOf(link).Links.Where(other => other < link).ToList();
         var bounds = WindowBounds.Fold(
             shape, earlier, other => Cs.Id(shape.Local(other)), DeadSkip.Length(shape));
-        var resolved = Called(
-            Resolve,
-            Cs.Id(shape.Local(link)),
-            Counted(shape, link, earlier),
-            NodeFactory.Ref(Cs.Id(Lower)),
-            NodeFactory.Ref(Cs.Id(Upper)));
-        return bounds.Append(Cs.Statement(resolved));
+        return bounds.Append(Resolved(shape, link, earlier));
     }
 
     private static CsExpression Counted(ChainShape shape, int range, IReadOnlyList<int> earlier)

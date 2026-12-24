@@ -264,8 +264,12 @@ internal static class TerminalBuilder
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) =>
-        RangeBounds.Choosing(shape, plan => Bounds(plan).Concat(DeadSkip.Choosing(plan, Answer)));
+    private static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Uniform
+        ? StagedRange.Choosing(shape, Planned(shape), Answer)
+        : RangeBounds.Choosing(shape, Planned);
+
+    private static IEnumerable<CsStatement> Planned(ChainShape plan) =>
+        Bounds(plan).Concat(DeadSkip.Choosing(plan, Answer));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {

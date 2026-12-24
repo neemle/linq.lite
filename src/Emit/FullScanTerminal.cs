@@ -8,9 +8,10 @@ namespace LinqLite.Emit;
 // Every element is read; behind the cut the Selects run for the kept element alone.
 internal static class FullScanTerminal
 {
-    private const string Found = "found";
-    private const string Kept = "kept";
+    public const string Found = "found";
+    public const string Kept = "kept";
     private const string Mapped = "mapped";
+    private const string Value = "value";
     private const string Place = "place";
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
@@ -42,7 +43,7 @@ internal static class FullScanTerminal
         }
 
         var after = new List<CsStatement>();
-        var last = Selected(shape, cut..shape.Stages, Kept, after);
+        var last = Selected(shape, cut..shape.Stages, Kept, Value, after);
         after.AddRange(exit.Answer(Cs.Id(last)));
         yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
         foreach (var statement in exit.Missing)
@@ -94,7 +95,7 @@ internal static class FullScanTerminal
     }
 
     // The kept element runs the Selects from its own cut on, one step for each later cut.
-    private static List<CsStatement> Carried(ChainShape shape, IReadOnlyList<int> cuts, TerminalExit exit)
+    public static List<CsStatement> Carried(ChainShape shape, IReadOnlyList<int> cuts, TerminalExit exit)
     {
         var after = new List<CsStatement>();
         var value = Kept + cuts[0];
@@ -103,25 +104,30 @@ internal static class FullScanTerminal
             var (from, cut) = (cuts[next - 1], cuts[next]);
             var moved = Mapped + cut;
             var steps = new List<CsStatement>();
-            var last = Selected(shape, from..cut, value, steps);
+            var last = Selected(shape, from..cut, value, Value, steps);
             steps.Add(Cs.Statement(Cs.Assign(Cs.Id(moved), Cs.Id(last))));
             after.Add(Cs.Local(shape.Element(cut), moved, Cs.Id(Kept + cut)));
             after.Add(Cs.If(Placed(from), Cs.Body([.. steps])));
             value = moved;
         }
 
-        var final = Selected(shape, cuts[^1]..shape.Stages, value, after);
+        var final = Selected(shape, cuts[^1]..shape.Stages, value, Value, after);
         after.AddRange(exit.Answer(Cs.Id(final)));
         return after;
     }
 
-    private static string Selected(ChainShape shape, System.Range stages, string start, List<CsStatement> body)
+    public static string Selected(
+        ChainShape shape,
+        System.Range stages,
+        string start,
+        string stem,
+        List<CsStatement> body)
     {
         var current = start;
         foreach (var stage in Enumerable.Range(0, shape.Stages).Take(stages).Where(shape.IsDelegate))
         {
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
-            current = "value" + stage;
+            current = stem + stage;
             body.Add(Cs.Local(shape.Element(stage + 1), current, call));
         }
 
