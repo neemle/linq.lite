@@ -108,7 +108,16 @@ internal static class SiteBuilder
             .. ForeignList.Link(shape, stage, argument),
             Cs.Return(shared(NodeFactory.NullForgiving(Cs.Id(shape.SourceName(stage))))),
         ]
-        : [Cs.Return(shared(Cs.Id(shape.SourceName(stage))))];
+        : [Cs.Return(shared(Given(shape, stage)))];
+
+    // The stand-down test of a list asks whether the source is null: behind it the compiler takes it as maybe null.
+    private static CsExpression Given(ChainShape shape, int stage)
+    {
+        var source = Cs.Id(shape.SourceName(stage));
+        return stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true }
+            ? NodeFactory.NullForgiving(source)
+            : source;
+    }
 
     private static IEnumerable<CsStatement> Deciding(
         ChainShape shape,
