@@ -34,7 +34,8 @@ internal static class MappedWindow
         var count = Cs.Id(Counted);
         var empty = EmptyArray.Result(shape, shape.TerminalIndex - 1);
         yield return Cs.If(Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Body(Cs.Return(empty)));
-        yield return Cs.Local(Cs.Array(element, 1), shape.Accumulator, NodeFactory.NewArray(element, count));
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, count));
         foreach (var statement in SpanFill.Window(shape, array))
         {
             yield return statement;
