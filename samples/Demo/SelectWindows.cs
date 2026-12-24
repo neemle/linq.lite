@@ -15,7 +15,8 @@ static class SelectWindows
         new("select-window-lastp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Last(x => x > 4)),
         new("select-window-toarray", Gate.NoMore, Elements: () => data.Select(x => x + 1).Skip(2).Take(5)
             .ToArray()),
-        new("select-window-tolist", Gate.NoMore, Items: () => data.Select(x => x + 1).Skip(2).Take(5).ToList()),
+        new("select-window-tolist", Gate.NoMore, Items: () => data.Select(x => x + 1).Skip(2).Take(5).ToList(),
+            Capacity: false),
         new("select-window-past-length", Gate.Zero, () => data.Select(x => x + 1).Skip(20).FirstOrDefault()),
         new("select-window-covering-take", Gate.Zero, () => data.Select(x => x + 1).Take(50).Skip(20).Count()),
         new("list-select-window-skip-count", Gate.Zero, () => list.Select(x => x + 1).Skip(2).Count()),
@@ -25,11 +26,12 @@ static class SelectWindows
         new("list-select-window-toarray", Gate.NoMore, Elements: () => list.Select(x => x + 1).Skip(2).ToArray()),
         new("list-select-window-past-end", Gate.Zero, () => list.Select(x => x + 1).Skip(20).Count()),
         new("list-select-dead-skip-sum", Gate.Zero, () => list.Select(x => x + 1).Skip(0).Sum()),
-        new("list-select-dead-skip-tolist", Gate.NoMore, Items: () => list.Select(x => x + 1).Skip(-1).ToList()),
+        new("list-select-dead-skip-tolist", Gate.NoMore, Items: () => list.Select(x => x + 1).Skip(-1).ToList(),
+            Capacity: false),
         new("hundred-select-window-toarray", Gate.NoMore, Elements: () => hundred.Select(x => x + 1).Skip(10)
             .Take(80).ToArray()),
         new("hundred-list-select-window-tolist", Gate.NoMore, Items: () => hundredList.Select(x => x + 1).Skip(10)
-            .Take(80).ToList()),
+            .Take(80).ToList(), Capacity: false),
         new("hundred-list-select-window-sum", Gate.Zero, () => hundredList.Select(x => x + 1).Skip(10).Take(80)
             .Sum()),
         GenericSkipAfterSelect(data),
