@@ -57,7 +57,8 @@ internal static class SiteBuilder
             var method = StageBuilder.Signature(type, shape, stage, ThinName(name, 0))
                 .Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
                 .Attribute(Inlined());
-            var body = Body(name, shape.StageParameters(stage), [Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))]);
+            CsExpression[] passed = [Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))];
+            var body = Body(name, shape.StageParameters(stage), passed);
             type = method.Body(StandDown.Link(shape, stage), body).End();
         }
 

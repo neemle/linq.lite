@@ -86,7 +86,7 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // Where a generic chain with an item, an operand or an index Select behind a Select fails, or at an earlier refusal.
+    // Where a generic chain with an item, an operand or an index Select behind a Select fails, or before it.
     public static int? OpenLink(RootKind root, IEnumerable<Stage> stages)
     {
         var links = stages.ToList();
