@@ -101,6 +101,11 @@ public sealed class UnitFoldTests
         data.Add(root, [W, S, T, W, W], UnitKind.IEnumerableWhere);
         data.Add(root, [W, T, W, S], UnitKind.IEnumerableWhereSelect);
         data.Add(root, [W, K, W, S, W], UnitKind.IEnumerableWhere);
+        data.Add(root, [S, W, K], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [K, W, K], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [W, T, W, T], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [S, K, W, S, T], UnitKind.IEnumerableSkipTake);
+        data.Add(root, [W, T, W, K, W], UnitKind.IEnumerableWhere);
     }
 
     public static TheoryData<RootKind, int> EverySequence()
@@ -148,6 +153,64 @@ public sealed class UnitFoldTests
             }
         }
     }
+
+    [Theory]
+    [InlineData(RootKind.Array, "WS", "-")]
+    [InlineData(RootKind.Array, "SSK", "-")]
+    [InlineData(RootKind.Array, "WTK", "-")]
+    [InlineData(RootKind.Array, "WKT", "-")]
+    [InlineData(RootKind.List, "SKT", "-")]
+    [InlineData(RootKind.Array, "WK", "1(- -)")]
+    [InlineData(RootKind.Array, "SWK", "2(- -)")]
+    [InlineData(RootKind.Array, "WKK", "1,2(- -)")]
+    [InlineData(RootKind.List, "SKKK", "1,2,3(- -)")]
+    [InlineData(RootKind.List, "SKSK", "1,3(- -)")]
+    [InlineData(RootKind.List, "SKSKSK", "1,3,5(- -)")]
+    [InlineData(RootKind.Array, "SKWK", "3(- -)")]
+    [InlineData(RootKind.List, "SKWK", "1(3(- -) 3(- -))")]
+    [InlineData(RootKind.Array, "WKWK", "1(3(- -) 3(- -))")]
+    [InlineData(RootKind.Array, "WKWT", "1(- -)")]
+    [InlineData(RootKind.List, "SKWT", "1(- -)")]
+    public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
+    {
+        Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))));
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array, "WKWKWK", 5)]
+    [InlineData(RootKind.List, "WKWKWK", 5)]
+    [InlineData(RootKind.List, "SKWKWK", 5)]
+    [InlineData(RootKind.Array, "WKWKWKWK", 5)]
+    [InlineData(RootKind.Array, "WKKWKWK", 6)]
+    public void AChainWithMoreRunTimeVariantsThanTheBoundIsRefusedAtTheSkipThatExceedsIt(
+        RootKind root,
+        string chain,
+        int link)
+    {
+        var folds = Enum.GetValues<TerminalKind>()
+            .Select(terminal => UnitTable.Fold(root, Operators(chain), terminal));
+
+        Assert.All(folds, result => Assert.Equal(
+            (RefusalReason.CodeSize, link), (result.Refusal, result.FailingLink)));
+    }
+
+    [Theory]
+    [InlineData(RootKind.Array, "SKWKWK")]
+    [InlineData(RootKind.Array, "WKWKW")]
+    [InlineData(RootKind.Array, "WKWKWTK")]
+    [InlineData(RootKind.List, "SKKKSKSKSK")]
+    public void TheLongestNeighboursOfTheRefusedChainsAreAccepted(RootKind root, string chain)
+    {
+        Assert.Equal(2, UnitTable.DeadSkipBound);
+        Assert.True(UnitTable.Fold(root, Operators(chain), TerminalKind.Count).Accepted);
+    }
+
+    private static OperatorKind[] Operators(string chain) =>
+        [.. chain.Select(letter => letter switch { 'W' => W, 'S' => S, 'K' => K, _ => T })];
+
+    private static string Written(SkipTree tree) => tree.Splits
+        ? string.Join(",", tree.Run) + "(" + Written(tree.Dead!) + " " + Written(tree.Live!) + ")"
+        : "-";
 
     [Theory]
     [InlineData(RootKind.Array, TerminalKind.Count)]

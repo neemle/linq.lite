@@ -67,7 +67,7 @@ public sealed class UnitTableLookupTests
 
     [Theory]
     [MemberData(nameof(Roots))]
-    public void WhereAfterAWindowNestsAsTheReferenceNestsAndTakesNoCount(RootKind root)
+    public void WhereAfterAWindowNestsAsTheReferenceNestsAndACountStandsOverEachState(RootKind root)
     {
         var start = UnitTable.Start(root);
         var windows = new[]
@@ -88,10 +88,22 @@ public sealed class UnitTableLookupTests
             Assert.Equal((UnitKind.IEnumerableWhere, selected), (again.Kind, again.Source));
             Assert.All([where, selected, again], state =>
             {
-                Assert.All(Counting, op => Assert.Null(state.Next(op)));
+                AssertASkipTakeStandsOver(state);
                 Assert.All(Held, op => Assert.False(state.MayCollapse(op)));
             });
         }
+    }
+
+    private static void AssertASkipTakeStandsOver(UnitState source)
+    {
+        var skip = source.Edge(OperatorKind.Skip)!.Value;
+        var take = source.Edge(OperatorKind.Take)!.Value;
+
+        Assert.Equal((UnitKind.IEnumerableSkipTake, source), (skip.Next.Kind, skip.Next.Source));
+        Assert.Equal((UnitKind.IEnumerableSkipTake, source), (take.Next.Kind, take.Next.Source));
+        Assert.NotSame(skip.Next, take.Next);
+        Assert.Equal((false, true, true), (skip.MayCollapse, skip.MayKeepSource, skip.SplitsAnswers));
+        Assert.Equal((true, false, false), (take.MayCollapse, take.MayKeepSource, take.SplitsAnswers));
     }
 
     [Theory]
@@ -110,20 +122,6 @@ public sealed class UnitTableLookupTests
         }
     }
 
-    [Theory]
-    [MemberData(nameof(Roots))]
-    public void ACountAfterAWhereOverAWindowIsRefusedAtThatLink(RootKind root)
-    {
-        OperatorKind[] held = [OperatorKind.Skip, OperatorKind.Where, OperatorKind.Select];
-
-        foreach (var op in Counting)
-        {
-            var result = UnitTable.Fold(root, [.. held, op], TerminalKind.Count);
-
-            Assert.Equal((RefusalReason.LinkOutsideUnitTable, held.Length), (result.Refusal, result.FailingLink));
-        }
-    }
-
     [Fact]
     public void NoFlatStateButABareRootASelectOrAWhereTakesSkipOrTake()
     {
@@ -138,7 +136,11 @@ public sealed class UnitTableLookupTests
     }
 
     private static UnitState[] FilteredStates() =>
-        [UnitTable.ArrayWhere, UnitTable.ListWhere, UnitTable.ArrayWhereSelect, UnitTable.ListWhereSelect];
+    [
+        UnitTable.ArrayWhere, UnitTable.ListWhere, UnitTable.ArrayWhereSelect, UnitTable.ListWhereSelect,
+        UnitTable.ArrayIEnumerableWhere, UnitTable.ListIEnumerableWhere, UnitTable.ArrayIEnumerableWhereSelect,
+        UnitTable.ListIEnumerableWhereSelect,
+    ];
 
     [Fact]
     public void SkipLeadsFromAWhereStateToTheUnboundedSkipTakeAndTakeToTheBoundedOne()
@@ -182,7 +184,7 @@ public sealed class UnitTableLookupTests
 
     [Theory]
     [MemberData(nameof(Roots))]
-    public void AWhereAfterASkipTakeEnumeratesItAndTakesNoCount(RootKind root)
+    public void AWhereAfterASkipTakeEnumeratesItAndACountStandsOverEachState(RootKind root)
     {
         var source = UnitTable.Start(root).Next(OperatorKind.Where)!;
         var walk = root == RootKind.Array ? WalkForm.Array : WalkForm.Enumerator;
@@ -194,7 +196,7 @@ public sealed class UnitTableLookupTests
 
             Assert.Equal((UnitKind.IEnumerableWhere, part), (where.Kind, where.Source));
             Assert.Equal((UnitKind.IEnumerableWhereSelect, part), (selected.Kind, selected.Source));
-            Assert.All([where, selected], state => Assert.All(Counting, op => Assert.Null(state.Next(op))));
+            Assert.All([where, selected], AssertASkipTakeStandsOver);
             foreach (var terminal in Enum.GetValues<TerminalKind>())
             {
                 Assert.All([where, selected], state => Assert.Equal(

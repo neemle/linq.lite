@@ -6,6 +6,9 @@ namespace LinqLite.Integration.Tests;
 internal static class TableStates
 {
     public static IReadOnlyList<UnitState> All { get; } =
+        [.. Written().DistinctBy(state => (Root(state), state.Row))];
+
+    private static IEnumerable<UnitState> Written() =>
     [
         .. UnitTable.States,
         UnitTable.ArrayRoot.Next(OperatorKind.Skip)!,
@@ -24,6 +27,16 @@ internal static class TableStates
         .. SkipTakes(UnitTable.ListWhereSelect),
         .. Filtered(UnitTable.ArrayWhere.Next(OperatorKind.Skip)!),
         .. Filtered(UnitTable.ListWhere.Next(OperatorKind.Skip)!),
+        .. SkipTakes(UnitTable.ArrayIEnumerableWhere),
+        .. SkipTakes(UnitTable.ListIEnumerableWhere),
+        .. SkipTakes(UnitTable.ArrayIEnumerableWhereSelect),
+        .. SkipTakes(UnitTable.ListIEnumerableWhereSelect),
+        .. Taken(UnitTable.ArrayRoot.Next(OperatorKind.Skip)!),
+        .. Taken(UnitTable.ListRoot.Next(OperatorKind.Skip)!),
+        .. Taken(UnitTable.ArraySelect.Next(OperatorKind.Skip)!),
+        .. Taken(UnitTable.ListSelect.Next(OperatorKind.Skip)!),
+        .. Taken(UnitTable.ArrayWhere.Next(OperatorKind.Skip)!),
+        .. Taken(UnitTable.ListWhere.Next(OperatorKind.Skip)!),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
     ];
@@ -32,11 +45,21 @@ internal static class TableStates
         Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
         + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
+    private static RootKind Root(UnitState state) => state.Source is { } source ? Root(source)
+        : state.Name.StartsWith("Array", StringComparison.Ordinal) ? RootKind.Array
+        : RootKind.List;
+
     private static UnitState[] Wrappers(UnitState root) =>
         [root.Next(OperatorKind.Append)!, root.Next(OperatorKind.Prepend)!];
 
     private static UnitState[] SkipTakes(UnitState source) =>
         [source.Next(OperatorKind.Skip)!, source.Next(OperatorKind.Take)!];
+
+    private static IEnumerable<UnitState> Taken(UnitState source) =>
+        from opened in Filtered(source)
+        from part in SkipTakes(opened)
+        from state in Filtered(part).Prepend(part)
+        select state;
 
     private static UnitState[] Filtered(UnitState window)
     {
