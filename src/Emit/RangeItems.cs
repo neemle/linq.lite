@@ -8,13 +8,15 @@ namespace LinqLite.Emit;
 internal static class RangeItems
 {
     public const string Name = "RangeItems";
+    public const string Contains = "Contains";
 
     private const string Start = "_start";
     private const string End = "_end";
     private const string Next = "_next";
     private const string Current = "_current";
+    private const string Value = "value";
 
-    public static CsTypeDeclaration Declaration()
+    public static CsTypeDeclaration Declaration(TerminalEmission? emission)
     {
         var start = Cs.Id(Start);
         var length = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Cs.Id(End), start));
@@ -24,7 +26,20 @@ internal static class RangeItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, length))
             .Add(RootItems.Indexer(Cs.Int, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), start, Cs.Id(End)));
+        type = emission == TerminalEmission.RangeContains ? type.Add(Searched()) : type;
         return Walk(type).End().Build().Types[0];
+    }
+
+    private static CsMethod Searched()
+    {
+        var start = Cs.Id(Start);
+        var past = NodeFactory.Unsigned(Cs.Binary(CsOperator.Subtract, Cs.Id(Value), start));
+        var length = NodeFactory.Unsigned(Cs.Binary(CsOperator.Subtract, Cs.Id(End), start));
+        return RootItems.Method(
+            Cs.Bool,
+            Contains,
+            [new CsParameter(Cs.Int, Value)],
+            Cs.Return(Cs.Binary(CsOperator.LessThan, past, length)));
     }
 
     private static TypeBuilder<FileBuilder> Walk(TypeBuilder<FileBuilder> type)

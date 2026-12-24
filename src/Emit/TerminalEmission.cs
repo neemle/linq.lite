@@ -71,4 +71,10 @@ public enum TerminalEmission
     RootCount,
     MappedCount,
     RepeatToList,
+    RootSingle,
+    RootSingleOrDefault,
+    RootLastMatch,
+    RootLastOrDefaultMatch,
+    RangeContains,
+    RepeatContains,
 }

@@ -16,7 +16,7 @@ internal static class RootItems
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
         shape.Plan.Root switch
         {
-            RootKind.Range => [RangeItems.Declaration()],
+            RootKind.Range => [RangeItems.Declaration(shape.Emission)],
             RootKind.Repeat => [RepeatItems.Declaration()],
             _ => [],
         };

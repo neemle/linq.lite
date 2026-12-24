@@ -10,6 +10,9 @@ internal static class RootAllocationPrograms
         "Enumerable.Range(3, 6)", "Enumerable.Range(3, 0)", "Enumerable.Repeat(5, 6)", "Enumerable.Repeat(5, 0)",
     ];
 
+    // The states the root call and one link make: they take every terminal, the longer chains the first three.
+    private static readonly string[] Near = ["bare", "select", "where"];
+
     public static readonly (string Name, string[] Links)[] Chains =
     [
         ("bare", []),
@@ -25,13 +28,20 @@ internal static class RootAllocationPrograms
     ];
 
     public static readonly (string Method, string Arguments, bool Collects)[] Terminals =
-        [("Count", "", false), ("Sum", "", false), ("ToList", "", true)];
+    [
+        ("Count", "", false), ("Sum", "", false), ("ToList", "", true), ("Any", "", false), ("First", "", false),
+        ("FirstOrDefault", "", false), ("Last", "", false), ("Single", "", false), ("ElementAt", "1", false),
+        ("ElementAt", "90", false), ("ElementAtOrDefault", "90", false), ("Contains", "4", false),
+        ("Count", "x => x > 4", false), ("Any", "x => x > 4", false), ("All", "x => x > 0", false),
+        ("First", "x => x > 4", false), ("Last", "x => x > 4", false), ("Single", "x => x == 4", false),
+    ];
 
     public static readonly (string Row, string Root, string[] Links, string Method, string Arguments)[] Rows =
     [
         .. from root in Roots
            from chain in Chains
            from terminal in Terminals
+           where Array.IndexOf(Terminals, terminal) < 3 || Near.Contains(chain.Name)
            where chain.Links.Length > 0 || !terminal.Collects || !root.Contains("Range")
            select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
     ];
@@ -51,6 +61,6 @@ internal static class RootAllocationPrograms
     }
 
     private static string Named(string root, string chain, (string Method, string Arguments, bool Collects) terminal) =>
-        root + " " + chain + " " + terminal.Method + (terminal.Arguments.Contains("=>") ? "-lambda" : "")
+        root + " " + chain + " " + terminal.Method + "(" + terminal.Arguments + ")"
         + (terminal.Collects ? " collects" : " answers");
 }

@@ -14,6 +14,7 @@ internal sealed class RepeatRule : IUnitRule
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => terminal switch
     {
+        TerminalKind.Contains => RootAnswers.Cell(TerminalEmission.RepeatContains, WalkForm.Index),
         TerminalKind.ToList => RootAnswers.Cell(TerminalEmission.RepeatToList, WalkForm.Index),
         _ => RootAnswers.Bare(terminal),
     };

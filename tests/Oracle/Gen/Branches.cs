@@ -79,6 +79,12 @@ internal static class Branches
         { TerminalEmission.RootCount, _ => "count of the root call" },
         { TerminalEmission.MappedCount, _ => "selectors over the root call" },
         { TerminalEmission.RepeatToList, _ => "filled with the element" },
+        { TerminalEmission.RootSingle, _ => "single of the root call" },
+        { TerminalEmission.RootSingleOrDefault, _ => "single of the root call or default" },
+        { TerminalEmission.RootLastMatch, _ => "from the end of the root call" },
+        { TerminalEmission.RootLastOrDefaultMatch, _ => "from the end of the root call or default" },
+        { TerminalEmission.RangeContains, _ => "value inside the bounds" },
+        { TerminalEmission.RepeatContains, _ => "value equal to the element" },
     };
 
     public static string Terminal(

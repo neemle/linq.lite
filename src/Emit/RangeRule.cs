@@ -13,7 +13,10 @@ internal sealed class RangeRule : IUnitRule
         _ => null,
     };
 
-    public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => state.Kind == UnitKind.RangeRoot
-        ? RootAnswers.Bare(terminal)
-        : RootAnswers.Mapped(terminal);
+    public UnitAnswer? Answer(UnitState state, TerminalKind terminal) => (state.Kind, terminal) switch
+    {
+        (UnitKind.RangeSelect, _) => RootAnswers.Mapped(terminal),
+        (_, TerminalKind.Contains) => RootAnswers.Cell(TerminalEmission.RangeContains, WalkForm.CountOnly),
+        _ => RootAnswers.Bare(terminal),
+    };
 }

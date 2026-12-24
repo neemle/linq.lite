@@ -7,6 +7,8 @@ namespace LinqLite.Emit;
 // The answers a generated root gives from its bounds, without a loop that counts.
 internal static class RootTerminal
 {
+    private const string Index = "index";
+
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) => exit.Answer(Length(shape));
 
     public static IEnumerable<CsStatement> MappedCount(ChainShape shape, TerminalExit exit)
@@ -28,6 +30,37 @@ internal static class RootTerminal
             Cs.Statement(filled),
             .. exit.Answer(list),
         ];
+    }
+
+    public static IEnumerable<CsStatement> Single(ChainShape shape, TerminalExit exit) =>
+    [
+        Cs.If(
+            Cs.Binary(CsOperator.Equal, Length(shape), Cs.Literal(1)),
+            Cs.Body([.. exit.Answer(Element(Cs.Literal(0)))])),
+        .. exit.Second,
+    ];
+
+    public static IEnumerable<CsStatement> LastMatch(ChainShape shape, TerminalExit exit)
+    {
+        var index = Cs.Id(Index);
+        var item = Cs.Id(FusedLoop.Item);
+        var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
+        var start = Cs.Binary(CsOperator.Subtract, Length(shape), Cs.Literal(1));
+        var more = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
+        var step = new Values<CsExpression>([Cs.PostDecrement(index)]);
+        var body = Cs.Body(
+            Cs.Var(FusedLoop.Item, Element(index)),
+            Cs.If(accepted, Cs.Body([.. exit.Answer(item)])));
+        return [Cs.For(Cs.ForVar(Index, start), more, step, body), .. exit.Missing];
+    }
+
+    public static IEnumerable<CsStatement> RangeContains(ChainShape shape, TerminalExit exit) => exit.Answer(
+        Cs.Id(ChainShape.ItemsName).Member(RangeItems.Contains).Call(Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));
+
+    public static IEnumerable<CsStatement> RepeatContains(ChainShape shape, TerminalExit exit)
+    {
+        var argument = shape.Plan.Terminal.Arguments[0];
+        return exit.Answer(TerminalTest.Comparison(argument, Element(Cs.Literal(0)), Cs.Id(argument.Name)));
     }
 
     private static CsExpression Element(CsExpression index) =>

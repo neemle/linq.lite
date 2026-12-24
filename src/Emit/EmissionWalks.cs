@@ -92,6 +92,12 @@ internal static class EmissionWalks
         { TerminalEmission.RootCount, Held },
         { TerminalEmission.MappedCount, Passed },
         { TerminalEmission.RepeatToList, Indexed },
+        { TerminalEmission.RootSingle, Indexed },
+        { TerminalEmission.RootSingleOrDefault, Indexed },
+        { TerminalEmission.RootLastMatch, Indexed },
+        { TerminalEmission.RootLastOrDefaultMatch, Indexed },
+        { TerminalEmission.RangeContains, Held },
+        { TerminalEmission.RepeatContains, Indexed },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>
