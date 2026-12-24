@@ -45,7 +45,11 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
-        yield return Builder(container, (behind ? WithRoom : Finishes)[kind]).End().Build().Types[0];
+        // A second body buffers the whole result, so it asks without room where the first one asks with it.
+        Func<Members, CsType, Members>[] finishes = !behind ? [Finishes[kind]]
+            : UsedCompact(shape) || !shape.Uniform ? [Finishes[kind], WithRoom[kind]]
+            : [WithRoom[kind]];
+        yield return Builder(container, finishes).End().Build().Types[0];
     }
 
     private static TypeBuilder<FileBuilder> InlineStruct(
@@ -60,7 +64,7 @@ internal static class ListBuilderType
 
     private static TypeBuilder<FileBuilder> Builder(
         TypeBuilder<FileBuilder> container,
-        Func<Members, CsType, Members> finish)
+        Func<Members, CsType, Members>[] finishes)
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
@@ -75,7 +79,7 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Constructor(type, span);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
-        type = finish(type, item);
+        type = finishes.Aggregate(type, (members, finish) => finish(members, item));
         type = ListBuilderMembers.CopyTo(type, item);
         return ListBuilderMembers.Dispose(type).End();
     }

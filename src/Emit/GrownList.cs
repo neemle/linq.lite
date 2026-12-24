@@ -21,14 +21,11 @@ internal static class GrownList
         var links = Enumerable.Range(part.Start, part.End - part.Start).ToList();
         var source = Segment.Of(shape.Plan, part.Start)
             .SelectMany(segment => WrappedToList.Walked(shape, segment, list));
-        var filled = !part.HoldsItems ? source.Concat(links.Select(link => Ranged(shape, link, list)))
+        var filled = !part.HoldsItems ? source.Concat(links.Select(link => OperandBuilder.Appended(shape, link, list)))
             : links.Count == 1 ? One(shape, links[0], list, source)
             : Several(shape, links, list, source);
         return filled.Prepend(Cs.Local(type, shape.Accumulator, NodeFactory.New(type))).Concat(exit.Answer(list));
     }
-
-    private static CsStatement Ranged(ChainShape shape, int link, CsExpression list) =>
-        Cs.Statement(list.Member("AddRange").Call(Cs.Id(shape.Local(link))));
 
     private static IEnumerable<CsStatement> One(
         ChainShape shape,
