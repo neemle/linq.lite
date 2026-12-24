@@ -39,18 +39,40 @@ internal static class RootNarrowing
         var emptied = Cs.Body(
             [.. CarrierRelease.Statements(owner, chain), Cs.Return(EmptyArray.Result(shape, stage))]);
         var moved = Cs.Statement(Cs.Assign(source, source.Member(op.ToString()).Call(count)));
+        var positive = Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0));
+        var inside = Cs.Binary(CsOperator.LessThan, count, length);
+        // A kept count moves no bound under the switch: the size-optimised body reads it.
+        CsExpression? off = shape.Keeps(stage) ? Cs.Unary(CsOperator.Not, StandDown.On) : null;
+        CsExpression While(CsExpression test) => off is null ? test : Cs.Binary(CsOperator.AndAlso, off, test);
         CsStatement[] narrowed = op == OperatorKind.Skip
             ?
             [
                 Cs.If(
-                    Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0)),
+                    While(positive),
                     Cs.Body(Cs.If(Cs.Binary(CsOperator.GreaterThanOrEqual, count, length), emptied), moved)),
             ]
             :
             [
                 Cs.If(Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(0)), emptied),
-                Cs.If(Cs.Binary(CsOperator.LessThan, count, length), Cs.Body(moved)),
+                Cs.If(While(inside), Cs.Body(moved)),
             ];
         return CarrierRelease.Walk(owner, chain, Level).Concat(narrowed);
+    }
+
+    // The counts a form of the size-optimised body takes from the bounds: the same narrowing, on its own copy.
+    public static IEnumerable<CsStatement> Applied(ChainShape shape)
+    {
+        var items = DeadSkip.Held(shape);
+        var length = items.Member(RootItems.Length);
+        foreach (var stage in Enumerable.Range(0, shape.Plan.Stages.Length).Where(shape.Moves))
+        {
+            var count = Cs.Id(shape.Local(stage));
+            var op = shape.Plan.Stages[stage].Operator;
+            var inside = Cs.Binary(CsOperator.LessThan, count, length);
+            var bounded = op == OperatorKind.Skip ? NodeFactory.Conditional(inside, count, length) : count;
+            var test = op == OperatorKind.Skip ? Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0)) : inside;
+            var narrowed = items.Member(op.ToString()).Call(bounded);
+            yield return Cs.If(test, Cs.Body(Cs.Statement(Cs.Assign(items, narrowed))));
+        }
     }
 }

@@ -209,7 +209,6 @@ public sealed class SizeOptFormTests
     [Theory]
     [InlineData("A", RootKind.Array, TerminalKind.Sum)]
     [InlineData("P", RootKind.List, TerminalKind.Count)]
-    [InlineData("A", RootKind.List, TerminalKind.ToList)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
@@ -242,6 +241,22 @@ public sealed class SizeOptFormTests
         Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
         Assert.Contains(
             "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+    }
+
+    // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
+    [Theory]
+    [InlineData("A", RootKind.Array, TerminalKind.First)]
+    [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    [InlineData("P", RootKind.Range, TerminalKind.ToArray)]
+    [InlineData("A", RootKind.Repeat, TerminalKind.Any)]
+    public void AWrapperThatTheCompactLibraryEnumeratesHasASecondBodyAndNeverCallsSystemLinqUnderTheSwitch(
+        string chain,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+
+        Assert.Single(Named(text, terminal + "1Compact"));
     }
 
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>

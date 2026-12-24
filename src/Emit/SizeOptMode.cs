@@ -20,6 +20,9 @@ internal sealed class SizeOptMode
         Open = open;
     }
 
+    // The counts over a generated root the second body reads: while the switch is on the call moves no bound for them.
+    public IReadOnlyCollection<int> Kept { get; private init; } = [];
+
     // False: every intercepted call is System.Linq's own call.
     public bool Mirrored { get; }
 
@@ -41,8 +44,21 @@ internal sealed class SizeOptMode
     // The mode a chain has without a walk of the compact classes; null where the walk decides it.
     private static SizeOptMode? Decided(ChainShape shape)
     {
+        if (shape.Wraps && !Foreign(shape.Plan) && OneClass(shape) && !GrowsOverAHandedArray(shape))
+        {
+            if (Enumerated(shape))
+            {
+                return shape.NamesItsCarrier || shape.Stepped ? Left : null;
+            }
+
+            if (shape.Plan.Terminal.Kind != TerminalKind.ToList)
+            {
+                return Wrapped;
+            }
+        }
+
         // The call of a generated operand leaves for System.Linq, so the chain has no items to work on.
-        if (shape.HasGeneratedOperands || (shape.OverGenerated && !Compacted(shape)))
+        if (shape.HasGeneratedOperands || (shape.OverGenerated && shape.Wraps))
         {
             return Left;
         }
@@ -61,9 +77,16 @@ internal sealed class SizeOptMode
         return shape.NamesItsCarrier || Unread(shape.Plan) ? Left : null;
     }
 
-    private static SizeOptMode Walked(ChainShape shape) =>
-        new SizeOptGrowth(shape.Plan).Grown() is { } tree ? Read(shape, tree) : Left;
+    private static SizeOptMode Walked(ChainShape shape)
+    {
+        if (shape.Wraps)
+        {
+            var parts = new SizeOptTree(SizeOptForm.Enumerated(shape.Plan));
+            return new SizeOptMode(true, false, shape.Under(parts, [], []), []);
+        }
 
+        return new SizeOptGrowth(shape.Plan).Grown() is { } tree ? Read(shape, tree) : Left;
+    }
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
     {
@@ -79,28 +102,72 @@ internal sealed class SizeOptMode
         }
 
         int[] open = [.. Enumerable.Range(0, shape.Plan.Stages.Length).Where(stage => Opens(shape, tree, stage))];
-        return new SizeOptMode(true, guarded, shape.Under(tree, open), open);
+        int[] kept = KeptOf(shape, tree);
+        return new SizeOptMode(true, guarded, shape.Under(tree, open, kept), open) { Kept = kept };
     }
+
+    // Every count from the first one a form reads: a later one moved at the call would be applied before it.
+    private static int[] KeptOf(ChainShape shape, SizeOptTree tree)
+    {
+        var count = shape.Plan.Stages.Length;
+        var first = Enumerable.Range(0, count).Where(stage => Reads(shape, tree, stage)).DefaultIfEmpty(count).First();
+        return [.. Enumerable.Range(first, count - first).Where(shape.Narrows)];
+    }
+
+    private static bool Reads(ChainShape shape, SizeOptTree tree, int stage) => shape.Narrows(stage)
+        && (tree.Tested.Contains(stage)
+            || tree.Forms.Any(form => form.Groups.Any(group => group.Links.Contains(stage))));
+
+    // Every link of this wrapped chain builds the same class in both libraries, so only a terminal can tell them apart.
+    private static bool OneClass(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
+        .All(stage => shape.Plan.Stages[stage].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
+            || (shape.OverGenerated && Unchanged(shape, stage)));
+
+    private static bool Unchanged(ChainShape shape, int stage)
+    {
+        var link = shape.Plan.Stages[stage];
+        return shape.Narrows(stage) || link.Operator == OperatorKind.Where
+            || (link.Operator == OperatorKind.Select && shape.Plan.Root == RootKind.Range
+                && stage < shape.FirstWrapper && ValueTypes.Known(link.ResultElementType) == false);
+    }
+
+    // Over a root of count 0 a Where or a Select of the chain hands on its empty array, where the library has made an
+    // iterator: Concat would then be the operand itself, and ToList would not grow.
+    private static bool GrowsOverAHandedArray(ChainShape shape) => shape.OverGenerated
+        && shape.Plan.Terminal.Kind == TerminalKind.ToList
+        && Enumerable.Range(0, shape.Plan.Stages.Length).SkipWhile(stage => !shape.IsDelegate(stage))
+            .Any(shape.IsSequence);
+
+    // Under the switch these terminals enumerate a wrapper. A Concat of an empty array may hand on an ICollection,
+    // whose ToList has its exact Capacity; the call goes back for that array where the chain has a lambda.
+    private static bool Enumerated(ChainShape shape) => shape.Plan.Terminal.Kind switch
+    {
+        TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault or TerminalKind.Contains
+            or TerminalKind.ToArray => true,
+        TerminalKind.ToList => shape.RunsLambdas || shape.Plan.Stages.All(stage =>
+            stage.ArgumentKind != ArgumentKind.Sequence || stage.OperandRoot == RootKind.List),
+        _ => false,
+    };
 
     // What stands behind the Skips and Takes that move the bounds of a generated root.
     private static List<int> Behind(ChainShape shape) =>
         [.. Enumerable.Range(0, shape.Plan.Stages.Length).SkipWhile(shape.Narrows)];
 
-    // Where and Select over a closed generated root; every other chain over one is System.Linq's own call.
-    private static bool Compacted(ChainShape shape) => !shape.Wraps && shape.Plan.TypeParameters.Length == 0
-        && Behind(shape).All(stage => shape.Plan.Stages[stage].Operator is OperatorKind.Where or OperatorKind.Select);
-
     // One item or operand on the root, answered without a test of the source's class.
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
         && plan.Stages[0].OperandRoot != RootKind.Collection
-        && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
+        && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum;
 
-    // Another collection, a Take(Range), a wider read, a count behind an index link: SizeOptObject has no such class.
+    // Another collection, as the root or as an operand, or a wider read.
+    private static bool Foreign(ChainPlan plan) => plan.Views
+        || plan.Root is RootKind.Collection or RootKind.Listed
+        || plan.Stages.Any(stage => stage.OperandRoot == RootKind.Collection);
+
+    // A foreign source, a Take(Range), a count behind an index link: SizeOptObject has no such class.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
-        return plan.Views
-            || plan.Root is RootKind.Collection or RootKind.Listed
+        return Foreign(plan)
             || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));
     }
