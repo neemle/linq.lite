@@ -4,13 +4,15 @@
   </PropertyGroup>
 
   <!-- A query is taken only where the step after the compiler can do its work: a portable PDB to find the clause
-       lambdas, no strong-name signature the change would break, and a real build. -->
+       lambdas, a key file to sign a fully strong-named assembly again, and a real build. -->
   <PropertyGroup Condition="'$(LinqLiteQueryRewrite)' == ''">
     <LinqLiteQueryRewrite>false</LinqLiteQueryRewrite>
     <LinqLiteQueryRewrite
         Condition="'$(LinqLiteEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(DebugSymbols)' != 'false'
                    And ('$(DebugType)' == 'portable' Or '$(DebugType)' == 'embedded')
-                   And ('$(SignAssembly)' != 'true' Or '$(PublicSign)' == 'true' Or '$(DelaySign)' == 'true')">true</LinqLiteQueryRewrite>
+                   And ('$(SignAssembly)' != 'true' Or '$(PublicSign)' == 'true' Or '$(DelaySign)' == 'true'
+                        Or ('$(KeyContainerName)' == '' And '$(AssemblyOriginatorKeyFile)' != ''
+                            And Exists('$(AssemblyOriginatorKeyFile)')))">true</LinqLiteQueryRewrite>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -24,9 +26,14 @@
   <Target Name="LinqLiteRewriteQueries" AfterTargets="CoreCompile"
           Condition="'$(LinqLiteEnabled)' == 'true' And '$(LinqLiteQueryRewrite)' == 'true' And '$(DesignTimeBuild)' != 'true'"
           Inputs="@(IntermediateAssembly)" Outputs="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp">
+    <PropertyGroup>
+      <LinqLiteKeyFile Condition="'$(SignAssembly)' == 'true' And '$(PublicSign)' != 'true' And '$(DelaySign)' != 'true'
+                                  And '$(AssemblyOriginatorKeyFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AssemblyOriginatorKeyFile)'))</LinqLiteKeyFile>
+    </PropertyGroup>
     <LinqLite.Build.QueryRewriteTask Condition="Exists('%(IntermediateAssembly.FullPath)')"
         Assembly="@(IntermediateAssembly->'%(FullPath)')"
         Symbols="@(_DebugSymbolsIntermediatePath->'%(FullPath)')"
+        KeyFile="$(LinqLiteKeyFile)"
         Strict="$(LinqLiteQueryRewriteStrict)" />
     <Touch Files="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp" AlwaysCreate="true" />
     <ItemGroup>

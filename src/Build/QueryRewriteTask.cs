@@ -22,6 +22,9 @@ public sealed class QueryRewriteTask : ITask
 
     public string Symbols { get; set; } = string.Empty;
 
+    // The key of a fully signed assembly; empty when the compiler wrote no signature a change would break.
+    public string KeyFile { get; set; } = string.Empty;
+
     public bool Strict { get; set; }
 
     public bool Execute()
@@ -30,7 +33,8 @@ public sealed class QueryRewriteTask : ITask
         {
             return Rewritten();
         }
-        catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException
+            or System.Security.Cryptography.CryptographicException)
         {
             Report("The queries of " + Assembly + " stay on System.Linq: " + e.Message);
             return !Strict;
@@ -40,7 +44,8 @@ public sealed class QueryRewriteTask : ITask
     private bool Rewritten()
     {
         var symbols = Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null;
-        var result = CallPatcher.Patch(File.ReadAllBytes(Assembly), symbols);
+        var image = File.ReadAllBytes(Assembly);
+        var result = CallPatcher.Patch(image, symbols);
         var left = false;
         foreach (var chain in result.Chains)
         {
@@ -51,13 +56,32 @@ public sealed class QueryRewriteTask : ITask
             }
         }
 
-        if (result.Changed)
+        if (result.Changed && !Written(image, result.Image))
         {
-            File.WriteAllBytes(Assembly + Suffix, result.Image);
-            File.Replace(Assembly + Suffix, Assembly, null);
+            left = true;
+            Report("The queries of " + Assembly + " stay on System.Linq: it is signed and no private key can be read");
         }
 
         return !(Strict && left);
+    }
+
+    // A signature is computed again over the patched image; without the key the signed image stays as it was.
+    private bool Written(byte[] image, byte[] patched)
+    {
+        if (StrongName.IsSigned(image))
+        {
+            var key = KeyFile.Length > 0 && File.Exists(KeyFile) ? SnkKey.Read(File.ReadAllBytes(KeyFile)) : null;
+            if (key is not { } found)
+            {
+                return false;
+            }
+
+            StrongName.Sign(patched, found);
+        }
+
+        File.WriteAllBytes(Assembly + Suffix, patched);
+        File.Replace(Assembly + Suffix, Assembly, null);
+        return true;
     }
 
     private void Report(string message)
