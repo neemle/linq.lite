@@ -550,6 +550,7 @@ Scenario[] scenarios =
     .. IndexChains.All(data, list, hundred, hundredList, noneList),
     .. Concats.All(data, list, hundred, hundredList, words),
     .. Mixes.All(data, list, [8, 9], [8, 9]),
+    .. WrappedIterators.All(data, list, big, twice),
     .. GenericIndexChains.All(data, list, words),
 ];
 

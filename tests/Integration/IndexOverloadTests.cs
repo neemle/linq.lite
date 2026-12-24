@@ -136,7 +136,7 @@ public sealed class IndexOverloadTests
     [InlineData("a.Select(x => x).Take(1).Select((x, i) => x).Sum()", "Select")]
     [InlineData("a.Append(1).Select((x, i) => x).Sum()", "Select")]
     [InlineData("a.Where((x, i) => i > 0).Take(1).Count()", "Take")]
-    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Sum()", "Prepend")]
+    [InlineData("a.Where((x, i) => i > 0).Prepend(1).Skip(1).Sum()", "Skip")]
     [InlineData("a.Where((x, i) => i > 0).Concat(a).Count()", "Concat")]
     public void ALinkTheTableDoesNotHoldBesideAnIndexFormRefusesTheChain(string chain, string link)
     {
@@ -161,13 +161,11 @@ public sealed class IndexOverloadTests
         Assert.Same(selected, selected.Next(OperatorKind.Select));
         Assert.Same(opaque, selected.Next(OperatorKind.WhereIndexed));
         Assert.Same(opaque, selected.Next(OperatorKind.SelectIndexed));
-        OperatorKind[] refused =
-        [
-            OperatorKind.Skip, OperatorKind.Take, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat,
-        ];
+        OperatorKind[] refused = [OperatorKind.Skip, OperatorKind.Take, OperatorKind.Concat];
         Assert.All(refused, op => Assert.Null(opaque.Next(op)));
         Assert.All(refused, op => Assert.Null(selected.Next(op)));
         var emissions = StatePaths.From(opaque).Keys
+            .Where(state => !state.IsWrapper)
             .SelectMany(state => Enum.GetValues<TerminalKind>().Select(terminal => state.Answer(terminal)))
             .Select(emission => emission!.Value.ToString())
             .Distinct()

@@ -808,6 +808,24 @@ list-mix-tolist: [7,3,1,4,1,5,9,2,6,5,3,5,8,9,1,8,9] count 17
 list-deep-mix-count: 19
 list-deep-mix-sum: 94
 list-deep-mix-tolist: [7,6,3,1,4,1,5,9,2,6,5,3,5,1,8,9,8,9,2] count 19
+where-append-count: 9
+where-append-sum: 48
+where-append-tolist: [3,4,5,9,6,5,3,5,8] count 9
+select-prepend-count: 12
+select-prepend-sum: 96
+select-prepend-tolist: [8,6,2,8,2,10,18,4,12,10,6,10] count 12
+where-select-append-prepend-count: 10
+where-select-append-prepend-sum: 95
+where-select-append-prepend-tolist: [7,6,8,10,18,12,10,6,10,8] count 10
+list-where-append-count: 9
+list-where-append-sum: 48
+list-where-append-tolist: [3,4,5,9,6,5,3,5,8] count 9
+list-select-prepend-count: 12
+list-select-prepend-sum: 96
+list-select-prepend-tolist: [8,6,2,8,2,10,18,4,12,10,6,10] count 12
+list-where-select-append-prepend-count: 10
+list-where-select-append-prepend-sum: 95
+list-where-select-append-prepend-tolist: [7,6,8,10,18,12,10,6,10,8] count 10
 generic-select-indexed-where-count: 7
 generic-string-select-indexed-where-count: 3
 generic-indexed-select-where-sum: 84

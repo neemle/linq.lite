@@ -100,7 +100,7 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink
+        Func<CsExpression, CsExpression> shared) => shape.LeavesAtTheLink && shape.FirstWrapper == 0
         ?
         [
             .. ForeignList.Link(shape, stage, argument),
@@ -131,7 +131,8 @@ internal static class SiteBuilder
     // System.Linq returned for a List<T> subclass, so System.Linq answers both.
     private static IEnumerable<CsStatement> Uncarried(ChainShape shape, int stage, string argument) =>
         shape.LeavesIndexedLists ? [StandDown.Returned(shape, stage)]
-        : shape.LeavesAtTheLink ? [ForeignList.Later(shape, stage)]
+        : shape.LeavesAtTheLink && (stage >= shape.FirstWrapper || !EmptyArray.Applies(shape))
+            ? [ForeignList.Later(shape, stage)]
         : EmptyArray.PassedOn(shape, stage, argument);
 
     private static TypeBuilder<FileBuilder> AddTerminal(

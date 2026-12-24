@@ -26,6 +26,7 @@ internal static class WrapperFirstCallPrograms
     [
         "Append", "Prepend", "Append+Prepend", "Append+Append+Prepend+Append+Prepend",
         "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
+        "Where+Append", "Select+Prepend", "Where+Select+Append+Prepend",
     ];
 
     private static readonly (string Terminal, string Item)[] Terminals =
@@ -91,7 +92,13 @@ internal static class WrapperFirstCallPrograms
     private static string Nested(string unit) => unit.Split('+')
         .Aggregate("items", (source, link) => "Enumerable." + link + "(" + source + ", " + Argument(link) + ")");
 
-    private static string Argument(string link) => link == "Concat" ? "more" : "item";
+    private static string Argument(string link) => link switch
+    {
+        "Concat" => "more",
+        "Where" => "static x => true",
+        "Select" => "static x => x",
+        _ => "item",
+    };
 
     private static string Result(string terminal, string item) => terminal == "ToList" ? "List<" + item + ">" : "int";
 

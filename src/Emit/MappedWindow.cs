@@ -11,7 +11,7 @@ internal static class MappedWindow
     private const string Counted = "count";
     private const string Position = "position";
 
-    public static IEnumerable<CsStatement> Count(ChainShape shape)
+    public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit)
     {
         foreach (var statement in WindowTerminal.Counting(shape))
         {
@@ -19,7 +19,10 @@ internal static class MappedWindow
         }
 
         yield return Each(shape, true, _ => null);
-        yield return Cs.Return(Cs.Id(Counted));
+        foreach (var statement in exit.Answer(Cs.Id(Counted)))
+        {
+            yield return statement;
+        }
     }
 
     public static IEnumerable<CsStatement> ToArray(ChainShape shape)

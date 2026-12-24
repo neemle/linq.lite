@@ -45,8 +45,8 @@ internal static class ArgumentSlots
         return slot.Kind switch
         {
             SlotKind.Count => value,
-            SlotKind.Item => SlotValues.Item(value),
-            SlotKind.Sequence => SlotValues.Operand(shape.OperandAt(slot.Link), value),
+            SlotKind.Item => SlotValues.Item(shape, slot.Link, value),
+            SlotKind.Sequence => SlotValues.Operand(shape, slot.Link, value),
             _ => throw new NotSupportedException("No argument text for slot " + slot.Kind),
         };
     }

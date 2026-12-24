@@ -10,12 +10,11 @@ namespace LinqLite.Emit;
 internal static class WindowTerminal
 {
     private const string Size = "size";
-    private const string Count = "count";
+    public const string Count = "count";
     private const string Position = "position";
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
     {
-        { TerminalEmission.WindowCount, Counted },
         { TerminalEmission.AnyCheapLength, Held },
         { TerminalEmission.FirstFound, First },
         { TerminalEmission.FirstOrDefaultFound, First },
@@ -30,7 +29,6 @@ internal static class WindowTerminal
         { TerminalEmission.WindowToList, WindowCopy.ToList },
         { TerminalEmission.WindowToArray, WindowCopy.ToArray },
         { TerminalEmission.WindowContains, WindowCopy.Contains },
-        { TerminalEmission.MappedWindowCount, MappedWindow.Count },
         { TerminalEmission.MappedWindowToList, MappedWindow.ToList },
         { TerminalEmission.MappedWindowToArray, MappedWindow.ToArray },
         { TerminalEmission.MappedWindowContains, MappedWindow.Contains },
@@ -38,8 +36,12 @@ internal static class WindowTerminal
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
-        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+        TerminalExit exit,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
+        shape.Emission == TerminalEmission.WindowCount ? Counted(shape, exit)
+        : shape.Emission == TerminalEmission.MappedWindowCount ? MappedWindow.Count(shape, exit)
+        : Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape)
+        : looped(shape, exit);
 
     public static CsStatement[] Mapped(
         ChainShape shape,
@@ -89,8 +91,8 @@ internal static class WindowTerminal
     private static CsExpression Smaller(CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min").Call(left, right);
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape) =>
-        Counting(shape).Append(Cs.Return(Cs.Id(Count)));
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit) =>
+        Counting(shape).Concat(exit.Answer(Cs.Id(Count)));
 
     private static IEnumerable<CsStatement> Held(ChainShape shape) =>
         [Cs.Return(Cs.Binary(CsOperator.GreaterThan, Length(shape), Cs.Id(WindowBounds.Min)))];

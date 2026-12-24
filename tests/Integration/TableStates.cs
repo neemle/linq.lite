@@ -43,6 +43,14 @@ internal static class TableStates
         .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
+        .. Sources.SelectMany(Items),
+    ];
+
+    // The iterator sources a wrapper is tabled over: one of each class it tells apart.
+    private static IEnumerable<UnitState> Sources =>
+    [
+        UnitTable.ArrayWhere, UnitTable.ListWhere, UnitTable.ArraySelect, UnitTable.ListSelect,
+        UnitTable.ArrayRoot.Next(OperatorKind.Skip)!, UnitTable.ListRoot.Next(OperatorKind.Skip)!,
     ];
 
     public static int Cells => All.Sum(state =>

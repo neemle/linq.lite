@@ -19,6 +19,11 @@ internal static class WrappedTerminal
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
         exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
+    // The source counts itself, lambdas included, and the parts around it are added to what it answers.
+    public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) => TerminalBuilder.Answer(
+        shape.Leaf(TerminalKind.Count),
+        exit with { Answer = count => exit.Answer(Total(shape, count, link => OperandLength(shape, link))) });
+
     public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
@@ -90,7 +95,7 @@ internal static class WrappedTerminal
         : lengths is null ? Cs.Literal(items)
         : Cs.Binary(CsOperator.Add, lengths, Cs.Literal(items));
 
-    private static CsExpression Total(ChainShape shape, CsExpression root, Func<int, CsExpression> operand)
+    public static CsExpression Total(ChainShape shape, CsExpression root, Func<int, CsExpression> operand)
     {
         var segments = Segment.Of(shape.Plan);
         var operands = Operands(shape, segments).ToList();

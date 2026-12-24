@@ -11,6 +11,8 @@ public sealed class WrapperOracleTests
 
     private static readonly string[] Wrappers = ["Append", "Prepend", "ConcatArray", "ConcatList"];
 
+    private static readonly string[] Items = ["Append", "Prepend"];
+
     private static readonly string[] Plain = ["Where", "Select"];
 
     private static IReadOnlyList<ChainSpec> Chains() =>
@@ -39,6 +41,7 @@ public sealed class WrapperOracleTests
                 new[] { first, wrapper, second },
                 new[] { first, second, wrapper },
             }
+            where links[2] != wrapper || !Items.Contains(wrapper)
             select prefix + string.Join('.', links) + ".ToList";
         var typed =
             from domain in Domain.Others
@@ -65,8 +68,8 @@ public sealed class WrapperOracleTests
         foreach (var chain in Chains())
         {
             var first = chain.Operators.ToList().FindIndex(WrapperShapes.Adds);
-            // A wrapper over the bare root has an edge, and only another wrapper follows it.
-            var refused = first == 0 ? 1 : first;
+            // An item stands after every link and an operand after no lambda; only another wrapper follows either.
+            var refused = first > 0 && chain.Operators[first] == OperatorKind.Concat ? first : first + 1;
 
             Assert.Equal((RefusalReason.LinkOutsideUnitTable, refused), (chain.Fold.Refusal, chain.Fold.FailingLink));
         }

@@ -10,7 +10,7 @@ internal sealed class AppendPrependRule : IUnitRule
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
     {
         OperatorKind.Append or OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperNOver(state.Source!)),
-        OperatorKind.Concat => new UnitEdge(UnitTable.ConcatOver(state)),
+        OperatorKind.Concat when state.HoldsOnlyCollections => new UnitEdge(UnitTable.ConcatOver(state)),
         _ => null,
     };
 

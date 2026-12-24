@@ -101,8 +101,11 @@ public static class EmissionRequirements
             EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult
         },
         { TerminalEmission.WrappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.WrappedCountOver, EmissionRequirement.IntResult },
         { TerminalEmission.WrappedSum, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
         { TerminalEmission.WrappedToList, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListCounted, EmissionRequirement.None },
+        { TerminalEmission.WrappedToListBuffered, EmissionRequirement.None },
         { TerminalEmission.SkipTakeCount, EmissionRequirement.IntResult },
         { TerminalEmission.SkipTakeAny, EmissionRequirement.BoolResult },
         { TerminalEmission.SkipTakeFirst, EmissionRequirement.LastElementResult },

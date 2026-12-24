@@ -139,7 +139,7 @@ internal static class WrapperArgumentPrograms
         _ => null,
     };
 
-    // The first link the table has no edge for: over the root every wrapper has one, and only wrappers follow it.
+    // The first link the table has no edge for: a lambda after a wrapper, or an operand after a lambda.
     private static string Refused(string operators, IReadOnlyList<string> forms)
     {
         if (forms.Contains(Literal))
@@ -147,9 +147,11 @@ internal static class WrapperArgumentPrograms
             return "Concat";
         }
 
-        const string Wrapping = "APC";
-        var wraps = Wrapping.Contains(operators[0]);
-        var at = operators.ToList().FindIndex(letter => Wrapping.Contains(letter) != wraps);
+        var at = Enumerable.Range(0, operators.Length).FirstOrDefault(
+            link => operators[link] is 'W' or 'S'
+                ? operators[..link].Any(letter => letter is 'A' or 'P' or 'C')
+                : operators[link] == 'C' && operators[..link].Any(letter => letter is 'W' or 'S'),
+            -1);
         return at < 0 ? "ToArray" : Method(operators[at]);
     }
 }

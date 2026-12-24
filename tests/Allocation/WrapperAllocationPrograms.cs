@@ -71,6 +71,10 @@ internal static class WrapperAllocationPrograms
             public static readonly List<int> MissingList = null!;
             public static readonly string[] Words = { "a", "b" };
             public static readonly List<string> WordList = new(Words);
+            public static readonly Func<int, bool> Keep = static x => x != 0;
+            public static readonly Func<int, int> Same = static x => x;
+            public static readonly Func<string, bool> KeepWord = static x => x.Length > 0;
+            public static readonly Func<string, string> SameWord = static x => x;
         }
 
         @SITES@
@@ -81,6 +85,7 @@ internal static class WrapperAllocationPrograms
     [
         "Append", "Prepend", "Append+Prepend", "Prepend+Append+Append", "Append+Prepend+Append+Prepend+Prepend",
         "Concat", "Concat+Concat+Concat", "Append+Concat+Prepend", "Concat+Append+Concat+Prepend",
+        "Where+Append", "Select+Prepend", "Where+Select+Append+Prepend", "Select+Where+Append",
     ];
 
     public static (int Rows, string Source) Source()
@@ -106,16 +111,18 @@ internal static class WrapperAllocationPrograms
         {
             var links = unit.Split('+');
             var operands = links.Count(link => link == "Concat");
-            var items = links.Length - operands + (8 * operands);
-            var texts = links.Length - operands + (2 * operands);
+            var single = links.Count(link => link is "Append" or "Prepend");
+            var items = single + (8 * operands);
+            var texts = single + (2 * operands);
+            var carried = links[0] is "Where" or "Select";
             foreach (var root in new[] { "Array", "List" })
             {
                 var empty = root == "Array" ? "Empty" : "EmptyList";
                 var words = root == "Array" ? "Words" : "WordList";
                 var large = root == "Array" ? "Large" : "LargeList";
                 var missing = root == "Array" ? "Missing" : "MissingList";
-                // Concat over an empty array is System.Linq's own from its first link.
-                var leaves = root == "Array" && links.Length > 1 && links[0] == "Concat";
+                // Over an empty array Concat hands on its operand and a lambda link the array: what follows leaves.
+                var leaves = root == "Array" && links.Length > 1 && (carried || links[0] == "Concat");
                 foreach (var source in new[] { root, empty })
                 {
                     var claim = leaves && source == empty ? string.Empty : " answers";
@@ -141,7 +148,8 @@ internal static class WrapperAllocationPrograms
             yield return ("Subclass " + unit + " Count", "Subclass", "7", "Count", null);
             foreach (var terminal in new[] { "Sum", "ToList" })
             {
-                yield return ("Subclass " + unit + " " + terminal + " exact", "Subclass", "7", terminal, null);
+                var claim = carried ? string.Empty : " exact";
+                yield return ("Subclass " + unit + " " + terminal + claim, "Subclass", "7", terminal, null);
             }
         }
 
@@ -160,8 +168,15 @@ internal static class WrapperAllocationPrograms
     {
         var sink = terminal == "ToList" ? "Sink.Value = " : "Sink.Number = ";
         var links = unit.Split('+');
-        var operand = item.StartsWith('"') ? "Data.Words" : "Data.Array";
-        string Argument(string link) => "(" + (link == "Concat" ? operand : item) + ")";
+        var words = item.StartsWith('"');
+        string Argument(string link) => "(" + link switch
+        {
+            "Concat" => words ? "Data.Words" : "Data.Array",
+            "Where" or "Select" when item.StartsWith('x') || item.StartsWith('d') => item,
+            "Where" => words ? "Data.KeepWord" : "Data.Keep",
+            "Select" => words ? "Data.SameWord" : "Data.Same",
+            _ => item,
+        } + ")";
         var called = string.Concat(links.Select(link => "." + link + Argument(link)));
         var fluent = sink + "Data." + root + called + "." + terminal + "()";
         var nested = links.Aggregate(

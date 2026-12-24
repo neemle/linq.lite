@@ -23,25 +23,41 @@ internal static class SlotValues
     public static IReadOnlyList<int> Operands(RootKind root, RootKind operand) =>
         root == operand ? [0, 1, SeveralOperand, 3, 4] : [0, 1, SeveralOperand, 3];
 
-    public static string Item(string index) => ItemName + "[" + index + "]";
+    public static string Item(Shape shape, int link, string index) =>
+        Name(ItemName, shape, shape.At(link)) + "[" + index + "]";
 
-    public static string Operand(RootKind operand, string index) => Name(operand) + "[" + index + "]!";
+    public static string Operand(Shape shape, int link, string index) =>
+        Name(Stem(shape.OperandAt(link)), shape, shape.At(link)) + "[" + index + "]!";
 
+    // A Select before a link changes the element, so each element type has its own arrays of values.
     public static string Declarations(Shape shape)
     {
-        var domain = shape.At(0);
-        var text = shape.Operators.Any(op => op is OperatorKind.Append or OperatorKind.Prepend)
-            ? "            var " + ItemName + " = new " + domain.Type + "[] { Trace.Held<" + domain.Type
-                + ">(source), " + domain.Make("11") + ", " + domain.Make("0") + " };\n"
-            : string.Empty;
-        return text + string.Concat((shape.Operands ?? []).Distinct().Select(operand => Sequences(shape, operand)));
+        var links = shape.Operators.Select((op, link) => (Op: op, Domain: shape.At(link), Link: link)).ToList();
+        var items = links.Where(link => link.Op is OperatorKind.Append or OperatorKind.Prepend)
+            .Select(link => link.Domain)
+            .Distinct()
+            .Select(domain => Held(shape, domain));
+        var operands = links.Where(link => link.Op == OperatorKind.Concat)
+            .Select(link => (shape.OperandAt(link.Link), link.Domain))
+            .Distinct()
+            .Select(pair => Sequences(shape, pair.Item1, pair.Domain));
+        return string.Concat(items.Concat(operands));
     }
 
-    private static string Name(RootKind operand) => operand == RootKind.Array ? ArrayName : ListName;
-
-    private static string Sequences(Shape shape, RootKind operand)
+    private static string Held(Shape shape, Domain domain)
     {
-        var domain = shape.At(0);
+        var first = domain == shape.At(0) ? "Trace.Held<" + domain.Type + ">(source)" : domain.Make("5");
+        return "            var " + Name(ItemName, shape, domain) + " = new " + domain.Type + "[] { " + first + ", "
+            + domain.Make("11") + ", " + domain.Make("0") + " };\n";
+    }
+
+    private static string Name(string stem, Shape shape, Domain domain) =>
+        domain == shape.At(0) ? stem : stem + "Of" + domain.Name;
+
+    private static string Stem(RootKind operand) => operand == RootKind.Array ? ArrayName : ListName;
+
+    private static string Sequences(Shape shape, RootKind operand, Domain domain)
+    {
         var type = ChainText.RootType(operand, domain);
         var opening = operand == RootKind.Array ? "new " + domain.Type + "[] { " : "new " + type + " { ";
         var values = new List<string>
@@ -53,9 +69,10 @@ internal static class SlotValues
         };
         if (operand == shape.Root)
         {
-            values.Add("source");
+            values.Add(domain == shape.At(0) ? "source" : opening + domain.Make("6") + " }");
         }
 
-        return "            var " + Name(operand) + " = new " + type + "?[] { " + string.Join(", ", values) + " };\n";
+        return "            var " + Name(Stem(operand), shape, domain) + " = new " + type + "?[] { "
+            + string.Join(", ", values) + " };\n";
     }
 }

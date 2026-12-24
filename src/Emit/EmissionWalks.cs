@@ -10,6 +10,7 @@ internal static class EmissionWalks
         [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator, WalkForm.LiveIndex];
     private static readonly WalkForm[] Stopped =
         [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Asked = [.. Looped, WalkForm.CountOnly];
     private static readonly WalkForm[] Counting = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Sliced = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];
@@ -68,8 +69,11 @@ internal static class EmissionWalks
         { TerminalEmission.MappedWindowToArray, Endpoint },
         { TerminalEmission.MappedWindowContains, Endpoint },
         { TerminalEmission.WrappedCount, Counting },
-        { TerminalEmission.WrappedSum, Sliced },
+        { TerminalEmission.WrappedCountOver, Asked },
+        { TerminalEmission.WrappedSum, Looped },
         { TerminalEmission.WrappedToList, Sliced },
+        { TerminalEmission.WrappedToListCounted, Looped },
+        { TerminalEmission.WrappedToListBuffered, Looped },
         { TerminalEmission.SkipTakeCount, Stopped },
         { TerminalEmission.SkipTakeAny, Stopped },
         { TerminalEmission.SkipTakeFirst, Stopped },
@@ -93,9 +97,14 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // Count, Sum and ToList over a bare root with more behind or before it.
+    // Count, Sum and ToList of a source with more behind or before it: over an iterator, the walks are the source's.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal)
     {
+        if (!state.HoldsOnlyCollections)
+        {
+            return Over(state, terminal);
+        }
+
         var array = state.Root.Kind == UnitKind.ArrayRoot;
         var walk = array ? WalkForm.Array : WalkForm.Span;
         return terminal switch
@@ -105,5 +114,19 @@ internal static class EmissionWalks
             TerminalKind.ToList => Cell(TerminalEmission.WrappedToList, walk),
             _ => null,
         };
+    }
+
+    private static UnitAnswer? Over(UnitState state, TerminalKind terminal)
+    {
+        TerminalEmission? emission = terminal switch
+        {
+            TerminalKind.Count => TerminalEmission.WrappedCountOver,
+            TerminalKind.Sum => TerminalEmission.WrappedSum,
+            TerminalKind.ToList when state.CheapCount => TerminalEmission.WrappedToListCounted,
+            TerminalKind.ToList => TerminalEmission.WrappedToListBuffered,
+            _ => null,
+        };
+        var asked = terminal == TerminalKind.Count ? TerminalKind.Count : TerminalKind.Sum;
+        return emission is { } found ? Cell(found, state.Source!.Walk(asked)) : null;
     }
 }

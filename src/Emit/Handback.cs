@@ -56,7 +56,7 @@ internal static class Handback
         var root = NodeFactory.Cast(Cs.Type("long"), WrappedTerminal.Length(shape));
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
-            .Append(Cs.Literal(stages.Count(stage => IsItem(shape, stage))));
+            .Append(Cs.Literal(stages.Count(shape.IsItem)));
         var most = parts.Aggregate(root, (sum, part) => Cs.Binary(CsOperator.Add, sum, part));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)),
@@ -72,14 +72,11 @@ internal static class Handback
     {
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var concat = stages.FindIndex(shape.IsSequence);
-        var items = stages.Count(stage => IsItem(shape, stage));
+        var items = stages.Count(shape.IsItem);
         return Counting.Contains(shape.Plan.Terminal.Kind) && concat >= 0
-            && (stages.FindLastIndex(stage => IsItem(shape, stage)) > concat
+            && (stages.FindLastIndex(shape.IsItem) > concat
                 || items > WrappedTerminal.ItemsThatAlwaysFit);
     }
-
-    private static bool IsItem(ChainShape shape, int stage) =>
-        shape.Plan.Stages[stage].ArgumentKind == ArgumentKind.Item;
 
     private static CsExpression Rebuilt(ChainShape owner, int links, Func<int, CsExpression> holder) =>
         Enumerable.Range(0, links).Aggregate(

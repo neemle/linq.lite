@@ -20,6 +20,25 @@ public sealed class UnitState
 
     public UnitState Root => Source?.Root ?? this;
 
+    public bool IsWrapper =>
+        Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
+
+    // A bare root, or items and operands around one: nothing here runs a lambda.
+    public bool HoldsOnlyCollections => IsRoot || (IsWrapper && Source!.HoldsOnlyCollections);
+
+    // Does the reference's class answer GetCount(onlyIfCheap: true)?
+    public bool CheapCount => Kind switch
+    {
+        UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
+            or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect => true,
+        UnitKind.IteratorSelect or UnitKind.AppendPrepend1 or UnitKind.AppendPrependN
+            or UnitKind.Concat2 => Source!.CheapCount,
+        UnitKind.ConcatN => Source!.IsRoot,
+        _ => false,
+    };
+
+    private bool IsRoot => Kind is UnitKind.ArrayRoot or UnitKind.ListRoot;
+
     public UnitState? Window => Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect ? this : Source?.Window;
 
     public UnitState? SkipTake => Kind is UnitKind.IEnumerableSkipTake ? this : Source?.SkipTake;
@@ -40,7 +59,13 @@ public sealed class UnitState
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
+    // Enumerable.Append and Prepend wrap whatever class they get, unless it is their own.
+    internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op) ?? op switch
+    {
+        OperatorKind.Append => new UnitEdge(UnitTable.WrapperOver(this, true)),
+        OperatorKind.Prepend => new UnitEdge(UnitTable.WrapperOver(this, false)),
+        _ => null,
+    };
 
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 

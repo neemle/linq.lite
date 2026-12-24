@@ -12,7 +12,6 @@ internal static class SkipTakeTerminal
 
     private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Answers = new()
     {
-        { TerminalEmission.SkipTakeCount, Counted },
         { TerminalEmission.SkipTakeAny, First },
         { TerminalEmission.SkipTakeFirst, First },
         { TerminalEmission.SkipTakeFirstOrDefault, First },
@@ -27,22 +26,25 @@ internal static class SkipTakeTerminal
 
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
-        Func<ChainShape, IEnumerable<CsStatement>> looped) =>
-        Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape) : looped(shape);
+        TerminalExit exit,
+        Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> looped) =>
+        shape.Emission == TerminalEmission.SkipTakeCount ? Counted(shape, exit)
+        : Answers.TryGetValue(shape.Emission!.Value, out var answer) ? answer(shape)
+        : looped(shape, exit);
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape)
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
-        var exit = TerminalExit.Of(shape) with
+        var skipped = exit with
         {
             Answer = count =>
             {
                 var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
-                return [Cs.Return(NodeFactory.Cast(Cs.Type("int"), left))];
+                return exit.Answer(NodeFactory.Cast(Cs.Type("int"), left));
             },
         };
-        return AccumulatingTerminal.Statements(shape.Source(), exit);
+        return AccumulatingTerminal.Statements(shape.Source(), skipped);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape)
