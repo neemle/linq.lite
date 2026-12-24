@@ -196,13 +196,18 @@ internal static class SkippedWrapper
         var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), upper));
         var at = Finished(PartPlaces.At(bare, position, Cs.Id(Target), Answered), exit);
         var all = Cs.Binary(CsOperator.LessThanOrEqual, total, upper);
-        return counting.Concat(
+        // The count declares its own locals, which the parts asked below declare again: it stands in a block.
+        CsStatement[] sized = [.. counting];
+        CsStatement[] counted = sized.Length == 0
+            ? [Cs.Var(Total, whole)]
+            : [Cs.Var(Total, Cs.Literal(0)), Cs.Block([.. sized, Cs.Statement(Cs.Assign(total, whole))])];
+        return
         [
-            Cs.Var(Total, whole),
+            .. counted,
             Cs.If(
                 Cs.Binary(CsOperator.GreaterThan, total, Lower(shape)),
                 Cs.Body(Cs.If(all, Cs.Body([.. last]), Cs.Block([target, .. at])))),
-        ]);
+        ];
     }
 
     private static IEnumerable<CsStatement> Walked(
