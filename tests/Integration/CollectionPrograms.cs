@@ -132,6 +132,9 @@ internal static class CollectionPrograms
 
     private const int PartSize = 240;
 
+    private static readonly Dictionary<char, string> Partitions =
+        new() { { 'K', ".Skip(1)" }, { 'T', ".Take(2)" }, { 'Z', ".Skip(0)" } };
+
     // As the oracle writes its roots: every sequence of up to three links, and of four and five of Where and Select.
     private static IEnumerable<string> Chains() =>
     [
@@ -181,20 +184,7 @@ internal static class CollectionPrograms
 
         for (var link = 0; link < chain.Length; link++)
         {
-            text.Append(chain[link] switch
-            {
-                'W' => ".Where(x => H.W(" + link + ", x))",
-                'S' => ".Select(x => H.S(" + link + ", x))",
-                'X' => ".Where((x, i) => H.W(" + link + ", x))",
-                'Y' => ".Select((x, i) => H.S(" + link + ", x))",
-                'K' => ".Skip(1)",
-                'T' => ".Take(2)",
-                'A' => ".Append(" + root.Probe + ")",
-                'P' => ".Prepend(" + root.Probe + ")",
-                'C' => ".Concat(new " + root.Element + "[] { " + root.Probe + " })",
-                'D' => ".Concat(H.Sequence(" + root.Probe + ", " + root.Probe + "))",
-                _ => ".Skip(0)",
-            });
+            text.Append(Link(root, chain[link], link));
         }
 
         var argument = Argument(kind, chain.Length, Mapped(chain) ? "13" : root.Probe);
@@ -202,9 +192,22 @@ internal static class CollectionPrograms
         return text + "." + TerminalForms.Method(kind) + bound + "(" + argument + ")";
     }
 
+    private static string Link(CollectionCase root, char letter, int link) => letter switch
+    {
+        'W' => ".Where(x => H.W(" + link + ", x))",
+        'S' => ".Select(x => H.S(" + link + ", x))",
+        'X' => ".Where((x, i) => H.W(" + link + ", x))",
+        'Y' => ".Select((x, i) => H.S(" + link + ", x))",
+        'A' => ".Append(" + root.Probe + ")",
+        'P' => ".Prepend(" + root.Probe + ")",
+        'C' => ".Concat(new " + root.Element + "[] { " + root.Probe + " })",
+        'D' => ".Concat(H.Sequence(" + root.Probe + ", " + root.Probe + "))",
+        _ => Partitions[letter],
+    };
+
     private static bool IsWritten(CollectionCase root, string chain, TerminalKind kind)
     {
-        if (root.Opening?.FailingLink(Operators(chain), kind) is not null)
+        if (root.Opening?.FailingLink(Operators(chain), kind) is not null || IsSearched(chain, kind))
         {
             return false;
         }
@@ -214,26 +217,29 @@ internal static class CollectionPrograms
             return false;
         }
 
-        // Such an operand searches itself before Any and Last are answered: that chain stays System.Linq's.
-        if (chain == "D" && kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault)
-        {
-            return false;
-        }
-
         if (chain.Length == 0)
         {
-            if (root.Bare is { } bare && !bare.Contains(kind) || BindsToSpan(root, kind))
-            {
-                return false;
-            }
-
-            var terminal = new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []);
-            return BareTerminal.Answers(
-                new ChainPlan(RootKind.Collection, root.Element, [], terminal, [], root.Sample, root.Opening));
+            return IsBare(root, kind);
         }
 
         return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array, RootKind.List }
             .All(kindOfRoot => UnitTable.Fold(kindOfRoot, Operators(chain), kind).Accepted);
+    }
+
+    // Such an operand searches itself before Any and Last are answered: that chain stays System.Linq's.
+    private static bool IsSearched(string chain, TerminalKind kind) =>
+        chain == "D" && kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault;
+
+    private static bool IsBare(CollectionCase root, TerminalKind kind)
+    {
+        if ((root.Bare is { } bare && !bare.Contains(kind)) || BindsToSpan(root, kind))
+        {
+            return false;
+        }
+
+        var terminal = new Terminal(kind, string.Empty, new Location(1, string.Empty, string.Empty), []);
+        return BareTerminal.Answers(
+            new ChainPlan(RootKind.Collection, root.Element, [], terminal, [], root.Sample, root.Opening));
     }
 
     private static bool BindsToSpan(CollectionCase root, TerminalKind kind) =>

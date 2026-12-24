@@ -491,7 +491,8 @@ public sealed class CollectionRootTests
         var source = "using System;\nusing System.Collections;\nusing System.Collections.Generic;\n"
             + "using System.Linq;\n" + root + "\nConsole.WriteLine(a.Where((int x) => x > 1).Count());\n"
             + "class Two : IEnumerable<string>, IEnumerable<int>\n{\n    "
-            + "IEnumerator<int> IEnumerable<int>.GetEnumerator() => ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();\n"
+            + "IEnumerator<int> IEnumerable<int>.GetEnumerator()\n"
+            + "        => ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();\n"
             + "    public IEnumerator<string> GetEnumerator() => throw new NotSupportedException();\n"
             + "    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();\n}\n";
 

@@ -140,12 +140,7 @@ public static class Emitter
             yield return declaration;
         }
 
-        foreach (var prefix in shape.Prefix?.Objects ?? [])
-        {
-            yield return CarrierBuilder.Build(prefix);
-        }
-
-        foreach (var carrier in carriers)
+        foreach (var carrier in (shape.Prefix?.Objects ?? []).Concat(carriers))
         {
             yield return CarrierBuilder.Build(carrier);
         }

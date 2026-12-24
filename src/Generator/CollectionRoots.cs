@@ -43,16 +43,31 @@ internal static class CollectionRoots
             return null;
         }
 
-        var listed = Implements(type, SpecialType.System_Collections_Generic_IList_T, element);
-        var kind = listed ? RootKind.Listed : RootKind.Collection;
-        if (Row(name) is not { } row || !IsFramework(definition, name, compilation))
-        {
-            var closed = listed || type.IsSealed || type.IsValueType || held;
-            return new PlanRoot(kind, element, Enumerated(type, element, closed), [element], []);
-        }
+        return Row(name) is { } row && IsFramework(definition, name, compilation)
+            ? Framework(type, element, held, row)
+            : Foreign(type, element, held);
+    }
 
+    private static RootKind Kind(INamedTypeSymbol type, ITypeSymbol element) =>
+        Implements(type, SpecialType.System_Collections_Generic_IList_T, element)
+            ? RootKind.Listed
+            : RootKind.Collection;
+
+    private static PlanRoot Foreign(INamedTypeSymbol type, ITypeSymbol element, bool held)
+    {
+        var kind = Kind(type, element);
+        var closed = kind == RootKind.Listed || type.IsSealed || type.IsValueType || held;
+        return new PlanRoot(kind, element, Enumerated(type, element, closed), [element], []);
+    }
+
+    private static PlanRoot Framework(
+        INamedTypeSymbol type,
+        ITypeSymbol element,
+        bool held,
+        (CollectionWalk Walk, string Size, bool HoldsCount) row)
+    {
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
-        var parameter = Element(definition, null) as ITypeParameterSymbol;
+        var parameter = Element(type.OriginalDefinition, null) as ITypeParameterSymbol;
         var open = parameter is null ? null : owner.TypeArguments[parameter.Ordinal] as ITypeParameterSymbol;
         var root = new CollectionRoot(
             Written(owner, parameter, open),
@@ -64,7 +79,7 @@ internal static class CollectionRoots
         var others = owner.TypeArguments
             .Where((argument, index) => index != parameter?.Ordinal && !IsOver(argument, open))
             .ToList();
-        return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
+        return new PlanRoot(Kind(type, element), element, root, [type, .. owner.TypeArguments], others);
     }
 
     private static CollectionRoot Enumerated(INamedTypeSymbol type, ITypeSymbol element, bool closed) => new(

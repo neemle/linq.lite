@@ -21,7 +21,7 @@ public sealed record SourceCall(
         for (var index = 0; index < links.Count; index++)
         {
             var op = links[index];
-            if (op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat)
+            if (Wraps(op))
             {
                 return index;
             }
@@ -41,8 +41,14 @@ public sealed record SourceCall(
             counted |= !maps && !mapped;
         }
 
-        return (KnowsCount && Asks(links, terminal, mapped)) || Passes(links, terminal) ? links.Count : null;
+        return Refused(links, terminal, mapped) ? links.Count : null;
     }
+
+    private static bool Wraps(OperatorKind op) =>
+        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
+
+    private bool Refused(IReadOnlyList<OperatorKind> links, TerminalKind terminal, bool mapped) =>
+        (KnowsCount && Asks(links, terminal, mapped)) || Passes(links, terminal);
 
     private bool Passes(IReadOnlyList<OperatorKind> links, TerminalKind terminal) =>
         Converts

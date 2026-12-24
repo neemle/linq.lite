@@ -8,6 +8,21 @@ internal sealed class FlatRule : IUnitRule
     private static readonly Dictionary<UnitKind, UnitRow> Rows =
         UnitRows.All.Concat(CollectionRows.All).ToDictionary(row => row.Kind);
 
+    private static readonly HashSet<UnitKind> Filtered =
+    [
+        UnitKind.ArrayWhere,
+        UnitKind.ListWhere,
+        UnitKind.ArrayWhereSelect,
+        UnitKind.ListWhereSelect,
+        UnitKind.ArrayIEnumerableWhere,
+        UnitKind.ListIEnumerableWhere,
+        UnitKind.ArrayIEnumerableWhereSelect,
+        UnitKind.ListIEnumerableWhereSelect,
+        UnitKind.CollectionSelect,
+        UnitKind.ArrayOpaqueSequence,
+        UnitKind.ListOpaqueSequence,
+    ];
+
     public string? ReferenceClass(UnitState state) => Rows[state.Kind].ReferenceClass;
 
     public UnitEdge? Next(UnitState state, OperatorKind op) =>
@@ -54,14 +69,8 @@ internal sealed class FlatRule : IUnitRule
         (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Skip) =>
             Window(Root(source.Kind), false, true) with { SplitsAnswers = true },
         (UnitKind.ListSelect or UnitKind.IndexedSelect, OperatorKind.Take) => Window(Root(source.Kind), true, false),
-        _ => Filtered(source.Kind) ? SkipTakeRule.Over(source, op) : null,
+        _ => Filtered.Contains(source.Kind) ? SkipTakeRule.Over(source, op) : null,
     };
-
-    private static bool Filtered(UnitKind kind) => kind
-        is UnitKind.ArrayWhere or UnitKind.ListWhere or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect
-        or UnitKind.ArrayIEnumerableWhere or UnitKind.ListIEnumerableWhere
-        or UnitKind.ArrayIEnumerableWhereSelect or UnitKind.ListIEnumerableWhereSelect
-        or UnitKind.CollectionSelect or UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence;
 
     private static UnitState Root(UnitKind select) =>
         UnitTable.Of(select == UnitKind.ListSelect ? UnitKind.ListRoot : UnitKind.IndexedRoot);
