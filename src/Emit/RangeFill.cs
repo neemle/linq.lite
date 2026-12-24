@@ -19,6 +19,9 @@ internal static class RangeFill
 
     private static CsType Vector => Cs.Generic(Vectors, Cs.Int);
 
+    private static CsExpression First => NodeFactory
+        .TypeReference(Cs.Type("global::System.Runtime.InteropServices.MemoryMarshal")).Member("GetReference");
+
     private static CsExpression Width => NodeFactory.TypeReference(Vector).Member("Count");
 
     public static CsMethod Method()
@@ -37,7 +40,7 @@ internal static class RangeFill
                 new CsParameter(Cs.Int, Value),
             ]),
             Body = Cs.Body(
-                Reference(At, NodeFactory.Index(Cs.Id(Destination), Cs.Literal(0))),
+                Reference(At, First.Call(Cs.Id(Destination))),
                 Reference(End, Unsafe("Add").Call(To(At), length)),
                 Cs.If(fits, Cs.Body(ByVectors())),
                 Cs.While(Unsafe("IsAddressLessThan").Call(To(At), To(End)), Cs.Body(OneByOne()))),

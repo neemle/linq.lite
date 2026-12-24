@@ -56,9 +56,10 @@ public sealed class ManyInstantiationFirstCallTests
     {
         string[] properties = ["-p:Configuration=" + configuration, .. Properties];
         var (generated, generatedRun) = FreshRuns.Least(Program(chain), properties);
-        var (linq, _) = FreshRuns.Least(Program(reference), properties);
+        var (linq, linqRun) = FreshRuns.Least(Program(reference), properties);
 
         Assert.NotEmpty(generatedRun.GeneratedFiles);
+        Assert.Empty(linqRun.GeneratedFiles);
         var report = string.Join(
             Environment.NewLine,
             chain + " instantiations " + Types,
