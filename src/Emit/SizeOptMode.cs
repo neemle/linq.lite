@@ -111,6 +111,7 @@ internal sealed class SizeOptMode
     {
         TerminalKind.ToArray =>
             BufferedCollection.Needed(shape) || shape.Emission != TerminalEmission.FusedToArray,
+        TerminalKind.ToList when shape.Emission == TerminalEmission.WindowToList => false,
         var kind when SizeOptGrowth.Defers(kind) && !shape.IsWindow => Deferred(shape) == Deferred(other),
         _ => true,
     };

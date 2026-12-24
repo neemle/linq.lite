@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -41,6 +42,20 @@ public sealed class WindowListCapacityTests
 
         static void Show(List<int> values) => Console.WriteLine(string.Join(",", values) + " of " + values.Capacity);
         """;
+
+    // The compact library makes this list by new List<T>(source), which sizes it exactly: a second body.
+    [Theory]
+    [InlineData("K", RootKind.Array)]
+    [InlineData("T", RootKind.List)]
+    [InlineData("KT", RootKind.List)]
+    public void TheWindowHasASecondBodyForTheSizeOptimisedLibrary(string links, RootKind root)
+    {
+        var plan = EmitterPlans.Build(links, TerminalKind.ToList) with { Root = root };
+
+        var text = Emitter.Emit(plan).Render();
+
+        Assert.Contains("ToList" + links.Length + "Compact", text, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void TheElementsAndTheCapacityAreThoseOfSystemLinq()
