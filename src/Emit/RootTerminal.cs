@@ -54,6 +54,39 @@ internal static class RootTerminal
         return [Cs.For(Cs.ForVar(Index, start), more, step, body), .. exit.Missing];
     }
 
+    public static IEnumerable<CsStatement> RangeToArray(ChainShape shape, TerminalExit exit)
+    {
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var array = Cs.Id(shape.Accumulator);
+        return
+        [
+            Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(Cs.Int, Length(shape))),
+            Filled(array),
+            .. exit.Answer(array),
+        ];
+    }
+
+    public static IEnumerable<CsStatement> RangeToList(ChainShape shape, TerminalExit exit)
+    {
+        var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var list = Cs.Id(shape.Accumulator);
+        return
+        [
+            Cs.Local(type, shape.Accumulator, NodeFactory.New(type, Length(shape))),
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Length(shape))),
+            Filled(ToListNames.Marshal("AsSpan").Call(list)),
+            .. exit.Answer(list),
+        ];
+    }
+
+    public static IEnumerable<CsStatement> RepeatToArray(ChainShape shape, TerminalExit exit) =>
+        exit.Answer(Cs.Id(ChainShape.ItemsName).Member(RepeatItems.ToArray).Call());
+
+    public static IEnumerable<CsStatement> Extreme(ChainShape shape, TerminalExit exit) => exit.Answer(Element(
+        shape.Plan.Terminal.Kind == TerminalKind.Min
+            ? Cs.Literal(0)
+            : Cs.Binary(CsOperator.Subtract, Length(shape), Cs.Literal(1))));
+
     public static IEnumerable<CsStatement> RangeContains(ChainShape shape, TerminalExit exit) => exit.Answer(
         Cs.Id(ChainShape.ItemsName).Member(RangeItems.Contains).Call(Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));
 
@@ -62,6 +95,9 @@ internal static class RootTerminal
         var argument = shape.Plan.Terminal.Arguments[0];
         return exit.Answer(TerminalTest.Comparison(argument, Element(Cs.Literal(0)), Cs.Id(argument.Name)));
     }
+
+    private static CsStatement Filled(CsExpression destination) => Cs.Statement(
+        Cs.Id(RangeItems.Name).Member(RangeFill.Name).Call(destination, Element(Cs.Literal(0))));
 
     private static CsExpression Element(CsExpression index) =>
         NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);

@@ -85,6 +85,11 @@ internal static class Branches
         { TerminalEmission.RootLastOrDefaultMatch, _ => "from the end of the root call or default" },
         { TerminalEmission.RangeContains, _ => "value inside the bounds" },
         { TerminalEmission.RepeatContains, _ => "value equal to the element" },
+        { TerminalEmission.RangeToArray, _ => "filled by vectors" },
+        { TerminalEmission.RangeToList, _ => "filled by vectors" },
+        { TerminalEmission.RepeatToArray, _ => "filled with the element" },
+        { TerminalEmission.RootMin, _ => "the first element" },
+        { TerminalEmission.RootMax, _ => "the last element" },
     };
 
     public static string Terminal(

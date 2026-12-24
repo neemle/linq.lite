@@ -20,7 +20,7 @@ public static class FrameworkNames
         "System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute",
         "System.Environment", "System.Exception", "System.Func`2", "System.Func`3", "System.GC",
         "System.InvalidOperationException", "System.Linq.Enumerable", "System.Math", "System.MemoryExtensions",
-        "System.NotSupportedException", "System.ReadOnlySpan`1",
+        "System.NotSupportedException", "System.Numerics.Vector", "System.Numerics.Vector`1", "System.ReadOnlySpan`1",
         "System.Runtime.CompilerServices.ExtensionAttribute", "System.Runtime.CompilerServices.InlineArrayAttribute",
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
         "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.Unsafe",

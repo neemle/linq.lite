@@ -26,7 +26,12 @@ internal static class RangeItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, length))
             .Add(RootItems.Indexer(Cs.Int, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), start, Cs.Id(End)));
-        type = emission == TerminalEmission.RangeContains ? type.Add(Searched()) : type;
+        type = emission switch
+        {
+            TerminalEmission.RangeContains => type.Add(Searched()),
+            TerminalEmission.RangeToArray or TerminalEmission.RangeToList => type.Add(RangeFill.Method()),
+            _ => type,
+        };
         return Walk(type).End().Build().Types[0];
     }
 

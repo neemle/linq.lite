@@ -146,6 +146,11 @@ public static class EmissionRequirements
         },
         { TerminalEmission.RangeContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
         { TerminalEmission.RepeatContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.RangeToArray, EmissionRequirement.None },
+        { TerminalEmission.RangeToList, EmissionRequirement.None },
+        { TerminalEmission.RepeatToArray, EmissionRequirement.None },
+        { TerminalEmission.RootMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.RootMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =

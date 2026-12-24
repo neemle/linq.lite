@@ -8,15 +8,17 @@ namespace LinqLite.Emit;
 internal static class RepeatItems
 {
     public const string Name = "RepeatItems";
+    public const string ToArray = "ToArray";
 
     private const string Item = "T";
     private const string Element = "_element";
     private const string Count = "_count";
     private const string Left = "_left";
+    private const string Array = "array";
 
     private static CsType Held => Cs.TypeParameter(Item);
 
-    public static CsTypeDeclaration Declaration()
+    public static CsTypeDeclaration Declaration(TerminalEmission? emission)
     {
         var element = Cs.Id(Element);
         var type = Cs.Document(Emitter.Version).Struct(Name).Modifier("file").ReadOnly().Generic(Item);
@@ -24,7 +26,23 @@ internal static class RepeatItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, Cs.Id(Count)))
             .Add(RootItems.Indexer(Held, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), element, Cs.Id(Count)));
+        type = emission == TerminalEmission.RepeatToArray ? type.Add(Copied()) : type;
         return Walk(type).End().Build().Types[0];
+    }
+
+    private static CsMethod Copied()
+    {
+        var element = Cs.Id(Element);
+        var fill = NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("Fill");
+        return RootItems.Method(
+            Cs.Array(Held),
+            ToArray,
+            [],
+            Cs.Var(Array, NodeFactory.NewArray(Held, Cs.Id(Count))),
+            Cs.If(
+                Cs.Binary(CsOperator.NotEqual, element, Cs.Literal(null)),
+                Cs.Body(Cs.Statement(fill.Call(Cs.Id(Array), element)))),
+            Cs.Return(Cs.Id(Array)));
     }
 
     private static TypeBuilder<FileBuilder> Walk(TypeBuilder<FileBuilder> type)

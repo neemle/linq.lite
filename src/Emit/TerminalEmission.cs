@@ -77,4 +77,9 @@ public enum TerminalEmission
     RootLastOrDefaultMatch,
     RangeContains,
     RepeatContains,
+    RangeToArray,
+    RangeToList,
+    RepeatToArray,
+    RootMin,
+    RootMax,
 }

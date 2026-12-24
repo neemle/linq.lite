@@ -98,6 +98,11 @@ internal static class EmissionWalks
         { TerminalEmission.RootLastOrDefaultMatch, Indexed },
         { TerminalEmission.RangeContains, Held },
         { TerminalEmission.RepeatContains, Indexed },
+        { TerminalEmission.RangeToArray, Indexed },
+        { TerminalEmission.RangeToList, Indexed },
+        { TerminalEmission.RepeatToArray, Indexed },
+        { TerminalEmission.RootMin, Indexed },
+        { TerminalEmission.RootMax, Indexed },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>

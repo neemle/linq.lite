@@ -29,7 +29,9 @@ internal static class RootAllocationPrograms
 
     public static readonly (string Method, string Arguments, bool Collects)[] Terminals =
     [
-        ("Count", "", false), ("Sum", "", false), ("ToList", "", true), ("Any", "", false), ("First", "", false),
+        ("Count", "", false), ("Sum", "", false), ("ToList", "", true), ("ToArray", "", true), ("Min", "", false),
+        ("Max", "", false), ("Aggregate", "(sum, x) => sum + x", false), ("Aggregate", "7, (sum, x) => sum + x", false),
+        ("Aggregate", "7, (sum, x) => sum + x, sum => sum * 2", false), ("Any", "", false), ("First", "", false),
         ("FirstOrDefault", "", false), ("Last", "", false), ("Single", "", false), ("ElementAt", "1", false),
         ("ElementAt", "90", false), ("ElementAtOrDefault", "90", false), ("Contains", "4", false),
         ("Count", "x => x > 4", false), ("Any", "x => x > 4", false), ("All", "x => x > 0", false),
@@ -42,7 +44,6 @@ internal static class RootAllocationPrograms
            from chain in Chains
            from terminal in Terminals
            where Array.IndexOf(Terminals, terminal) < 3 || Near.Contains(chain.Name)
-           where chain.Links.Length > 0 || !terminal.Collects || !root.Contains("Range")
            select (Named(root, chain.Name, terminal), root, chain.Links, terminal.Method, terminal.Arguments),
     ];
 

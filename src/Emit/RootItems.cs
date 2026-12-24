@@ -17,7 +17,7 @@ internal static class RootItems
         shape.Plan.Root switch
         {
             RootKind.Range => [RangeItems.Declaration(shape.Emission)],
-            RootKind.Repeat => [RepeatItems.Declaration()],
+            RootKind.Repeat => [RepeatItems.Declaration(shape.Emission)],
             _ => [],
         };
 

@@ -17,6 +17,8 @@ internal sealed class RangeRule : IUnitRule
     {
         (UnitKind.RangeSelect, _) => RootAnswers.Mapped(terminal),
         (_, TerminalKind.Contains) => RootAnswers.Cell(TerminalEmission.RangeContains, WalkForm.CountOnly),
+        (_, TerminalKind.ToArray) => RootAnswers.Cell(TerminalEmission.RangeToArray, WalkForm.Index),
+        (_, TerminalKind.ToList) => RootAnswers.Cell(TerminalEmission.RangeToList, WalkForm.Index),
         _ => RootAnswers.Bare(terminal),
     };
 }

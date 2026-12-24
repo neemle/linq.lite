@@ -22,6 +22,9 @@ internal static class RootAnswers
         { TerminalKind.SingleOrDefaultPredicate, Looped(TerminalEmission.SingleOrDefaultMatch) },
         { TerminalKind.ElementAt, Cell(TerminalEmission.ElementAtIndexed, WalkForm.Index) },
         { TerminalKind.ElementAtOrDefault, Cell(TerminalEmission.ElementAtOrDefaultIndexed, WalkForm.Index) },
+        { TerminalKind.Aggregate, Looped(TerminalEmission.FusedAggregate) },
+        { TerminalKind.AggregateSeed, Looped(TerminalEmission.FusedAggregateSeed) },
+        { TerminalKind.AggregateSelector, Looped(TerminalEmission.FusedAggregateSelector) },
     };
 
     private static readonly Dictionary<TerminalKind, UnitAnswer> OfBare = new(Shared)
@@ -31,6 +34,8 @@ internal static class RootAnswers
         [TerminalKind.LastOrDefaultPredicate] = Cell(TerminalEmission.RootLastOrDefaultMatch, WalkForm.Index),
         [TerminalKind.Single] = Cell(TerminalEmission.RootSingle, WalkForm.Index),
         [TerminalKind.SingleOrDefault] = Cell(TerminalEmission.RootSingleOrDefault, WalkForm.Index),
+        [TerminalKind.Min] = Cell(TerminalEmission.RootMin, WalkForm.Index),
+        [TerminalKind.Max] = Cell(TerminalEmission.RootMax, WalkForm.Index),
     };
 
     private static readonly Dictionary<TerminalKind, UnitAnswer> OfMapped = new(Shared)
@@ -42,6 +47,9 @@ internal static class RootAnswers
         [TerminalKind.SingleOrDefault] = Looped(TerminalEmission.SingleOrDefaultElement),
         [TerminalKind.Contains] = Looped(TerminalEmission.ContainsValue),
         [TerminalKind.ToList] = Cell(TerminalEmission.FusedToList, WalkForm.Index),
+        [TerminalKind.ToArray] = Cell(TerminalEmission.FusedToArray, WalkForm.Index),
+        [TerminalKind.Min] = Looped(TerminalEmission.FusedMin),
+        [TerminalKind.Max] = Looped(TerminalEmission.FusedMax),
     };
 
     public static UnitAnswer? Bare(TerminalKind terminal) =>

@@ -805,6 +805,17 @@ range-select-last: 24
 range-select-contains: 1
 repeat-contains: 1
 repeat-select-elementat: 8
+range-tolist: [3,4,5,6,7,8,9,10,11,12] count 10 capacity 10
+range-toarray: 1000
+range-thousand-tolist: 1002
+range-select-toarray: 24
+range-min: 3
+range-max: 12
+range-select-max: 24
+range-aggregate: 75
+repeat-toarray: 7
+repeat-max: 7
+repeat-select-aggregate: 41
 repeat-count: 5
 repeat-sum: 35
 repeat-tolist: [7,7,7,7,7] count 5 capacity 5

@@ -14,13 +14,16 @@ public sealed class FrameworkNameTests
         "T", "ST", "KT", "WK", "WT", "SWK", "SWT", "WWK", "WWT", "WWSK", "WWST", "KWK", "KWT",
     ];
 
+    private static readonly string[] Generated = ["R", "RS", "RW", "RSW", "E", "ES", "EW", "ESW"];
+
     // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
     [Fact]
     public void EveryNameTheGeneratedCodeCanBindIsOneTheFrontEndGuards()
     {
         var tuples = TupleDocuments().ToList();
         Assert.NotEmpty(tuples);
-        var compilation = Harness.Compiled(Documents().Concat(tuples).ToList()).Output;
+        var compilation = Harness.Compiled(
+            [.. Documents(), .. GeneratedDocuments(), .. tuples]).Output;
 
         // One model a tree for both questions, so that the tree is bound once.
         var models = compilation.SyntaxTrees.Select(tree => compilation.GetSemanticModel(tree)).ToList();
@@ -161,6 +164,13 @@ public sealed class FrameworkNameTests
         select Emitter.ShareKey(plan) is null
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
+
+    private static IEnumerable<string> GeneratedDocuments() =>
+        from terminal in Enum.GetValues<TerminalKind>()
+        from chain in Generated
+        let plan = EmitterPlans.Build(chain, terminal)
+        where Emitter.Check(plan).Accepted
+        select Emitter.Emit([plan, plan]).Render();
 
     // A root element of a tuple is refused, so the tuple is what a Select returns: 2 to 8 elements, named or not.
     private static IEnumerable<string> TupleDocuments() =>
