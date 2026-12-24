@@ -146,7 +146,7 @@ internal sealed class ChainShape
     public Terminal Signature => Declared ?? Plan.Terminal;
 
     public bool DefersSelector =>
-        Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
+        !Stepped && Declared is not null && TerminalForms.Result(Plan.Terminal.Kind) == ResultForm.Selected;
 
     public bool HoldsTheCursor => Stepped && ThroughInterface;
 

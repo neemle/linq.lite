@@ -13,4 +13,15 @@ public sealed class DirectSiteThrowComparisonTests
         bool unoptimised,
         params string[] properties) =>
         ThrowComparison.Holds([.. DirectSiteShape.All().Select(shape => shape.Row(unoptimised))], properties);
+
+    [Theory]
+    [InlineData(true, "-p:Configuration=Debug")]
+    [InlineData(false, "-p:Configuration=Release")]
+    [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]
+    public void NoThrowBehindASelectAtAGenericSiteCostsMoreThanTheSameSystemLinqCall(
+        bool unoptimised,
+        params string[] properties) =>
+        ThrowComparison.Holds(
+            [.. DirectSiteShape.BehindSelect(unoptimised).Select(shape => shape.Row(unoptimised))],
+            properties);
 }

@@ -53,16 +53,20 @@ public sealed class PerSiteNullPredicateTests
         }
         """;
 
-    [Fact]
-    public void ANullPredicateAtAPerSiteTerminalThrowsAsSystemLinqDoesAndTheNextCallAllocatesNothing()
+    [Theory]
+    [InlineData("Release", "IFused")]
+    [InlineData("Debug", "IStepped")]
+    public void ANullPredicateAtAPerSiteTerminalThrowsAsSystemLinqDoesAndTheNextCallAllocatesNothing(
+        string configuration,
+        string form)
     {
-        var classic = ConsumerBuild.Run(Program, "-p:LinqLiteEnabled=false");
-        var generated = ConsumerBuild.Run(Program, "-p:LinqLiteEnabled=true");
+        var classic = ConsumerBuild.Run(Program, "-p:LinqLiteEnabled=false", "-p:Configuration=" + configuration);
+        var generated = ConsumerBuild.Run(Program, "-p:LinqLiteEnabled=true", "-p:Configuration=" + configuration);
 
         Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
         Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
         Assert.Empty(classic.GeneratedFiles);
-        var perSite = generated.GeneratedFiles.Count(text => text.Contains("IFused", StringComparison.Ordinal));
+        var perSite = generated.GeneratedFiles.Count(text => text.Contains(form, StringComparison.Ordinal));
         Assert.Equal(Probes / 2, perSite);
         Assert.Equal(Answers(classic.Output), Answers(generated.Output));
         Assert.Equal(Enumerable.Repeat("bytes 0", Probes), Bytes(generated.Output));

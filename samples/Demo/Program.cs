@@ -382,6 +382,7 @@ Scenario[] scenarios =
     new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
     new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-list-toarray-select", Gate.NoMore, Elements: () => hundredList.Select(x => x * 2).ToArray()),
     new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
     new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(Same).ToArray()),
     GenericArrays.SelectToArray(data, twice),
