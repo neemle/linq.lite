@@ -15,9 +15,16 @@ internal static class WrappedTerminal
     private const string Root = "root";
 
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
-        exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.Count(shape, foreign, exit)
+            : exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
-    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> ToList(ChainShape shape, TerminalExit exit) =>
+        ForeignOperand.Link(shape) is { } foreign
+            ? ForeignOperand.ToList(shape, foreign, exit)
+            : Copied(shape, exit);
+
+    private static IEnumerable<CsStatement> Copied(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);

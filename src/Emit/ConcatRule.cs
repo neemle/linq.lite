@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// A bare T[] or List<T> followed by a second one: the reference's Concat2Iterator. No link leaves it yet.
+// A bare T[] or List<T> followed by any sequence: the reference's Concat2Iterator. No link leaves it yet.
 internal sealed class ConcatRule : IUnitRule
 {
     public string? ReferenceClass(UnitState state) => "Concat2Iterator";

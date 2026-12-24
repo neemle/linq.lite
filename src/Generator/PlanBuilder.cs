@@ -107,7 +107,7 @@ internal static class PlanBuilder
         var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
         return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
             ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
-            : null;
+            : (call.Method.Parameters[0].Type, RootKind.Collection);
     }
 
     private static PlanAttempt Planned(
