@@ -53,14 +53,17 @@ internal static class CollectionRoots
 
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
         var parameter = Element(definition) as ITypeParameterSymbol;
+        var open = parameter is null ? null : owner.TypeArguments[parameter.Ordinal] as ITypeParameterSymbol;
         var root = new CollectionRoot(
-            Written(owner, parameter),
+            Written(owner, parameter, open),
             SymbolEqualityComparer.Default.Equals(owner, type) ? string.Empty : type.Name,
             row.Walk,
             row.Size,
             held || type.IsSealed || type.IsValueType,
             row.HoldsCount);
-        var others = owner.TypeArguments.Where((_, index) => index != parameter?.Ordinal).ToList();
+        var others = owner.TypeArguments
+            .Where((argument, index) => index != parameter?.Ordinal && !IsOver(argument, open))
+            .ToList();
         return new PlanRoot(kind, element, root, [type, .. owner.TypeArguments], others);
     }
 
@@ -96,7 +99,15 @@ internal static class CollectionRoots
         return sequences.Count == 1 ? sequences[0].TypeArguments[0] : null;
     }
 
-    private static string Written(INamedTypeSymbol owner, ITypeParameterSymbol? element)
+    private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open) =>
+        open is not null
+        && TypeParameterReader.Read([argument]) is { } read
+        && read.All(parameter => parameter.Name == open.Name);
+
+    private static string Written(
+        INamedTypeSymbol owner,
+        ITypeParameterSymbol? element,
+        ITypeParameterSymbol? open)
     {
         var text = TypeFormat.Text(owner.OriginalDefinition);
         if (owner.TypeArguments.Length == 0)
@@ -105,7 +116,9 @@ internal static class CollectionRoots
         }
 
         var arguments = owner.TypeArguments.Select((argument, index) =>
-            element?.Ordinal == index ? CollectionRoot.ElementMark : TypeFormat.Text(argument));
+            element?.Ordinal == index ? CollectionRoot.ElementMark
+            : open is null ? TypeFormat.Text(argument)
+            : TypeFormat.Marked(argument, open, CollectionRoot.ElementMark));
         return text.Substring(0, text.IndexOf('<')) + "<" + string.Join(", ", arguments) + ">";
     }
 

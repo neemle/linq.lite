@@ -201,7 +201,7 @@ public sealed class CollectionRootTests
             """);
 
         Assert.Null(result.Failure);
-        Assert.Equal(2 + 2 + 1, Parity.InterceptorCount(result));
+        Assert.Equal(2 + 2 + 1 + 2 + 2, Parity.InterceptorCount(result));
     }
 
     [Fact]
