@@ -8,7 +8,8 @@ internal static class EmissionWalks
 {
     private static readonly WalkForm[] Looped =
         [WalkForm.Array, WalkForm.Span, WalkForm.Index, WalkForm.Enumerator, WalkForm.LiveIndex];
-    private static readonly WalkForm[] Stopped = [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator];
+    private static readonly WalkForm[] Stopped =
+        [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator, WalkForm.LiveIndex];
     private static readonly WalkForm[] Counting = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Sliced = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];

@@ -109,15 +109,13 @@ public sealed class UnitRuntimeClassTests
 
         private static string Class(IEnumerable<int> built) => built.GetType().Name.Split('`')[0];
 
-        // A link with no edge builds a class of no state, but for the two this table does not hold yet: Where over a
-        // window, and Skip or Take over a state of Where.
+        // A link with no edge builds a class of no state, but for the one this table does not hold yet: Skip or Take
+        // over a state of Where.
         private void AssertRefusable(UnitState state, OperatorKind op, IEnumerable<int> built, int link)
         {
-            var window = state.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
-            var later = window ? !Counting(op) : Counting(op);
             var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
 
-            Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));
+            Assert.True(Counting(op) || !held, Text(link) + "the table refuses this link, built " + Class(built));
         }
 
         private string Text(int link) => root + " of " + values.Length + " chain " + string.Join('.', chain) + " "

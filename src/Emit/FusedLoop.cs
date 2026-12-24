@@ -51,7 +51,7 @@ internal static class FusedLoop
     }
 
     public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body) =>
-        shape.IsWindow ? WindowLoop.Over(shape, body)
+        shape.WalksWindow ? WindowLoop.Over(shape, body)
         : shape.ReadsByIndex
             ? ByIndex(shape, body)
             : [Cs.ForEach(shape.Element(0), Item, Cs.Id(ChainShape.ItemsName), Cs.Body([.. body]))];

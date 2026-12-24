@@ -3,9 +3,9 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// Chains of Skip (K), Take (T) and Select (S) over an array and a list, run for every pair of counts of a corpus that
-// holds the values at which the reference changes its answer: zero and below, the length, and the sums that overflow
-// int. Every selector writes its call to the trace.
+// Chains of Skip (K), Take (T), Select (S) and Where (W) over an array and a list, run for every pair of counts of a
+// corpus that holds the values at which the reference changes its answer: zero and below, the length, and the sums
+// that overflow int. Every selector and predicate writes its call to the trace.
 internal static class WindowPrograms
 {
     public static readonly string[] Chains = ["K", "T", "KK", "KT", "TK", "TT", "KTK", "TKT", "KTKT", "TKTKT"];
@@ -14,6 +14,10 @@ internal static class WindowPrograms
     // further link, up to the lengths that take a second and a third carrier.
     public static readonly string[] Selected =
         ["SK", "ST", "KS", "TS", "SKK", "STK", "SSKT", "SKSK", "KSTS", "TSKSTK"];
+
+    // Where after a window and after a window over a select: joined, followed by selects, and nested over a select.
+    public static readonly string[] Filtered =
+        ["KW", "TW", "KTW", "SKW", "KSW", "KWW", "KWSS", "SKWS", "TKWSW", "SKTWSWS", "KSSWWSWSW"];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
         + "using System.Text;\n\n";
@@ -33,6 +37,12 @@ internal static class WindowPrograms
             {
                 Trace.Append(" p").Append(x);
                 return x % 3 == 0;
+            }
+
+            public static bool W(int at, int x)
+            {
+                Trace.Append(" w").Append(at).Append(':').Append(x);
+                return (x + at) % 3 != 0;
             }
 
             public static int F(int total, int x)
@@ -136,9 +146,12 @@ internal static class WindowPrograms
         return text.Append("    }\n}\n").ToString();
     }
 
-    private static bool Counted(char letter) => letter != 'S';
+    private static bool Counted(char letter) => letter is 'K' or 'T';
 
-    private static string Link(char letter, int at, int count) => letter == 'S'
-        ? ".Select(x => H.M(" + at + ", x))"
-        : (letter == 'K' ? ".Skip(" : ".Take(") + (count == 0 ? "first" : "second") + ")";
+    private static string Link(char letter, int at, int count) => letter switch
+    {
+        'S' => ".Select(x => H.M(" + at + ", x))",
+        'W' => ".Where(x => H.W(" + at + ", x))",
+        _ => (letter == 'K' ? ".Skip(" : ".Take(") + (count == 0 ? "first" : "second") + ")",
+    };
 }

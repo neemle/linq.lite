@@ -17,6 +17,11 @@ public sealed class WindowTests
     public void SkipAndTakeAroundASelectRunTheSelectorsAsSystemLinqDoesForEveryPairOfCounts(TerminalKind kind) =>
         AssertSameForEveryPair(kind, WindowPrograms.Selected);
 
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void AWhereAfterAWindowRunsItsLambdasAsSystemLinqDoesForEveryPairOfCounts(TerminalKind kind) =>
+        AssertSameForEveryPair(kind, WindowPrograms.Filtered);
+
     private static void AssertSameForEveryPair(TerminalKind kind, string[] chains)
     {
         var result = Parity.Intercepted(WindowPrograms.Source(kind, chains));
