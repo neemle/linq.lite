@@ -23,6 +23,11 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, open);
         }
 
+        if (OpenFromEnd(plan) is { } counted)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, counted);
+        }
+
         var fold = Folded(plan);
         if (!fold.Accepted)
         {
@@ -58,6 +63,24 @@ internal static class PlanSupport
     private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
         && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
         && !EmissionWalks.Answered(plan.Terminal.Kind);
+
+    private static int? OpenFromEnd(ChainPlan plan)
+    {
+        var leaves = plan.Stages.Length > 0 && (plan.Stages[0].Origin == OperatorKind.SkipLast
+            || (plan.Root == RootKind.List && (plan.Stages[0].Viewed
+                || OperatorTraits.Indexed(plan.Stages[0].Operator))));
+        for (var index = 0; index < plan.Stages.Length; index++)
+        {
+            var origin = plan.Stages[index].Origin;
+            var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
+            if (refused || (index > 0 && origin == OperatorKind.SkipLast))
+            {
+                return index;
+            }
+        }
+
+        return null;
+    }
 
     private static int? SteppedRange(ChainPlan plan)
     {

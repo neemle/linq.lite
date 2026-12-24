@@ -51,8 +51,6 @@ internal static class LeftOutChains
         ("SelectMany", "SelectMany(x => new[] { x, x }).Count()"),
         ("SequenceEqual", "SequenceEqual(" + Inner + ")"),
         ("Shuffle", "Shuffle().Count()"),
-        ("SkipLast", "SkipLast(1).Count()"),
-        ("TakeLast", "TakeLast(1).Count()"),
         ("ToDictionary", "ToDictionary(x => x).Count"),
         ("ToHashSet", "ToHashSet().Count"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),

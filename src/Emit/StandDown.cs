@@ -73,7 +73,12 @@ internal static class StandDown
         stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
 
     public static CsStatement Returned(ChainShape shape, int stage) => Cs.Return(
-        OperatorTraits.Later(shape.Plan.Stages[stage].Operator)
+        shape.Plan.Stages[stage].Origin is { } origin
+            ? Call(
+                OperatorTraits.Method(origin),
+                shape.Plan.Stages[stage].TypeArguments,
+                [Cs.Id(shape.SourceName(stage)), Cs.Id(FromEndLink.Count)])
+            : OperatorTraits.Later(shape.Plan.Stages[stage].Operator)
             ? Named(shape, stage)
             : Called(shape, stage, Cs.Id(shape.SourceName(stage)), Cs.Id(shape.ArgumentName(stage))));
 

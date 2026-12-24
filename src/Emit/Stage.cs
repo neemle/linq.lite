@@ -22,4 +22,6 @@ public sealed record Stage(
     public bool Quiet { get; init; }
 
     public QuietWidth Width { get; init; }
+
+    public OperatorKind? Origin { get; init; }
 }
