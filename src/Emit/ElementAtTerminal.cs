@@ -38,12 +38,13 @@ internal static class ElementAtTerminal
     public static IEnumerable<CsStatement> Scan(
         ChainShape shape,
         CsExpression index,
-        Func<CsExpression, IEnumerable<CsStatement>> answer)
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        int? mapped = null)
     {
         var body = new List<CsStatement>();
         var current = FusedLoop.Between(shape, 0..shape.Cut, FusedLoop.Item, false, body);
         var hit = new List<CsStatement>();
-        var value = FusedLoop.Between(shape, shape.Cut..shape.Stages, current, false, hit);
+        var value = FusedLoop.Between(shape, shape.Cut..(mapped ?? shape.Stages), current, false, hit);
         hit.AddRange(answer(Cs.Id(value)));
         body.Add(Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. hit])));
         body.Add(Cs.Statement(Cs.PostDecrement(index)));

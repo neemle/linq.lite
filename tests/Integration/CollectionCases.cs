@@ -202,6 +202,11 @@ internal static class CollectionCases
 
             IEnumerator<int> IEnumerable<int>.GetEnumerator() => H.Walk("own", [6, 2, 5]);
         }
+
+        class Below : Mine, ICollection<int>
+        {
+            int ICollection<int>.Count => -1;
+        }
         """;
 
     public static CollectionCase Derived { get; } = new(
@@ -211,7 +216,8 @@ internal static class CollectionCases
         "3",
         [
             "() => new Mine { 1, 2, 3, 4, 5, 6, 7 }", "() => new Mine { 3 }", "() => new Mine()",
-            "() => new Own { 1, 2, 3, 4 }", "() => new Own()", "() => null!",
+            "() => new Own { 1, 2, 3, 4 }", "() => new Own()",
+            "() => new Below { 1 }", "() => null!",
         ],
         ["a => a.Add(100)", "a => a.RemoveAt(0)", "a => a.Clear()"],
         Lists,
