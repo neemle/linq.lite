@@ -111,6 +111,9 @@ internal sealed class ChainShape
 
     public bool ThroughInterface { get; init; }
 
+    // The terminal stays in the interceptor and the last carrier hands it one element at a time (SteppedForm).
+    public bool Stepped { get; init; }
+
     public Terminal? Declared { get; init; }
 
     public Terminal Signature => Declared ?? Plan.Terminal;

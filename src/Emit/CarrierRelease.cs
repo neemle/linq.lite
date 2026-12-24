@@ -67,6 +67,10 @@ internal static class CarrierRelease
         if (shape.Level == 1)
         {
             yield return Cs.Statement(Cs.Assign(chain.Member(ChainShape.SourceFieldName), Cs.Literal(null)));
+            foreach (var statement in shape.Stepped ? SteppedCursor.Of(shape).Cleared(chain) : [])
+            {
+                yield return statement;
+            }
         }
 
         // A count is an int that keeps nothing alive; it is written again before it is read.

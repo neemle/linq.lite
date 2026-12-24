@@ -52,28 +52,15 @@ public sealed class AggregateRefusalTests
         """;
 
     [Theory]
-    [InlineData("a.Select(x => x).Aggregate(seed, (t, x) => x)")]
-    [InlineData("a.Select(x => x).Aggregate(0, (n, x) => n + 1, n => new List<T>().Count + n + \"\" + default(T))"
-        + ".Length")]
-    [InlineData("a.Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
-    [InlineData("l.Where(x => true).Select(x => x).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; })"
-        + ".Count")]
-    [InlineData("l.Select(x => x).Where(x => true).Aggregate((seed, 0), (t, x) => (x, t.Item2 + 1)).Item2")]
-    public void ASeededFormOverAnAccumulatorOfATypeParameterBehindASelectAtAGenericSiteStaysOnSystemLinq(
+    [InlineData("a.Select(x => x).Skip(1).Aggregate(seed, (t, x) => x)")]
+    [InlineData("a.Skip(1).Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
+    [InlineData("l.Select(x => x).Take(2).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]
+    public void ASeededFormOverAnAccumulatorOfATypeParameterBehindASelectAndAWindowStaysOnSystemLinq(
         string statement)
     {
         var source = Header + Generic.Replace("STATEMENT", statement, StringComparison.Ordinal);
-        var accepted = statement.Contains("Aggregate(0, (n, x) => n + 1, n => new", StringComparison.Ordinal);
 
-        var run = Harness.Report(source);
-        var chain = Assert.Single(ReportReader.Chains(run.Report));
-
-        if (accepted)
-        {
-            Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
-            Parity.Intercepted(source);
-            return;
-        }
+        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
         Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
         Assert.Equal("TerminalNotEmitted", chain.Reason);
@@ -83,6 +70,13 @@ public sealed class AggregateRefusalTests
 
     [Theory]
     [InlineData("a.Where(x => true).Aggregate(seed, (t, x) => x)")]
+    [InlineData("a.Select(x => x).Aggregate(seed, (t, x) => x)")]
+    [InlineData("a.Select(x => x).Aggregate(0, (n, x) => n + 1, n => new List<T>().Count + n + \"\" + default(T))"
+        + ".Length")]
+    [InlineData("a.Select(x => x).Aggregate(0, (n, x) => n + 1, n => default(T))")]
+    [InlineData("l.Where(x => true).Select(x => x).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; })"
+        + ".Count")]
+    [InlineData("l.Select(x => x).Where(x => true).Aggregate((seed, 0), (t, x) => (x, t.Item2 + 1)).Item2")]
     [InlineData("a.Select(x => x).Aggregate((t, x) => x)")]
     [InlineData("a.Select(x => x).Aggregate(\"\", (t, x) => t + x)")]
     [InlineData("l.Where(x => true).Aggregate(new List<T>(), (all, x) => { all.Add(x); return all; }).Count")]

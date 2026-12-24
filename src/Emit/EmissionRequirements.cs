@@ -73,11 +73,11 @@ public static class EmissionRequirements
         { TerminalEmission.FusedAggregate, EmissionRequirement.FormArguments },
         {
             TerminalEmission.FusedAggregateSeed,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
         },
         {
             TerminalEmission.FusedAggregateSelector,
-            EmissionRequirement.FormArguments | EmissionRequirement.ClosedThroughInterface
+            EmissionRequirement.FormArguments | EmissionRequirement.ClosedOverWindow
         },
         { TerminalEmission.WindowCount, EmissionRequirement.IntResult },
         { TerminalEmission.WindowSingle, EmissionRequirement.LastElementResult },
@@ -144,8 +144,10 @@ public static class EmissionRequirements
         (EmissionRequirement.IndexArgument, plan => IsIndex(plan.Terminal.Arguments)),
         (EmissionRequirement.ValueArgument, plan => IsValue(plan.Terminal.Arguments, LastElement(plan))),
         (EmissionRequirement.FormArguments, HasFormArguments),
-        (EmissionRequirement.ClosedThroughInterface, plan => !GenericLayout.ThroughInterface(plan)
-            || AccumulatorTypes.AreClosed(plan)),
+        // Behind a Select at a generic site an open accumulator is stepped, which no window (Skip, Take) is yet.
+        (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
+            || AccumulatorTypes.AreClosed(plan)
+            || plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Count)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

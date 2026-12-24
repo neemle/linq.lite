@@ -25,14 +25,29 @@ internal static class FoldTerminal
             : Cs.Return(Finished(shape, Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));
     }
 
-    private static IEnumerable<CsStatement> Seeded(ChainShape shape, TerminalExit exit)
+    public static TerminalParts Parts(ChainShape shape)
     {
         var seed = shape.Plan.Terminal.Arguments[0];
+        var func = shape.Plan.Terminal.Arguments[1];
         var accumulator = Cs.Id(shape.Accumulator);
-        yield return Cs.Local(TypeText.Parse(seed.TypeText), shape.Accumulator, Cs.Id(seed.Name));
+        return new TerminalParts(
+            [Cs.Local(TypeText.Parse(seed.TypeText), shape.Accumulator, Cs.Id(seed.Name))],
+            current => Folded(func, accumulator, current),
+            Cs.Return(Finished(shape, accumulator)));
+    }
+
+    private static IEnumerable<CsStatement> Seeded(ChainShape shape, TerminalExit exit)
+    {
+        var accumulator = Cs.Id(shape.Accumulator);
+        var parts = Parts(shape);
+        foreach (var statement in parts.Before)
+        {
+            yield return statement;
+        }
+
         var body = new List<CsStatement>();
         var current = FusedLoop.Stages(shape, false, body);
-        body.Add(Folded(shape.Plan.Terminal.Arguments[1], accumulator, current));
+        body.Add(parts.Element(current));
         foreach (var statement in FusedLoop.Over(shape, body))
         {
             yield return statement;

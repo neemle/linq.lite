@@ -16,7 +16,7 @@ internal static class CarrierBuilder
 
         if (shape.ThroughInterface)
         {
-            type = TerminalBuilder.AddInstanceTo(type, shape);
+            type = shape.Stepped ? SteppedForm.AddTo(type, shape) : TerminalBuilder.AddInstanceTo(type, shape);
         }
 
         if (shape.Steps)
@@ -78,6 +78,7 @@ internal static class CarrierBuilder
         if (shape.Level == 1)
         {
             type = type.Field(Cs.Nullable(shape.Root), ChainShape.SourceFieldName).Internal().End();
+            type = shape.Stepped ? SteppedCursor.Of(shape).Fields(type, shape) : type;
         }
 
         for (var stage = shape.FirstStage; stage < shape.Stages; stage++)

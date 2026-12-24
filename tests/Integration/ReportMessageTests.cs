@@ -20,7 +20,7 @@ public sealed class ReportMessageTests
 
         static class Folds
         {
-            public static T Last<T>(T[] a, T seed) => a.Select(x => x).Aggregate(seed, (t, x) => x);
+            public static T Last<T>(T[] a, T seed) => a.Skip(1).Select(x => x).Aggregate(seed, (t, x) => x);
         }
         """;
 
@@ -58,7 +58,7 @@ public sealed class ReportMessageTests
         {
             "TerminalNotEmitted",
             "Console.WriteLine(Folds.Last(a, 0));" + Open,
-            "Refused [TerminalNotEmitted] Select.Aggregate at link Aggregate"
+            "Refused [TerminalNotEmitted] Skip.Select.Aggregate at link Aggregate"
         },
         {
             "CodeSize",

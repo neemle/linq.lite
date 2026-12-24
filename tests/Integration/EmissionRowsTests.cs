@@ -61,7 +61,7 @@ public sealed class EmissionRowsTests
     }
 
     private static bool Breakable(EmissionRequirement flag, string chain) =>
-        flag != EmissionRequirement.ClosedThroughInterface || chain.Contains('S');
+        flag != EmissionRequirement.ClosedOverWindow || chain.Contains('S');
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -102,12 +102,13 @@ public sealed class EmissionRowsTests
         EmissionRequirement broken)
     {
         var plan = EmitterPlans.Build(chain, terminal);
-        var result = Emitter.Check(Break(plan, broken));
+        var breaking = Break(plan, broken);
+        var result = Emitter.Check(breaking);
 
         Assert.Equal(emission, Emitter.Check(plan).State!.Answer(terminal));
         Assert.False(result.Accepted);
         Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(plan.Stages.Length, result.FailingLink);
+        Assert.Equal(breaking.Stages.Length, result.FailingLink);
     }
 
     [Fact]
@@ -179,8 +180,10 @@ public sealed class EmissionRowsTests
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        EmissionRequirement.ClosedThroughInterface => plan with
+        // Only a window behind a Select asks for a closed accumulator: a Skip before the chain makes one.
+        EmissionRequirement.ClosedOverWindow => plan with
         {
+            Stages = [Skipped(plan), .. plan.Stages],
             TypeParameters = [new TypeParameter("TOpen")],
             Terminal = plan.Terminal with { ResultType = "TOpen" },
         },
@@ -191,6 +194,9 @@ public sealed class EmissionRowsTests
             plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
+
+    private static Stage Skipped(ChainPlan plan) => new(
+        OperatorKind.Skip, ArgumentKind.Count, "int", plan.ElementType, plan.Terminal.Location);
 
     private static bool NeedsArguments(EmissionRequirement flag) =>
         flag is EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
