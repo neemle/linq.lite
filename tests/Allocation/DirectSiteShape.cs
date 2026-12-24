@@ -3,7 +3,7 @@ using LinqLite.Emit;
 namespace LinqLite.Integration.Tests;
 
 // One direct call site and one way an exception leaves it, as a row of ThrowComparison. A generic site is generic in
-// its element and has Where stages only.
+// its element and has no Select.
 internal sealed record DirectSiteShape(
     TerminalKind Kind,
     DirectSiteOutcome Outcome,
@@ -14,14 +14,23 @@ internal sealed record DirectSiteShape(
 {
     private const string Boom = "throw new InvalidOperationException(\"boom\")";
 
-    public ThrowRow Row()
+    public ThrowRow Row(bool unoptimised)
     {
         var name = string.Join(
             ' ', Kind, Outcome.Name, List ? "list" : "array", Layout, Generic ? "generic" : "closed", Element);
-        return new ThrowRow(name, Layout.Length + 1, Methods() + Make());
+        return new ThrowRow(name, Layout.Length + 1, Methods() + Make(unoptimised && KeepsAFrame ? 1 : 0));
     }
 
-    private bool Fits => !Outcome.NoneKept || Layout.Contains('W');
+    // The known limitation the owner accepted on LINQ-302 (2026-12-24): System.Linq ends its Aggregate by jumping into
+    // the result selector (from the first call over reference types, which it ships precompiled), unoptimised code
+    // cannot, so such a throw is read against System.Linq caught one frame further out. Every other row, and these
+    // with tiered compilation off, is held to the call itself.
+    private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int";
+
+    private bool Fits => (!Outcome.NoneKept || Layout.Contains('W'))
+        && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0));
+
+    private int FirstLambda => Layout.IndexOfAny(['W', 'S']);
 
     private string Type => Generic ? "T" : Element;
 
@@ -44,7 +53,7 @@ internal sealed record DirectSiteShape(
         yield return (Root(Type), "a");
         for (var at = 0; at < Layout.Length; at++)
         {
-            yield return ("Func<" + Type + ", " + (Layout[at] == 'W' ? "bool" : Type) + ">", "d" + at);
+            yield return (StageType(at, Type), "d" + at);
         }
 
         foreach (var argument in Arguments(Type))
@@ -73,12 +82,21 @@ internal sealed record DirectSiteShape(
 
     private string Root(string element) => List ? "List<" + element + ">" : element + "[]";
 
+    private string StageType(int at, string element) => Layout[at] switch
+    {
+        'K' => "int",
+        'W' => "Func<" + element + ", bool>",
+        _ => "Func<" + element + ", " + element + ">",
+    };
+
     private string Methods()
     {
         var open = Generic ? "<T>" : string.Empty;
         var declared = open + "(" + string.Join(", ", Parameters().Select(item => item.Type + " " + item.Name)) + ")";
         var given = string.Join(", ", Arguments(Type).Select(item => item.Name));
-        var stages = Layout.Select((link, at) => (Name: link == 'W' ? "Where" : "Select", Lambda: "d" + at)).ToList();
+        var stages = Layout
+            .Select((link, at) => (Name: link == 'W' ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
+            .ToList();
         var fluent = "a" + string.Concat(stages.Select(stage => "." + stage.Name + "(" + stage.Lambda + ")"));
         var classic = stages.Aggregate(
             "a", (input, stage) => "Enumerable." + stage.Name + "(" + input + ", " + stage.Lambda + ")");
@@ -88,9 +106,15 @@ internal sealed record DirectSiteShape(
             + ");\n";
     }
 
-    private string Make()
+    private string Make(int further)
     {
+        // A Skip of one leaves the three elements the throwing calls are counted over.
         var items = Element == "int" ? "1, 2, 3" : "\"a\", \"b\", \"c\"";
+        if (Layout.Contains('K'))
+        {
+            items = (Element == "int" ? "0, " : "\"z\", ") + items;
+        }
+
         var made = "new " + Root(Element) + " { " + (Outcome.Empty ? string.Empty : items) + " }";
         var lines = new List<string>
         {
@@ -98,8 +122,7 @@ internal sealed record DirectSiteShape(
         };
         for (var at = 0; at < Layout.Length; at++)
         {
-            lines.Add("Func<" + Element + ", " + (Layout[at] == 'W' ? "bool" : Element) + "> d" + at + " = "
-                + Stage(at));
+            lines.Add(StageType(at, Element) + " d" + at + " = " + Stage(at));
         }
 
         lines.AddRange(Arguments(Element).Select(item => item.Type + " " + item.Name + " = " + Argument(item.Name)));
@@ -107,13 +130,18 @@ internal sealed record DirectSiteShape(
             + "(" + string.Join(", ", Parameters().Select(item => item.Name)) + ")";
         return "    public static Probe Make()\n    {\n"
             + string.Concat(lines.Select(line => "        " + line + ";\n"))
-            + "        return new Probe(() => Fused" + call + ", () => Linq" + call + ");\n    }\n";
+            + "        return new Probe(() => Fused" + call + ", () => Linq" + call + ", " + further + ");\n    }\n";
     }
 
     private string Stage(int at)
     {
+        if (Layout[at] == 'K')
+        {
+            return "1";
+        }
+
         var value = Layout[at] != 'W' ? "x" : Outcome.NoneKept ? "false" : "true";
-        return Lambda(at, "x", value, 2);
+        return Lambda(at == FirstLambda ? 0 : at, "x", value, 2);
     }
 
     private string Argument(string name) => name switch

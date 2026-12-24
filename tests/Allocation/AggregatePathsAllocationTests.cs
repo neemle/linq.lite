@@ -10,6 +10,7 @@ public sealed class AggregatePathsAllocationTests
         using System;
         using System.Collections.Generic;
         using System.Linq;
+        using System.Runtime.CompilerServices;
 
         try { Enumerable.Aggregate(Enumerable.Where(new int[1], x => false), (a, b) => a); }
         catch (InvalidOperationException) { }
@@ -22,8 +23,12 @@ public sealed class AggregatePathsAllocationTests
             {
                 var (bytes, text) = Of(generated);
                 var (expected, message) = Of(linq);
-                Console.WriteLine(name + "|" + bytes + "|" + expected + "|" + text + "|" + message);
+                var (further, _) = Of(() => Further(linq));
+                Console.WriteLine(name + "|" + bytes + "|" + expected + "|" + text + "|" + message + "|" + further);
             }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private static int Further(Func<int> go) => go();
 
             private static (long Bytes, string Text) Of(Func<int> go)
             {
@@ -53,10 +58,11 @@ public sealed class AggregatePathsAllocationTests
     private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "WW", "SWS", "WSWS"];
 
     [Theory]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
-    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=true")]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:UseSystemResourceKeys=true")]
+    [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]
+    [InlineData(true, "-p:Configuration=Debug", "-p:TieredCompilation=true")]
+    [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false", "-p:UseSystemResourceKeys=true")]
     public void NoPathOfAnAggregateChainAllocatesMoreThanTheSameSystemLinqCallAndAnAnswerAllocatesNothing(
+        bool unoptimised,
         params string[] properties)
     {
         var (source, sites) = Source();
@@ -71,7 +77,7 @@ public sealed class AggregatePathsAllocationTests
             .ToArray();
         Assert.Equal(sites, rows.Length);
         Assert.Equal(0, rows.Count(row => row[4] != row[3]));
-        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2]))
+        var over = rows.Where(row => Bytes(row[1]) > Bytes(row[unoptimised && KeepsAFrame(row[0]) ? 5 : 2]))
             .Select(row => string.Join(' ', row.Take(3)))
             .ToList();
         Assert.True(over.Count == 0, over.Count + " over:" + Environment.NewLine
@@ -81,6 +87,10 @@ public sealed class AggregatePathsAllocationTests
         var allocating = answered.Where(row => Bytes(row[1]) != 0).Select(row => row[0]).ToList();
         Assert.True(allocating.Count == 0, string.Join(Environment.NewLine, allocating.Take(60)));
     }
+
+    // The known limitation the owner accepted on LINQ-302 (2026-12-24): in unoptimised code a throwing result selector
+    // has one frame more than in System.Linq, which jumps into it, so it is read against System.Linq one frame further.
+    private static bool KeepsAFrame(string name) => name.EndsWith("result selector throws", StringComparison.Ordinal);
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
 

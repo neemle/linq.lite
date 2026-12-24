@@ -11,7 +11,7 @@ namespace LinqLite.Integration.Tests;
 // grows lands on some processes only. A generated chain that costs more does so in every one of them.
 internal static class ThrowProgram
 {
-    public const int Depths = 17;
+    public const int Depths = 33;
 
     private const string Template = """
         using System;
@@ -35,7 +35,8 @@ internal static class ThrowProgram
             public override string ToString() => Bytes + "|" + Frames + "|" + Outcome;
         }
 
-        sealed record Probe(Action Generated, Action Linq);
+        // Further is how many frames further out than the chain System.Linq is caught, for a row with a known limit.
+        sealed record Probe(Action Generated, Action Linq, int Further = 0);
 
         static class Calls
         {
@@ -79,7 +80,7 @@ internal static class ThrowProgram
                 if (side != "sweep")
                 {
                     var first = side == "linq" ? probe.Linq : probe.Generated;
-                    Console.WriteLine("F|" + row + "|" + side + "|" + Read(first, 0));
+                    Console.WriteLine("F|" + row + "|" + side + "|" + Read(first, side == "linq" ? probe.Further : 0));
                     return 0;
                 }
 
@@ -88,9 +89,9 @@ internal static class ThrowProgram
                 _ = Read(probe.Generated, 0);
                 for (var depth = 0; depth < @DEPTHS@; depth++)
                 {
-                    var before = Read(probe.Linq, depth);
+                    var before = Read(probe.Linq, depth + probe.Further);
                     var generated = Read(probe.Generated, depth);
-                    if (Read(probe.Linq, depth) != before) return Moved;
+                    if (Read(probe.Linq, depth + probe.Further) != before) return Moved;
                     lines.Append("L|" + row + "|" + depth + "|" + generated + "|" + before + "\n");
                 }
 

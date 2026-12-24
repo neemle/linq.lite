@@ -22,8 +22,12 @@ public sealed class DirectSiteBodyTests
         ("a.Where(w)", false),
         ("a.Select(s).Where(w)", false),
         ("a.Where(w).Where(w).Where(w).Select(s)", false),
+        ("a.Skip(1)", false),
+        ("a.Take(3).Where(w)", false),
+        ("a.Select(s).Skip(1).Where(w).Select(s)", false),
         ("a.Where(w)", true),
         ("a.Where(w).Where(w).Where(w).Where(w)", true),
+        ("a.Skip(1).Take(3)", true),
     ];
 
     private static readonly (string Root, string Full, string Empty)[] Roots =
