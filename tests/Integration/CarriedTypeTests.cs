@@ -113,6 +113,12 @@ public sealed class CarriedTypeTests
     }
 
     [Fact]
+    public void ASelectToAnAnonymousTypeThatHoldsATupleIsInterceptedAndAnswersAsSystemLinq() => AssertIntercepted(
+        CarriedKind.Class,
+        [.. Enum.GetValues<RootKind>().Select(root => new CarriedRow(
+            root, "Where(x => x.V > 1).Where(x => x.V > 2).Select(x => new { V = (x.V, 2) }).Last()"))]);
+
+    [Fact]
     public void AParameterThatAllowsARefStructInsideTheElementTypeIsIntercepted()
     {
         const string source = """
@@ -163,7 +169,7 @@ public sealed class CarriedTypeTests
         from chain in new[]
         {
             "Select(x => x.V).Select(x => \"t\" + x).Select(x => new { V = x.Length }).ToArray()",
-            "Where(x => x.V > 1).Where(x => x.V > 2).Select(x => new { V = (x.V, 2) }).Last()",
+            "Where(x => x.V > 1).Where(x => x.V > 2).Select(x => new { V = x.V * 2 }).Last()",
             "Select(x => (x.V, 2)).Where(x => x.V > 2).Select(x => new { V = x.V }).Skip(1).Take(1).ToList()",
             "Select(x => x.V > 2 ? throw new InvalidOperationException() : new { x.V }).ToList()",
             "Select(x => new { x.V }).Aggregate(1, (t, x) => t + x.V, t => t > 0 ? throw new FormatException() : t)",
