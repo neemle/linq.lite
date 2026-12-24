@@ -6,8 +6,7 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Generator;
 
-// Whether the consumer, in source or in a referenced library, has a type or namespace where generated code looks for
-// one of the framework's names, or in source a type that the compiler takes for one it needs.
+// Whether a consumer or library type takes a name generated code binds, or one the compiler looks up for it.
 internal static class FrameworkNameGuard
 {
     public static bool Taken(Compilation compilation) =>
@@ -21,7 +20,6 @@ internal static class FrameworkNameGuard
         var scope = compilation.GlobalNamespace;
         foreach (var part in parts.Take(parts.Length - 1))
         {
-            // A type where a namespace is written takes the rest of the name.
             if (Visible(compilation, scope, part, 0).Any())
             {
                 return true;
@@ -44,13 +42,11 @@ internal static class FrameworkNameGuard
             return found.Count > 0;
         }
 
-        // The framework declares its own name once: a second holder is ambiguous, and a source one wins.
         return found.Count > 1
             || found.Any(type => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
             || (arity == 0 && scope.GetMembers(last[0]).OfType<INamespaceSymbol>().Any());
     }
 
-    // What code in a generated file can bind: neither another assembly's internal types nor another file's own.
     private static IEnumerable<INamedTypeSymbol> Visible(
         Compilation compilation,
         INamespaceSymbol scope,

@@ -9,9 +9,6 @@ public static class FrameworkNames
 {
     private const string Suffix = "Attribute";
 
-    // Framework types that generated code names: a consumer's type of the same full name would take their place.
-    // With them, Exception, ExtensionAttribute and Type: the compiler looks them up for that code and reports a
-    // library's second one.
     public static IReadOnlyList<string> All { get; } =
     [
         "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
@@ -45,16 +42,12 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.NullableContextAttribute",
     ];
 
-    // The names generated code writes without a namespace, so that every import of its namespace is searched.
-    // The location attribute is not one of them: it is written through an alias, which no other type competes with.
     public static IReadOnlyList<string> Unqualified { get; } =
     [
         "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",
         "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var",
     ];
 
-    // Full names that the framework leaves free, where a consumer's type would be found beside the one meant: an
-    // unqualified name in any import, and an attribute name with the suffix that the compiler adds by itself.
     public static IReadOnlyList<string> Rivals { get; } =
     [
         .. Emitter.Imports.SelectMany(space => Unqualified.Select(name => space + "." + name)).Except(All),
