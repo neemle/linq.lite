@@ -25,7 +25,8 @@ internal static class StageBuilder
             return method.Body([.. body]).End();
         }
 
-        method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location));
+        method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
+            .Attribute(SiteBuilder.Inlined());
         return method.Body([StandDown.Link(shape, stage), .. body]).End();
     }
 
