@@ -48,7 +48,6 @@ internal static class PlanSupport
         return fold;
     }
 
-    // An element the generator cannot write, or a generated root whose call cannot be taken.
     private static FoldResult? RootRefusal(ChainPlan plan)
     {
         if (!TypeText.IsUnderstood(plan.ElementType))
@@ -61,7 +60,6 @@ internal static class PlanSupport
             : null;
     }
 
-    // The link a generic site refuses, or an operand of another collection type behind a link.
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
         ? CollectionLinks.OpenOperand(plan)
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)

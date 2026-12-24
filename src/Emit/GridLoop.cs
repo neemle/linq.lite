@@ -30,7 +30,6 @@ internal static class GridLoop
         var array = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var slot = NodeFactory.Index(array, Arithmetic.Taken(Cs.Id(Next)));
-        // System.Linq answers a mapped grid without cells with the shared empty array, a bare one with a new array.
         CsStatement[] none = shape.Stages == 0
             ? []
             : [Cs.If(

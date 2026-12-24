@@ -13,7 +13,6 @@ internal static class ElementAtTerminal
             ? Indexed(shape, exit)
             : Counted(shape, exit);
 
-    // The int the bodies read: the argument, or what a System.Index argument comes to.
     public static string IndexName(ChainShape shape) => TerminalForms.CountsFromEnd(shape.Plan.Terminal)
         ? IndexValueTerminal.Wanted
         : shape.Plan.Terminal.Arguments[0].Name;
@@ -35,7 +34,6 @@ internal static class ElementAtTerminal
         }
     }
 
-    // The scan to the element a counter names: the filters count it down and the maps run on the hit alone.
     public static IEnumerable<CsStatement> Scan(
         ChainShape shape,
         CsExpression index,

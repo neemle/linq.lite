@@ -23,7 +23,6 @@ public sealed class UnitState
     public bool IsWrapper =>
         Kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 or UnitKind.ConcatN;
 
-    // An index form reads a wrapper as it reads any source, so none stands behind it.
     public bool HasWrapper => IsWrapper || (Kind != UnitKind.OpaqueSequence && Source is { HasWrapper: true });
 
     public bool IsOpen => Source is { } source && (source.Kind == UnitKind.OpaqueSequence || source.IsOpen);
@@ -39,7 +38,6 @@ public sealed class UnitState
 
     public bool IsCollection => IsRoot || Kind == UnitKind.IListSkipTake;
 
-    // A bare Range or Repeat is an ICollection and an IList in the reference, as an array and a list are.
     private bool IsRoot => Kind
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.RangeRoot or UnitKind.RepeatRoot;
 

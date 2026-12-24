@@ -52,7 +52,6 @@ internal sealed record SteppedCursor(
         return [Cs.While(FusedLoop.Limited(left, inside), Cs.Body([read, .. body]))];
     }
 
-    // Beside the end mark the position takes no slot of its own; after the references of a carrier it takes one.
     public static TypeBuilder<FileBuilder> Numbered(TypeBuilder<FileBuilder> type, ChainShape shape) =>
         All(shape).Contains(Rows[WalkForm.Array]) ? type.Field(Cs.Type("int"), Position).Internal().End() : type;
 

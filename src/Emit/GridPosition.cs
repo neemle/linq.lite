@@ -35,7 +35,6 @@ internal static class GridPosition
         && shape.SkipTakeGroups.Count() <= 1
         && shape.SkipTakeGroups.All(group => shape.Places(group).Count == 1);
 
-    // The position the terminal reads, and whether the slice and the grid hold it.
     private static (CsExpression Position, CsExpression Inside) Sought(
         ChainShape shape,
         CsExpression length,

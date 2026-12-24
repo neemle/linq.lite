@@ -89,7 +89,6 @@ internal static class StandDown
             shape.Plan.Root == RootKind.Repeat ? [shape.SignatureText(0)] : [],
             arguments))));
 
-    // The same for a terminal; its call takes the compact shape and the carrier the source is.
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,
         CsType carrier,

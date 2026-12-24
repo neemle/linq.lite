@@ -117,7 +117,6 @@ internal static class WrappedToArray
         ]);
     }
 
-    // The items of a generated operand fill a span; an array or a list copies itself into the array.
     private static CsExpression Copied(
         ChainShape shape,
         int link,

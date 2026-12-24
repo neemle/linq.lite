@@ -4,6 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
+// A flat state over an array is its own root, with no ArrayRoot below it: its walk tells that it reads an array.
 internal static class EmissionWalks
 {
     private static readonly WalkForm[] Looped =
@@ -148,7 +149,6 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    // A flat state over an array is its own root, with no ArrayRoot below it: its walk tells that it reads an array.
     private static bool OverArray(UnitState state) => state.Root.Kind == UnitKind.ArrayRoot
         || state.Root.Cell(TerminalKind.Sum)?.Walk == WalkForm.Array;
 
@@ -168,7 +168,6 @@ internal static class EmissionWalks
     public static bool Answered(TerminalKind terminal) =>
         terminal is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // Behind an index form over a structural state only Count, Sum and ToList are answered.
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) => !state.IsOpen
         ? Closed(state, terminal)
         : Answered(terminal) ? Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state))

@@ -6,13 +6,13 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// A list that its first link reads as a wider element has no length System.Linq sees.
 internal static class BufferedCollection
 {
     private const string Scratch = "scratch";
     private const string Builder = "builder";
     private const string Read = "read";
 
-    // A list that its first link reads as a wider element has no length System.Linq sees.
     public static bool Needed(ChainShape shape) => shape.Compact || (shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
             && !GrownList.Applies(shape)
@@ -26,7 +26,6 @@ internal static class BufferedCollection
 
     private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
     {
-        // The second body of a wrapped chain reads its parts in order, the first one a source already joined.
         if (shape.Compact && shape.Wraps)
         {
             return SegmentWalk.Over(shape, shape.Stages, false, last => Stored(shape, builder, last));

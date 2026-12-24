@@ -17,7 +17,6 @@ internal static class ListBuilderType
         { TerminalKind.ToArray, ListBuilderMembers.ToArray },
     };
 
-    // For a result that holds more behind what is buffered.
     private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> WithRoom = new()
     {
         { TerminalKind.ToList, ListBuilderMembers.ToListWithRoom },
@@ -45,7 +44,6 @@ internal static class ListBuilderType
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
-        // A second body buffers the whole result, so it asks without room where the first one asks with it.
         Func<Members, CsType, Members>[] finishes = !behind ? [Finishes[kind]]
             : UsedCompact(shape) || !shape.Uniform ? [Finishes[kind], WithRoom[kind]]
             : [WithRoom[kind]];

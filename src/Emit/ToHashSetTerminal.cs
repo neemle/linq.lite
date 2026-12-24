@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// new HashSet<T>(source, comparer): an Add per element; an ICollection<T> is counted first and trimmed past a third
-// filled.
+// new HashSet<T>(source, comparer): an Add each; an ICollection<T> is counted first and trimmed past a third filled.
 internal static class ToHashSetTerminal
 {
     private const string Capacity = "capacity";
@@ -18,7 +17,6 @@ internal static class ToHashSetTerminal
         var set = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var comparer = Comparers(shape);
-        // A window and a bare Range or Repeat are an ICollection<T>: every other source grows the set from nothing.
         var counted = shape.State is { IsCollection: true };
         if (counted)
         {

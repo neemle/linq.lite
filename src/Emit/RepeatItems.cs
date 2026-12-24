@@ -36,7 +36,6 @@ internal static class RepeatItems
         return Walk(type).End().Build().Types[0];
     }
 
-    // What the parts around a Repeat ask of it: the fill of its segment and the call that made it.
     private static TypeBuilder<FileBuilder> Wrapped(TypeBuilder<FileBuilder> type)
     {
         var element = Cs.Id(Element);

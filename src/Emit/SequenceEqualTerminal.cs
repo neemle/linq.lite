@@ -5,12 +5,10 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// SequenceEqual: the chain pushes, the second sequence is pulled; a window and a bare Range or Repeat are lists and
-// are compared by index.
+// SequenceEqual: the chain pushes, the second is pulled; a null comparer is defaulted only behind both enumerators.
 internal static class SequenceEqualTerminal
 {
     private const string Others = "others";
-    // The guard of an empty array stands before the body in one method, so its locals carry names of their own.
     private const string Remaining = "remaining";
     private const string Only = "only";
     private const string Equality = "equality";
@@ -37,13 +35,11 @@ internal static class SequenceEqualTerminal
         }
     }
 
-    // A null comparer becomes the default one where System.Linq makes it so: behind the counts and both enumerators.
     private static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is { } given
             ? [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element)))]
             : [];
 
-    // Over an empty array: a collection answers by its count, a list of none without an enumerator.
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
         var element = Compared(shape);
@@ -65,7 +61,6 @@ internal static class SequenceEqualTerminal
         }
     }
 
-    // The second enumerator is made before the chain is walked and disposed where one was given.
     private static IEnumerable<CsStatement> Pulled(ChainShape shape, CsType element, string name, CsStatement[] body)
     {
         var others = Cs.Id(name);
@@ -84,7 +79,6 @@ internal static class SequenceEqualTerminal
         return Cs.If(Cs.Unary(CsOperator.Not, same), Cs.Body([.. exit.Answer(Cs.Literal(false))]));
     }
 
-    // Two collections: unequal counts answer at once; two lists are read by index, a list's count read again first.
     private static CsStatement Indexed(ChainShape shape, CsType element, TerminalExit exit)
     {
         var size = Cs.Id(Size);
@@ -135,7 +129,6 @@ internal static class SequenceEqualTerminal
             ? Default(Compared(shape))
             : Cs.Id(Equality);
 
-    // The element as the call binds it: the chain's own, or the nullable spelling the second sequence gave it.
     private static CsType Compared(ChainShape shape) => shape.Signature.SourceElement is { } bound
         ? TypeText.Parse(bound)
         : shape.Element(shape.TerminalIndex);

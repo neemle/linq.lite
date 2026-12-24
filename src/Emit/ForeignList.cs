@@ -38,7 +38,6 @@ internal static class ForeignList
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }
 
-        // A null first operand throws in System.Linq, which also takes the operand's carrier out of the way.
         if (shape.IsGeneratedOperand(stage))
         {
             tests.Add(Cs.Binary(CsOperator.Equal, source, Cs.Literal(null)));
@@ -83,7 +82,6 @@ internal static class ForeignList
             yield return ForeignOperand.Empty(shape, second);
         }
 
-        // A generated operand that is no carrier is the empty array its call returned.
         if (shape.IsGeneratedOperand(stage))
         {
             yield return Cs.Binary(

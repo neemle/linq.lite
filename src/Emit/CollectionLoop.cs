@@ -88,7 +88,6 @@ internal static class CollectionLoop
         ];
     }
 
-    // The limit of a Take is tested before the next element is asked for, as System.Linq asks for none past it.
     private static CsStatement Bounded(ChainShape shape, CsType view, CsExpression left, List<CsStatement> body)
     {
         var enumerator = new CsType("Enumerator") { Form = TypeForm.Nested, Element = view };

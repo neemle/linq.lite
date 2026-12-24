@@ -87,7 +87,6 @@ internal static class Handback
         ? [Unwalked(shape, opening, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
         : [];
 
-    // A grid of more cells than an int counts has no span; a shared one may be viewed as another element type.
     private static CsStatement Unwalked(ChainShape shape, SourceCall opening, CsStatement[] handed)
     {
         var grid = DeadSkip.Held(shape);

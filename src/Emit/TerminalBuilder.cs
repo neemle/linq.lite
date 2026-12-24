@@ -143,7 +143,6 @@ internal static class TerminalBuilder
             : method;
     }
 
-    // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
     private static bool Asked(ChainShape shape) => shape is { Compact: true, PerSite: true, Declared: null };
 
     private static IEnumerable<CsStatement> OfSite(ChainShape shape) => StandDown.Terminal(
@@ -272,7 +271,6 @@ internal static class TerminalBuilder
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.Cut == 0 && AnswersAtTheFirstElement(shape.Plan.Terminal.Kind));
 
-    // Where no link drops an element these return the first one read, so there is no loop to move.
     private static bool AnswersAtTheFirstElement(TerminalKind kind) =>
         kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault;
 

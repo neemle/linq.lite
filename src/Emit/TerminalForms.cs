@@ -147,7 +147,6 @@ public static class TerminalForms
 
     public static TerminalArgumentForm Argument(TerminalKind kind) => Row(kind).Argument;
 
-    // ElementAt and ElementAtOrDefault over a System.Index: the same terminals, the position read from the value.
     public static bool CountsFromEnd(Terminal terminal) =>
         Argument(terminal.Kind) == Index
         && terminal.Arguments.Length == 1
@@ -155,7 +154,6 @@ public static class TerminalForms
 
     public static bool IsIndexValue(string type) => type is "global::System.Index" or "System.Index";
 
-    // A default value or a comparer makes an overload the same terminal with one argument more, the last one.
     public static TerminalArgument? Trailing(Terminal terminal) =>
         (TakesFallback(terminal.Kind) || TakesComparer(terminal.Kind))
         && terminal.Arguments.Length > Declared(terminal)
@@ -176,17 +174,14 @@ public static class TerminalForms
         ? last
         : "global::System.Collections.Generic.IEqualityComparer<" + (Keys(kind) ? key : last) + ">?";
 
-    // The terminals whose source System.Linq hands to a collection it builds or compares with.
     public static bool Builds(TerminalKind kind) =>
         Row(kind).Result == ResultForm.Set || Keys(kind) || Argument(kind) == TerminalArgumentForm.Second;
 
     public static bool Keys(TerminalKind kind) => Row(kind).Result == ResultForm.Dictionary;
 
-    // The arguments a terminal calls or compares with, without a default value or a comparer.
     public static IEnumerable<TerminalArgument> Applied(Terminal terminal) =>
         terminal.Arguments.Take(Declared(terminal));
 
-    // A dictionary of KeyValuePair or tuple elements names no selector: the element is its own key and value.
     public static bool TakesPairs(Terminal terminal) =>
         Keys(terminal.Kind)
         && terminal.SourceElement is not null
@@ -196,7 +191,6 @@ public static class TerminalForms
         && terminal.SourceElement!.StartsWith(
             "global::System.Collections.Generic.KeyValuePair<", StringComparison.Ordinal);
 
-    // The terminal's own lambda sees every element, and it may change a list that is walked.
     internal static bool CallsLambda(TerminalKind kind) => TakesPredicate(kind) || Folds(kind) || Builds(kind)
         || (Reduces(kind) && (Argument(kind) != None || TestsNulls(kind)));
 

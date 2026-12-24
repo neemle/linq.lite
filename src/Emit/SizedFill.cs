@@ -83,8 +83,6 @@ internal static class SizedFill
         leaf.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
         && !leaf.SizedByCells && !BufferedCollection.Needed(leaf));
 
-    // A generated root is a struct with an indexer, passed as it is; an IList<T> is read by its own indexer too,
-    // and its count was asked once for the result.
     private static CsType Source(ChainShape shape) => shape.OverGenerated || shape.Plan.Root == RootKind.Listed
         ? shape.Root
         : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
