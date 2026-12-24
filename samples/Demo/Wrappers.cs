@@ -41,11 +41,8 @@ static class Wrappers
         new("list-prepend-prepend-sum", Gate.Zero, () => list.Prepend(8).Prepend(7).Sum()),
         new("five-items-count", Gate.Zero, () => data.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).Count()),
         new("five-items-sum", Gate.Zero, () => data.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).Sum()),
-        new(
-            "list-five-items-tolist",
-            Gate.NoMore,
-            Items: () => list.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).ToList(),
-            Capacity: false),
+        new("list-five-items-tolist", Gate.NoMore, Capacity: false,
+            Items: () => list.Append(1).Prepend(2).Append(3).Prepend(4).Prepend(5).ToList()),
     ];
 
     // System.Linq answers a list subclass from the link on. These rows read what the interception around its two calls
