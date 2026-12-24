@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Oracle with the generator off and on in JIT, fails on a record or report difference: oracle.sh [<i>/<n>]; ORACLE_OUT.
+# Oracle with the generator off and on in JIT, with the default and with the size-optimised System.Linq; fails on a
+# record or report difference: oracle.sh [<i>/<n>], output in ORACLE_OUT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=${ORACLE_OUT:-$(mktemp -d)}
@@ -52,12 +53,30 @@ calls=$(grep -rho "InterceptsLocation(" "$work/on/gen" | wc -l | tr -d ' ')
 [ "$calls" -eq "$interceptors" ] ||
   { echo "on: $calls interceptors for $interceptors expected by the table" >&2; exit 1; }
 echo "on: $calls interceptors, the report lists $listed chains intercepted and $refusals refused"
-off=$work/off/output.txt on=$work/on/output.txt
-if ! cmp -s "$off" "$on"; then
+same() {
+  local off=$work/off/$1 on=$work/on/$1 line
+  cmp -s "$off" "$on" && return
   line=$( { cmp "$off" "$on" || true; } | sed 's/.*line //')
-  echo "first differing record: $(sed -n "${line}p" "$off" | cut -f1)" >&2
+  echo "$1: first differing record: $(sed -n "${line}p" "$off" | cut -f1)" >&2
   sed -n "${line}p" "$off" | sed 's/^/off: /' >&2
   sed -n "${line}p" "$on" | sed 's/^/on:  /' >&2
   exit 1
-fi
+}
+same output.txt
 echo "oracle: off and on identical"
+# The same two builds once more under the size-optimised System.Linq: the switch is a run-time knob, nothing is rebuilt.
+compact() {
+  local bin=$work/$1/bin
+  sed -i.speed 's/\("System.Linq.Enumerable.IsSizeOptimized": \)false/\1true/' "$bin/Run.runtimeconfig.json"
+  dotnet "$bin/Run.dll" > "$work/$1/compact.txt" 2> "$work/$1/compact-switch.txt" ||
+    { cat "$work/$1/compact-switch.txt" >&2; exit 1; }
+  grep -qx 'System.Linq.Enumerable.IsSizeOptimized=True' "$work/$1/compact-switch.txt" ||
+    { cat "$work/$1/compact-switch.txt" >&2; echo "$1: the run did not see the compact System.Linq" >&2; exit 1; }
+  echo "$1: compact run ended, ${SECONDS} s since start"
+}
+compact off
+compact on
+[ "$(wc -l < "$work/off/compact.txt" | tr -d ' ')" -eq "$records" ] ||
+  { echo "off: the compact run wrote another number of records than $records" >&2; exit 1; }
+same compact.txt
+echo "oracle: off and on identical with the size-optimised System.Linq"
