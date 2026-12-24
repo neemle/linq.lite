@@ -49,6 +49,35 @@ public sealed class SizeOptDifferentialTests
         AssertSame(SizeOptPrograms.Generated(root));
     }
 
+    [Theory]
+    [InlineData("Enumerable.Range(3, source.Length)")]
+    [InlineData("Enumerable.Repeat(3, source.Length)")]
+    public void ACountBehindALinkOverAGeneratedRootAnswersAsTheCompactLibrary(string root)
+    {
+        AssertSame(SizeOptPrograms.GeneratedCounted(root));
+    }
+
+    [Theory]
+    [InlineData("Enumerable.Range(3, source.Length)")]
+    [InlineData("Enumerable.Repeat(3, source.Length)")]
+    [InlineData("source")]
+    public void AWrapperTheCompactLibraryEnumeratesAnswersAsItDoesWithItsListCapacity(string root)
+    {
+        AssertSame(SizeOptPrograms.EnumeratedParts(root));
+    }
+
+    [Fact]
+    public void AnOpenChainOverAGeneratedRootAnswersAsTheCompactLibraryForEachKindOfTypeArgument()
+    {
+        AssertSame(SizeOptOpenPrograms.Generated(SizeOptOpenPrograms.Chains));
+    }
+
+    [Fact]
+    public void AnOpenChainOverAGeneratedRootWithACountKeepsOrMovesItAsItsTypeArgumentsSay()
+    {
+        AssertSame(SizeOptOpenPrograms.Generated(SizeOptOpenPrograms.Counted));
+    }
+
     private static void AssertSame(string program)
     {
         var result = ConsumerBuild.Run(program, "-p:UseSizeOptimizedLinq=true");

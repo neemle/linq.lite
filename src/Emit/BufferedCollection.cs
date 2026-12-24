@@ -11,9 +11,9 @@ internal static class BufferedCollection
     private const string Scratch = "scratch";
     private const string Builder = "builder";
 
-    public static bool Needed(ChainShape shape) => shape.Wraps
+    public static bool Needed(ChainShape shape) => shape.Compact || (shape.Wraps
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
-        : shape.Compact || shape.Cut > 0;
+        : shape.Cut > 0);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
@@ -21,13 +21,8 @@ internal static class BufferedCollection
     private static CsExpression Collected(ChainShape shape, CsExpression builder) =>
         builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
 
-    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
-    {
-        var body = new List<CsStatement>();
-        var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
-        return FusedLoop.Over(shape, body);
-    }
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder) => SegmentWalk.Over(
+        shape, shape.Stages, false, last => [Cs.Statement(builder.Member("Add").Call(Cs.Id(last)))]);
 
     public static IEnumerable<CsStatement> Over(
         ChainShape shape,

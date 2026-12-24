@@ -207,6 +207,78 @@ internal static class SizeOptPrograms
     public static string Wrapping() =>
         Source([.. Wrappers.Keys.SelectMany(letter => Wrapped.Select(end => (letter.ToString(), end)))]);
 
+    // Over a generated root a count behind a Where or a Select: where it moves the bounds and where it is kept.
+    private static readonly string[] Behinds =
+        ["vK", "vT", "sK", "sT", "WK", "WT", "vKv", "sKs", "vsK", "WsK", "KvK", "sTK", "vKK", "vKT", "sKTv", "sKWs"];
+
+    private static readonly string[] Kept =
+        ["Count()", "Any()", "First()", "Last()", "ElementAt(n)", "ElementAtOrDefault(n)", "ToArray()", "ToList()"];
+
+    public static string GeneratedCounted(string root) => Source(
+        [.. Behinds.SelectMany(chain => Kept.Select(end => (chain, end)))], [("OverArray", "int[]")], root);
+
+    // A wrapper over a generated root or over links that are one class in both libraries, and a generated operand.
+    private static readonly string[] Parts =
+    [
+        "Append(Note.Of(\"A\", 9))", "Prepend(Note.Of(\"P\", 9))", "Concat(new[] { 7, 8 })", "Concat(new int[0])",
+        "Concat(Enumerable.Range(5, n < 0 ? 0 : 2))", "Concat(Enumerable.Repeat(4, k < 0 ? 0 : 2))",
+        "Where(x => Note.Of(\"w\", x) % 4 != 0).Append(9).Where(x => Note.Of(\"v\", x) > 0)",
+        "Append(9).Concat(source).Prepend(0)", "Skip(k).Concat(source)",
+    ];
+
+    private static readonly string[] Sequential =
+    [
+        "Count()", "Sum()", "Last()", "ElementAt(n)", "Any()", "First()", "FirstOrDefault()", "Contains(3)",
+        "ToArray()", "ToList()",
+    ];
+
+    // The list shows its Capacity, which tells a list grown by Add from one made to its count.
+    public static string EnumeratedParts(string root)
+    {
+        var calls = new List<string>();
+        var methods = new List<string>();
+        foreach (var (part, end) in Parts.SelectMany(part => Sequential.Select(end => (part, end))))
+        {
+            var name = "C" + calls.Count;
+            var parameters = "(int[] source, int n, int k, int t) => ";
+            var shown = end == "ToList()" ? "Shown(" : "(object?)(";
+            var made = root;
+            foreach (var call in Split(part))
+            {
+                made = Called(made, call);
+            }
+
+            calls.Add("        Note.OverArray(\"w" + calls.Count + " " + end.Split('(')[0] + "\", 1, " + name
+                + "_fluent, " + name + "_static);");
+            methods.Add("    private static object? " + name + "_fluent" + parameters + shown + root + "." + part + "."
+                + end + ");");
+            methods.Add("    private static object? " + name + "_static" + parameters + shown + Called(made, end)
+                + ");");
+        }
+
+        return Support + "\n\nstatic class Chains\n{\n    public static void Run()\n    {\n"
+            + string.Join("\n", calls) + "\n    }\n\n" + string.Join("\n\n", methods) + "\n\n"
+            + "    private static object Shown(List<int> list) =>\n"
+            + "        list.Capacity + \":\" + string.Join(\",\", list);\n}\n";
+    }
+
+    // The links of a chain written as one text, each from its name to the dot before the next one.
+    private static IEnumerable<string> Split(string part)
+    {
+        var (depth, from) = (0, 0);
+        for (var at = 0; at < part.Length; at++)
+        {
+            depth += part[at] == '(' ? 1 : part[at] == ')' ? -1 : 0;
+            if (depth == 0 && part[at] == '.')
+            {
+                yield return part[from..at];
+                from = at + 1;
+            }
+        }
+
+        yield return part[from..];
+    }
+
     // A generated root takes its count from the array of the run; Skip and Take move its bounds before any lambda.
     public static string Generated(string root)
     {

@@ -8,6 +8,7 @@ internal enum SizeOptKind
     IEnumerableWhere,
     IEnumerableWhereSelect,
     IEnumerableSelect,
+    RangeSelect,
     IEnumerableSkipTake,
     IListSkipTake,
     IListSkipTakeSelect,

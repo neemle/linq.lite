@@ -30,6 +30,7 @@ internal sealed class ChainShape
     private SizeOptForm? _form;
     private SizeOptMode? _sizeOptimised;
     private IReadOnlyCollection<int> _open = [];
+    private IReadOnlyCollection<int>? _kept;
 
     private int[] _dropped = [];
     private bool _keepsRoot;
@@ -70,7 +71,7 @@ internal sealed class ChainShape
         ?? State?.Kind is UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
     public bool IsSelectWindow => _form is { } form
-        ? form.Built.Kind == SizeOptKind.IListSkipTakeSelect
+        ? form.Built is { Kind: SizeOptKind.IListSkipTakeSelect, IsWindow: true }
         : State?.Kind == UnitKind.IListSkipTakeSelect;
 
     public bool WalksWindow => _form?.Built.OverWindow ?? State?.Window is not null;
@@ -140,13 +141,21 @@ internal sealed class ChainShape
     internal UnitState? StateAt(int link) =>
         UnitTable.Follow(Plan.Root, Enumerable.Range(0, link).Except(_dropped).Select(StepOf));
 
-    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open)
+    public ChainShape Under(SizeOptTree tree, IReadOnlyCollection<int> open, IReadOnlyCollection<int> kept)
     {
         var copy = In(tree.Forms.First());
         copy.Choices = tree;
         copy._open = open;
+        copy._kept = kept;
         return copy;
     }
+
+    // A count the size-optimised body reads, though the default one only moves the bounds of the root by it.
+    public bool Keeps(int stage) => (_kept ?? SizeOptimised.Kept).Contains(stage);
+
+    // A kept count this form does not cut a group by: its terminal moves the bounds before it walks.
+    public bool Moves(int stage) => _form is { } form && Keeps(stage) && !form.Idle.Contains(stage)
+        && !form.Groups.Any(group => group.Links.Contains(stage));
 
     // A Skip this shape has to test for elements left: its link handed the chain on without a test.
     public bool Tests(int stage) => _open.Contains(stage);
@@ -280,14 +289,15 @@ internal sealed class ChainShape
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
     // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
-    public bool Holds(int stage) => !Narrows(stage)
+    public bool Holds(int stage) => (!Narrows(stage) || Keeps(stage))
         && (!IsItem(stage)
             || Plan.Terminal.Kind != TerminalKind.Count
             || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate));
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => !Narrows(stage) && (Compact || Counted(stage) || IsSequence(stage)
-            || RangeLinks.Count > 0 || (!CheapLength && Holds(stage))));
+        Enumerable.Range(0, Stages).Where(stage => (!Narrows(stage) || (Compact && Keeps(stage)))
+            && (Compact || Counted(stage) || IsSequence(stage) || RangeLinks.Count > 0
+                || (!CheapLength && Holds(stage))));
 
     public string ClassName { get; init; } = CarrierName;
 
