@@ -17,6 +17,7 @@ internal static class LaterEdges
     {
         OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed
             or OperatorKind.SkipWhile or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip => Yielded(state),
+        OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         _ => null,
     };
 }

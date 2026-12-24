@@ -9,6 +9,7 @@ public static class LaterOperators
     [
         OperatorKind.TakeWhile, OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhile, OperatorKind.SkipWhileIndexed,
         OperatorKind.Index, OperatorKind.Zip, OperatorKind.TakeLast, OperatorKind.SkipLast,
+        OperatorKind.SelectMany, OperatorKind.SelectManyIndexed,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);

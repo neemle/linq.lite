@@ -48,7 +48,6 @@ internal static class LeftOutChains
         ("OrderDescending", "OrderDescending().First()"),
         ("Reverse", "Reverse().First()"),
         ("RightJoin", "RightJoin(" + Inner + ", " + Keys + ", (x, y) => y).Count()"),
-        ("SelectMany", "SelectMany(x => new[] { x, x }).Count()"),
         ("SequenceEqual", "SequenceEqual(" + Inner + ")"),
         ("Shuffle", "Shuffle().Count()"),
         ("ToDictionary", "ToDictionary(x => x).Count"),

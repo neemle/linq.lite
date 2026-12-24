@@ -28,6 +28,8 @@ internal static class StageForms
         { OperatorKind.SkipWhileIndexed, WhileForm.Skipping },
         { OperatorKind.Index, IndexForm.Instance },
         { OperatorKind.Zip, ZipForm.Instance },
+        { OperatorKind.SelectMany, SelectManyForm.Instance },
+        { OperatorKind.SelectManyIndexed, SelectManyForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];

@@ -60,6 +60,8 @@ public static class UnitTable
 
     private static readonly OpaqueRule Opaque = new();
 
+    private static readonly WalkedIteratorRule Walked = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -108,6 +110,16 @@ public static class UnitTable
 
     internal static UnitState EnumerableSelectOver(UnitState source) =>
         Interner.Intern(UnitKind.IEnumerableSelect, Opaque, source);
+
+    internal static UnitState SelectManyOver(UnitState source) =>
+        Interner.Intern(UnitKind.SelectManySequence, Walked, source);
+
+    internal static UnitState SelectedOver(UnitState source) => source.Kind switch
+    {
+        UnitKind.SelectManySequence => Interner.Intern(UnitKind.SelectManySelect, Walked, source.Source!),
+        UnitKind.DistinctSequence => Interner.Intern(UnitKind.DistinctSelect, Walked, source.Source!),
+        _ => source,
+    };
 
     // What a range from the end gives: the same compiler iterator, which Skip and Take may follow.
     internal static UnitState RangedOver(UnitState source) =>
@@ -174,6 +186,13 @@ public static class UnitTable
         if (later >= 0 && range >= 0)
         {
             return Math.Max(later, range);
+        }
+
+        var fanned = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed);
+        if (fanned >= 0 && links.FindIndex(fanned, op => op is OperatorKind.Skip or OperatorKind.Take) is var counted
+            && counted >= 0)
+        {
+            return counted;
         }
 
         if (added >= 0 && range >= 0)
