@@ -116,26 +116,31 @@ public sealed class OracleProgramTests
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
     }
 
-    [Fact]
-    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain()
-    {
-        var records = 0;
-        foreach (var part in OracleParts.Programs)
-        {
-            ConsumerResult result;
-            lock (OracleParts.Gate)
-            {
-                result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false");
-            }
+    public static TheoryData<int> Parts => [.. OracleParts.Indexes];
 
-            Assert.True(result.ExitCode == 0, result.BuildLog);
-            Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
-            Assert.Empty(result.GeneratedFiles);
-            Assert.Equal(part.Records, Records(result.Output).Length);
-            records += part.Records;
+    // One case per part: the shards of the test run take cases, and one case that builds every part outgrows a shard.
+    [Theory]
+    [MemberData(nameof(Parts))]
+    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain(int index)
+    {
+        var part = OracleParts.Program(index);
+
+        ConsumerResult result;
+        lock (OracleParts.Gate)
+        {
+            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false");
         }
 
-        Assert.Equal(DefaultOracle.Program.Records, records);
+        Assert.True(result.ExitCode == 0, result.BuildLog);
+        Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
+        Assert.Empty(result.GeneratedFiles);
+        Assert.Equal(part.Records, Records(result.Output).Length);
+    }
+
+    [Fact]
+    public void ThePartsThatAreBuiltAsProjectsHoldEveryRecordOfTheWholeProgram()
+    {
+        Assert.Equal(DefaultOracle.Program.Records, OracleParts.Programs.Sum(part => part.Records));
     }
 
     [Fact]

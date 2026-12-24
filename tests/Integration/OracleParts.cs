@@ -12,6 +12,10 @@ internal static class OracleParts
     public static Lock Gate { get; } = new();
 
     // The shards of the generator: disjoint and complete over the chains, so every record comes from one part.
-    public static IEnumerable<OracleProgram> Programs => Enumerable.Range(0, Count)
-        .Select(index => OracleProgram.Build(OracleSet.Default, new ShardSpec(index, Count)));
+    public static IEnumerable<OracleProgram> Programs => Indexes.Select(Program);
+
+    public static IEnumerable<int> Indexes => Enumerable.Range(0, Count);
+
+    public static OracleProgram Program(int index) =>
+        OracleProgram.Build(OracleSet.Default, new ShardSpec(index, Count));
 }
