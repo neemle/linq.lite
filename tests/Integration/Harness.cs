@@ -44,6 +44,21 @@ public static class Harness
             [.. trees.Select(tree => Path.GetFileName(tree.FilePath))]);
     }
 
+    public static (ImmutableArray<byte> Bytes, ImmutableArray<Diagnostic> Diagnostics, Compilation Output) Image(
+        IReadOnlyList<string> sources)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile(sources, parseOptions, level: OptimizationLevel.Release);
+        Driver(properties, parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var driverDiagnostics);
+        using var image = new MemoryStream();
+        var emit = output.Emit(image);
+        var diagnostics = driverDiagnostics.Concat(emit.Diagnostics)
+            .Where(d => d.Severity != DiagnosticSeverity.Hidden);
+        return ([.. image.ToArray()], [.. diagnostics], output);
+    }
+
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
@@ -136,7 +151,10 @@ public static class Harness
     }
 
     private static CSharpCompilation Compile(
-        IReadOnlyList<string> sources, CSharpParseOptions options, string root = "") =>
+        IReadOnlyList<string> sources,
+        CSharpParseOptions options,
+        string root = "",
+        OptimizationLevel level = OptimizationLevel.Debug) =>
         CSharpCompilation.Create(
             "HarnessProgram",
             sources.Select((text, index) =>
@@ -146,6 +164,7 @@ public static class Harness
                 OutputKind.ConsoleApplication,
                 nullableContextOptions: NullableContextOptions.Enable,
                 generalDiagnosticOption: ReportDiagnostic.Error,
+                optimizationLevel: level,
                 specificDiagnosticOptions: ReportIds.ToDictionary(id => id, _ => ReportDiagnostic.Info)));
 
     private static CSharpGeneratorDriver Driver(IReadOnlyDictionary<string, string> properties,

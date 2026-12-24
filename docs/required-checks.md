@@ -137,3 +137,13 @@ The conditions are strict. Both languages run the `security-and-quality` suite (
 Only the repository setting decides which of the two setups is on: while the default setup is on, GitHub rejects the results of this workflow. A new alert is read, not dismissed: a real one is fixed, a false one is dismissed in the alerts page with its reason.
 
 The three checks are in the list of required contexts at the top of this file. A required context that never reports blocks every merge, so they were added by the procedure above only after the first main run and one pull request run had reported them, and the list in this file changed in the same step as the protection.
+
+# The allocation-site report
+
+Informational: no job produces it and nothing passes or fails on its content. For a generated corpus of chains (every terminal, both roots, closed and generic layouts) it lists where the optimized IL of the generated code can allocate, each place with its guard, whether it is in a loop or on a path that only throws, the call path to it and a proposed explanation or `UNEXPLAINED`. The one test of `AllocSiteCorpusTests` writes it when `LINQLITE_ALLOC_SITES_OUT` names a file (an absolute path outside the checkout):
+
+```
+LINQLITE_ALLOC_SITES_OUT=/tmp/alloc-sites.txt dotnet run --project tests/Integration -- -class LinqLite.Integration.Tests.AllocSiteCorpusTests
+```
+
+The report shows where the IL can allocate. It proves no bytes, no comparison with System.Linq and nothing about allocations that have no IL site, so the allocation tests of `tests/Allocation` stay.
