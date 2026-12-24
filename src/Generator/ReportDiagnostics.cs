@@ -17,8 +17,8 @@ internal static class ReportDiagnostics
     public static bool TargetEnabled(CompilationOptions options) =>
         IsOn(ReportDescriptors.TargetNotSupported, options);
 
-    public static Diagnostic ForTarget(string target) => Diagnostic.Create(
-        ReportDescriptors.TargetNotSupported,
+    public static Diagnostic ForTarget(string target, ReportDiagnostic severity) => Diagnostic.Create(
+        ReportDescriptors.At(ReportDescriptors.TargetNotSupported, severity),
         CodeLocation.None,
         null,
         ImmutableDictionary<string, string?>.Empty.Add(ReportDescriptors.TargetProperty, target),

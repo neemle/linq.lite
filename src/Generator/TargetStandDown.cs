@@ -16,13 +16,23 @@ internal static class TargetStandDown
         context.RegisterSourceOutput(target, Report);
     }
 
-    private static string? Find(GeneratorSettings settings, Compilation compilation,
-        CancellationToken cancellationToken) =>
-        settings.StandDownTarget is { } target
-        && ReportDiagnostics.TargetEnabled(compilation.Options)
-        && compilation.SyntaxTrees.Any(tree => HasChain(compilation.GetSemanticModel(tree), cancellationToken))
-            ? target
-            : null;
+    private static (string Target, ReportDiagnostic Severity)? Find(GeneratorSettings settings,
+        Compilation compilation, CancellationToken cancellationToken)
+    {
+        if (settings.StandDownTarget is not { } target)
+        {
+            return null;
+        }
+
+        var severity = ReportSeverities.OfCompilation(compilation, ReportDescriptors.TargetNotSupportedId,
+            cancellationToken);
+        var read = severity != ReportDiagnostic.Suppress
+            && (severity != ReportDiagnostic.Default || ReportDiagnostics.TargetEnabled(compilation.Options));
+        return read
+            && compilation.SyntaxTrees.Any(tree => HasChain(compilation.GetSemanticModel(tree), cancellationToken))
+                ? (target, severity)
+                : null;
+    }
 
     private static bool HasChain(SemanticModel model, CancellationToken cancellationToken) =>
         model.SyntaxTree.GetRoot(cancellationToken).DescendantNodes().Any(node => node switch
@@ -39,11 +49,11 @@ internal static class TargetStandDown
         LinqCall.IsNamedEnumerable(type)
         && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly);
 
-    private static void Report(SourceProductionContext context, string? target)
+    private static void Report(SourceProductionContext context, (string Target, ReportDiagnostic Severity)? found)
     {
-        if (target is not null)
+        if (found is { } unsupported)
         {
-            context.ReportDiagnostic(ReportDiagnostics.ForTarget(target));
+            context.ReportDiagnostic(ReportDiagnostics.ForTarget(unsupported.Target, unsupported.Severity));
         }
     }
 }

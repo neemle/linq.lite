@@ -60,6 +60,24 @@ public sealed class ReportEditorConfigTests
     }
 
     [Fact]
+    public void ASectionTurnsOnTheWarningOfAnUnsupportedTarget()
+    {
+        var properties = new Dictionary<string, string>
+        {
+            ["LinqLiteEnabled"] = "true",
+            ["LinqLiteEmbedded"] = "false",
+            ["TargetFrameworkIdentifier"] = ".NETCoreApp",
+            ["TargetFrameworkVersion"] = "v9.0",
+        };
+
+        var run = Harness.TrackReport([Chains], properties,
+            Section([ReportDescriptors.TargetNotSupportedId], ReportDiagnostic.Info))[0];
+
+        Assert.Null(run.Exception);
+        Assert.Equal(ReportDescriptors.TargetNotSupportedId, Assert.Single(run.Diagnostics).Id);
+    }
+
+    [Fact]
     public void AnEditorConfigSectionEnablesTheReportInAConsumerBuild()
     {
         const string program = """

@@ -46,7 +46,7 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
             context.ReportDiagnostic(ReportDiagnostics.ForChain(entry));
         }
 
-        var summary = ReportSeverities.OfSummary(ordered);
+        var summary = ReportSeverities.OfAll(ordered.Select(entry => entry.SummarySeverity).ToList());
         if (summary != ReportDiagnostic.Suppress)
         {
             context.ReportDiagnostic(ReportDiagnostics.ForSummary([.. ordered], summary));

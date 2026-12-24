@@ -24,19 +24,23 @@ internal static class ReportSeverities
             ? severity
             : ReportDiagnostic.Default;
 
-    // The summary is of the whole compilation: the strongest section wins, and it is off where every tree says off.
-    public static ReportDiagnostic OfSummary(IReadOnlyCollection<ChainReportEntry> entries)
+    // For a diagnostic of the whole compilation: the strongest section wins, and it is off where every tree says off.
+    public static ReportDiagnostic OfAll(IReadOnlyCollection<ReportDiagnostic> sections)
     {
-        var on = entries.Select(entry => entry.SummarySeverity).Where(Turns).ToList();
+        var on = sections.Where(Turns).ToList();
         if (on.Count > 0)
         {
             return on.Min();
         }
 
-        return entries.All(entry => entry.SummarySeverity == ReportDiagnostic.Suppress)
+        return sections.All(section => section == ReportDiagnostic.Suppress)
             ? ReportDiagnostic.Suppress
             : ReportDiagnostic.Default;
     }
+
+    public static ReportDiagnostic OfCompilation(Compilation compilation, string id,
+        CancellationToken cancellationToken) =>
+        OfAll(compilation.SyntaxTrees.Select(tree => InTree(compilation, tree, id, cancellationToken)).ToList());
 
     private static bool Turns(ReportDiagnostic severity) =>
         severity is not (ReportDiagnostic.Default or ReportDiagnostic.Suppress);
