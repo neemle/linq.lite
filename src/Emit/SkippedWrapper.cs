@@ -15,6 +15,8 @@ internal static class SkippedWrapper
     private const string Found = "found";
     private const string Kept = "kept";
 
+    private const int StopsAtACheapCountMajor = 11;
+
     private static readonly HashSet<TerminalEmission> Firsts =
     [
         TerminalEmission.SkipTakeAny,
@@ -156,9 +158,21 @@ internal static class SkippedWrapper
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var (bare, position) = Wrapped(shape);
-        if (bare.StateAt(position)!.CheapCount)
+        var cheap = bare.StateAt(position)!.CheapCount;
+        if (cheap)
         {
             yield return Cs.Block([.. Asked(shape, bare, position, exit)]);
+        }
+
+        // Since .NET 11 a cheap count of no more than what is skipped is the answer; before it the wrapper is walked.
+        if (cheap && shape.Plan.Terminal.LinqMajor >= StopsAtACheapCountMajor)
+        {
+            foreach (var statement in exit.Missing)
+            {
+                yield return statement;
+            }
+
+            yield break;
         }
 
         yield return Cs.Block(

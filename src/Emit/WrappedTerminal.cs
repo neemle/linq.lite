@@ -21,8 +21,13 @@ internal static class WrappedTerminal
     public static IEnumerable<CsStatement> Count(ChainShape shape, TerminalExit exit) =>
         exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
-    public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
-        EmptyOperand.Counted(shape, exit).Concat(Counted(shape, shape.TerminalIndex, exit));
+    public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit)
+    {
+        var counted = Counted(shape, shape.TerminalIndex, exit);
+        var alone = EmptyOperand.Counted(shape, exit).ToList();
+        // The count of the source alone declares its own locals, so the other count stands in a block beside it.
+        return alone.Count == 0 ? counted : alone.Append(Cs.Block([.. counted]));
+    }
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, int end, TerminalExit exit)
     {

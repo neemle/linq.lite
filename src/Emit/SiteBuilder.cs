@@ -91,7 +91,7 @@ internal static class SiteBuilder
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
-            ? Deciding(shape, stage, argument, Shared, () => Slot(shape, site, SlotStripes.Take))
+            ? Deciding(shape, stage, argument, Shared, () => SlotCall(shape, site, SlotStripes.Take))
             : Handed(shape, stage, argument, Shared);
         return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
     }

@@ -35,22 +35,48 @@ internal static class EmptyStart
             CsOperator.AndAlso,
             NodeFactory.Is(source, Cs.DeclarationPattern(array, Empty)),
             Cs.Binary(CsOperator.Equal, empty.Member("Length"), Cs.Literal(0)));
-        return Cs.If(found, Cs.Body([.. Starting(shape, stage, slot), Cs.Return(shared(Cs.Id(Started)))]));
+        var input = Cs.Id(Named(shape.HolderLevel(stage - 1)));
+        return Cs.If(found, Cs.Body([.. Starting(shape, stage, slot), Cs.Return(shared(input))]));
     }
 
+    private static string Named(int level) => level == 1 ? Started : Started + level;
+
+    // A long chain is one object per level: the levels up to the one the link is handed are linked as a link does.
     private static IEnumerable<CsStatement> Starting(ChainShape shape, int stage, CsExpression slot)
     {
         var started = Cs.Id(Started);
+        var root = shape.RootLevel.Carrier;
         var taken = SlotStripes.Exchange(slot);
-        yield return Cs.Local(
-            shape.Carrier, Started, Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(shape.Carrier)));
+        yield return Cs.Local(root, Started, Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(root)));
         yield return Cs.Statement(Cs.Assign(
             started.Member(ChainShape.SourceFieldName), EmptyArray.Result(shape, -1)));
+        for (var level = 2; level <= shape.HolderLevel(stage - 1); level++)
+        {
+            foreach (var statement in Linked(shape.Objects[level - 1].Carrier, level))
+            {
+                yield return statement;
+            }
+        }
+
         // A count stays in the carrier after a release, and no earlier link writes it on this way.
         foreach (var link in Enumerable.Range(0, stage).Where(shape.Counted))
         {
+            var holder = Cs.Id(Named(shape.HolderLevel(link)));
             var held = shape.Plan.Stages[link].Operator == OperatorKind.Take ? 1 : 0;
-            yield return Cs.Statement(Cs.Assign(started.Member(shape.Field(link)), Cs.Literal(held)));
+            yield return Cs.Statement(Cs.Assign(holder.Member(shape.Field(link)), Cs.Literal(held)));
         }
+    }
+
+    private static IEnumerable<CsStatement> Linked(CsType carrier, int level)
+    {
+        var up = Cs.Id(Named(level - 1));
+        var next = Cs.Id(Named(level));
+        yield return Cs.Local(Cs.Nullable(carrier), Named(level), up.Member(StepClass.Spare));
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, next, Cs.Literal(null)),
+            Cs.Body(
+                Cs.Statement(Cs.Assign(next, NodeFactory.New(carrier))),
+                Cs.Statement(Cs.Assign(next.Member(StepClass.Previous), up)),
+                Cs.Statement(Cs.Assign(up.Member(StepClass.Spare), next))));
     }
 }
