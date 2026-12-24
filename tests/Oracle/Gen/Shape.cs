@@ -8,11 +8,12 @@ internal sealed record Shape(
     TerminalKind Terminal,
     IReadOnlyList<Domain>? Path = null,
     Shape? Inner = null,
-    Outside? Outside = null)
+    Outside? Outside = null,
+    IReadOnlyList<RootKind>? Operands = null)
 {
-    public IReadOnlyList<string> Links => Names(TerminalForms.Method(Terminal));
+    public IReadOnlyList<string> Links => Names(TerminalForms.Method(Terminal), (op, _) => op.ToString());
 
-    public string Text => string.Join('.', Names(Terminal.ToString()));
+    public string Text => string.Join('.', Names(Terminal.ToString(), Operand));
 
     public string ReportText => string.Join('.', Links);
 
@@ -23,6 +24,8 @@ internal sealed record Shape(
     public string IdText => PathText("-", ".") + Text + (Inner is null ? string.Empty : ".around." + Inner.Text);
 
     public Domain At(int position) => Path?[position] ?? Domain.Int;
+
+    public RootKind OperandAt(int link) => Operands![Operators.Take(link).Count(op => op == OperatorKind.Concat)];
 
     public string LinkName(int index) =>
         index < Operators.Count ? Operators[index].ToString() : TerminalForms.Method(Terminal);
@@ -60,17 +63,19 @@ internal sealed record Shape(
     private Site Refused(string text, string link) =>
         new(Root, text, Operators.Count, RefusalReason.LinkOutsideUnitTable, link);
 
-    private IReadOnlyList<string> Names(string terminal) => Outside switch
+    private IReadOnlyList<string> Names(string terminal, Func<OperatorKind, int, string> name)
     {
-        null => [.. Operators.Select(op => op.ToString()), terminal],
-        _ =>
-        [
-            .. Operators.Take(Outside.At).Select(op => op.ToString()),
-            nameof(OutsideLink.Distinct),
-            .. Operators.Skip(Outside.At).Select(op => op.ToString()),
-            terminal,
-        ],
-    };
+        var names = Operators.Select(name).ToList();
+        if (Outside is not null)
+        {
+            names.Insert(Outside.At, nameof(OutsideLink.Distinct));
+        }
+
+        return [.. names, terminal];
+    }
+
+    private string Operand(OperatorKind op, int link) =>
+        op == OperatorKind.Concat ? op.ToString() + OperandAt(link) : op.ToString();
 
     private string PathText(string separator, string suffix) =>
         Path is null ? string.Empty : string.Join(separator, Path.Select(domain => domain.Name)) + suffix;

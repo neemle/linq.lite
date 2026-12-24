@@ -67,7 +67,7 @@ internal static class StepClass
         }
 
         yield return NullCheck(up, argument);
-        var method = shape.Plan.Stages[stage].Operator == OperatorKind.Where ? WhereName : Next;
+        var method = OperatorTraits.Filters(shape.Plan.Stages[stage].Operator) ? WhereName : Next;
         yield return Cs.Return(up.Member(method).Call(Cs.Id(argument)));
     }
 

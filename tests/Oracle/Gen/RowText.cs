@@ -31,6 +31,7 @@ internal static class RowText
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = row.Source;\n"
             + "            var before = Trace.Snapshot(source);\n"
+            + SlotValues.Declarations(chain.Shape)
             + Finish(chain, expression, keep)
             + Catch;
     }
@@ -64,7 +65,7 @@ internal static class RowText
             text.Append(", ").Append(chain.Entry.Arming);
         }
 
-        if (chain.Entry.NullLambda is { } nulled)
+        if (chain.Entry.NulledLink is { } nulled)
         {
             text.Append(", nulls: NullArg.").Append(nulled);
         }

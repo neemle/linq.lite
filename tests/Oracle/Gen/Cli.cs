@@ -1,4 +1,5 @@
 using System.Text;
+using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Oracle;
 
@@ -10,7 +11,12 @@ public static class Cli
     {
         try
         {
-            return Write(args, output, droppedEntries);
+            return Write(CliArguments.Parse(args), output, droppedEntries);
+        }
+        catch (ToolFailure e)
+        {
+            output.WriteLine("arguments: " + e.Message);
+            return 1;
         }
         catch (FamilyNotWholeException e)
         {
@@ -19,7 +25,27 @@ public static class Cli
         }
     }
 
-    private static int Write(string[] args, TextWriter output, IReadOnlyCollection<string> droppedEntries)
+    private static int Write(CliArguments arguments, TextWriter output, IReadOnlyCollection<string> droppedEntries)
+    {
+        if (!Covered(output, droppedEntries))
+        {
+            return 1;
+        }
+
+        var program = OracleProgram.Build(OracleSet.Default, arguments.Shard ?? OracleShardLine.Whole);
+        var path = arguments.Path ?? DefaultPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+        File.WriteAllText(path, program.Source, new UTF8Encoding(false));
+        if (arguments.Shard is { } shard)
+        {
+            output.WriteLine(OracleShardLine.Of(shard));
+        }
+
+        Print(output, program);
+        return 0;
+    }
+
+    private static bool Covered(TextWriter output, IReadOnlyCollection<string> droppedEntries)
     {
         var uncovered = Coverage.Uncovered(droppedEntries);
         output.WriteLine("coverage: " + Coverage.Required().Count + " emitter branches, " + uncovered.Count
@@ -29,15 +55,11 @@ public static class Cli
             output.WriteLine("coverage: uncovered " + branch);
         }
 
-        if (uncovered.Count > 0)
-        {
-            return 1;
-        }
+        return uncovered.Count == 0;
+    }
 
-        var program = OracleProgram.Build();
-        var path = args.Length > 0 ? args[0] : DefaultPath();
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        File.WriteAllText(path, program.Source, new UTF8Encoding(false));
+    private static void Print(TextWriter output, OracleProgram program)
+    {
         foreach (var mode in program.Modes)
         {
             output.WriteLine(mode);
@@ -57,7 +79,6 @@ public static class Cli
             program.Records,
         };
         output.WriteLine(string.Join(" ", counts));
-        return 0;
     }
 
     private static string DefaultPath()

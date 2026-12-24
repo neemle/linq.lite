@@ -30,7 +30,8 @@ internal static class ShardRun
 
     private static IEnumerable<string> Arguments(string stem, IEnumerable<string> ids)
     {
-        string[] fixedArguments = ["-preEnumerateTheories", "-noColor", "-xml", $"{stem}.xml", "-trx", $"{stem}.trx"];
+        string[] results = ["-result-xml", $"{stem}.xml", "-result-trx", $"{stem}.trx"];
+        string[] fixedArguments = ["-preEnumerateTheories", "-noColor", .. results];
         return fixedArguments.Concat(ids.SelectMany(id => new[] { "-id", id }));
     }
 }

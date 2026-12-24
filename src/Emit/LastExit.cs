@@ -22,7 +22,6 @@ internal sealed record LastExit(
             return [Cs.Return(NodeFactory.NullForgiving(NodeFactory.Default()))];
         }
 
-        var emptied = Cs.Binary(CsOperator.Equal, Cs.Id(ChainShape.ItemsName).Member("Length"), Cs.Literal(0));
-        return Failures.IsIndexed(kind) ? [.. IndexFailure.Statements(shape, emptied)] : [Failures.Missing(shape)];
+        return [Failures.IsIndexed(kind) ? Failures.Outside() : Failures.Missing(shape)];
     }
 }

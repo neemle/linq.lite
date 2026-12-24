@@ -92,6 +92,11 @@ internal static partial class OraclePacker
             [OracleArtifacts.ProgramFact] = ArtifactDigest.Sha256(program),
             [OracleArtifacts.CountsFact] = OracleCounts.LastLine(gen),
         };
+        if (OracleShardLine.Read(gen) is { } shard)
+        {
+            facts[OracleArtifacts.ShardFact] = OracleShardLine.Text(shard);
+        }
+
         if (identity.Kind == OracleArtifacts.Aot)
         {
             AddInfo(facts, identity.Mode, Path.Join(work, OracleArtifacts.Log));

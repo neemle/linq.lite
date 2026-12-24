@@ -143,6 +143,10 @@ public sealed class ExpressionTreeChainTests
             + "into g select g.Key" },
         { "join keys", "from a in rows join b in rows on a.Where(x => x > 1).Count() "
             + "equals b.Where(x => x > 2).Count() select a.Length + b.Length" },
+        { "select of a second from", "from r in rows from x in r.Where(x => x > 1).ToList() "
+            + "select x + r.Where(x => x > 2).Count()" },
+        { "select of a join", "from a in rows join b in rows on a.Length equals b.Length "
+            + "select a.Where(x => x > 1).Count() + b.Where(x => x > 2).Count()" },
     };
 
     public static TheoryData<string, string> EagerBesideAQuery => new()

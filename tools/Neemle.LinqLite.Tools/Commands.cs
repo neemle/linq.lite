@@ -17,11 +17,13 @@ internal static class Commands
         new TestGateCommand(),
         new ShardPlanCommand(),
         new PinsCommand(),
+        new OracleGateCommand(),
         new OraclePackCommand(),
         new OracleAotGateCommand(),
         new CodeScanSourcesCommand(),
         new ComplexityCommand(),
         new LayoutCommand(),
+        new DockerBuildCommand(),
     ];
 
     public static int Run(string[] args)

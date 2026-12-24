@@ -1,3 +1,4 @@
+using LinqLite.Emit;
 using LinqLite.Oracle;
 using Xunit;
 
@@ -36,13 +37,34 @@ public sealed class EarlyExitPositionTests
 
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
+    private static string CountOf(string id)
+    {
+        var parts = id.Split('.');
+        parts[^2] = "Count";
+        return string.Join('.', parts);
+    }
+
+    private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
+        .Where(WrapperShapes.Adds)
+        .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
+
+    private static string[] OverNothing(Record record)
+    {
+        if (!Adds(record))
+        {
+            return record.Outcomes;
+        }
+
+        var lengths = OracleRecords.Off[CountOf(record.Id)].Split('\t')[1].Split('|');
+        Assert.Equal(record.Outcomes.Length, lengths.Length);
+        return [.. record.Outcomes.Where((_, tuple) => lengths[tuple] == "0")];
+    }
+
     private static IEnumerable<(Record Record, string Counted)> Counted(IEnumerable<Record> records)
     {
         foreach (var record in records)
         {
-            var parts = record.Id.Split('.');
-            parts[^2] = "Count";
-            if (OracleRecords.Off.TryGetValue(string.Join('.', parts), out var counted))
+            if (OracleRecords.Off.TryGetValue(CountOf(record.Id), out var counted))
             {
                 yield return (record, counted.Split('\t')[1].Split('|')[0]);
             }
@@ -82,12 +104,17 @@ public sealed class EarlyExitPositionTests
     [Fact]
     public void AnEmptySourceCallsNoLambdaAndFailsOnlyInFirst()
     {
-        var empty = Exiting().Where(record => record.Entry == "n0").ToList();
+        var empty = Exiting()
+            .Where(record => record.Entry == "n0")
+            .Select(record => (Record: record, Outcomes: OverNothing(record)))
+            .Where(pair => pair.Outcomes.Length > 0)
+            .ToList();
 
         Assert.NotEmpty(empty);
-        Assert.All(empty, record => Assert.Equal(string.Empty, record.Calls));
-        Assert.All(empty, record => Assert.All(
-            record.Outcomes,
-            outcome => Assert.Equal(record.Terminal == "First", outcome == Invalid)));
+        Assert.Contains(empty, pair => Adds(pair.Record) && pair.Record.Terminal == "First");
+        Assert.All(empty, pair => Assert.Equal(string.Empty, pair.Record.Calls));
+        Assert.All(empty, pair => Assert.All(
+            pair.Outcomes,
+            outcome => Assert.Equal(pair.Record.Terminal == "First", outcome == Invalid)));
     }
 }

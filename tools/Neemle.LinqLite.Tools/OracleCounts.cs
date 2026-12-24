@@ -15,9 +15,14 @@ internal static partial class OracleCounts
             : throw new ToolFailure("the generator output does not end with the line of five counts");
     }
 
+    public static long[] Values(string countsLine)
+    {
+        return countsLine.Split(' ').Select(v => long.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    }
+
     public static long Records(string countsLine)
     {
-        return long.Parse(countsLine.Split(' ')[^1], CultureInfo.InvariantCulture);
+        return Values(countsLine)[^1];
     }
 
     public static long Lines(string path)

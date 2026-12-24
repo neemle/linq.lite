@@ -88,12 +88,7 @@ internal static class ReachedBranches
 
     private static (OperatorKind Op, int Index)? LastNullLink(ChainSpec chain)
     {
-        if (chain.Entry.NullLambda is not { } op)
-        {
-            return null;
-        }
-
-        var index = chain.Operators.ToList().LastIndexOf(op);
-        return index >= 0 ? (op, index) : null;
+        var index = ChainText.LastAt(chain.Operators, chain.Entry.NullLambda);
+        return index >= 0 ? (chain.Operators[index], index) : null;
     }
 }

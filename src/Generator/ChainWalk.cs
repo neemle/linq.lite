@@ -17,6 +17,9 @@ internal sealed class ChainWalk
         { nameof(OperatorKind.Select), ArgumentKind.Delegate },
         { nameof(OperatorKind.Skip), ArgumentKind.Count },
         { nameof(OperatorKind.Take), ArgumentKind.Count },
+        { nameof(OperatorKind.Append), ArgumentKind.Item },
+        { nameof(OperatorKind.Prepend), ArgumentKind.Item },
+        { nameof(OperatorKind.Concat), ArgumentKind.Sequence },
     };
 
     private ChainWalk(ExpressionSyntax root, ImmutableArray<InvocationExpressionSyntax> links, bool isWhole)

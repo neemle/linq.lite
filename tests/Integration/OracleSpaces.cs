@@ -7,6 +7,12 @@ internal static class OracleSpaces
 {
     private static readonly TerminalKind[] OverInt = [TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max];
 
+    public static IReadOnlySet<OperatorKind> Filtering { get; } =
+        new HashSet<OperatorKind> { OperatorKind.Where };
+
+    public static IReadOnlySet<OperatorKind> Mapping { get; } =
+        new HashSet<OperatorKind> { OperatorKind.Select };
+
     public static IReadOnlyList<string> Length(int length, IReadOnlyList<Shape> table)
     {
         var held = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
@@ -40,7 +46,7 @@ internal static class OracleSpaces
     [
         .. from start in Domain.Cycle
            from shape in table.DistinctBy(shape => shape.Key)
-           where shape.Operators.Contains(OperatorKind.Select)
+           where shape.Operators.Any(Mapping.Contains)
            let path = Path(start, shape)
            where !OverInt.Contains(shape.Terminal) || path[^1] == Domain.Int
            select shape.Root + ":" + shape.Text + " of " + string.Join(">", path.Select(domain => domain.Name)),
@@ -56,7 +62,7 @@ internal static class OracleSpaces
         var path = new List<Domain> { start };
         foreach (var op in shape.Operators)
         {
-            var step = op == OperatorKind.Select ? 1 : 0;
+            var step = Mapping.Contains(op) ? 1 : 0;
             path.Add(Domain.Cycle[(Domain.Cycle.ToList().IndexOf(path[^1]) + step) % Domain.Cycle.Count]);
         }
 

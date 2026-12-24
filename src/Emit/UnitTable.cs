@@ -30,7 +30,12 @@ public static class UnitTable
 
     public static UnitState ListIEnumerableWhereSelect => Of(UnitKind.ListIEnumerableWhereSelect);
 
-    public static IReadOnlyList<UnitState> States { get; } = UnitRows.All;
+    private static readonly UnitInterner Interner = new();
+
+    private static readonly FlatRule Flat = new();
+
+    public static IReadOnlyList<UnitState> States { get; } =
+        [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
     private static readonly Dictionary<UnitKind, UnitState> ByKind = States.ToDictionary(state => state.Kind);
 

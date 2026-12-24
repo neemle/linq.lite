@@ -25,7 +25,7 @@ internal static class ChainText
 
     public static string Expression(
         Shape shape,
-        OperatorKind? nulled,
+        Func<OperatorKind, bool>? nulled,
         string source,
         string prefix,
         ExpressionOptions options)
@@ -37,7 +37,7 @@ internal static class ChainText
         {
             AppendDistinct(text, shape, position);
             var op = shape.Operators[position];
-            if (AppendSlot(text, slots, op, position))
+            if (AppendSlot(text, shape, slots, position))
             {
                 continue;
             }
@@ -46,12 +46,13 @@ internal static class ChainText
             seen[op] = occurrence + 1;
             var last = occurrence == shape.Operators.Count(other => other == op) - 1;
             var gate = position == 0 ? options.Gate : null;
-            var isNull = nulled == op && last;
+            var isNull = position == LastAt(shape.Operators, nulled);
             var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, gate, isNull);
             var lambda = LambdaShapes.Text(op, position, occurrence, context);
             var flag = options.Rowed && last ? "row.Nulls" + op : null;
             var condition = position == shape.Operators.Count - 1 ? options.Reenter : null;
-            text.Append('.').Append(op).Append('(').Append(Wrap(lambda, op, context, flag, condition)).Append(')');
+            var wrapped = Wrap(lambda, LambdaShapes.Delegate(op, context), flag, condition);
+            text.Append('.').Append(op).Append('(').Append(wrapped).Append(')');
         }
 
         AppendDistinct(text, shape, shape.Operators.Count);
@@ -59,7 +60,10 @@ internal static class ChainText
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
 
-    private static bool AppendSlot(StringBuilder text, List<ArgumentSlot> slots, OperatorKind op, int position)
+    public static int LastAt(IReadOnlyList<OperatorKind> operators, Func<OperatorKind, bool>? nulled) =>
+        nulled is null ? -1 : operators.ToList().FindLastIndex(op => nulled(op));
+
+    private static bool AppendSlot(StringBuilder text, Shape shape, List<ArgumentSlot> slots, int position)
     {
         var index = slots.FindIndex(slot => slot.Link == position);
         if (index < 0)
@@ -67,8 +71,8 @@ internal static class ChainText
             return false;
         }
 
-        var argument = ArgumentSlots.Argument(slots[index], index);
-        text.Append('.').Append(op).Append('(').Append(argument).Append(')');
+        var argument = ArgumentSlots.Argument(shape, slots[index], index);
+        text.Append('.').Append(shape.Operators[position]).Append('(').Append(argument).Append(')');
         return true;
     }
 
@@ -88,12 +92,11 @@ internal static class ChainText
         var context = new LambdaContext(shape.At(position), shape.At(position), prefix, null, options.NullTerminal);
         var lambda = LambdaShapes.Terminal(shape.Terminal, position, context);
         var flag = options.Rowed ? "row.NullsTerminal" : null;
-        return Wrap(lambda, OperatorKind.Where, context, flag, options.Reenter);
+        return Wrap(lambda, LambdaShapes.PredicateType(context), flag, options.Reenter);
     }
 
-    private static string Wrap(string lambda, OperatorKind op, LambdaContext context, string? flag, string? condition)
+    private static string Wrap(string lambda, string delegateType, string? flag, string? condition)
     {
-        var delegateType = LambdaShapes.Delegate(op, context);
         var text = flag is null ? lambda : "Trace.Nulled<" + delegateType + ">(" + flag + ", " + lambda + ")";
         return condition is null ? text : "Trace.Pick<" + delegateType + ">(" + condition + ", " + text + ")";
     }

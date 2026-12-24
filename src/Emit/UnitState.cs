@@ -1,34 +1,34 @@
-using System.Collections.Generic;
-
 namespace LinqLite.Emit;
 
 public sealed class UnitState
 {
-    private readonly IReadOnlyDictionary<OperatorKind, UnitKind> _transitions;
-    private readonly IReadOnlyDictionary<TerminalKind, UnitAnswer> _answers;
+    private readonly IUnitRule _rule;
 
-    internal UnitState(
-        UnitKind kind,
-        string? referenceClass,
-        IReadOnlyDictionary<OperatorKind, UnitKind> transitions,
-        IReadOnlyDictionary<TerminalKind, UnitAnswer> answers)
+    internal UnitState(UnitKey key, IUnitRule rule)
     {
-        Kind = kind;
-        ReferenceClass = referenceClass;
-        _transitions = transitions;
-        _answers = answers;
+        Kind = key.Kind;
+        Source = key.Source;
+        Parameters = key.Parameters;
+        _rule = rule;
     }
 
     public UnitKind Kind { get; }
 
-    public string Name => Kind.ToString();
+    public UnitState? Source { get; }
 
-    public string? ReferenceClass { get; }
+    internal EquatableArray<UnitParameter> Parameters { get; }
 
-    public UnitState? Next(OperatorKind op) => _transitions.TryGetValue(op, out var next) ? UnitTable.Of(next) : null;
+    public string Name => Kind
+        + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")")
+        + (Source is null ? string.Empty : "[" + Source.Name + "]");
 
-    public TerminalEmission? Answer(TerminalKind terminal) =>
-        _answers.TryGetValue(terminal, out var answer) ? answer.Emission : null;
+    public string? ReferenceClass => _rule.ReferenceClass(this);
 
-    public WalkForm Walk(TerminalKind terminal) => _answers[terminal].Walk;
+    public UnitState? Next(OperatorKind op) => Edge(op)?.Next;
+
+    internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
+
+    public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
+
+    public WalkForm Walk(TerminalKind terminal) => _rule.Answer(this, terminal)!.Value.Walk;
 }

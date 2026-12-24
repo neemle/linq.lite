@@ -15,4 +15,5 @@ internal enum ChainFamily
     Recursive,
     Configuring,
     CountRefusals,
+    WrapperRefusals,
 }

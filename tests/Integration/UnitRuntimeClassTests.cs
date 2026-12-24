@@ -116,6 +116,9 @@ public sealed class UnitRuntimeClassTests
         OperatorKind.Select => source.Select(x => x),
         OperatorKind.Skip => source.Skip(1),
         OperatorKind.Take => source.Take(2),
+        OperatorKind.Append => source.Append(1),
+        OperatorKind.Prepend => source.Prepend(1),
+        OperatorKind.Concat => source.Concat([1]),
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
     };
 }

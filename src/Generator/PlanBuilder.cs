@@ -42,26 +42,11 @@ internal static class PlanBuilder
             return refusal!;
         }
 
-        return CountRefusal(walk, root.Kind, stages, terminal.Kind)
+        return TableRefusal(walk, root.Kind, stages, terminal.Kind)
             ?? Planned(model, walk, root, types, stages.ToImmutable(), terminal, cancellationToken);
     }
 
-    private static PlanAttempt Planned(
-        SemanticModel model,
-        ChainWalk walk,
-        PlanRoot root,
-        List<ITypeSymbol> types,
-        ImmutableArray<Stage> stages,
-        Terminal terminal,
-        CancellationToken cancellationToken)
-    {
-        var plan = Plan(root, stages, terminal, types, model.Compilation);
-        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
-            ? Checked(model, walk, plan, cancellationToken)
-            : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
-    }
-
-    private static PlanAttempt? AddStage(
+    internal static PlanAttempt? AddStage(
         SemanticModel model,
         InvocationExpressionSyntax link,
         List<ITypeSymbol> types,
@@ -80,20 +65,56 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }
 
-        var input = call.Method.TypeArguments[0];
-        var result = call.Method.TypeArguments.Length == 1 ? input : call.Method.TypeArguments[1];
         var element = stages.Count == 0 ? TypeFormat.Text(types[0]) : stages[stages.Count - 1].ResultElementType;
-        if (TypeFormat.Text(input) != element)
+        if (LinkArgument(model, link, call, element, cancellationToken) is not { } argument)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        var argument = call.Method.Parameters[0].Type;
-        types.Add(argument);
+        var result = call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
+        types.Add(argument.Type);
         types.Add(result);
-        var written = TypeFormat.Text(argument);
-        stages.Add(new Stage(op, call.Argument, written, TypeFormat.Text(result), location));
+        var text = TypeFormat.Text(argument.Type);
+        stages.Add(new Stage(op, call.Argument, text, TypeFormat.Text(result), location, argument.OperandRoot));
         return null;
+    }
+
+    private static (ITypeSymbol Type, RootKind? OperandRoot)? LinkArgument(
+        SemanticModel model,
+        InvocationExpressionSyntax link,
+        LinqCall call,
+        string element,
+        CancellationToken cancellationToken)
+    {
+        if (TypeFormat.Text(call.Method.TypeArguments[0]) != element)
+        {
+            return null;
+        }
+
+        if (call.Argument != ArgumentKind.Sequence)
+        {
+            return (call.Method.Parameters[0].Type, null);
+        }
+
+        var type = model.GetTypeInfo(link.ArgumentList.Arguments[0].Expression, cancellationToken).Type;
+        return PlanRoot.Of(type, model.Compilation) is { } operand && TypeFormat.Text(operand.Element) == element
+            ? (type!.WithNullableAnnotation(NullableAnnotation.None), operand.Kind)
+            : null;
+    }
+
+    private static PlanAttempt Planned(
+        SemanticModel model,
+        ChainWalk walk,
+        PlanRoot root,
+        List<ITypeSymbol> types,
+        ImmutableArray<Stage> stages,
+        Terminal terminal,
+        CancellationToken cancellationToken)
+    {
+        var plan = Plan(root, stages, terminal, types, model.Compilation);
+        return plan is not null && CanWriteClosedAccumulator(model, walk, terminal.Kind, stages, cancellationToken)
+            ? Checked(model, walk, plan, cancellationToken)
+            : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
     }
 
     private static ChainPlan? Plan(
@@ -136,7 +157,7 @@ internal static class PlanBuilder
         IEnumerable<Stage> stages,
         CancellationToken cancellationToken)
     {
-        if (!TerminalForms.Folds(kind) || stages.All(stage => stage.Operator != OperatorKind.Select))
+        if (!TerminalForms.Folds(kind) || stages.All(stage => !OperatorTraits.Maps(stage.Operator)))
         {
             return true;
         }
@@ -147,13 +168,13 @@ internal static class PlanBuilder
             || TypeSupport.CanBeWritten(written, false, model.Compilation);
     }
 
-    private static PlanAttempt? CountRefusal(
+    private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
         IReadOnlyList<Stage> stages,
         TerminalKind terminal)
     {
-        if (stages.All(stage => stage.ArgumentKind != ArgumentKind.Count))
+        if (stages.All(stage => stage.ArgumentKind == ArgumentKind.Delegate))
         {
             return null;
         }

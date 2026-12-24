@@ -27,7 +27,7 @@ internal static class FusedLoop
         for (var stage = stages.Start.Value; stage < end; stage++)
         {
             var call = Cs.Id(shape.Local(stage)).Call(Cs.Id(current));
-            if (shape.Plan.Stages[stage].Operator == OperatorKind.Where)
+            if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
             {
                 body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
             }

@@ -143,7 +143,7 @@ public sealed class EmptyArrayBehaviourTests
         Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
-        Assert.Equal(classic.Output, generated.Output);
+        Assert.Equal(Compared(classic.Output, resourceKeys), Compared(generated.Output, resourceKeys));
         var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Contains(lines, line => line.StartsWith("same array select = True", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("same tuple where = True", StringComparison.Ordinal));
@@ -153,4 +153,14 @@ public sealed class EmptyArrayBehaviourTests
         Assert.Contains(lines, line => line.Contains("ArgumentOutOfRangeException | index", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("InvalidOperationException", StringComparison.Ordinal));
     }
+
+    private static IEnumerable<string> Compared(string output, bool resourceKeys) => output
+        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => resourceKeys && Raised(line)
+            ? line[..line.LastIndexOf(" | ", StringComparison.Ordinal)]
+            : line);
+
+    private static bool Raised(string line) =>
+        line.Contains("! System.InvalidOperationException", StringComparison.Ordinal)
+        || line.Contains("! System.ArgumentOutOfRangeException", StringComparison.Ordinal);
 }

@@ -8,6 +8,9 @@
     <PackageReference Include="Neemle.CSharpComposer" IncludeAssets="compile" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Integration" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Emit\Emit.csproj" />
   </ItemGroup>
 </Project>

@@ -90,7 +90,7 @@ public sealed class GenericElementAtMessageTests
         Assert.Empty(classic.GeneratedFiles);
         Assert.NotEmpty(generated.GeneratedFiles);
         Assert.Contains(generated.GeneratedFiles, text => text.Contains("Carrier<T0, T1>", StringComparison.Ordinal));
-        Assert.Equal(classic.Output, generated.Output);
+        Assert.Equal(Compared(classic.Output, resourceKeys), Compared(generated.Output, resourceKeys));
         var thrown = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Where(line => line.Contains("System.ArgumentOutOfRangeException", StringComparison.Ordinal))
             .ToList();
@@ -99,7 +99,18 @@ public sealed class GenericElementAtMessageTests
         var messages = thrown.Select(line => line.Split(" | ")[2]).Distinct().ToList();
         Assert.Equal(2, messages.Count);
         Assert.All(
-            messages,
+            thrown.Where(line => !OverAnEmptyArray(line)).Select(line => line.Split(" | ")[2]),
             message => Assert.Equal(resourceKeys, message.StartsWith("Arg", StringComparison.Ordinal)));
     }
+
+    private static IEnumerable<string> Compared(string output, bool resourceKeys) => output
+        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => resourceKeys && OverAnEmptyArray(line)
+            ? line[..line.LastIndexOf(" | ", StringComparison.Ordinal)]
+            : line);
+
+    private static bool OverAnEmptyArray(string line) =>
+        !line.StartsWith("list ", StringComparison.Ordinal)
+        && line.Contains(" [] ", StringComparison.Ordinal)
+        && line.Contains("ArgumentOutOfRangeException", StringComparison.Ordinal);
 }

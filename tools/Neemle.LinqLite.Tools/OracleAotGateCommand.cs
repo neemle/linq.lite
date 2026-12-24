@@ -6,19 +6,14 @@ internal sealed class OracleAotGateCommand(ToolContext? context = null) : IComma
 
     public int Run(string[] args)
     {
-        if (args.Length != 2)
+        if (args.Length is not (2 or 3))
         {
-            throw new ToolFailure("usage: oracle-aot-gate <channel> <artifact dir>");
+            throw new ToolFailure(
+                "usage: oracle-aot-gate <channel> <artifact dir> [<gen file of the unsharded generator>]");
         }
 
         var tool = context ?? ToolContext.Process;
-        var commit = tool.Variable("GITHUB_SHA");
-        if (string.IsNullOrWhiteSpace(commit))
-        {
-            throw new ToolFailure("GITHUB_SHA is not set");
-        }
-
-        OracleAotGate.Run(args[0], args[1], commit, tool.Variable("NEEDS"), text => StepSummary.Publish(text, tool));
+        OracleAotGate.Run(OracleGateInput.From(args, tool), text => StepSummary.Publish(text, tool));
         return 0;
     }
 }

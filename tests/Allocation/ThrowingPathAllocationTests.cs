@@ -104,13 +104,19 @@ public sealed class ThrowingPathAllocationTests
             .Select(line => line.Split('|'))
             .ToArray();
         Assert.Equal(sites, rows.Length);
-        Assert.All(rows, row => Assert.Equal(row[4], row[3]));
+        var keys = properties.Contains("-p:UseSystemResourceKeys=true");
+        Assert.All(rows, row => Assert.Equal(Compared(row[4], keys), Compared(row[3], keys)));
         Assert.All(rows, row => Assert.NotEqual("answered", row[3]));
         var over = rows.Where(row => Bytes(row[1]) > Bytes(row[2])).Select(row => string.Join(' ', row.Take(3)));
         Assert.Equal(string.Empty, string.Join(Environment.NewLine, over));
     }
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
+
+    private static string Compared(string text, bool resourceKeys) =>
+        resourceKeys && text.StartsWith("InvalidOperationException ", StringComparison.Ordinal)
+            ? "InvalidOperationException"
+            : text;
 
     private static IEnumerable<Path> Paths(string element, (string Name, string Fluent, string Static) layout)
     {

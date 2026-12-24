@@ -73,8 +73,9 @@ internal static class ArgumentSweep
             seen[op] = occurrence + 1;
             current = op switch
             {
-                OperatorKind.Where => [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))],
-                OperatorKind.Select => [.. current.Select(Selectors[occurrence % Selectors.Length])],
+                _ when OperatorTraits.Filters(op) =>
+                    [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))],
+                _ when OperatorTraits.Maps(op) => [.. current.Select(Selectors[occurrence % Selectors.Length])],
                 _ => current,
             };
         }

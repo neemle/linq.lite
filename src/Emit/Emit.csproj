@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Integration" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Neemle.CSharpComposer" IncludeAssets="compile" PrivateAssets="all" />
   </ItemGroup>
 </Project>

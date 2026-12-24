@@ -38,10 +38,10 @@ internal static class LambdaShapes
         var plain = context.From == Domain.Int && context.To == Domain.Int;
         var body = op switch
         {
-            OperatorKind.Where => plain
+            _ when OperatorTraits.Filters(op) => plain
                 ? PlainPredicate(tag, occurrence, context.Gate)
                 : TypedPredicate(tag, occurrence, context.Gate),
-            OperatorKind.Select => plain
+            _ when OperatorTraits.Maps(op) => plain
                 ? PlainSelector(tag, occurrence, context.Gate)
                 : TypedSelector(tag, occurrence, context),
             _ => throw new NotSupportedException("No lambda shape for operator " + op),
@@ -66,7 +66,7 @@ internal static class LambdaShapes
     {
         if (context.IsNull)
         {
-            return "(" + Delegate(OperatorKind.Where, context) + ")null!";
+            return "(" + PredicateType(context) + ")null!";
         }
 
         var number = position.ToString(CultureInfo.InvariantCulture);
@@ -81,9 +81,11 @@ internal static class LambdaShapes
         return "x => Trace.PredKT(" + tag + ", Trace.Show(x), " + Key + ", " + keyed + ", " + Decisive[kind] + ")";
     }
 
-    public static string Delegate(OperatorKind op, LambdaContext context) => op == OperatorKind.Where
-        ? "Func<" + context.From.Type + ", bool>"
+    public static string Delegate(OperatorKind op, LambdaContext context) => OperatorTraits.Filters(op)
+        ? PredicateType(context)
         : "Func<" + context.From.Type + ", " + context.To.Type + ">";
+
+    public static string PredicateType(LambdaContext context) => "Func<" + context.From.Type + ", bool>";
 
     private static string PlainPredicate(string tag, int occurrence, string? gate) =>
         "Trace.Pred(" + tag + ", x, " + Gated(gate, Predicates[occurrence % Predicates.Length]) + ")";

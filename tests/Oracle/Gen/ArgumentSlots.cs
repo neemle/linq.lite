@@ -5,20 +5,23 @@ namespace LinqLite.Oracle;
 
 internal static class ArgumentSlots
 {
-    private static readonly Dictionary<OperatorKind, int> Counted = new()
+    private static readonly Dictionary<OperatorKind, (SlotKind Kind, int Neutral)> Slotted = new()
     {
-        { OperatorKind.Skip, 0 },
-        { OperatorKind.Take, int.MaxValue },
+        { OperatorKind.Skip, (SlotKind.Count, 0) },
+        { OperatorKind.Take, (SlotKind.Count, int.MaxValue) },
+        { OperatorKind.Append, (SlotKind.Item, SlotValues.AbsentItem) },
+        { OperatorKind.Prepend, (SlotKind.Item, SlotValues.AbsentItem) },
+        { OperatorKind.Concat, (SlotKind.Sequence, SlotValues.SeveralOperand) },
     };
 
-    public static bool Holds(OperatorKind op) => Counted.ContainsKey(op);
+    public static bool Holds(OperatorKind op) => Slotted.ContainsKey(op);
 
     public static IReadOnlyList<ArgumentSlot> Of(Shape shape) =>
     [
         .. shape.Operators
             .Select((op, link) => (op, link))
             .Where(pair => Holds(pair.op))
-            .Select(pair => new ArgumentSlot(pair.link, SlotKind.Count, Counted[pair.op])),
+            .Select(pair => new ArgumentSlot(pair.link, Slotted[pair.op].Kind, Slotted[pair.op].Neutral)),
     ];
 
     public static IReadOnlyList<int> Counts(CorpusEntry entry)
@@ -30,26 +33,40 @@ internal static class ArgumentSlots
     public static IReadOnlyList<IReadOnlyList<int>> Tuples(Shape shape, CorpusEntry entry)
     {
         var slots = Of(shape);
-        var values = Counts(entry);
-        return entry.IsValueEntry ? Product(slots.Count, values) : InTurn(slots, values);
+        var values = slots.Select(slot => Values(shape, slot, entry)).ToList();
+        return entry.IsValueEntry ? Product(values) : InTurn(slots, values);
     }
 
-    public static string Argument(ArgumentSlot slot, int index) => slot.Kind switch
+    public static string Argument(Shape shape, ArgumentSlot slot, int index)
     {
-        SlotKind.Count => "counts[" + index.ToString(CultureInfo.InvariantCulture) + "]",
-        _ => throw new NotSupportedException("No argument text for slot " + slot.Kind),
-    };
+        var value = "counts[" + index.ToString(CultureInfo.InvariantCulture) + "]";
+        return slot.Kind switch
+        {
+            SlotKind.Count => value,
+            SlotKind.Item => SlotValues.Item(value),
+            SlotKind.Sequence => SlotValues.Operand(shape.OperandAt(slot.Link), value),
+            _ => throw new NotSupportedException("No argument text for slot " + slot.Kind),
+        };
+    }
 
     public static string Literal(IEnumerable<IReadOnlyList<int>> tuples) =>
         "new int[][] { " + string.Join(", ", tuples.Select(Items)) + " }";
 
+    private static IReadOnlyList<int> Values(Shape shape, ArgumentSlot slot, CorpusEntry entry) => slot.Kind switch
+    {
+        SlotKind.Count => Counts(entry),
+        SlotKind.Item => SlotValues.Items,
+        SlotKind.Sequence => SlotValues.Operands(shape.Root, shape.OperandAt(slot.Link)),
+        _ => throw new NotSupportedException("No values for slot " + slot.Kind),
+    };
+
     private static string Items(IReadOnlyList<int> tuple) =>
         "new int[] { " + string.Join(", ", tuple.Select(value => value.ToString(CultureInfo.InvariantCulture))) + " }";
 
-    private static IReadOnlyList<IReadOnlyList<int>> Product(int slots, IReadOnlyList<int> values)
+    private static IReadOnlyList<IReadOnlyList<int>> Product(IReadOnlyList<IReadOnlyList<int>> slots)
     {
         IEnumerable<IReadOnlyList<int>> tuples = [[]];
-        for (var slot = 0; slot < slots; slot++)
+        foreach (var values in slots)
         {
             tuples = tuples.SelectMany(tuple => values.Select(value => (IReadOnlyList<int>)[.. tuple, value])).ToList();
         }
@@ -59,10 +76,10 @@ internal static class ArgumentSlots
 
     private static IReadOnlyList<IReadOnlyList<int>> InTurn(
         IReadOnlyList<ArgumentSlot> slots,
-        IReadOnlyList<int> values) =>
+        IReadOnlyList<IReadOnlyList<int>> values) =>
     [
         .. slots
-            .SelectMany((_, turn) => values.Select(value => Turned(slots, turn, value)))
+            .SelectMany((_, turn) => values[turn].Select(value => Turned(slots, turn, value)))
             .DistinctBy(Items),
     ];
 
