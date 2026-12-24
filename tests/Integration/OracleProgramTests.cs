@@ -6,6 +6,8 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleProgramTests
 {
+    private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
+
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -129,7 +131,7 @@ public sealed class OracleProgramTests
         ConsumerResult result;
         lock (OracleParts.Gate)
         {
-            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false");
+            result = ConsumerBuild.Run(part.Source, "-p:LinqLiteEnabled=false", NoteOnlyRowLiteralRulesOff);
         }
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
