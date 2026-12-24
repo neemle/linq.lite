@@ -25,12 +25,7 @@ internal sealed class SkipTakeRule : IUnitRule
 
     public static bool Bounded(UnitState state) => state.Parameters.Length > 0;
 
-    // A count behind an index link and behind a wrapper has no state.
-    public static UnitEdge? Over(UnitState source, OperatorKind op) => source.HasWrapper && source.BehindAnIndex
-        ? null
-        : Counted(source, op);
-
-    private static UnitEdge? Counted(UnitState source, OperatorKind op) => op switch
+    public static UnitEdge? Over(UnitState source, OperatorKind op) => op switch
     {
         OperatorKind.Skip => new UnitEdge(UnitTable.SkipTakeOver(source, false), false, true, true),
         OperatorKind.Take => new UnitEdge(UnitTable.SkipTakeOver(source, true), true),
