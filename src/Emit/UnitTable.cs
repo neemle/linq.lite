@@ -209,8 +209,7 @@ public static class UnitTable
             state = edge.Next;
         }
 
-        var bare = links.Count == 0 && (root != RootKind.List || TerminalForms.CountsFromEnd(terminal));
-        if (!plain || bare || PlanFold.Read(state, terminal) is not { } read)
+        if (!plain || Unread(root, links, terminal) || PlanFold.Read(state, terminal) is not { } read)
         {
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, links.Count);
         }
@@ -220,6 +219,10 @@ public static class UnitTable
                 RefusalReason.LinkOutsideUnitTable, links.FindLastIndex(link => link.Operator == OperatorKind.Skip))
             : FoldResult.Accept(read);
     }
+
+    // A terminal straight on the root reads a wider element of a list only, and not at a position from the end.
+    private static bool Unread(RootKind root, List<Stage> links, Terminal terminal) =>
+        links.Count == 0 && (root != RootKind.List || TerminalForms.CountsFromEnd(terminal));
 
     private static bool IsPlain(RootKind root, List<Stage> links) => root is RootKind.Array or RootKind.List
         && links.TakeWhile(link => !link.Viewed)
