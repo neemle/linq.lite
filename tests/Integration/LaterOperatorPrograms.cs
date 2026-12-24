@@ -1,3 +1,5 @@
+using Xunit;
+
 namespace LinqLite.Integration.Tests;
 
 // A program of one statement per chain: each prints its answer or its exception after the lambdas it ran.
