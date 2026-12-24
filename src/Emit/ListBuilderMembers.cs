@@ -59,16 +59,19 @@ internal static class ListBuilderMembers
             doubled);
         var segment = Cs.Id(Segment);
         var stored = NodeFactory.Index(ListBuilderNames.HeldSpan(), count);
+        var full = Cs.Id("full");
+        var past = Cs.Binary(CsOperator.GreaterThan, full, ListBuilderNames.System("Array").Member("MaxLength"));
+        var exhausted = Cs.Throw(NodeFactory.New(Cs.Type("global::System.OutOfMemoryException")));
         return type.Method(Cs.Type("void"), "Grow").Private().Attribute(ListBuilderNames.Inlining("NoInlining"))
             .Parameter(item, Item, null, null)
             .Body(
                 NodeFactory.Int("length", ListBuilderNames.This(ListBuilderNames.Current).Member("Length")),
+                NodeFactory.Int("full", Arithmetic.Sum(ListBuilderNames.This(ListBuilderNames.Full), length)),
+                Cs.If(past, Cs.Body(exhausted)),
                 Cs.Local(Cs.Array(item, 1), Segment, ListBuilderNames.Pool.Member("Rent").Call(size)),
                 Cs.Statement(Cs.Assign(stored, segment)),
                 Cs.Statement(Cs.Assign(count, Arithmetic.Sum(count, Cs.Literal(1)))),
-                Cs.Statement(Cs.Assign(
-                    ListBuilderNames.This(ListBuilderNames.Full),
-                    Arithmetic.Sum(ListBuilderNames.This(ListBuilderNames.Full), length))),
+                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Full), full)),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), segment)),
                 Cs.Statement(Cs.Assign(NodeFactory.Index(segment, Cs.Literal(0)), Cs.Id(Item))),
                 Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Used), Cs.Literal(1))))
