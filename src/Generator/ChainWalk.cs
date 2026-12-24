@@ -56,7 +56,7 @@ internal sealed class ChainWalk
             }
 
             links.Reverse();
-            return new ChainWalk(source, links.ToImmutable(), !IsConditionallyBound(source));
+            return new ChainWalk(source, links.ToImmutable(), true);
         }
     }
 
@@ -69,28 +69,4 @@ internal sealed class ChainWalk
         && Operators.TryGetValue(LinkName.Of(call), out var argument)
         && ((argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
             || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
-
-    private static bool IsConditionallyBound(ExpressionSyntax expression)
-    {
-        var current = expression;
-        while (true)
-        {
-            switch (current)
-            {
-                case MemberBindingExpressionSyntax or ElementBindingExpressionSyntax:
-                    return true;
-                case InvocationExpressionSyntax invocation:
-                    current = invocation.Expression;
-                    break;
-                case MemberAccessExpressionSyntax member:
-                    current = member.Expression;
-                    break;
-                case ElementAccessExpressionSyntax element:
-                    current = element.Expression;
-                    break;
-                default:
-                    return false;
-            }
-        }
-    }
 }

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
-// The expression a call takes its sequence from: the receiver, or the argument of the first parameter in a static call.
+// The expression a call takes its sequence from: the receiver, what ?. tested, or the first argument of a static call.
 internal static class LinkSource
 {
     public static ExpressionSyntax? Of(
@@ -24,6 +24,7 @@ internal static class LinkSource
     {
         MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression } member =>
             member.Expression,
+        MemberBindingExpressionSyntax binding => Tested(binding),
         SimpleNameSyntax name => name,
         _ => null,
     };
@@ -48,8 +49,26 @@ internal static class LinkSource
     {
         MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax outer } => outer,
         ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax outer } => outer,
+        ConditionalAccessExpressionSyntax access when access.Expression == source =>
+            access.WhenNotNull.GetFirstToken().Parent?.Parent as InvocationExpressionSyntax,
         _ => null,
     };
+
+    private static ExpressionSyntax? Tested(MemberBindingExpressionSyntax binding)
+    {
+        SyntaxNode bound = binding;
+        while (bound.Parent is { } parent)
+        {
+            if (parent is ConditionalAccessExpressionSyntax access && access.WhenNotNull == bound)
+            {
+                return access.Expression;
+            }
+
+            bound = parent;
+        }
+
+        return null;
+    }
 
     private static bool MayBeStatic(ExpressionSyntax callee) =>
         callee is SimpleNameSyntax

@@ -52,9 +52,8 @@ public sealed class ChainRefusalTests
         { "intermediate passed to a method", "Console.WriteLine(H.Keep(a.Where(" + P + ")).Count());" },
         { "intermediate passed to a method before a Select",
             "Console.WriteLine(H.Keep(a.Where(" + P + ")).Select(" + F + ").Sum());" },
-        { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());" },
-        { "conditional access before Select", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Select(" + F
-            + ").Sum());" },
+        { "parenthesized conditional access",
+            "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());" },
         { "parenthesized intermediate", "Console.WriteLine((a.Where(" + P + ")).Count());" },
         { "parenthesized intermediate before Select",
             "Console.WriteLine((a.Where(" + P + ").Select(" + F + ")).Sum());" },

@@ -33,6 +33,8 @@ public sealed partial class ReportAgreementTests
         "Console.WriteLine(a.Where(" + P + ").ToList().Select(" + F + ").Count());",
         "Console.WriteLine(a.Where(" + P + ").Count().ToString());",
         "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
+        "Console.WriteLine(a.Where(" + P + ")?.Select(" + F + ")?.Count());",
+        "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());",
         "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
         "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());",
         "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",

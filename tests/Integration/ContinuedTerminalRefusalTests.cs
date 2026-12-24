@@ -12,8 +12,6 @@ public sealed class ContinuedTerminalRefusalTests
         }
         """;
 
-    private const string Shape = "ChainShapeNotSupported";
-
     private const string Outside = "LinkOutsideUnitTable";
 
     public static TheoryData<string, string> ConditionallyAccessed => new()
@@ -44,7 +42,7 @@ public sealed class ContinuedTerminalRefusalTests
 
     [Theory]
     [MemberData(nameof(ConditionallyAccessed))]
-    public void ContinuedChainHungOffAConditionalAccessStaysOnSystemLinq(string expression, string chains)
+    public void ContinuedChainHungOffAConditionalAccessIsIntercepted(string expression, string chains)
     {
         var source = ChainPrograms.Wrap(
             ChainPrograms.Array(3),
@@ -52,12 +50,7 @@ public sealed class ContinuedTerminalRefusalTests
             + "    var n = h?.Items;\n    Console.WriteLine(" + expression + ");\n}" + Holder).Replace(
             "using System;", "#nullable disable\nusing System;", StringComparison.Ordinal);
 
-        Parity.Untouched(source);
-        var entries = ReportReader.Chains(Harness.Report(source).Report);
-
-        Assert.Equal(
-            chains.Split(' ').Select(chain => ("Refused", Shape, chain)),
-            entries.Select(entry => (entry.Outcome, entry.Reason, entry.Chain)));
+        ContinuedTerminalRun.Intercepted(source, chains.Split(' '));
     }
 
     [Theory]
