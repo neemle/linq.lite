@@ -15,7 +15,7 @@ internal static class UpstreamSources
 
     private const string Linq = "src/libraries/System.Linq/src/System/Linq";
 
-    private static readonly string[] Files =
+    public static readonly string[] FilterFiles =
     [
         "Where.cs",
         "Where.SpeedOpt.cs",
@@ -27,16 +27,31 @@ internal static class UpstreamSources
         "Iterator.SpeedOpt.cs",
     ];
 
-    public static IReadOnlyList<(string Branch, string Path, string Text)> Fetch(
-        HttpClient http, string[] branches, TimeSpan pause)
+    public static readonly string[] JoinFiles =
+    [
+        "AppendPrepend.cs",
+        "AppendPrepend.SpeedOpt.cs",
+        "Concat.cs",
+        "Concat.SpeedOpt.cs",
+    ];
+
+    // The arguments of a command: a document, then branch names or --from and a folder.
+    public static IReadOnlyList<(string Branch, string Path, string Text)> Load(
+        HttpClient http, string[] files, string[] args, TimeSpan pause)
+    {
+        return args is [_, "--from", var folder] ? FromFolder(folder) : Fetch(http, files, args[1..], pause);
+    }
+
+    private static List<(string Branch, string Path, string Text)> Fetch(
+        HttpClient http, string[] files, string[] branches, TimeSpan pause)
     {
         return branches
-            .SelectMany(branch => Files.Select(file => (Branch: branch, Path: $"{Host}/{branch}/{Linq}/{file}")))
+            .SelectMany(branch => files.Select(file => (Branch: branch, Path: $"{Host}/{branch}/{Linq}/{file}")))
             .Select(source => (source.Branch, source.Path, Get(http, source.Path, pause)))
             .ToList();
     }
 
-    public static IReadOnlyList<(string Branch, string Path, string Text)> FromFolder(string folder)
+    private static List<(string Branch, string Path, string Text)> FromFolder(string folder)
     {
         var branches = Directory.GetDirectories(folder);
         if (branches.Length == 0)
