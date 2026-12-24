@@ -55,6 +55,62 @@ public sealed class PartitionAnswerTests
             TerminalEmission.SkipTakeLastOrDefault,
             TerminalEmission.IteratorSelectLastOrDefault,
             TerminalEmission.LastOrDefaultFullScan),
+        new(
+            TerminalKind.FirstPredicate,
+            (TerminalEmission.FirstMatch, WalkForm.LiveIndex),
+            (TerminalEmission.FirstMatch, WalkForm.LiveIndex),
+            TerminalEmission.FirstMatch,
+            TerminalEmission.FirstMatch,
+            TerminalEmission.FirstMatch),
+        new(
+            TerminalKind.FirstOrDefaultPredicate,
+            (TerminalEmission.FirstOrDefaultMatch, WalkForm.LiveIndex),
+            (TerminalEmission.FirstOrDefaultMatch, WalkForm.LiveIndex),
+            TerminalEmission.FirstOrDefaultMatch,
+            TerminalEmission.FirstOrDefaultMatch,
+            TerminalEmission.FirstOrDefaultMatch),
+        new(
+            TerminalKind.LastPredicate,
+            (TerminalEmission.WindowLastMatch, WalkForm.Index),
+            (TerminalEmission.LastMatch, WalkForm.LiveIndex),
+            TerminalEmission.LastMatch,
+            TerminalEmission.LastMatch,
+            TerminalEmission.LastMatch),
+        new(
+            TerminalKind.LastOrDefaultPredicate,
+            (TerminalEmission.WindowLastOrDefaultMatch, WalkForm.Index),
+            (TerminalEmission.LastOrDefaultMatch, WalkForm.LiveIndex),
+            TerminalEmission.LastOrDefaultMatch,
+            TerminalEmission.LastOrDefaultMatch,
+            TerminalEmission.LastOrDefaultMatch),
+        new(
+            TerminalKind.Single,
+            (TerminalEmission.WindowSingle, WalkForm.Index),
+            (TerminalEmission.SingleElement, WalkForm.LiveIndex),
+            TerminalEmission.SingleElement,
+            TerminalEmission.SingleElement,
+            TerminalEmission.SingleElement),
+        new(
+            TerminalKind.SingleOrDefault,
+            (TerminalEmission.WindowSingleOrDefault, WalkForm.Index),
+            (TerminalEmission.SingleOrDefaultElement, WalkForm.LiveIndex),
+            TerminalEmission.SingleOrDefaultElement,
+            TerminalEmission.SingleOrDefaultElement,
+            TerminalEmission.SingleOrDefaultElement),
+        new(
+            TerminalKind.SinglePredicate,
+            (TerminalEmission.SingleMatch, WalkForm.LiveIndex),
+            (TerminalEmission.SingleMatch, WalkForm.LiveIndex),
+            TerminalEmission.SingleMatch,
+            TerminalEmission.SingleMatch,
+            TerminalEmission.SingleMatch),
+        new(
+            TerminalKind.SingleOrDefaultPredicate,
+            (TerminalEmission.SingleOrDefaultMatch, WalkForm.LiveIndex),
+            (TerminalEmission.SingleOrDefaultMatch, WalkForm.LiveIndex),
+            TerminalEmission.SingleOrDefaultMatch,
+            TerminalEmission.SingleOrDefaultMatch,
+            TerminalEmission.SingleOrDefaultMatch),
     ];
 
     private static readonly UnitKind[] Kinds =

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Count, Any and All with a predicate over one chain per partition state, compared with System.Linq.
+// Every terminal with a predicate over one chain per partition state, compared with System.Linq.
 public sealed class PredicatePartitionTests
 {
     private static readonly (string Name, string Links)[] Chains =
@@ -25,6 +25,10 @@ public sealed class PredicatePartitionTests
         ("skip-where", ".Where(H.W).Skip(k).Where(H.V)"),
         ("skip-take-where-select", ".Where(H.W).Skip(k).Take(t).Where(H.V).Select(s)"),
         ("take-skip-where", ".Where(H.W).Take(t).Skip(k).Where(H.V)"),
+        ("select-where-skip", ".Select(s).Where(H.W).Skip(k)"),
+        ("skip-where-take", ".Where(H.W).Skip(k).Where(H.V).Take(t)"),
+        ("where-skip-select", ".Where(H.W).Skip(k).Select(s)"),
+        ("where-take-select-skip", ".Where(H.W).Take(t).Select(s).Skip(k)"),
     ];
 
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
@@ -166,8 +170,15 @@ public sealed class PredicatePartitionTests
     [InlineData("Count")]
     [InlineData("Any")]
     [InlineData("All")]
+    [InlineData("First")]
+    [InlineData("FirstOrDefault")]
+    [InlineData("Last")]
+    [InlineData("LastOrDefault")]
+    [InlineData("Single")]
+    [InlineData("SingleOrDefault")]
     public void ANullPredicateOverAPartitionRaisesAfterTheLinksAndTheSiteAnswersAgain(string terminal)
     {
+        var predicate = terminal is "Any" or "All" ? "H." + terminal : "H.Count";
         var run = new StringBuilder();
         foreach (var (site, root, name) in Sites())
         {
@@ -176,7 +187,7 @@ public sealed class PredicatePartitionTests
                 .Append("    var a = H." + root + "(n);\n")
                 .Append("    S" + site + ".Run(" + of + "\" null\", a, 1, k, t, H.S, null!);\n")
                 .Append("    S" + site + ".Run(" + of + "\" earlier\", a, 1, k, t, null!, null!);\n")
-                .Append("    S" + site + ".Run(" + of + "\" again\", a, 1, k, t, H.S, H." + terminal + ");\n")
+                .Append("    S" + site + ".Run(" + of + "\" again\", a, 1, k, t, H.S, " + predicate + ");\n")
                 .Append("});\n");
         }
 

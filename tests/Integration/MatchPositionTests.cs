@@ -14,7 +14,12 @@ public sealed class MatchPositionTests
     private static readonly string[] Defaulted =
         ["FirstOrDefaultPredicate", "LastOrDefaultPredicate", "SingleOrDefaultPredicate"];
 
-    // One run of a record: a window state runs once per count of its Skip, over what that count leaves.
+    private static readonly Func<int, bool>[] Accepted = [x => x % 2 != 0, x => x > 0, x => x != 7];
+
+    private static readonly Func<int, int>[] Mapped = [x => x * 2, x => x - 1, x => x + 10];
+
+    // One run of a record: a counted state runs once per tuple of its counts, over the elements they and its Wheres
+    // leave. Whole says that the counts leave every element.
     private sealed record Row(
         string State,
         string Terminal,
@@ -45,19 +50,20 @@ public sealed class MatchPositionTests
             parts[2],
             run.Outcome,
             run.Calls.Split(' ').Count(call => call.StartsWith(tag, StringComparison.Ordinal)),
-            left,
-            left == length));
+            left.Handed,
+            left.Counted == length));
     }
 
-    private static IReadOnlyList<int> Elements(string state, string name)
+    private static List<(int Handed, int Counted)> Elements(string state, string name)
     {
         var entry = OracleSweeps.Entry(name);
-        var values = entry.Values ?? [];
         var shape = Reached(state);
         var counted = shape.Operators.Where(ArgumentSlots.Counts).ToList();
-        return counted.Count == 0
-            ? [values.Count]
-            : [.. ArgumentSlots.Tuples(shape, entry).Select(counts => Left(counted, values, counts))];
+        IReadOnlyList<IReadOnlyList<int>> tuples = counted.Count == 0 ? [[]] : ArgumentSlots.Tuples(shape, entry);
+        return
+        [
+            .. tuples.Select(counts => (Left(shape.Operators, entry, counts), Left(counted, entry, counts))),
+        ];
     }
 
     private static Shape Reached(string state)
@@ -72,14 +78,39 @@ public sealed class MatchPositionTests
         || state.Contains("IListSkipTakeSelect[", StringComparison.Ordinal)
         || state.Contains("IEnumerableSkipTake", StringComparison.Ordinal);
 
-    private static int Left(
-        IReadOnlyList<OperatorKind> counted,
-        IReadOnlyList<int> values,
-        IReadOnlyList<int> counts) =>
-        counted.Select((op, slot) => (op, slot)).Aggregate(
-            (IEnumerable<int>)values,
-            (left, link) => link.op == OperatorKind.Skip ? left.Skip(counts[link.slot]) : left.Take(counts[link.slot]))
-            .Count();
+    private static int Left(IReadOnlyList<OperatorKind> operators, CorpusEntry entry, IReadOnlyList<int> counts)
+    {
+        IEnumerable<int> left = entry.Values ?? [];
+        for (var link = 0; link < operators.Count; link++)
+        {
+            left = After(left, operators, link, counts, entry.Arming);
+        }
+
+        return left.Count();
+    }
+
+    // The predicate and selector of a link go by how many links of its kind stand before it.
+    private static IEnumerable<int> After(
+        IEnumerable<int> left,
+        IReadOnlyList<OperatorKind> operators,
+        int link,
+        IReadOnlyList<int> counts,
+        string arming)
+    {
+        var slot = operators.Take(link).Count(ArgumentSlots.Counts);
+        var seen = operators.Take(link).Count(earlier => earlier == operators[link]) % Accepted.Length;
+        var every = arming.Contains("whereAccepts: true", StringComparison.Ordinal);
+        return operators[link] switch
+        {
+            OperatorKind.Skip => left.Skip(counts[slot]),
+            OperatorKind.Take => left.Take(counts[slot]),
+            OperatorKind.Where => left.Where(x => every || Accepted[seen](x)),
+            OperatorKind.WhereIndexed => left.Where((x, i) => every || Accepted[seen](x + i)),
+            OperatorKind.Select => left.Select(Mapped[seen]),
+            OperatorKind.SelectIndexed => left.Select((x, i) => Mapped[seen](x + i)),
+            _ => left,
+        };
+    }
 
     // Only the window without a selector is an IList<T> in System.Linq.
     private static bool ListWindow(string state) => state.StartsWith("IListSkipTake[", StringComparison.Ordinal);
@@ -152,6 +183,23 @@ public sealed class MatchPositionTests
             Assert.True(!Failed(row) && row.Tested == 1, Name(row)));
         Assert.All(forward.Where(row => row.Elements == 0), row =>
             Assert.True(NoneAccepted(row) && row.Tested == 0, Name(row)));
+    }
+
+    // The Last and Single of a state that enumerates test forwards: the second element is tested, and it throws.
+    [Fact]
+    public void AnEnumeratingStateTestsItsElementsForwardsUntilTheThrow()
+    {
+        var rows = Rows("throwTerminalLater")
+            .Where(row => !Reaching(row) && !row.Terminal.StartsWith("First", StringComparison.Ordinal))
+            .ToList();
+
+        Assert.Contains(rows, row => row.State.StartsWith("IEnumerableSkipTake", StringComparison.Ordinal)
+            && row.Elements > 1);
+        Assert.Contains(rows, row => row.State.StartsWith("IteratorSelect", StringComparison.Ordinal)
+            && row.Elements > 1);
+        Assert.All(rows, row => Assert.True(row.Tested == Math.Min(2, row.Elements), Name(row)));
+        Assert.All(rows.Where(row => row.Tested == 2), row => Assert.True(row.Outcome == Invalid, Name(row)));
+        Assert.All(rows.Where(row => row.Tested == 0), row => Assert.True(NoneAccepted(row), Name(row)));
     }
 
     [Fact]

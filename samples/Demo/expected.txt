@@ -616,6 +616,8 @@ select-window-elementat: 6
 select-window-sum: 26
 select-window-contains: 1
 select-window-single: 5
+select-window-firstp: 6
+select-window-singlep: 10
 select-window-lastp: 6
 select-window-toarray: [5,2,6,10,3] Int32[] length 5
 select-window-tolist: [5,2,6,10,3] count 5
@@ -667,6 +669,9 @@ where-skip-take-last-or-default: 0
 where-dead-skip-last: 5
 where-skip-last: 5
 where-skip-take-elementat: 5
+where-skip-take-firstp: 5
+where-skip-take-lastp: 5
+where-skip-take-singlep: 9
 where-skip-take-sum: 18
 where-skip-take-where-count: 3
 where-take-zero-count: 0
@@ -688,6 +693,9 @@ where-page-select-elementat: 10
 where-page-select-elementatordefault: 0
 where-page-select-last: 18
 list-where-page-select-lastordefault: 18
+where-page-select-firstp: 10
+where-page-select-lastp: 10
+where-page-select-singlep: 18
 list-where-skip-select-count: 7
 where-skip-select-take-toarray: [8,10,18] Int32[] length 3
 list-where-dead-skip-select-skip-first: 18

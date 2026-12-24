@@ -13,6 +13,8 @@ static class SelectWindows
         new("select-window-sum", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Sum()),
         new("select-window-contains", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Contains(10) ? 1 : 0),
         new("select-window-single", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(1).Single()),
+        new("select-window-firstp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).First(x => x > 5)),
+        new("select-window-singlep", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Single(x => x > 9)),
         new("select-window-lastp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Last(x => x > 4)),
         new("select-window-toarray", Gate.NoMore, Elements: () => data.Select(x => x + 1).Skip(2).Take(5)
             .ToArray()),
