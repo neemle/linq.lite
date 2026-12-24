@@ -128,7 +128,7 @@ internal static class WindowTerminal
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, Length(shape), min),
             Cs.Body(Mapped(shape, min, false, Cs.Return)));
-        foreach (var statement in LastExit.MissingAnswer(shape))
+        foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
             yield return statement;
         }
@@ -141,7 +141,7 @@ internal static class WindowTerminal
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
             Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, Cs.Return)));
-        foreach (var statement in LastExit.MissingAnswer(shape))
+        foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
             yield return statement;
         }
@@ -196,7 +196,7 @@ internal static class WindowTerminal
             Cs.Body([.. Recounted(shape, Cs.Literal(0)), Cs.Return(Element(Cs.Id(WindowBounds.Min)))]));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
-            Cs.Body([.. LastExit.MissingAnswer(shape)]));
+            Cs.Body([.. TerminalExit.MissingAnswer(shape)]));
         yield return Failures.Second(shape);
     }
 
@@ -217,7 +217,7 @@ internal static class WindowTerminal
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
         var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
         yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
-        foreach (var statement in LastExit.MissingAnswer(shape))
+        foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
             yield return statement;
         }

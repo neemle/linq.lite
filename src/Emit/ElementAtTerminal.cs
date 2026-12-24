@@ -6,16 +6,14 @@ namespace LinqLite.Emit;
 
 internal static class ElementAtTerminal
 {
-    public static IEnumerable<CsStatement> Closed(ChainShape shape) => Statements(shape, LastExit.Closed(shape));
-
-    public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
-
-    private static IEnumerable<CsStatement> Statements(ChainShape shape, LastExit exit) =>
+    public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) =>
         shape.Emission is TerminalEmission.ElementAtIndexed or TerminalEmission.ElementAtOrDefaultIndexed
             ? Indexed(shape, exit)
             : Counted(shape, exit);
 
-    private static IEnumerable<CsStatement> Indexed(ChainShape shape, LastExit exit)
+    public static string IndexName(ChainShape shape) => shape.Plan.Terminal.Arguments[0].Name;
+
+    private static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));
@@ -31,7 +29,7 @@ internal static class ElementAtTerminal
         }
     }
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape, LastExit exit)
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(IndexName(shape));
         var body = new List<CsStatement>();

@@ -9,7 +9,7 @@ internal static class SizedToList
     private const string Span = "span";
     private const string Index = "index";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var list = Cs.Id(shape.Accumulator);
         var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
@@ -27,6 +27,9 @@ internal static class SizedToList
             yield return statement;
         }
 
-        yield return Cs.Return(list);
+        foreach (var statement in exit.Answer(list))
+        {
+            yield return statement;
+        }
     }
 }

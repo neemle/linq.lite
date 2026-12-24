@@ -10,7 +10,7 @@ internal static class SizedToArray
     private const string Span = "span";
     private const string Index = "index";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape)
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var element = shape.Element(shape.TerminalIndex);
         var array = Cs.Id(shape.Accumulator);
@@ -20,7 +20,7 @@ internal static class SizedToArray
         {
             yield return Cs.If(
                 Cs.Binary(CsOperator.Equal, length, Cs.Literal(0)),
-                Cs.Body(Cs.Return(EmptyArray.Result(shape, shape.TerminalIndex - 1))));
+                Cs.Body([.. exit.Answer(EmptyArray.Result(shape, shape.TerminalIndex - 1))]));
         }
 
         yield return Cs.Local(Cs.Array(element, 1), shape.Accumulator, NodeFactory.NewArray(element, length));
@@ -35,6 +35,9 @@ internal static class SizedToArray
             yield return statement;
         }
 
-        yield return Cs.Return(array);
+        foreach (var statement in exit.Answer(array))
+        {
+            yield return statement;
+        }
     }
 }

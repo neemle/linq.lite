@@ -8,8 +8,8 @@ internal static class FoldTerminal
 {
     private const string Found = "found";
 
-    public static IEnumerable<CsStatement> Statements(ChainShape shape) =>
-        TerminalForms.Raises(shape.Plan.Terminal.Kind) ? Unseeded(shape) : Seeded(shape);
+    public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
+        TerminalForms.Raises(shape.Plan.Terminal.Kind) ? Unseeded(shape, exit) : Seeded(shape, exit);
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
     {
@@ -25,7 +25,7 @@ internal static class FoldTerminal
             : Cs.Return(Finished(shape, Cs.Id(shape.Plan.Terminal.Arguments[0].Name)));
     }
 
-    private static IEnumerable<CsStatement> Seeded(ChainShape shape)
+    private static IEnumerable<CsStatement> Seeded(ChainShape shape, TerminalExit exit)
     {
         var seed = shape.Plan.Terminal.Arguments[0];
         var accumulator = Cs.Id(shape.Accumulator);
@@ -38,10 +38,13 @@ internal static class FoldTerminal
             yield return statement;
         }
 
-        yield return Cs.Return(shape.DefersSelector ? accumulator : Finished(shape, accumulator));
+        foreach (var statement in exit.Answer(shape.DefersSelector ? accumulator : Finished(shape, accumulator)))
+        {
+            yield return statement;
+        }
     }
 
-    private static IEnumerable<CsStatement> Unseeded(ChainShape shape)
+    private static IEnumerable<CsStatement> Unseeded(ChainShape shape, TerminalExit exit)
     {
         var accumulator = Cs.Id(shape.Accumulator);
         var found = Cs.Id(Found);
@@ -63,8 +66,11 @@ internal static class FoldTerminal
             yield return statement;
         }
 
-        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body(Failures.Missing(shape)));
-        yield return Cs.Return(accumulator);
+        yield return Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body([.. exit.Missing]));
+        foreach (var statement in exit.Answer(accumulator))
+        {
+            yield return statement;
+        }
     }
 
     private static CsStatement Folded(TerminalArgument func, CsExpression accumulator, string current)

@@ -14,7 +14,8 @@ internal static class TerminalBuilder
     private const string Chain = "chain";
     private const string LevelName = "level";
 
-    private static readonly Dictionary<TerminalEmission, Func<ChainShape, IEnumerable<CsStatement>>> Bodies = new()
+    private static readonly Dictionary<TerminalEmission, Func<ChainShape, TerminalExit, IEnumerable<CsStatement>>>
+        Bodies = new()
     {
         { TerminalEmission.FusedCount, AccumulatingTerminal.Statements },
         { TerminalEmission.FusedSum, AccumulatingTerminal.Statements },
@@ -36,10 +37,10 @@ internal static class TerminalBuilder
         { TerminalEmission.FirstOrDefaultMatch, EarlyExitTerminal.Statements },
         { TerminalEmission.LastMatch, FullScanTerminal.Matching },
         { TerminalEmission.LastOrDefaultMatch, FullScanTerminal.Matching },
-        { TerminalEmission.SingleElement, FullScanTerminal.Single },
-        { TerminalEmission.SingleOrDefaultElement, FullScanTerminal.Single },
-        { TerminalEmission.SingleMatch, FullScanTerminal.Single },
-        { TerminalEmission.SingleOrDefaultMatch, FullScanTerminal.Single },
+        { TerminalEmission.SingleElement, FullScanTerminal.Matching },
+        { TerminalEmission.SingleOrDefaultElement, FullScanTerminal.Matching },
+        { TerminalEmission.SingleMatch, FullScanTerminal.Matching },
+        { TerminalEmission.SingleOrDefaultMatch, FullScanTerminal.Matching },
         { TerminalEmission.ElementAtIndexed, ElementAtTerminal.Closed },
         { TerminalEmission.ElementAtOrDefaultIndexed, ElementAtTerminal.Closed },
         { TerminalEmission.ElementAtCounted, ElementAtTerminal.Closed },
@@ -181,8 +182,11 @@ internal static class TerminalBuilder
     private static CsExpression Holder(ChainShape shape, int level) =>
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
-    private static IEnumerable<CsStatement> Body(ChainShape shape) =>
-        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
-            ? body(shape)
-            : AccumulatingTerminal.Statements(shape);
+    private static IEnumerable<CsStatement> Body(ChainShape shape)
+    {
+        var exit = TerminalExit.Of(shape);
+        return shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+            ? body(shape, exit)
+            : AccumulatingTerminal.Statements(shape, exit);
+    }
 }
