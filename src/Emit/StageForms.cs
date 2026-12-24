@@ -26,6 +26,7 @@ internal static class StageForms
         { OperatorKind.TakeWhileIndexed, WhileForm.Taking },
         { OperatorKind.SkipWhile, WhileForm.Skipping },
         { OperatorKind.SkipWhileIndexed, WhileForm.Skipping },
+        { OperatorKind.Index, IndexForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];

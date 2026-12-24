@@ -34,7 +34,6 @@ internal static class LeftOutChains
         ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
         ("GroupBy", "GroupBy(x => x % 2).Count()"),
         ("GroupJoin", "GroupJoin(" + Inner + ", " + Keys + ", (x, ys) => x).Count()"),
-        ("Index", "Index().Count()"),
         ("Intersect", "Intersect(" + Inner + ").Count()"),
         ("IntersectBy", "IntersectBy(" + Inner + ", x => x).Count()"),
         ("Join", "Join(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
