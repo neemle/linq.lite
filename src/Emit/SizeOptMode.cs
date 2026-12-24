@@ -11,6 +11,11 @@ internal sealed class SizeOptMode
 
     private static readonly SizeOptMode Unchanged = new(true, false, null, []);
 
+    private static readonly HashSet<TerminalKind> Enumerating =
+    [
+        TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Contains, TerminalKind.ToArray,
+    ];
+
     private SizeOptMode(bool mirrored, bool guarded, ChainShape? terminal, IReadOnlyCollection<int> open)
     {
         Mirrored = mirrored;
@@ -69,9 +74,15 @@ internal sealed class SizeOptMode
     private static bool IsBareCollection(ChainPlan plan) =>
         plan is { Stages.Length: 0, Collection: not null, Opening: null };
 
-    private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
-        && plan.Stages[0].OperandRoot != RootKind.Collection
-        && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum;
+    private static bool WrapsARoot(ChainPlan plan) => plan.Stages.All(Adds)
+        && plan.Terminal.Kind != TerminalKind.ToList
+        && (!Enumerating.Contains(plan.Terminal.Kind)
+            || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage)));
+
+    private static bool Adds(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
+        && stage.OperandRoot != RootKind.Collection;
+
+    private static bool ReadsStorage(Stage stage) => stage.OperandRoot is null or RootKind.Array or RootKind.List;
 
     private static bool Unread(ChainPlan plan)
     {

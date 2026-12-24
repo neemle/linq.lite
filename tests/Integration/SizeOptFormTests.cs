@@ -209,6 +209,9 @@ public sealed class SizeOptFormTests
     [Theory]
     [InlineData("A", RootKind.Array, TerminalKind.Sum)]
     [InlineData("P", RootKind.List, TerminalKind.Count)]
+    [InlineData("A", RootKind.Array, TerminalKind.First)]
+    [InlineData("P", RootKind.List, TerminalKind.Last)]
+    [InlineData("C", RootKind.List, TerminalKind.ElementAt)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();

@@ -101,6 +101,8 @@ public sealed class SizeOptAllocationTests
 
     private static readonly string[] Copied = ["ToArray", "ToList"];
 
+    private static readonly string[] Added = ["Count", "Sum", "Any", "First", "Last", "ElementAt", "ToArray", "ToList"];
+
     [Fact]
     public void ACompactChainAllocatesNothingOfItsOwnAndNoMoreThanSystemLinqAlsoWhenItRaises()
     {
@@ -173,7 +175,7 @@ public sealed class SizeOptAllocationTests
     private static IEnumerable<string> Rows() =>
         from root in new[] { "array", "list" }
         from chain in Chains.Concat(Wrappers)
-        from terminal in Wrappers.Contains(chain) ? ["Count", "Sum", "ToList"] : Free.Concat(Copied)
+        from terminal in Wrappers.Contains(chain) ? Added : Free.Concat(Copied)
         select Row(root, chain, terminal);
 
     private static string Row(string root, (string Fluent, string Static) chain, string terminal)
