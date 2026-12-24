@@ -51,13 +51,13 @@ public sealed class OptimizationLevelTests
     [Theory]
     [InlineData("a.Select(f).Count(p)")]
     [InlineData("a.Where(p).Select(f).Any(p)")]
-    [InlineData("a.Select(f).Aggregate(g)!")]
     [InlineData("a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
     public void TheCarriersMethodThatHandsOnToTheStaticBodyIsCompiledOptimizedAndTheStaticBodyIsNot(string chain)
     {
         var fused = Methods(Text("T", chain, OptimizationLevel.Release)).ToList();
         var forwarder = Assert.Single(fused, method => Optimized(method) && !Intercepts(method));
-        var test = Assert.IsType<IfStatementSyntax>(forwarder.Body!.Statements[0]);
+        var test = forwarder.Body!.Statements.OfType<IfStatementSyntax>()
+            .Single(one => one.Condition.ToString().EndsWith("IsDynamicCodeSupported", StringComparison.Ordinal));
         var only = Assert.Single(Assert.IsType<BlockSyntax>(test.Statement).Statements);
         var call = Assert.IsType<InvocationExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(only).Expression);
         var target = Assert.Single(fused, method => method.Identifier.Text == call.Expression.ToString()
@@ -74,6 +74,8 @@ public sealed class OptimizationLevelTests
     [InlineData("T", "a.Where(p).Count(p)")]
     [InlineData("T", "a.Skip(1).Select(f).First()!")]
     [InlineData("T", "a.Select(f).Any()")]
+    [InlineData("T", "a.Select(f).First(p)!")]
+    [InlineData("T", "a.Where(p).Select(f).ElementAt(1)!")]
     [InlineData("T", "a.Select(f).Aggregate(a[0], (t, x) => t)!")]
     public void EveryOtherSiteHasOneTextAtBothLevels(string open, string chain)
     {
@@ -82,8 +84,7 @@ public sealed class OptimizationLevelTests
 
     [Theory]
     [InlineData("a.Select(f).Count()")]
-    [InlineData("a.Select(f).First(p)!")]
-    [InlineData("a.Where(p).Select(f).ElementAt(1)!")]
+    [InlineData("a.Select(f).FirstOrDefault(p)!")]
     [InlineData("a.Select(f).ToArray().Length")]
     public void WithoutOptimizationTheCarriersOwnMethodHoldsTheLoopAndNoStaticBodyIsAFrameMore(string chain)
     {

@@ -16,10 +16,20 @@ internal static class TerminalInterface
 
     public static CsType Called(ChainShape shape) => Of(shape, Free(shape));
 
-    public static bool Declares(ChainShape shape) =>
-        shape.ThroughInterface && (!shape.Stepped || SteppedForm.Declares(shape));
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
+    {
+        if (shape.ThroughInterface && (!shape.Stepped || SteppedForm.Declares(shape)))
+        {
+            yield return Declaration(shape);
+        }
 
-    public static CsTypeDeclaration Declaration(ChainShape shape)
+        if (shape.Stepped && !shape.Pulled && shape.Upstream is null)
+        {
+            yield return SteppedForm.EndDeclaration();
+        }
+    }
+
+    private static CsTypeDeclaration Declaration(ChainShape shape)
     {
         if (shape.Stepped)
         {

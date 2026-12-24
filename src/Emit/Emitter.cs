@@ -116,7 +116,8 @@ public static class Emitter
             parts.Push(part);
         }
 
-        CsTypeDeclaration[] shared = [StandDown.Declaration(), SteppedForm.Declaration(parts.Peek())];
+        CsTypeDeclaration[] shared =
+            [StandDown.Declaration(), SteppedForm.EndDeclaration(), SteppedForm.Declaration(parts.Peek())];
         return parts.Select((part, number) => Scoped(scope + ".P" + number, Declared(part, [])))
             .Prepend(Scoped(scope, shared));
     }
@@ -137,9 +138,9 @@ public static class Emitter
 
     private static IEnumerable<CsTypeDeclaration> Types(ChainShape shape)
     {
-        if (TerminalInterface.Declares(shape))
+        foreach (var declaration in TerminalInterface.Declarations(shape))
         {
-            yield return TerminalInterface.Declaration(shape);
+            yield return declaration;
         }
 
         var carriers = shape.Objects;

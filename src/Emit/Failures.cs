@@ -94,6 +94,9 @@ internal static class Failures
     internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());
 
+    internal static bool Throws(TerminalKind kind) =>
+        TerminalForms.Raises(kind) || TerminalForms.Only(kind) || kind == TerminalKind.ElementAt;
+
     internal static bool IsIndexed(TerminalKind kind) => TerminalForms.Argument(kind) == TerminalArgumentForm.Index;
 
     private static string MissingName(ChainShape shape) =>

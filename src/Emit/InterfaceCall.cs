@@ -18,13 +18,10 @@ internal static class InterfaceCall
     private static bool Jumps(ChainShape shape) =>
         shape.Plan.Optimized && TerminalForms.ThrowsFromItsLoop(shape.Plan.Terminal.Kind);
 
-    private static bool RaisesInIt(ChainShape shape) => shape.Plan.Optimized
-        && (TerminalForms.Raises(shape.Plan.Terminal.Kind) || Failures.IsIndexed(shape.Plan.Terminal.Kind));
-
     public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
         MethodBuilder<TypeBuilder<FileBuilder>> method,
         ChainShape shape) =>
-        Jumps(shape) || RaisesInIt(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
+        Jumps(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
 
     public static CsAttribute Compiled(ChainShape shape) => Jumps(shape)
         ? SiteBuilder.Impl("AggressiveInlining", JumpOption)

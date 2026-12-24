@@ -106,8 +106,8 @@ internal static class FusedLoop
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
     {
-        var item = NodeFactory.Out(NodeFactory.Declaration(shape.Element(0), Item));
-        return Cs.While(Limited(left, part.Member(SteppedForm.Next).Call(item)), Cs.Body([.. body]));
+        var pulled = SteppedForm.Pulled(part, SteppedForm.EndOf(part), shape.Element(0), Item);
+        return Cs.While(left ?? Cs.Literal(true), Cs.Body([.. pulled, .. body]));
     }
 
     public static CsExpression Limited(CsExpression? left, CsExpression next) =>

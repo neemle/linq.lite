@@ -176,14 +176,18 @@ internal static class TerminalBuilder
     public static TypeBuilder<FileBuilder> AddInstanceTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
         type = SizedFill.AddTo(type, shape);
-        List<CsStatement> body = [.. Statements(shape, NodeFactory.This(), shape.RootPutSlot)];
+        var self = NodeFactory.This();
+        var slot = shape.RootPutSlot;
         if (!Walks(shape))
         {
-            return Instance(type, shape, body);
+            return Instance(type, shape, Statements(shape, self, slot));
         }
 
-        type = body.Where(IsHelper).Aggregate(type, (members, helper) => members.Add(Shared(helper.Function!)));
-        return Instance(StaticBody(type, shape), shape, [UnderJit(shape), .. body.Where(line => !IsHelper(line))]);
+        List<CsStatement> walked = [.. Untested(shape, self, slot)];
+        type = walked.Where(IsHelper).Aggregate(type, (members, helper) => members.Add(Shared(helper.Function!)));
+        IEnumerable<CsStatement> body =
+            [.. Tested(shape, self, slot), UnderJit(shape), .. walked.Where(line => !IsHelper(line))];
+        return Instance(StaticBody(type, shape), shape, body);
     }
 
     private static bool IsHelper(CsStatement statement) => statement.Kind == StatementKind.LocalFunction;
@@ -196,6 +200,7 @@ internal static class TerminalBuilder
         shape.Plan.Optimized
         && shape.Plan.Root != RootKind.List
         && shape.Upstream is null
+        && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
 
@@ -209,7 +214,7 @@ internal static class TerminalBuilder
         }
 
         return method.Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref")
-            .Body([.. Statements(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName)).Where(line => !IsHelper(line))])
+            .Body([.. Untested(shape, Cs.Id(Link), Cs.Id(ChainShape.SlotName)).Where(line => !IsHelper(line))])
             .End();
     }
 
@@ -243,12 +248,20 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
-        yield return Cs.Local(shape.Carrier, Chain, carrier);
-        foreach (var argument in shape.CheckedArguments)
-        {
-            yield return ArgumentChecks.Releasing(shape, chain, argument.Name, slot);
-        }
+        return [Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
+    }
 
+    private static CsStatement[] Untested(ChainShape shape, CsExpression carrier, CsExpression slot) =>
+        [Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
+
+    private static CsStatement Held(ChainShape shape, CsExpression carrier) =>
+        Cs.Local(shape.Carrier, Chain, carrier);
+
+    private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
+        shape.CheckedArguments.Select(argument => ArgumentChecks.Releasing(shape, chain, argument.Name, slot));
+
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression chain, CsExpression slot)
+    {
         foreach (var statement in CarrierRelease.Walk(shape, chain, LevelName))
         {
             yield return statement;

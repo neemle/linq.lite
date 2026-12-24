@@ -68,13 +68,15 @@ public sealed class PerSiteTerminalShapeTests
         {
             var terminal = InterfaceMethod(Parse(RootKind.Array, chain, kind), kind);
             var statements = terminal.Body!.Statements;
-            if (statements[0] is not IfStatementSyntax test || test.Condition.ToString() != JitTest)
+            var at = statements.IndexOf(Forwards);
+            if (at < 0)
             {
-                Assert.False(Loops(terminal));
+                Assert.True(Failures.Throws(kind) || !Loops(terminal));
                 Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
                 continue;
             }
 
+            var test = (IfStatementSyntax)statements[at];
             var call = Forwarded(test);
             var target = StaticBody(terminal, call);
             var home = call.ArgumentList.Arguments[^1].Expression.ToString();
@@ -82,13 +84,15 @@ public sealed class PerSiteTerminalShapeTests
             Assert.Null(test.Else);
             Assert.Single(Names(test), name => name == SlotStripes.Put);
             Assert.True(Loops(target) || Filled(target).Any(Loops));
+            Assert.All(statements.Take(at), statement => Assert.Single(Throws(statement)));
+            Assert.Empty(Throws(target));
             Assert.Empty(Names(target).Intersect([.. SlotNames, StepClass.Release]));
             Assert.Empty(Functions(target).Concat(Functions(terminal)));
             Assert.Equal(
                 Text(target.Body!.Statements)
                     .Replace("= link;", "= this;", StringComparison.Ordinal)
                     .Replace("ref slot", "ref " + home, StringComparison.Ordinal),
-                Text(statements.Skip(1)));
+                Text(statements.Skip(at + 1)));
         }
     }
 
@@ -109,7 +113,7 @@ public sealed class PerSiteTerminalShapeTests
 
     [Theory]
     [MemberData(nameof(Heads), false)]
-    public void AFirstOverAnArrayWindowHasNoStaticBody(string links, TerminalKind kind)
+    public void AFirstThatRaisesOrReadsAWindowHasNoStaticBody(string links, TerminalKind kind)
     {
         var terminal = Intercepted(links, kind);
 
@@ -121,7 +125,7 @@ public sealed class PerSiteTerminalShapeTests
 
     [Theory]
     [MemberData(nameof(Heads), true)]
-    public void AFirstThatHasToFindItsElementWalksInAStaticBody(string links, TerminalKind kind)
+    public void AFirstOrDefaultThatHasToFindItsElementWalksInAStaticBody(string links, TerminalKind kind)
     {
         var terminal = Intercepted(links, kind);
 
@@ -132,14 +136,18 @@ public sealed class PerSiteTerminalShapeTests
 
     public static TheoryData<string, TerminalKind> Heads(bool filtered)
     {
-        string[] chains = filtered
-            ? ["K1.S.W", "S.K1.W", "T2.S.W", "W.K1.S", "S.W.K1", "S.W.T2", "W.S.K1.T2", "S.W.T3.K1"]
-            : ["K1.S", "T2.S", "S.K1", "S.T2", "K1.T2.S", "T3.K1.S", "S.K1.T2", "K1.S.T2", "T3.S.K1", "K1.K0.S"];
+        string[] walked = ["K1.S.W", "S.K1.W", "T2.S.W", "W.K1.S", "S.W.K1", "S.W.T2", "W.S.K1.T2", "S.W.T3.K1"];
+        string[] read =
+            ["K1.S", "T2.S", "S.K1", "S.T2", "K1.T2.S", "T3.K1.S", "S.K1.T2", "K1.S.T2", "T3.S.K1", "K1.K0.S"];
         var data = new TheoryData<string, TerminalKind>();
-        foreach (var chain in chains)
+        foreach (var chain in filtered ? walked : read)
+        {
+            data.Add(chain, TerminalKind.FirstOrDefault);
+        }
+
+        foreach (var chain in filtered ? [] : read.Concat(walked))
         {
             data.Add(chain, TerminalKind.First);
-            data.Add(chain, TerminalKind.FirstOrDefault);
         }
 
         return data;
@@ -210,6 +218,12 @@ public sealed class PerSiteTerminalShapeTests
 
     private static IEnumerable<LocalFunctionStatementSyntax> Functions(MethodDeclarationSyntax method) =>
         method.DescendantNodes().OfType<LocalFunctionStatementSyntax>();
+
+    private static bool Forwards(StatementSyntax statement) =>
+        statement is IfStatementSyntax test && test.Condition.ToString() == JitTest;
+
+    private static IEnumerable<ThrowStatementSyntax> Throws(SyntaxNode node) =>
+        node.DescendantNodes().OfType<ThrowStatementSyntax>();
 
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {

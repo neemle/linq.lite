@@ -86,7 +86,7 @@ internal static class SteppedParts
     {
         var body = new List<CsStatement> { Cs.Local(shape.Element(link + 1), Added + link, element) };
         var value = FusedLoop.Between(shape, (link + 1)..shape.Stages, Added + link, false, body);
-        return Cs.Body([.. body, .. SteppedForm.Handed(value)]);
+        return Cs.Body([.. body, SteppedForm.Handed(value)]);
     }
 
     private static IEnumerable<(CsType Type, string Name, bool Counts)> Kept(ChainShape shape)
