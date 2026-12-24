@@ -70,29 +70,28 @@ public static class UnitTable
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 
-    // An item of an open type has no unit yet, so at a generic call site its link fails, unless a link before it has
-    // failed already. The emitter and the front end both ask here.
+    // Where a generic chain with an item fails: at the item's link, or at an earlier one that the table refuses.
     public static int? OpenItemLink(RootKind root, IEnumerable<Stage> stages)
     {
-        var state = Start(root);
-        var index = 0;
-        foreach (var stage in stages)
+        var links = stages.ToList();
+        var item = links.FindIndex(stage => stage.ArgumentKind == ArgumentKind.Item);
+        if (item < 0)
         {
-            if (stage.ArgumentKind == ArgumentKind.Item)
+            return null;
+        }
+
+        var state = Start(root);
+        for (var index = 0; index < item; index++)
+        {
+            if (state.Next(links[index].Operator) is not { } next)
             {
                 return index;
             }
 
-            if (state.Next(stage.Operator) is not { } next)
-            {
-                return null;
-            }
-
             state = next;
-            index++;
         }
 
-        return null;
+        return item;
     }
 
     public static FoldResult Fold(RootKind root, IEnumerable<OperatorKind> operators, TerminalKind terminal)
