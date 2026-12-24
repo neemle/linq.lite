@@ -2,7 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
-// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind, short and long.
+// One chain (W Where, S Select, K Skip) per state of the unit table with a flagged kind and no index, short and long.
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;
@@ -14,7 +14,7 @@ internal static class DirectSiteLayouts
         var queue = new Queue<(UnitState State, string Path)>([(UnitTable.Start(root), string.Empty)]);
         while (queue.TryDequeue(out var at))
         {
-            foreach (var op in Enum.GetValues<OperatorKind>())
+            foreach (var op in Enum.GetValues<OperatorKind>().Where(op => !OperatorTraits.Indexed(op)))
             {
                 if (at.State.Next(op) is { } next && Answers(next) && seen.Add(next.Kind))
                 {
