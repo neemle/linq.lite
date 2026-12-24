@@ -155,6 +155,27 @@ public sealed class PartitionAnswerTests
             TerminalEmission.FusedMax,
             TerminalEmission.FusedMax,
             TerminalEmission.FusedMax),
+        new(
+            TerminalKind.Aggregate,
+            (TerminalEmission.FusedAggregate, WalkForm.LiveIndex),
+            (TerminalEmission.FusedAggregate, WalkForm.LiveIndex),
+            TerminalEmission.FusedAggregate,
+            TerminalEmission.FusedAggregate,
+            TerminalEmission.FusedAggregate),
+        new(
+            TerminalKind.AggregateSeed,
+            (TerminalEmission.FusedAggregateSeed, WalkForm.LiveIndex),
+            (TerminalEmission.FusedAggregateSeed, WalkForm.LiveIndex),
+            TerminalEmission.FusedAggregateSeed,
+            TerminalEmission.FusedAggregateSeed,
+            TerminalEmission.FusedAggregateSeed),
+        new(
+            TerminalKind.AggregateSelector,
+            (TerminalEmission.FusedAggregateSelector, WalkForm.LiveIndex),
+            (TerminalEmission.FusedAggregateSelector, WalkForm.LiveIndex),
+            TerminalEmission.FusedAggregateSelector,
+            TerminalEmission.FusedAggregateSelector,
+            TerminalEmission.FusedAggregateSelector),
     ];
 
     private static readonly UnitKind[] Kinds =

@@ -57,6 +57,14 @@ internal static class ArmedPrograms
 
             public static int U(int x) => Handed(" u", x);
 
+            public static int F(int total, int x) => (total * 3) + Handed(" f" + total + ",", x);
+
+            public static int R(int total)
+            {
+                T.Trace.Append(" r").Append(total);
+                return total + 1000;
+            }
+
             public static int G(int x)
             {
                 T.Trace.Append(" g").Append(x);
@@ -71,9 +79,11 @@ internal static class ArmedPrograms
         }
         """;
 
+    public static string Program(string statements) => Header + statements + Runtime;
+
     public static HarnessResult Run(IReadOnlyList<ArmedRow> rows, string terminal)
     {
-        var text = new StringBuilder(Header);
+        var text = new StringBuilder();
         var links = 0;
         foreach (var root in new[] { "array", "list" })
         {
@@ -86,7 +96,7 @@ internal static class ArmedPrograms
             }
         }
 
-        var result = Parity.Intercepted(text.Append(Runtime).ToString());
+        var result = Parity.Intercepted(Program(text.ToString()));
 
         Assert.Equal(links, Parity.InterceptorCount(result));
         return result;

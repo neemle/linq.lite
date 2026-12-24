@@ -72,6 +72,11 @@ public sealed class SkipTakeWhereTests
                 Out.Write(of, () => a.Where(x => p(x)).Select(x => m(x)).Take(s).Skip(f).Aggregate((x, y) => y));
                 Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).ElementAtOrDefault(1));
                 Out.Write(of, () => a.Where(x => p(x)).Take(s).Select(x => m(x)).Skip(f).Contains(value));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Take(s).Aggregate(0, (n, x) => n + 1));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Aggregate("", (t, x) => t + x, t => t.Length));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Aggregate("", (t, x) => t + x));
+                Out.Write(of, () => a.Where(x => p(x)).Skip(f).Select(x => m(x)).Take(s)
+                    .Aggregate(0, (n, x) => n + 1, n => n * 2));
             }
         }
 
@@ -115,8 +120,8 @@ public sealed class SkipTakeWhereTests
     {
         var result = Parity.Intercepted(Generic);
 
-        // Every link and terminal of the twenty-two statements, the terminals called on a skip-take among them.
-        Assert.Equal(93, Parity.InterceptorCount(result));
+        // Every link and terminal of the twenty-six statements, the terminals called on a skip-take among them.
+        Assert.Equal(109, Parity.InterceptorCount(result));
     }
 
     private static void AssertSameForEveryPair(TerminalKind kind, string[] chains)

@@ -13,6 +13,12 @@ static class SelectWindows
         new("select-window-sum", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Sum()),
         new("select-window-min", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Min()),
         new("select-window-max", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5).Max()),
+        new("select-window-aggregate", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate((t, x) => t * 31 + x)),
+        new("select-window-aggregate-seed", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate(100, (t, x) => t * 31 + x)),
+        new("select-window-aggregate-selector", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(5)
+            .Aggregate(100, (t, x) => t * 31 + x, t => t + 1)),
         new("select-window-contains", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Contains(10) ? 1 : 0),
         new("select-window-single", Gate.Zero, () => data.Select(x => x + 1).Skip(2).Take(1).Single()),
         new("select-window-firstp", Gate.Zero, () => data.Select(x => x + 1).Skip(2).First(x => x > 5)),

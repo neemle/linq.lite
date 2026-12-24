@@ -94,6 +94,12 @@ public sealed class AggregateRefusalTests
     [InlineData("a.Where(x => x > 0).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum",
         "TypeNotNameable")]
     [InlineData("a.Where(x => x > 0).Aggregate(0, (t, x) => t + x, t => new { t }).t", "TypeNotNameable")]
+    [InlineData("a.Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum", "TypeNotNameable")]
+    [InlineData("a.Select(x => x).Take(2).Aggregate(0, (t, x) => t + x, t => new { t }).t", "TypeNotNameable")]
+    [InlineData("a.Where(x => x > 0).Skip(1).Aggregate(new { Sum = 0 }, (t, x) => new { Sum = t.Sum + x }).Sum",
+        "TypeNotNameable")]
+    [InlineData("a.Where(x => x > 0).Skip(1).Select(x => x).Aggregate(0, (t, x) => t + x, t => new { t }).t",
+        "TypeNotNameable")]
     [InlineData("a.Aggregate((t, x) => t + x)", "LinkOutsideUnitTable")]
     [InlineData("a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x)", "LinkOutsideUnitTable")]
     public void AFormOrTypeTheGeneratorCannotWriteStaysOnSystemLinqAndSaysWhy(string expression, string reason)

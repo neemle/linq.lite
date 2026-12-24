@@ -617,6 +617,9 @@ select-window-elementat: 6
 select-window-sum: 26
 select-window-min: 2
 select-window-max: 10
+select-window-aggregate: 4683266
+select-window-aggregate-seed: -1427368930
+select-window-aggregate-selector: -1427368929
 select-window-contains: 1
 select-window-single: 5
 select-window-firstp: 6
@@ -680,6 +683,9 @@ where-skip-take-contains: 1
 where-skip-take-sum: 18
 where-skip-take-min: 4
 where-skip-take-max: 9
+where-skip-take-aggregate: 4008
+where-skip-take-aggregate-seed: 2983108
+where-skip-take-aggregate-selector: 2983109
 where-skip-take-where-count: 3
 where-take-zero-count: 0
 where-skip-zero-sum: 40
@@ -703,6 +709,9 @@ list-where-page-select-lastordefault: 18
 where-page-select-contains: 1
 where-page-select-min: 8
 where-page-select-max: 18
+where-page-select-aggregate: 8016
+where-page-select-aggregate-seed: 2987116
+where-page-select-aggregate-selector: 2987117
 where-page-select-firstp: 10
 where-page-select-lastp: 10
 where-page-select-singlep: 18
