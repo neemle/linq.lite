@@ -29,7 +29,7 @@ internal static class ForeignList
             tests.Add(Foreign(other, shape.Delegate(stage)));
         }
 
-        if (shape.IsSequence(stage))
+        if (shape.IsSequence(stage) && !EmptyOperand.Walked(shape, stage))
         {
             tests.AddRange(EmptyOperands(shape, stage, source, other));
         }

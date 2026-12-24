@@ -22,7 +22,7 @@ internal static class WrappedTerminal
         exit.Answer(Total(shape, Length(shape), link => OperandLength(shape, link)));
 
     public static IEnumerable<CsStatement> CountOver(ChainShape shape, TerminalExit exit) =>
-        Counted(shape, shape.TerminalIndex, exit);
+        EmptyOperand.Counted(shape, exit).Concat(Counted(shape, shape.TerminalIndex, exit));
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape, int end, TerminalExit exit)
     {

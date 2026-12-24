@@ -91,7 +91,7 @@ internal static class SiteBuilder
             .Attribute(LocationAttribute.Usage(plan.Stages[stage].Location))
             .Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
-            ? Deciding(shape, stage, argument, Shared)
+            ? Deciding(shape, stage, argument, Shared, () => Slot(shape, site, SlotStripes.Take))
             : Handed(shape, stage, argument, Shared);
         return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
     }
@@ -112,7 +112,8 @@ internal static class SiteBuilder
         ChainShape shape,
         int stage,
         string argument,
-        Func<CsExpression, CsExpression> shared)
+        Func<CsExpression, CsExpression> shared,
+        Func<CsExpression> taken)
     {
         var (type, name) = StageBuilder.Input(shape, stage);
         if (stage == 0)
@@ -120,9 +121,13 @@ internal static class SiteBuilder
             return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
 
+        CsStatement[] started = EmptyStart.Applies(shape, stage)
+            ? [EmptyStart.Statement(shape, stage, taken(), shared)]
+            : [];
         return
         [
             CarrierGiven(shape.SourceName(stage), type, name, shared(Cs.Id(name))),
+            .. started,
             .. Uncarried(shape, stage, argument),
         ];
     }
