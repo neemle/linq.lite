@@ -9,7 +9,7 @@ static class WrapperScans
     [
         new("append-count-predicate", Gate.Zero, () =>
             data.Append(8).Count(big)),
-        new("append-all", Gate.Zero, () =>
+        new("append-all-predicate", Gate.Zero, () =>
             data.Append(8).All(big) ? 1 : 0),
         new("append-last-predicate", Gate.Zero, () =>
             data.Append(8).Last(big)),
@@ -19,7 +19,7 @@ static class WrapperScans
             data.Append(8).Aggregate(1, (t, x) => t + x)),
         new("prepend-count-predicate", Gate.Zero, () =>
             data.Prepend(8).Count(big)),
-        new("prepend-all", Gate.Zero, () =>
+        new("prepend-all-predicate", Gate.Zero, () =>
             data.Prepend(8).All(big) ? 1 : 0),
         new("prepend-last-predicate", Gate.Zero, () =>
             data.Prepend(8).Last(big)),
@@ -29,7 +29,7 @@ static class WrapperScans
             data.Prepend(8).Aggregate(1, (t, x) => t + x)),
         new("concat-count-predicate", Gate.Zero, () =>
             data.Concat(tail).Count(big)),
-        new("concat-all", Gate.Zero, () =>
+        new("concat-all-predicate", Gate.Zero, () =>
             data.Concat(tail).All(big) ? 1 : 0),
         new("concat-last-predicate", Gate.Zero, () =>
             data.Concat(tail).Last(big)),
@@ -39,7 +39,7 @@ static class WrapperScans
             data.Concat(tail).Aggregate(1, (t, x) => t + x)),
         new("where-append-count-predicate", Gate.Zero, () =>
             data.Where(big).Append(8).Count(big)),
-        new("where-append-all", Gate.Zero, () =>
+        new("where-append-all-predicate", Gate.Zero, () =>
             data.Where(big).Append(8).All(big) ? 1 : 0),
         new("where-append-last-predicate", Gate.Zero, () =>
             data.Where(big).Append(8).Last(big)),
@@ -49,7 +49,7 @@ static class WrapperScans
             data.Where(big).Append(8).Aggregate(1, (t, x) => t + x)),
         new("select-concat-count-predicate", Gate.Zero, () =>
             data.Select(twice).Concat(tailList).Count(big)),
-        new("select-concat-all", Gate.Zero, () =>
+        new("select-concat-all-predicate", Gate.Zero, () =>
             data.Select(twice).Concat(tailList).All(big) ? 1 : 0),
         new("select-concat-last-predicate", Gate.Zero, () =>
             data.Select(twice).Concat(tailList).Last(big)),
@@ -64,7 +64,7 @@ static class WrapperScans
     [
         new("list-append-count-predicate", Gate.Zero, () =>
             list.Append(8).Count(big)),
-        new("list-append-all", Gate.Zero, () =>
+        new("list-append-all-predicate", Gate.Zero, () =>
             list.Append(8).All(big) ? 1 : 0),
         new("list-append-last-predicate", Gate.Zero, () =>
             list.Append(8).Last(big)),
@@ -74,7 +74,7 @@ static class WrapperScans
             list.Append(8).Aggregate(1, (t, x) => t + x)),
         new("list-prepend-count-predicate", Gate.Zero, () =>
             list.Prepend(8).Count(big)),
-        new("list-prepend-all", Gate.Zero, () =>
+        new("list-prepend-all-predicate", Gate.Zero, () =>
             list.Prepend(8).All(big) ? 1 : 0),
         new("list-prepend-last-predicate", Gate.Zero, () =>
             list.Prepend(8).Last(big)),
@@ -84,7 +84,7 @@ static class WrapperScans
             list.Prepend(8).Aggregate(1, (t, x) => t + x)),
         new("list-concat-count-predicate", Gate.Zero, () =>
             list.Concat(tailList).Count(big)),
-        new("list-concat-all", Gate.Zero, () =>
+        new("list-concat-all-predicate", Gate.Zero, () =>
             list.Concat(tailList).All(big) ? 1 : 0),
         new("list-concat-last-predicate", Gate.Zero, () =>
             list.Concat(tailList).Last(big)),
@@ -94,7 +94,7 @@ static class WrapperScans
             list.Concat(tailList).Aggregate(1, (t, x) => t + x)),
         new("list-where-append-count-predicate", Gate.Zero, () =>
             list.Where(big).Append(8).Count(big)),
-        new("list-where-append-all", Gate.Zero, () =>
+        new("list-where-append-all-predicate", Gate.Zero, () =>
             list.Where(big).Append(8).All(big) ? 1 : 0),
         new("list-where-append-last-predicate", Gate.Zero, () =>
             list.Where(big).Append(8).Last(big)),
@@ -104,7 +104,7 @@ static class WrapperScans
             list.Where(big).Append(8).Aggregate(1, (t, x) => t + x)),
         new("list-select-concat-count-predicate", Gate.Zero, () =>
             list.Select(twice).Concat(tail).Count(big)),
-        new("list-select-concat-all", Gate.Zero, () =>
+        new("list-select-concat-all-predicate", Gate.Zero, () =>
             list.Select(twice).Concat(tail).All(big) ? 1 : 0),
         new("list-select-concat-last-predicate", Gate.Zero, () =>
             list.Select(twice).Concat(tail).Last(big)),

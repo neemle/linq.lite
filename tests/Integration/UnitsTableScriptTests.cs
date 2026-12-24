@@ -98,6 +98,21 @@ public sealed class UnitsTableScriptTests : IDisposable
         Assert.Equal(0, exit);
     }
 
+    [Theory]
+    [InlineData("Iterator.SpeedOpt.cs")]
+    [InlineData("AppendPrepend.cs")]
+    [InlineData("AppendPrepend.SpeedOpt.cs")]
+    [InlineData("Concat.cs")]
+    [InlineData("Concat.SpeedOpt.cs")]
+    public void TheScriptReadsTheFilesThatDeclareTheClassesOfTheTable(string file)
+    {
+        var script = File.ReadAllText(Path.Join(RepoRoot.Find(), "scripts", "check-units-table.sh"));
+        var start = script.IndexOf("files=", StringComparison.Ordinal);
+        var list = script[start..script.IndexOf("scratch=", start, StringComparison.Ordinal)];
+
+        Assert.Contains(file, list.Split([' ', '"', '\n', '\\']), StringComparer.Ordinal);
+    }
+
     [Fact]
     public void ADocumentWithoutTheTableFailsWithAMessage()
     {

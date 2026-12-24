@@ -6,7 +6,7 @@ doc=${UNITS_DOC:-docs/units.md}
 base=${UPSTREAM_BASE:-https://raw.githubusercontent.com/dotnet/runtime}
 path=src/libraries/System.Linq/src/System/Linq
 files="Where.cs Where.SpeedOpt.cs Where.SizeOpt.cs Select.cs Select.SpeedOpt.cs Select.SizeOpt.cs Iterator.cs \
-Iterator.SpeedOpt.cs"
+Iterator.SpeedOpt.cs AppendPrepend.cs AppendPrepend.SpeedOpt.cs Concat.cs Concat.SpeedOpt.cs"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/units-table.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 dir=${UPSTREAM_DIR:-}
