@@ -10,8 +10,7 @@ internal static class ArgumentChecks
             Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)),
             Cs.Body([.. CarrierRelease.Statements(shape, chain), Throw(name)]));
 
-    // Throws from the checking method itself: ArgumentNullException.ThrowIfNull adds frames that System.Linq does not
-    // have, and the captured stack trace of an unoptimized call then outgrows its first buffer (LINQ-251).
+    // Not ArgumentNullException.ThrowIfNull: its stack frames make the captured trace outgrow System.Linq's (LINQ-251).
     public static CsStatement Rejected(string name) =>
         Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(Throw(name)));
 
