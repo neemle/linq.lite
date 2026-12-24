@@ -140,7 +140,8 @@ internal static class LeftOutChains
             "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
             RefusalReason.TypeNotNameable, string.Empty),
         new("generic site: a chain with a Select past the length limit",
-            "static int Go<T>(T[] s) => s" + string.Concat(Enumerable.Repeat(".Select(x => x)", 66)) + ".Count(); "
+            "static int Go<T>(T[] s) => s"
+            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", 66)) + ".Count(); "
             + "Console.WriteLine(Go(a));",
             RefusalReason.ChainTooLong, string.Empty),
         new("a third Skip that a count can drop",

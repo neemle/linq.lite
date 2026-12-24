@@ -46,6 +46,40 @@ public sealed class GenericOtherOperandTests
         }
         """;
 
+    private const string OfArray = "public static int OfArray<T>(T[] a, T[] b) => a.Concat(b).Count();";
+
+    private const string OfSequence =
+        "public static int OfSequence<T>(T[] a, IEnumerable<T> b) => a.Concat(b).Count();";
+
+    private static string Both(string first, string second) => $$"""
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] ints = { 1, 2 };
+        Console.WriteLine(Sites.OfArray(ints, new[] { 3 }));
+        Console.WriteLine(Sites.OfArray(ints, new int[0]));
+        Console.WriteLine(Sites.OfSequence(ints, new List<int> { 3, 4 }));
+        Console.WriteLine(Sites.OfSequence(ints, new HashSet<int> { 5 }));
+
+        static class Sites
+        {
+            {{first}}
+
+            {{second}}
+        }
+        """;
+
+    [Theory]
+    [InlineData(OfArray, OfSequence)]
+    [InlineData(OfSequence, OfArray)]
+    public void AnArrayOperandAndASequenceOperandDoNotShareADocument(string first, string second)
+    {
+        var result = ContinuedTerminalRun.Intercepted(Both(first, second), "Concat.Count", "Concat.Count");
+
+        Assert.Equal(2, result.GeneratedSources.Length);
+    }
+
     [Fact]
     public void TheGeneratedCodeCompiles() => Assert.Empty(Harness.Build(Program, generatorsOn: true));
 
