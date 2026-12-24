@@ -28,7 +28,12 @@ internal static class CarrierBuilder
         {
             type = StepClass.AddTo(type, shape);
         }
+        else if (shape.Objects.Count > 1)
+        {
+            type = CarrierRelease.AddTo(type, shape);
+        }
 
+        type = CarrierBounds.AddTo(type, shape);
         return type.End().Build().Types[0];
     }
 

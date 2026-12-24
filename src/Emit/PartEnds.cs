@@ -86,12 +86,33 @@ internal static class PartEnds
             ? Last(shape, part.Start, answer)
             : PartWalk.Enumerated(shape, part.Start, walked => FullScanTerminal.Matching(walked, Found(answer)));
 
-    private static PartTry Passed(ChainShape shape, WrapperPart part) =>
-        IsOne(part) || !shape.Plan.Stages.Take(part.Start).Any(stage => stage.ArgumentKind == ArgumentKind.Delegate)
-            ? new PartTry([])
-            : PartWalk.Enumerated(shape, part.Start, walked => Segment.Of(walked.Plan)
+    private static PartTry Passed(ChainShape shape, WrapperPart part)
+    {
+        if (IsOne(part))
+        {
+            return new PartTry([]);
+        }
+
+        if (shape.Plan.Stages.Take(part.Start).Any(stage => stage.ArgumentKind == ArgumentKind.Delegate))
+        {
+            return PartWalk.Enumerated(shape, part.Start, walked => Segment.Of(walked.Plan)
                 .Where(segment => SegmentWalk.Passes(walked, segment))
                 .SelectMany(segment => SegmentWalk.Of(walked, segment, part.Start, true, _ => [])));
+        }
+
+        return shape.Plan.Root == RootKind.List && shape.StateAt(part.Start)!.Window is not null
+            ? Read(shape, part)
+            : new PartTry([]);
+    }
+
+    private static PartTry Read(ChainShape shape, WrapperPart part) =>
+        PartWalk.Enumerated(shape, part.Start, walked =>
+        [
+            Cs.If(
+                WindowCopy.Exact(walked, CsOperator.NotEqual),
+                Cs.Body([.. Segment.Of(walked.Plan).Where(segment => segment.Link is null)
+                    .SelectMany(segment => SegmentWalk.Of(walked, segment, part.Start, true, _ => []))])),
+        ]);
 
     private static bool IsOne(WrapperPart part) => part.End - part.Start == 1;
 
@@ -114,7 +135,7 @@ internal static class PartEnds
     {
         var (held, length) = PartWalk.Collection(shape, link);
         var size = Cs.Id(Size);
-        var last = NodeFactory.Index(held, Cs.Binary(CsOperator.Subtract, size, Cs.Literal(1)));
+        var last = NodeFactory.Index(held, Arithmetic.Difference(size, Cs.Literal(1)));
         return new PartTry(
         [
             Cs.Block(

@@ -55,13 +55,14 @@ internal static class WindowTerminal
             return [.. use(Element(index))];
         }
 
-        var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, Element(index)) };
+        var body = new List<CsStatement>();
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, discardLast, body);
-        return [.. body, .. use(Cs.Id(value))];
+        body.AddRange(use(Cs.Id(value)));
+        return ReadOnce.Into(Cs.Local(shape.Element(0), FusedLoop.Item, Element(index)), body);
     }
 
     public static CsExpression Length(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List ? Cs.Id(Kept(shape)).Member("Length")
+        shape.Plan.Root == RootKind.Array ? Cs.Id(Kept(shape)).Member("Length")
         : shape.KeepsRoot ? NodeFactory.Cast(shape.Items, Cs.Id(DeadSkip.Root)).Member("Count")
         : Cs.Id(ChainShape.ItemsName).Member("Count");
 
@@ -73,20 +74,19 @@ internal static class WindowTerminal
     {
         var size = Cs.Id(Size);
         var min = Cs.Id(WindowBounds.Min);
-        var held = Cs.Binary(
-            CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
+        var held = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var(Size, Length(shape));
-        yield return Cs.Var(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
+        yield return NodeFactory.Int(Size, Length(shape));
+        yield return NodeFactory.Int(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
     }
 
     public static CsExpression Element(CsExpression index) => NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
 
     public static CsExpression Offset(CsExpression position) =>
-        Cs.Binary(CsOperator.Add, Cs.Id(WindowBounds.Min), position);
+        Arithmetic.Sum(Cs.Id(WindowBounds.Min), position);
 
     private static CsExpression End(CsExpression length) =>
-        NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, length, Cs.Literal(1)));
+        Arithmetic.Difference(length, Cs.Literal(1));
 
     private static CsExpression Smaller(CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min").Call(left, right);
@@ -111,7 +111,7 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, End(Length(shape)));
+        yield return NodeFactory.Int(Size, End(Length(shape)));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, size, Cs.Id(WindowBounds.Min)),
             Cs.Body(Mapped(shape, Smaller(size, Cs.Id(WindowBounds.Max)), false, exit.Answer)));
@@ -147,9 +147,9 @@ internal static class WindowTerminal
     private static IEnumerable<CsStatement> Stepped(ChainShape shape, CsExpression index, TerminalExit exit)
     {
         var min = Cs.Id(WindowBounds.Min);
-        var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
+        var width = Arithmetic.Difference(Cs.Id(WindowBounds.Max), min);
         var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(index), NodeFactory.Unsigned(width));
-        var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Length(shape), min));
+        var left = Arithmetic.Difference(Length(shape), min);
         var held = Cs.Binary(CsOperator.AndAlso, inside, Cs.Binary(CsOperator.LessThan, index, left));
         yield return Cs.If(held, Cs.Body(Mapped(shape, Offset(index), false, exit.Answer)));
     }
@@ -179,14 +179,14 @@ internal static class WindowTerminal
         }
 
         var position = Cs.Id(Position);
-        List<CsStatement> body = shape.Plan.Root == RootKind.List ? [.. Indexed(shape, position)] : [];
+        List<CsStatement> body = shape.Plan.Root == RootKind.Array ? [] : [.. Indexed(shape, position)];
         body.Add(Cs.Var(FusedLoop.Item, Element(Offset(position))));
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
         body.Add(Cs.If(accepted, Cs.Body([.. exit.Answer(item)])));
-        var start = Cs.Binary(CsOperator.Subtract, Cs.Id(Count), Cs.Literal(1));
+        var start = Arithmetic.Difference(Cs.Id(Count), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
-        var step = new Values<CsExpression>([Cs.PostDecrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Previous(position)]);
         yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {
@@ -195,17 +195,21 @@ internal static class WindowTerminal
     }
 
     private static IEnumerable<CsStatement> Recounted(ChainShape shape, CsExpression position) =>
-        shape.Plan.Root == RootKind.List
-            ? [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))]
-            : [];
+        shape.Plan.Root switch
+        {
+            RootKind.List =>
+                [Cs.If(WindowCopy.Exact(shape, CsOperator.NotEqual), Cs.Body([.. Indexed(shape, position)]))],
+            RootKind.Listed => Indexed(shape, position),
+            _ => [],
+        };
 
     private static IEnumerable<CsStatement> Indexed(ChainShape shape, CsExpression position)
     {
         var size = Cs.Id("held");
         var min = Cs.Id(WindowBounds.Min);
-        var width = Cs.Binary(CsOperator.Add, Cs.Binary(CsOperator.Subtract, LastIndex(size), min), Cs.Literal(1));
+        var width = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return Cs.Var("held", Length(shape));
+        yield return NodeFactory.Int("held", Length(shape));
         var within = Within(position, NodeFactory.Conditional(none, Cs.Literal(0), width));
         yield return Cs.If(Cs.Unary(CsOperator.Not, within), Cs.Body(OutOfRange()));
     }

@@ -11,8 +11,6 @@ internal static class ChainLimitPrograms
 
     private const int Far = 8 * Limit;
 
-    public const string Over = "/*over*/";
-
     public const string Within = "/*within*/";
 
     public const string Query = "/*query*/";
@@ -20,6 +18,8 @@ internal static class ChainLimitPrograms
     public const string Unlisted = "/*unlisted*/";
 
     public const string Foreign = "/*foreign*/";
+
+    public const string ForeignRoot = "/*foreign root*/";
 
     private const string Marker = "/*chain ";
 
@@ -72,6 +72,11 @@ internal static class ChainLimitPrograms
             public int Count() => 7;
         }
 
+        static class OwnLinks
+        {
+            public static int[] Where(this int[] items, int least) => items;
+        }
+
         sealed class Grown : List<int>
         {
             public Grown Where(int least) => this;
@@ -98,6 +103,8 @@ internal static class ChainLimitPrograms
             .Select(calls => new ChainLimitSite(shape, calls))),
         new(new("KT", false, false, ChainLimitEnd.Terminal), Limit + 1),
         new(new("KT", true, false, ChainLimitEnd.Terminal), Far),
+        new(new("D", false, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("D", true, true, ChainLimitEnd.Terminal), Limit + 1),
     ];
 
     public static string Matrix()
@@ -115,8 +122,8 @@ internal static class ChainLimitPrograms
     }
 
     public static string Single(string before) =>
-        "int[] data = [1, 2, 3];\n" + before + "\nConsole.WriteLine(data" + Links("W", Limit + 1) + ".Count());\n\n"
-            + Support;
+        "Body(new[] { 1, 2, 3 });\n" + before + "\nstatic void Body<TItem>(TItem[] data) => Console.WriteLine(data"
+            + Links("D", Limit + 1) + ".Count());\n\n" + Support;
 
     public static IReadOnlyList<int> LinesMarked(string program, string marker) =>
     [
@@ -135,6 +142,7 @@ internal static class ChainLimitPrograms
         'W' => ".Where(x => T.Keep(" + link + ", x))",
         'S' => ".Select(x => T.Map(" + link + ", x))",
         'K' => ".Skip(0)",
+        'D' => ".Select(x => new[] { x })",
         _ => ".Take(100)",
     };
 
@@ -163,15 +171,16 @@ internal static class ChainLimitPrograms
         var plain = string.Concat(Enumerable.Repeat(".Where(x => x > 0)", Limit + 1));
         var own = string.Concat(Enumerable.Repeat(".Where(1)", Limit + 1));
         return "int[] data = [1, 2, 3];\nint[]? none = null;\n"
-            + "T.Run(\"null source\", () => none!" + wheres + ".Count()); " + Over + "\n"
+            + "T.Run(\"null source\", () => none!" + wheres + ".Count()); " + Within + "\n"
             + "T.Run(\"null source within\", () => none!" + Links("W", Limit) + ".Count()); " + Within + "\n"
-            + "T.Run(\"null lambda\", () => data" + wheres + ".Where((Func<int, bool>)null!).Count()); " + Over + "\n"
-            + "T.Run(\"throwing lambda\", () => data" + wheres + ".Select(x => x / (x - 2)).Count()); " + Over + "\n"
+            + "T.Run(\"null lambda\", () => data" + wheres + ".Where((Func<int, bool>)null!).Count()); " + Within + "\n"
+            + "T.Run(\"throwing lambda\", () => data" + wheres + ".Select(x => x / (x - 2)).Count()); " + Within + "\n"
             + "T.Run(\"query root\", () => (from x in data select x)" + wheres + ".Count()); " + Query + "\n"
             + "T.Run(\"own fluent\", () => new Own()" + plain + ".Count()); " + Unlisted + "\n"
             + "T.Run(\"queryable\", () => data.AsQueryable()" + plain + ".Count()); " + Unlisted + "\n"
-            + "T.Run(\"queryable list\", () => data.AsQueryable()" + plain + ".ToList().Count); " + Foreign + "\n"
+            + "T.Run(\"queryable list\", () => data.AsQueryable()" + plain + ".ToList().Count); " + ForeignRoot + "\n"
             + "T.Run(\"own list\", () => new Grown { 1 }" + own + ".ToList().Count); " + Foreign + "\n"
-            + "T.Run(\"own first\", () => new Grown { 1 }.Where(1)" + plain + ".Count()); " + Foreign + "\n\n";
+            + "T.Run(\"own first\", () => new Grown { 1 }.Where(1)" + plain + ".Count()); " + Foreign + "\n"
+            + "T.Run(\"own links\", () => data" + own + ".ToList().Count); " + Foreign + "\n\n";
     }
 }

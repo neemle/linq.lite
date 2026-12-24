@@ -10,7 +10,8 @@ internal static class PartTerminal
 {
     public static IEnumerable<CsStatement> AnyCounted(ChainShape shape, TerminalExit exit)
     {
-        if (Enumerable.Range(0, shape.TerminalIndex).Any(shape.IsItem))
+        var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
+        if (stages.FindLastIndex(shape.IsItem) > stages.FindIndex(shape.IsSequence))
         {
             return exit.Answer(Cs.Literal(true));
         }

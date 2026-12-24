@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace LinqLite.Generator;
 
@@ -14,7 +15,8 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
-    public static bool AreBound(IEnumerable<ITypeSymbol> types) => types.All(IsBound);
+    public static bool AreBound(IEnumerable<ITypeSymbol> types, Compilation compilation) =>
+        types.All(type => IsBound(type, compilation));
 
     public static bool IsCarried(ITypeSymbol type, Compilation compilation) =>
         IsLost(type, compilation) || IsDiagnosed(type, compilation);
@@ -34,6 +36,9 @@ internal static class TypeSupport
         IsDiagnosed(type, compilation) || type switch
         {
             IArrayTypeSymbol array => NamesDiagnosed(array.ElementType, compilation),
+            IPointerTypeSymbol pointer => NamesDiagnosed(pointer.PointedAtType, compilation),
+            IFunctionPointerTypeSymbol function =>
+                FunctionTypes.Of(function).Any(part => NamesDiagnosed(part, compilation)),
             INamedTypeSymbol named => named.TypeArguments.Any(argument => NamesDiagnosed(argument, compilation)),
             _ => false,
         };
@@ -51,17 +56,37 @@ internal static class TypeSupport
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;
 
-    private static bool IsBound(ITypeSymbol type) => type switch
+    private static bool IsBound(ITypeSymbol type, Compilation compilation) => type switch
     {
-        IArrayTypeSymbol array => IsBound(array.ElementType),
+        IArrayTypeSymbol array => IsBound(array.ElementType, compilation),
+        IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsBoundPointer(type, compilation),
         ITypeParameterSymbol or IDynamicTypeSymbol => true,
         INamedTypeSymbol { IsAnonymousType: true } anonymous =>
-            anonymous.GetMembers().OfType<IPropertySymbol>().All(property => IsBound(property.Type)),
+            anonymous.GetMembers().OfType<IPropertySymbol>().All(property => IsBound(property.Type, compilation)),
         INamedTypeSymbol named => named.TypeKind != TypeKind.Error
-            && named.TypeArguments.All(IsBound)
-            && (named.ContainingType is null || IsBound(named.ContainingType)),
+            && Named(named).All(part => IsBound(part, compilation)),
         _ => false,
     };
+
+    private static IEnumerable<ITypeSymbol> Named(INamedTypeSymbol type) =>
+        type.ContainingType is { } outer ? type.TypeArguments.Append(outer) : type.TypeArguments;
+
+    private static bool IsBoundPointer(ITypeSymbol type, Compilation compilation) =>
+        IsUnsafe(compilation) && type switch
+        {
+            IPointerTypeSymbol pointer => IsWritten(pointer.PointedAtType, compilation),
+            IFunctionPointerTypeSymbol function =>
+                ((CSharpCompilation)compilation).LanguageVersion >= LanguageVersion.CSharp9
+                && FunctionTypes.Of(function).All(part => IsWritten(part, compilation)),
+            _ => false,
+        };
+
+    private static bool IsUnsafe(Compilation compilation) =>
+        compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
+
+    // Nothing behind a pointer is carried, so the generated file has to name it as it is.
+    private static bool IsWritten(ITypeSymbol type, Compilation compilation) =>
+        IsBound(type, compilation) && IsSpelled(type, compilation) && !NamesDiagnosed(type, compilation);
 
     private static bool IsFound(INamedTypeSymbol named, Compilation compilation) =>
         !named.IsFileLocal
@@ -74,6 +99,7 @@ internal static class TypeSupport
         !IsLost(type, compilation) && type switch
         {
             IArrayTypeSymbol array => IsSpelled(array.ElementType, compilation),
+            IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsBound(type, compilation),
             INamedTypeSymbol named => named.TypeArguments.All(argument => IsSpelled(argument, compilation)),
             _ => true,
         };

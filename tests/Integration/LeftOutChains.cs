@@ -17,16 +17,6 @@ internal static class LeftOutChains
 
     private const string Keys = "x => x, y => y";
 
-    private const string Declarations = """
-
-        class Outer<T>
-        {
-            public class Inner
-            {
-            }
-        }
-        """;
-
     // A call named by a method the unit table does not have. An upstream release adds methods: a missing one is left.
     private static readonly (string Method, string Call)[] Methods =
     [
@@ -103,9 +93,12 @@ internal static class LeftOutChains
     [
         new("a terminal directly on the source", "Console.WriteLine(a.Count());",
             RefusalReason.LinkOutsideUnitTable, "Count"),
-        new("a link that reads the elements as a base type",
-            "Console.WriteLine(new[] { \"a\" }.Where<object>(x => true).Count());",
+        new("a link that reads the elements as a base type behind a Skip",
+            "Console.WriteLine(new[] { \"a\" }.Skip(0).Where<object>(x => true).Count());",
             RefusalReason.LinkOutsideUnitTable, "Where"),
+        new("a Skip behind a link that reads the elements as a base type",
+            "Console.WriteLine(a.Select(x => \"s\" + x).Where<object>(x => true).Skip(1).Count());",
+            RefusalReason.LinkOutsideUnitTable, "Skip"),
         new("an Aggregate that reads the elements as a base type",
             "Console.WriteLine(a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x));",
             RefusalReason.LinkOutsideUnitTable, "Aggregate"),
@@ -129,29 +122,27 @@ internal static class LeftOutChains
         new("a source typed as an interface",
             "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());",
             RefusalReason.RootTypeNotSupported, string.Empty),
-        new("a source of another collection type",
-            "Console.WriteLine(new HashSet<int>(a).Where(" + P + ").Count());",
+        new("an Append to a source of another collection type",
+            "Console.WriteLine(new HashSet<int>(a).Append(1).Count());", RefusalReason.LinkOutsideUnitTable, "Append"),
+        new("a range of a source of another collection type",
+            "Console.WriteLine(new HashSet<int>(a).Take(1..3).Count());", RefusalReason.LinkOutsideUnitTable, "Take"),
+        new("a Concat with a source of another collection type behind a link",
+            "Console.WriteLine(" + Kept + ".Concat(new HashSet<int>(a)).Count());",
+            RefusalReason.LinkOutsideUnitTable, "Concat"),
+        new("a chain behind a conditional access in parentheses",
+            "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());",
             RefusalReason.RootTypeNotSupported, string.Empty),
-        new("the static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",
-            RefusalReason.RootTypeNotSupported, string.Empty),
-        new("a chain behind a conditional access",
-            "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
-            RefusalReason.ChainShapeNotSupported, string.Empty),
         new("a chain inside an expression tree",
             "System.Linq.Expressions.Expression<Func<int[], int>> tree = v => v.Where(x => x > 1).Count(); "
             + "Console.WriteLine(tree.Compile()(a));",
             RefusalReason.ChainShapeNotSupported, string.Empty),
-        new("a source of tuples",
-            "(int, int)[] pairs = { (1, 2) }; Console.WriteLine(pairs.Where(x => x.Item1 > 0).Count());",
-            RefusalReason.RootElementNotSupported, string.Empty),
         new("an element type that generated code cannot name, between two Selects",
             "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
             RefusalReason.TypeNotNameable, string.Empty),
-        new("a type nested in a generic type",
-            "Console.WriteLine(" + Kept + ".Aggregate(new Outer<int>.Inner(), (t, x) => t));",
-            RefusalReason.TypeTextNotSupported, "Aggregate"),
-        new("a chain past the length limit",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => x > 0)", 66)) + ".Count());",
+        new("generic site: a chain with a Select past the length limit",
+            "static int Go<T>(T[] s) => s"
+            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", 66)) + ".Count(); "
+            + "Console.WriteLine(Go(a));",
             RefusalReason.ChainTooLong, string.Empty),
         new("a third Skip that a count can drop",
             "Console.WriteLine(" + Kept + ".Skip(1).Where(" + P + ").Skip(1).Where(" + P + ").Skip(1).Count());",
@@ -196,11 +187,11 @@ internal static class LeftOutChains
             + ").First());", RefusalReason.LinkOutsideUnitTable, "OrderBy"),
         .. Overloads.Select(row => Outside(row.Name, row.Method, row.Call)),
         .. Forms,
-        .. Enum.GetValues<RootKind>().SelectMany(CellChains),
+        .. CorpusRoots.All.SelectMany(CellChains),
     ];
 
     public static string Source() => ChainPrograms.Wrap(
-        ChainPrograms.Array(5), string.Join('\n', All.Select(chain => chain.Line))) + Declarations;
+        ChainPrograms.Array(5), string.Join('\n', All.Select(chain => chain.Line)));
 
     private static LeftOutChain Outside(string name, string method, string call) =>
         new(name, "Console.WriteLine(" + Kept + "." + call + ");", RefusalReason.LinkOutsideUnitTable, method);

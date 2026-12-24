@@ -19,6 +19,8 @@ internal static class StepClass
     private const string Selector = "selector";
     private const string Predicate = "predicate";
     private const string Count = "count";
+    private const string Fresh = "TNext";
+    private const string Typed = "typed";
     private const int SpareLimit = 8;
 
     public static CsType Of(string element) => Cs.Generic(Name, TypeText.Parse(element));
@@ -181,13 +183,18 @@ internal static class StepClass
     {
         var stage = next.LevelStage;
         var output = next.SignatureText(stage + 1);
-        return type.Method(Cs.Generic("IEnumerable", TypeText.Parse(output)), Next).Public().Override()
-            .Generic(output)
-            .Parameter(shape.SignatureDelegate(stage), Selector)
-            .Body([.. Making(next, stage)]).End();
+        var reused = shape.Parameters.Contains(output);
+        var made = reused ? Fresh : output;
+        var function = reused
+            ? TypeText.Parse("global::System.Func<" + shape.SignatureText(stage) + ", " + Fresh + ">")
+            : shape.SignatureDelegate(stage);
+        return type.Method(Cs.Generic("IEnumerable", TypeText.Parse(made)), Next).Public().Override()
+            .Generic(made)
+            .Parameter(function, Selector)
+            .Body([.. Making(next, stage, reused)]).End();
     }
 
-    private static IEnumerable<CsStatement> Making(ChainShape next, int stage)
+    private static IEnumerable<CsStatement> Making(ChainShape next, int stage, bool reused)
     {
         var self = NodeFactory.This();
         var link = Cs.Id("link");
@@ -203,15 +210,34 @@ internal static class StepClass
                 Cs.Statement(Cs.Assign(chain, NodeFactory.As(type, link))),
                 Cs.If(Cs.Binary(CsOperator.NotEqual, chain, Cs.Literal(null)), Cs.Body(Cs.Break())),
                 Cs.Statement(Cs.Assign(link, link.Member(Sibling))),
-                Cs.Statement(Cs.PostIncrement(hops))));
+                Cs.Statement(Arithmetic.Next(hops))));
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, chain, Cs.Literal(null)),
             Cs.Body(
                 Cs.Statement(Cs.Assign(chain, NodeFactory.New(type))),
                 Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
                 Cached(self, chain, hops, type)));
-        yield return StageBuilder.Store(next, chain, stage, Selector);
-        yield return Cs.Return(chain);
+        foreach (var statement in Handed(next, stage, reused))
+        {
+            yield return statement;
+        }
+    }
+
+    private static IEnumerable<CsStatement> Handed(ChainShape next, int stage, bool reused)
+    {
+        var chain = Cs.Id("chain");
+        if (!reused)
+        {
+            yield return StageBuilder.Store(next, chain, stage, Selector);
+            yield return Cs.Return(chain);
+            yield break;
+        }
+
+        var type = next.Delegate(stage);
+        yield return Cs.Local(type, Typed, StageBuilder.Reinterpreted(type, Cs.Id(Selector)));
+        yield return StageBuilder.Store(next, chain, stage, Typed);
+        var made = Cs.Generic("IEnumerable", Cs.TypeParameter(Fresh));
+        yield return Cs.Return(StageBuilder.Reinterpreted(made, chain));
     }
 
     private static CsStatement Cached(CsExpression self, CsExpression chain, CsExpression hops, CsType type)

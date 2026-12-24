@@ -121,7 +121,7 @@ public sealed class SizeOptFormTests
         var text = Emitter.Emit(Plan(chain, terminal)).Render();
 
         var body = Assert.Single(Named(text, terminal.ToString() + chain.Length + "Compact")).Body!;
-        Assert.Single(body.DescendantNodes().OfType<ForEachStatementSyntax>());
+        Assert.Single(body.DescendantNodes(), node => node is ForStatementSyntax or WhileStatementSyntax);
         Assert.Contains("Mode.IsValue<", body.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("global::System.Linq.Enumerable", text, StringComparison.Ordinal);
     }
@@ -209,13 +209,54 @@ public sealed class SizeOptFormTests
     [Theory]
     [InlineData("A", RootKind.Array, TerminalKind.Sum)]
     [InlineData("P", RootKind.List, TerminalKind.Count)]
-    [InlineData("A", RootKind.List, TerminalKind.ToList)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
 
         Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    // The compact library makes the list of an Append, a Prepend or a Concat by new List<T>(source), which grows.
+    [Theory]
+    [InlineData("A", RootKind.Array)]
+    [InlineData("A", RootKind.List)]
+    [InlineData("P", RootKind.List)]
+    [InlineData("C", RootKind.List)]
+    [InlineData("L", RootKind.List)]
+    public void AListOfOneItemOrOperandIsMadeBySystemLinqWhileTheSwitchIsOn(string chain, RootKind root)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.ToList) with { Root = root }).Render();
+
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.ToList<", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.Count)]
+    [InlineData("HashSet", RootKind.Collection, TerminalKind.First)]
+    [InlineData("IList", RootKind.Listed, TerminalKind.ToList)]
+    public void AChainOverAnyOtherCollectionIsSystemLinqsOwnCallWhileTheSwitchIsOn(
+        string type,
+        RootKind root,
+        TerminalKind terminal)
+    {
+        var held = new CollectionRoot(
+            "global::System.Collections.Generic." + type + "<" + CollectionRoot.ElementMark + ">",
+            string.Empty,
+            root == RootKind.Listed ? CollectionWalk.Interface : CollectionWalk.Enumerator,
+            "Count",
+            root == RootKind.Listed,
+            true);
+
+        var text = Emitter.Emit(Plan("W", terminal) with { Root = root, Collection = held }).Render();
+
+        Assert.Empty(Named(text, terminal + "1Compact"));
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.Contains("return global::System.Linq.Enumerable.Where<", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
     }
 
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>

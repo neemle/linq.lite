@@ -39,7 +39,7 @@ public sealed class OptimizationLevelTests
         var stepped = Text(open, chain, OptimizationLevel.Debug);
         var fused = Text(open, chain, OptimizationLevel.Release);
 
-        Assert.Contains("IStepped<", stepped, StringComparison.Ordinal);
+        Assert.Contains(" class Stepped<", stepped, StringComparison.Ordinal);
         Assert.Contains("IFused", fused, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "AggressiveOptimization",

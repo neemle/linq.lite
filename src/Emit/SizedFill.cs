@@ -14,7 +14,7 @@ internal static class SizedFill
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        if (Sized(shape) is not { } sized)
+        if (Sized(shape.Relisted ?? shape) is not { } sized)
         {
             return type;
         }
@@ -39,7 +39,7 @@ internal static class SizedFill
         IEnumerable<CsStatement> answer)
     {
         CsStatement[] answered = [.. answer];
-        var kernel = shape.PerSite || !shape.IsGeneric
+        var kernel = InItsCarrier(shape) || !shape.IsGeneric
             ? Cs.Id(Name(shape))
             : NodeFactory.GenericName(Name(shape), Generics(shape).Select(Cs.TypeParameter));
         CsExpression[] passed =
@@ -48,11 +48,16 @@ internal static class SizedFill
             destination,
             .. SpanFill.Selectors(shape).Select(selector => Cs.Id(selector.Name)),
         ];
+        if (shape.Plan.Root == RootKind.Listed)
+        {
+            return [Cs.Statement(kernel.Call(passed)), .. answered];
+        }
+
         var index = Cs.Id(Index);
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(SpanFill.Write(index, Cs.Id(last)));
-        body.Add(Cs.Statement(Cs.PostIncrement(index)));
+        body.Add(Cs.Statement(Arithmetic.Next(index)));
         return
         [
             Cs.If(NodeFactory.DynamicCode(), Cs.Body([Cs.Statement(kernel.Call(passed)), .. answered])),
@@ -67,10 +72,11 @@ internal static class SizedFill
     {
         var index = Cs.Id(Index);
         var read = NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
-        var body = new List<CsStatement> { Cs.Local(shape.Element(0), FusedLoop.Item, read) };
+        var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
         body.Add(SpanFill.Write(index, Cs.Id(last)));
-        return SpanFill.Loop(Index, [Cs.PostIncrement(index)], body);
+        var item = Cs.Local(shape.Element(0), FusedLoop.Item, read);
+        return SpanFill.Loop(Index, [Arithmetic.Next(index)], ReadOnce.Into(item, body));
     }
 
     private static ChainShape? Sized(ChainShape shape)
@@ -95,10 +101,16 @@ internal static class SizedFill
         shape.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
         && !BufferedCollection.Needed(shape);
 
-    private static CsType Source(ChainShape shape) =>
-        Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+    private static CsType Source(ChainShape shape) => shape.Plan.Root == RootKind.Listed
+        ? shape.Root
+        : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
 
-    private static IEnumerable<string> Generics(ChainShape shape) => shape.PerSite ? [] : shape.TerminalParameters;
+    private static IEnumerable<string> Generics(ChainShape shape) =>
+        InItsCarrier(shape) ? [] : shape.TerminalParameters;
+
+    private static bool InItsCarrier(ChainShape shape) => shape.PerSite && !InTheInterceptors(shape);
+
+    public static bool InTheInterceptors(ChainShape shape) => shape.NamesItsCarrier && !shape.ThroughInterface;
 
     private static string Name(ChainShape shape) => shape.TerminalMethod + Suffix;
 }

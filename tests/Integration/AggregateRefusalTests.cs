@@ -17,28 +17,6 @@ public sealed class AggregateRefusalTests
         }
         """;
 
-    private const string Nested = """
-
-        class Outer<T>
-        {
-            public class Inner
-            {
-            }
-
-            public enum Kind
-            {
-                First,
-            }
-        }
-        """;
-
-    private const string Keyword = """
-
-        class @event
-        {
-        }
-        """;
-
     private const string Hidden = """
 
         static class Holder
@@ -125,12 +103,6 @@ public sealed class AggregateRefusalTests
     }
 
     [Theory]
-    [InlineData("a.Where(x => x > 0).Aggregate(new Outer<int>.Inner(), (t, x) => t)", "TypeTextNotSupported", Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(new List<Outer<int>.Inner>(), (t, x) => t)", "TypeTextNotSupported",
-        Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(Outer<int>.Kind.First, (t, x) => t)", "TypeTextNotSupported", Nested)]
-    [InlineData("a.Where(x => x > 0).Aggregate(new @event(), (t, x) => t)", "TypeTextNotSupported", Keyword)]
-    [InlineData("a.Where(x => x > 0).Aggregate((@class: 0, Other: 1), (t, x) => t)", "TypeTextNotSupported", "")]
     [InlineData("a.Select(x => \"s\").Aggregate(\"\", (Func<string, object, string>)((t, x) => t))",
         "LinkOutsideUnitTable", "")]
     public void AnAccumulatorOrSourceTypeThatCannotBeWrittenIsReportedWithItsReason(
@@ -180,20 +152,6 @@ public sealed class AggregateRefusalTests
 
         Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
         Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
-    }
-
-    [Fact]
-    public void TheStaticCallFormStaysOnSystemLinq()
-    {
-        var source = Header + """
-            var a = new[] { 1, 2, 3 };
-            Console.WriteLine(Enumerable.Aggregate(a.Where(x => x > 0), (t, x) => t + x));
-            """;
-
-        var run = Harness.Report(source);
-
-        Assert.All(ReportReader.Chains(run.Report), chain => Assert.Equal(ReportDescriptors.RefusedId, chain.Id));
-        Parity.Untouched(source);
     }
 
     [Fact]

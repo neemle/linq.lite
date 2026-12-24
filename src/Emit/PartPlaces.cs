@@ -54,9 +54,10 @@ internal static class PartPlaces
         ChainShape shape,
         int end,
         CsExpression index,
-        Func<CsExpression, IEnumerable<CsStatement>> answer)
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        TerminalKind kind = TerminalKind.ElementAt)
     {
-        var asked = shape.Before(end, TerminalKind.ElementAt, new TerminalArgument(Named, "int"));
+        var asked = shape.Before(end, kind, new TerminalArgument(Named, "int"));
         return new PartTry([Cs.Block([Cs.Var(Named, index), .. PartWalk.Asked(asked, answer).Statements])]);
     }
 
@@ -68,14 +69,13 @@ internal static class PartPlaces
     {
         var shifted = Shifted + link;
         var item = answer(Cs.Id(shape.Local(link)));
+        var source = shape.StateAt(link)!.Kind == UnitKind.IListSkipTake
+            ? Asked(shape, link, Cs.Id(shifted), answer, TerminalKind.ElementAtOrDefault)
+            : At(shape, link, Cs.Id(shifted), answer);
         return new PartTry(
         [
             Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. item])),
-            Cs.Block(
-            [
-                Cs.Var(shifted, NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, index, Cs.Literal(1)))),
-                .. At(shape, link, Cs.Id(shifted), answer).Statements,
-            ]),
+            Cs.Block([Cs.Var(shifted, Arithmetic.Difference(index, Cs.Literal(1))), .. source.Statements]),
         ]);
     }
 
@@ -166,5 +166,5 @@ internal static class PartPlaces
     }
 
     private static CsStatement Passed(CsExpression left, CsExpression count) => Cs.Statement(
-        Cs.Assign(left, NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, left, count))));
+        Cs.Assign(left, Arithmetic.Difference(left, count)));
 }

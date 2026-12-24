@@ -49,7 +49,8 @@ internal static class RangeRingType
         var slots = Cs.Document(Emitter.Version).Class(Slots).Modifier("file").Static();
         foreach (var link in links)
         {
-            slots = slots.Field(Cs.Nullable(Cs.Array(shape.Element(link))), Slot + link).Internal().Static().End();
+            var held = Cs.Nullable(TypeSpelling.ArrayOf(shape.Element(link)));
+            slots = slots.Field(held, Slot + link).Internal().Static().End();
         }
 
         yield return slots.End().Build().Types[0];
@@ -78,7 +79,7 @@ internal static class RangeRingType
         .Parameter(Cs.Type("int"), Limit)
         .Body(
         [
-            Set(Seen, NodeFactory.Checked(Plus(This(Seen), 1))),
+            Set(Seen, NodeFactory.Checked(Cs.Binary(CsOperator.Add, This(Seen), Cs.Literal(1)))),
             Cs.If(Room(), Cs.Body(Cs.Statement(Cs.Id(Append).Call(Cs.Id(Item), Cs.Id(Limit))), Cs.Return())),
             .. Replacing(),
         ])
@@ -123,11 +124,11 @@ internal static class RangeRingType
 
     private static TypeBuilder<FileBuilder> Grown(TypeBuilder<FileBuilder> type)
     {
-        var doubled = Cs.Binary(CsOperator.Multiply, Cs.Literal(2L), This(Held));
+        var doubled = Arithmetic.Product(Cs.Literal(2L), This(Held));
         var capped = Bound("Min", doubled, ListBuilderNames.System("Array").Member("MaxLength"));
-        var least = Bound("Max", Cs.Literal(4L), Bound("Max", Cs.Binary(CsOperator.Add, This(Held), Cs.Literal(1L)),
+        var least = Bound("Max", Cs.Literal(4L), Bound("Max", Arithmetic.Sum(This(Held), Cs.Literal(1L)),
             capped));
-        var size = NodeFactory.Cast(Cs.Type("int"), Bound("Min", Cs.Id(Limit), least));
+        var size = Arithmetic.Narrowed(Bound("Min", Cs.Id(Limit), least));
         var resized = ListBuilderNames.System("Array").Member("Resize").Call(NodeFactory.Ref(This(Items)), size);
         return type.Method(Cs.Type("void"), Grow).Private()
             .Attribute(SiteBuilder.Impl("NoInlining"))
@@ -146,15 +147,15 @@ internal static class RangeRingType
             .Parameter(Cs.Type("global::System.Range"), "range")
             .Body(
                 Cs.Var("end", Cs.Id("range").Member("End")),
-                Cs.Var("start", Cs.Binary(CsOperator.Subtract, This(Seen), This(Held))),
+                Cs.Var("start", Arithmetic.Difference(This(Seen), This(Held))),
                 Cs.Var("past", NodeFactory.Conditional(
                     end.Member("IsFromEnd"),
-                    Cs.Binary(CsOperator.Subtract, This(Seen), value),
+                    Arithmetic.Difference(This(Seen), value),
                     Bound("Min", This(Seen), value))),
                 Cs.Return(NodeFactory.Conditional(
                     Cs.Binary(CsOperator.LessThanOrEqual, past, start),
                     Cs.Literal(0),
-                    Cs.Binary(CsOperator.Subtract, past, start))))
+                    Arithmetic.Difference(past, start))))
             .End();
     }
 
@@ -164,12 +165,12 @@ internal static class RangeRingType
         var left = Cs.Id("left");
         var wrapped = NodeFactory.Conditional(
             Cs.Binary(CsOperator.LessThan, offset, left),
-            Cs.Binary(CsOperator.Add, This(First), offset),
-            Cs.Binary(CsOperator.Subtract, offset, left));
+            Arithmetic.Sum(This(First), offset),
+            Arithmetic.Difference(offset, left));
         return type.Method(Element, At).Public()
             .Parameter(Cs.Type("int"), "offset")
             .Body(
-                Cs.Var("left", Cs.Binary(CsOperator.Subtract, This(Held), This(First))),
+                Cs.Var("left", Arithmetic.Difference(This(Held), This(First))),
                 Cs.Return(Slotted(wrapped)))
             .End();
     }
@@ -214,8 +215,7 @@ internal static class RangeRingType
 
     private static CsExpression This(string field) => ListBuilderNames.This(field);
 
-    private static CsExpression Plus(CsExpression value, int more) =>
-        Cs.Binary(CsOperator.Add, value, Cs.Literal(more));
+    private static CsExpression Plus(CsExpression value, int more) => Arithmetic.Sum(value, Cs.Literal(more));
 
     private static CsExpression Bound(string method, CsExpression left, CsExpression right) =>
         ListBuilderNames.System("Math").Member(method).Call(left, right);

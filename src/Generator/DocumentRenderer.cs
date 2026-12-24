@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 
@@ -21,6 +22,11 @@ internal sealed class DocumentRenderer
             var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document);
             next[document] = text;
             sources.Add(new SourceDocument(document.Hint, text));
+        }
+
+        if (plans.Any(plan => plan.Language == LanguageForm.Older))
+        {
+            sources.Add(PlanSources.Attribute());
         }
 
         Volatile.Write(ref _texts, next);

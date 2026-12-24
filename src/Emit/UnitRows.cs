@@ -164,7 +164,6 @@ internal static class UnitRows
     // The answers of an enumerable where iterator, flat or structural: every one enumerates its source.
     public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Enumerated => Fused;
 
-    // The answers of a sequence that is only enumerated; its ToList is new List<T>(source), which grows by Add.
     public static IReadOnlyDictionary<TerminalKind, TerminalEmission> Sequenced => Opaque;
 
     public static IReadOnlyList<UnitRow> All { get; } =
@@ -250,6 +249,9 @@ internal static class UnitRows
             OverListRoot(UnitKind.ListIEnumerableWhere, UnitKind.ListIEnumerableSelect),
             Cells(Fused, kind => EnumeratedWalks[kind])),
     ];
+
+    public static IReadOnlyDictionary<TerminalKind, UnitAnswer> OverAList() => Cells(
+        FusedSelect, kind => SelectWalks[kind] == WalkForm.Span ? WalkForm.Index : SelectWalks[kind]);
 
     private static Dictionary<OperatorKind, UnitKind> OverArrayRoot(UnitKind where, UnitKind select) =>
         Links(where, select, UnitKind.ArrayOpaqueSequence);

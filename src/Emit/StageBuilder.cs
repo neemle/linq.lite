@@ -27,7 +27,8 @@ internal static class StageBuilder
 
         method = method.Attribute(LocationAttribute.Usage(shape.Plan.Stages[stage].Location))
             .Attribute(SiteBuilder.Inlined());
-        return method.Body([.. StandDown.Link(shape, stage), .. body]).End();
+        return method.Body([.. ImmutableSource.Opened(shape, stage), .. StandDown.Link(shape, stage), .. body])
+            .End();
     }
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Signature(
@@ -40,7 +41,9 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : method.Parameter(shape.SignatureSequence(stage), shape.SourceName(stage), "this");
+            : ImmutableSource.Taken(shape, stage)
+                ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
+                : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
         method = method.Parameter(shape.SignatureArgument(stage), shape.ArgumentName(stage));
         foreach (var parameter in shape.StageParameters(stage))
         {
@@ -105,7 +108,6 @@ internal static class StageBuilder
             : Successor(shape, input, target, stage, argument);
     }
 
-    // What stage 0 does before a carrier: the checks, then behind an index link the List<T> type test (LINQ-445).
     public static IEnumerable<CsStatement> Entered(ChainShape shape, string argument)
     {
         foreach (var statement in Checked(shape, argument))
@@ -138,7 +140,7 @@ internal static class StageBuilder
         if (EmptyArray.Applies(shape))
         {
             var given = Cs.Id(shape.SourceName(0));
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, given));
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, shape.FromSource(given));
         }
 
         if (EmptyArray.OverArray(shape))
@@ -159,7 +161,7 @@ internal static class StageBuilder
 
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
-            : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
+            : shape.FromSource(Cs.Id(shape.SourceName(0)));
 
         foreach (var statement in Acquire(shape))
         {
@@ -325,9 +327,23 @@ internal static class StageBuilder
     public static CsStatement Store(ChainShape shape, CsExpression target, int stage, string argument)
     {
         var value = shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
-            : shape.NeedsCast(stage)
-                ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
-                : Cs.Id(argument);
+            : shape.NeedsCast(stage) ? Retyped(shape, stage, Cs.Id(argument))
+            : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
+
+    private static CsExpression Retyped(ChainShape shape, int stage, CsExpression argument)
+    {
+        var type = shape.Delegate(stage);
+        if (!shape.IsDelegate(stage))
+        {
+            return NodeFactory.Cast(type, NodeFactory.Cast(Cs.Type("object"), argument));
+        }
+
+        return Reinterpreted(type, argument);
+    }
+
+    // For a reference the carrier holds under another type that is the same one at run time.
+    public static CsExpression Reinterpreted(CsType type, CsExpression value) =>
+        NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(value);
 }

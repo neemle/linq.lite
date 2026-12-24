@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -21,7 +22,7 @@ public sealed class SelectFillFrameTests
     [InlineData("SKSK", true)]
     public void TheInterceptorOfTheSiteHoldsTheBodyAndAWindowIsInlinedIntoItsCaller(string chain, bool window)
     {
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
             {
@@ -47,21 +48,22 @@ public sealed class SelectFillFrameTests
     [InlineData("WS")]
     [InlineData("SW")]
     [InlineData("KT")]
-    public void AnotherCollectionKeepsItsSharedBody(string chain)
+    public void AnotherCollectionSharesOneBodyAmongItsSites(string chain)
     {
         foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
         {
-            var names = Methods(EmitterPlans.Build(chain, kind)).Select(method => method.Identifier.Text).ToList();
+            var plan = EmitterPlans.Build(chain, kind);
+            var names = Methods(plan, plan).Select(method => method.Identifier.Text).ToList();
 
             Assert.Contains(kind.ToString() + chain.Length, names);
             Assert.Contains(kind.ToString() + chain.Length + "_0", names);
         }
     }
 
-    private static List<MethodDeclarationSyntax> Methods(ChainPlan plan) =>
+    private static List<MethodDeclarationSyntax> Methods(params ChainPlan[] sites) =>
     [
         .. CSharpSyntaxTree
-            .ParseText(Emitter.Emit(plan).Render(), new CSharpParseOptions(LanguageVersion.Latest))
+            .ParseText(Emitter.Emit(sites).Render(), new CSharpParseOptions(LanguageVersion.Latest))
             .GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>(),
     ];
 }

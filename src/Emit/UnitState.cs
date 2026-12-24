@@ -61,7 +61,11 @@ public sealed class UnitState
         is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
         or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
 
-    private bool Wrappable => Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false && !SkipsAWrapper
+    private bool OverACollection => Source?.OverACollection ?? Kind
+        is UnitKind.CollectionRoot or UnitKind.CollectionSelect or UnitKind.IndexedRoot or UnitKind.IndexedSelect;
+
+    private bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
+        && !SkipsAWrapper
         && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
 
     internal bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
@@ -76,7 +80,9 @@ public sealed class UnitState
         ? FromTheStart()
         : _rule.Next(this, op) ?? (Wrappable ? Wrapped(op) : null);
 
-    internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
+    internal UnitEdge? Edge(LinkStep step) => step.Viewed
+        ? UnitTable.Viewed(this)?.Edge(step with { Viewed = false })
+        : !step.FromEnd ? Edge(step.Operator)
         : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(CheaplyCounted ? window.Next : this))
         : null;
 
@@ -88,7 +94,7 @@ public sealed class UnitState
         _ => null,
     };
 
-    private UnitEdge? FromTheStart() => !BehindAnIndex && !HasWrapper
+    private UnitEdge? FromTheStart() => !BehindAnIndex && !OverACollection && !HasWrapper
         && _rule.Next(this, OperatorKind.Take) is { } taken
             && taken.Next.Edge(OperatorKind.Skip) is { } cut
             ? new UnitEdge(cut.Next, true, taken.MayKeepSource)

@@ -46,7 +46,7 @@ public sealed class ConcatManyTests
 
         class Own : List<int>, ICollection<int>, IEnumerable<int>
         {
-            public static bool Fail;
+            public static bool Fail = false;
 
             public static List<int> Made() => new Own { 1, 2 };
 
@@ -183,11 +183,16 @@ public sealed class ConcatManyTests
         T.Write(() => big.Concat(big).ToList().Count);
         T.Write(() => big.Concat(new byte[1]).Concat(big).Count());
         T.Write(() => big.Concat(new byte[1]).Concat(big).ToList().Count);
+        T.Write(() => big.Append((byte)1).Concat(big).Any());
+        T.Write(() => big.Prepend((byte)1).Prepend((byte)2).Concat(big).Any());
+        T.Write(() => big.Concat(big).Append((byte)1).Any());
+        T.Write(() => big.Append((byte)1).Concat(new byte[1]).Any());
         big = null!;
         var list = new List<byte>();
         System.Runtime.InteropServices.CollectionsMarshal.SetCount(list, 1 << 30);
         T.Write(() => list.Concat(list).Count());
         T.Write(() => list.Concat(new List<byte> { 1 }).Concat(list).ToList().Count);
+        T.Write(() => list.Append((byte)1).Concat(list).Any());
         """;
 
     [Theory]

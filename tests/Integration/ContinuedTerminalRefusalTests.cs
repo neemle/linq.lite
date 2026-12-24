@@ -12,8 +12,6 @@ public sealed class ContinuedTerminalRefusalTests
         }
         """;
 
-    private const string Shape = "ChainShapeNotSupported";
-
     private const string Outside = "LinkOutsideUnitTable";
 
     public static TheoryData<string, string> ConditionallyAccessed => new()
@@ -32,8 +30,6 @@ public sealed class ContinuedTerminalRefusalTests
             "RootTypeNotSupported", "", "Where.Count" },
         { "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).First());", "TypeNotNameable", "",
             "Select.Select.First" },
-        { "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count().ToString());",
-            "RootElementNotSupported", "", "Where.Count" },
         { "Console.WriteLine(a.Where(x => T.P(x)).FirstOrDefault(-1).ToString());",
             Outside, "FirstOrDefault", "Where.FirstOrDefault" },
         { "Console.WriteLine(a.First().ToString());", Outside, "First", "First" },
@@ -45,7 +41,7 @@ public sealed class ContinuedTerminalRefusalTests
 
     [Theory]
     [MemberData(nameof(ConditionallyAccessed))]
-    public void ContinuedChainHungOffAConditionalAccessStaysOnSystemLinq(string expression, string chains)
+    public void ContinuedChainHungOffAConditionalAccessIsIntercepted(string expression, string chains)
     {
         var source = ChainPrograms.Wrap(
             ChainPrograms.Array(3),
@@ -53,12 +49,7 @@ public sealed class ContinuedTerminalRefusalTests
             + "    var n = h?.Items;\n    Console.WriteLine(" + expression + ");\n}" + Holder).Replace(
             "using System;", "#nullable disable\nusing System;", StringComparison.Ordinal);
 
-        Parity.Untouched(source);
-        var entries = ReportReader.Chains(Harness.Report(source).Report);
-
-        Assert.Equal(
-            chains.Split(' ').Select(chain => ("Refused", Shape, chain)),
-            entries.Select(entry => (entry.Outcome, entry.Reason, entry.Chain)));
+        ContinuedTerminalRun.Intercepted(source, chains.Split(' '));
     }
 
     [Theory]

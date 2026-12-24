@@ -69,7 +69,7 @@ public sealed class OracleOutcomeTests
     private static Row Parse(string id, string record)
     {
         var parts = id.Split('.');
-        var outer = parts.Skip(2).SkipLast(1).TakeWhile(part => part != "around").ToArray();
+        var outer = parts.Skip(2).SkipWhile(ElementTypes).SkipLast(1).TakeWhile(part => part != "around").ToArray();
         var fields = record.Split('\t');
         var rounds = parts[0] is "Twice" or "Recursive" or "Configuring" ? 2 : 1;
         var operators = Delegating(outer.SkipLast(1));
@@ -81,6 +81,10 @@ public sealed class OracleOutcomeTests
         return new Row(
             parts[0], parts[^1], outer[^1], operators, segments, calls, id, inner, swept, counted, outer[0]);
     }
+
+    // A typed id writes its element types, as in Box-Box, ahead of its links, and none of them is a link.
+    private static bool ElementTypes(string part) =>
+        part.Split('-').All(name => Domain.Cycle.Any(domain => domain.Name == name));
 
     private static string[] Delegating(IEnumerable<string> parts) =>
     [
@@ -142,11 +146,11 @@ public sealed class OracleOutcomeTests
             pair => Assert.False(Fails(row, pair.segment) && !SlicesPastTheEnd(row, pair.segment, pair.run), row.Id)));
     }
 
-    // System.Linq's own failure, read in its record: ToArray of a chain with an item, after a Skip that passed the end
-    // of the source, as in new[] { 3 }.Skip(2).Append(11).ToArray().
+    // System.Linq's own failure on .NET 10, read in its record: ToArray copies a list slice that a Skip has taken past
+    // the end, under an Append or Prepend or as the first of a Concat, as in new[] { 3 }.Skip(2).Append(11).ToArray().
     private static bool SlicesPastTheEnd(Row row, string segment, int run) =>
         segment == OutOfSlice && row.Terminal == "ToArray"
-        && OracleSweeps.SkipsPastTheEndBeforeAnItem(row.Id, row.Segments.Length)[run];
+        && OracleSweeps.CopiesPastTheEnd(row.Id, row.Segments.Length)[run];
 
     private static bool Fails(Row row, string segment) =>
         segment.StartsWith('!')
@@ -179,24 +183,24 @@ public sealed class OracleOutcomeTests
         var bare = row.Operators.Length == 0 && row.Entry == "throwPredicate" && TakesPredicate(row);
         if (row.Counted)
         {
-            AssertCountedThrowRow(row, operatorName, bare);
+            AssertCountedThrowRow(row, operatorName);
             return;
         }
 
         var early = EarlyExits.Contains(row.Terminal);
-        Assert.True(early || Thrown(row, operatorName, bare), row.Id);
+        Assert.True(early || Threw(row, operatorName, bare), row.Id);
         AssertQuietLater(row);
-        Assert.True(Held(row, operatorName) || bare || MayFindTwo(row) || !row.Segments.Contains(Invalid), row.Id);
+        Assert.True(Held(row, operatorName) || MayFindTwo(row) || ThrowsAtTheTerminalAlone(row), row.Id);
     }
 
     // A count can leave nothing to a lambda or to the terminal, so a counted row is judged run by run.
-    private static void AssertCountedThrowRow(Row row, string operatorName, bool bare)
+    private static void AssertCountedThrowRow(Row row, string operatorName)
     {
         if (Held(row, operatorName))
         {
             AssertArmedRuns(row, operatorName);
         }
-        else if (!bare)
+        else
         {
             AssertAsUnarmed(row);
         }
@@ -206,14 +210,30 @@ public sealed class OracleOutcomeTests
     private static string[] Shown(string number) =>
         ["(" + number + ")", "(\"s" + number + "\")", "(Box" + number + ")", "(Tracked" + number + ")"];
 
+    private static bool GetsArmed(Row row, OracleSweep run, string lambda)
+    {
+        var values = Shown(OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1]);
+        return run.Calls.Split(' ').Any(call => call.StartsWith(lambda, StringComparison.Ordinal)
+            && values.Any(value => call.EndsWith(value, StringComparison.Ordinal)));
+    }
+
+    // The armed number of a predicate row reaches the terminal's own predicate too, where a Concat puts it behind the
+    // Select, as in new[] { 3 }.Select(f).Concat(new[] { 7 }).Last(p). A call of it is tagged with its method.
+    private static bool TerminalGetsArmed(Row row, OracleSweep run) =>
+        row.Entry == "throwPredicate" && TakesPredicate(row)
+        && GetsArmed(row, run, row.Terminal[..^"Predicate".Length]);
+
+    // Without a Where only the terminal can throw: in every run where its predicate gets the armed number, in no other.
+    private static bool ThrowsAtTheTerminalAlone(Row row) => row.Entry == "throwPredicate" && TakesPredicate(row)
+        ? OracleSweeps.Of(OracleRecords.Off[row.Id])
+            .All(run => (run.Outcome == Invalid) == TerminalGetsArmed(row, run))
+        : !row.Segments.Contains(Invalid);
+
     // Every run whose lambda of that operator gets the armed value throws; one does where it is the first.
     private static void AssertArmedRuns(Row row, string operatorName)
     {
-        var values = Shown(OracleSweeps.Entry(row.Entry).Arming.Split(": ")[1]);
         var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
-        var reaching = runs.Where(run => run.Calls.Split(' ').Any(call =>
-            call.StartsWith(operatorName, StringComparison.Ordinal)
-            && values.Any(value => call.EndsWith(value, StringComparison.Ordinal)))).ToList();
+        var reaching = runs.Where(run => GetsArmed(row, run, operatorName)).ToList();
 
         Assert.True(reaching.All(run => run.Outcome == Invalid), row.Id);
         if (EarlyExits.Contains(row.Terminal))
@@ -223,7 +243,7 @@ public sealed class OracleOutcomeTests
 
         if (row.Operators[0] == operatorName)
         {
-            Assert.True(reaching.Count > 0, row.Id);
+            AssertReached(row, operatorName, reaching.Count);
         }
         else if (row.Terminal is not ("Min" or "Max" or "Aggregate"))
         {
@@ -231,7 +251,34 @@ public sealed class OracleOutcomeTests
         }
     }
 
-    // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts.
+    // A first operator meets the armed value in some run, unless every run of the Count runs no selector at all.
+    private static void AssertReached(Row row, string operatorName, int reaching)
+    {
+        var unrun = Unrun(row, operatorName);
+        var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
+
+        var called = runs.Select(run => run.Calls.Contains(operatorName, StringComparison.Ordinal));
+        Assert.True(called.Zip(unrun).All(run => !(run.First && run.Second)), row.Id);
+        Assert.True(reaching > 0 || (unrun.Count > 0 && unrun.All(skipped => skipped)), row.Id);
+    }
+
+    // A Count over a Concat asks its first sequence cheaply, so a Select there does not run: new[] { 1 }.Select(f)
+    // .Concat(new List<int>()).Count() calls no f. Only a selector row can lose its throw that way.
+    private static IReadOnlyList<bool> Unrun(Row row, string operatorName) => operatorName == "Select"
+        ? OracleSweeps.CountsWithoutSelectors(row.Id, row.Segments.Length)
+        : [];
+
+    // Where some runs count without the selector, a run throws exactly where it does not.
+    private static bool Threw(Row row, string operatorName, bool bare)
+    {
+        var unrun = Unrun(row, operatorName);
+        return unrun.Contains(true)
+            ? row.Segments.Select(segment => segment != Invalid).SequenceEqual(unrun)
+            : Thrown(row, operatorName, bare);
+    }
+
+    // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts, unless
+    // the terminal's predicate gets the armed number there, and that run throws.
     private static void AssertAsUnarmed(Row row)
     {
         var plain = row.Id[..^row.Entry.Length] + "n5";
@@ -240,7 +287,10 @@ public sealed class OracleOutcomeTests
         var runs = OracleSweeps.Of(OracleRecords.Off[row.Id]);
         var unarmed = OracleSweeps.Of(OracleRecords.Off[plain]);
         var each = runs.Count / counts.Count;
-        var expected = counts.SelectMany(tuple => unarmed.Skip(all.IndexOf(tuple) * each).Take(each));
+        var expected = counts.SelectMany(tuple => unarmed.Skip(all.IndexOf(tuple) * each).Take(each))
+            .Select((run, at) => at < runs.Count && TerminalGetsArmed(row, runs[at])
+                ? runs[at] with { Outcome = Invalid }
+                : run);
 
         Assert.Equal(expected, runs);
     }

@@ -184,7 +184,7 @@ public sealed class WrapperUnitTests
 
         class Own : List<int>, ICollection<int>, IEnumerable<int>
         {
-            public static bool Fail;
+            public static bool Fail = false;
 
             int ICollection<int>.Count => Log("Count", base.Count + 1);
 

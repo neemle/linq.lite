@@ -18,8 +18,8 @@ public sealed class TargetGateTests
             "Console.WriteLine(a.Where(x => T.P(x)).Count());\nConsole.WriteLine(a.Select(x => T.F(x)).Sum());");
 
     private static readonly string LongChain =
-        ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(a"
-            + string.Concat(Enumerable.Repeat(".Where(x => x > 0)", ChainLimit.CallsBeforeTheLast + 1))
+        ChainPrograms.Wrap(ChainPrograms.Array(3), "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
+            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", ChainLimit.CallsBeforeTheLast + 1))
             + ".Count());");
 
     private static readonly CSharpCompilationOptions Off = new(OutputKind.ConsoleApplication);
@@ -155,6 +155,20 @@ public sealed class TargetGateTests
         Assert.Empty(supported.Diagnostics);
         Assert.Null(unsupported.Exception);
         Assert.Empty(unsupported.Diagnostics); // Currently receives LQL0004.
+    }
+
+    [Fact]
+    public void AnEnumerableMethodOfALibraryOtherThanTheFrameworksIsNotAChain()
+    {
+        var library = Harness.Library(
+            "namespace System.Linq { public static class Enumerable { public static void Hello() { } } }");
+        const string source = "extern alias own;\nown::System.Linq.Enumerable.Hello();\n";
+
+        var run = Harness.ReportBeside(library.WithAliases(["own"]), source, Properties(NetCore, "v9.0"),
+            On(ReportDescriptors.TargetNotSupportedId));
+
+        Assert.Null(run.Exception);
+        Assert.Empty(run.Diagnostics);
     }
 
     private static Dictionary<string, string> Properties(string? identifier, string? version)

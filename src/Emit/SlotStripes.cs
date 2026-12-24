@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -19,6 +20,8 @@ public static class SlotStripes
     public const string Mark = "s_mark";
     public const string Wide = "Wide";
     public const string Pad = "_pad";
+    public const string Far = "Far";
+    public const string Handle = "s_h";
 
     public static CsExpression Exchange(CsExpression slot) =>
         Static("Threading.Interlocked", "Exchange", NodeFactory.Ref(slot), Cs.Literal(null));
@@ -30,25 +33,29 @@ public static class SlotStripes
         TypeBuilder<FileBuilder> type,
         CsType carrier,
         string suffix,
-        CsExpression? shared = null)
+        Func<string, CsExpression>? shared = null)
     {
         var slot = Cs.Nullable(carrier);
         type = type.Field(slot, Free + suffix).Internal().Static().End()
             .Field(Cs.Type("int"), Mark + suffix).Internal().Static().End();
         if (shared is null)
         {
-            type = Stripes(Open(type, Wide + suffix, []), slot);
+            type = FarStripes.AddTo(Stripes(Open(type, Wide + suffix, []), slot), carrier, Far + suffix, []);
         }
 
-        var wide = (shared ?? Cs.Id(Wide + suffix)).Member(Take).Call();
-        return Accessors(type, new SlotGate(slot, suffix, wide), shared is not null);
+        var wide = (shared?.Invoke(Wide) ?? Cs.Id(Wide + suffix)).Member(Take).Call();
+        var far = (shared?.Invoke(Far) ?? Cs.Id(Far + suffix)).Member(Take);
+        return Accessors(type, new SlotGate(slot, suffix, wide, far), shared is not null);
     }
 
     public static TypeBuilder<FileBuilder> Declare(
         TypeBuilder<FileBuilder> type,
         CsType carrier,
-        IEnumerable<string> parameters) =>
-        Stripes(Open(type, Wide, [.. parameters, ChainShape.SiteTag]), Cs.Nullable(carrier));
+        IEnumerable<string> parameters)
+    {
+        string[] tagged = [.. parameters, ChainShape.SiteTag];
+        return FarStripes.AddTo(Stripes(Open(type, Wide, tagged), Cs.Nullable(carrier)), carrier, Far, tagged);
+    }
 
     private static TypeBuilder<TypeBuilder<FileBuilder>> Open(
         TypeBuilder<FileBuilder> type,
@@ -72,13 +79,18 @@ public static class SlotStripes
             wide = wide.Add(Padding(wide, stripe));
         }
 
-        var sections = Enumerable.Range(0, Count).Select(stripe => Cs.Section(
-            Cs.Body(Cs.Return(NodeFactory.RefValue(Cs.Id(Free + stripe)))),
-            stripe == Count - 1 ? Cs.Default() : Cs.Case(Cs.Literal(stripe), null)));
-        var which = Cs.Binary(CsOperator.BitwiseAnd, ThreadId(), Cs.Literal(Count - 1));
         return wide.Method(slot.Ref(false), Take).Internal().Static()
             .Attribute(SiteBuilder.Impl("NoInlining"))
-            .Body(Cs.Switch(which, [.. sections])).End().End();
+            .Body(ByThread(stripe => Cs.Return(NodeFactory.RefValue(Cs.Id(Free + stripe))))).End().End();
+    }
+
+    internal static CsStatement ByThread(Func<int, CsStatement> answer)
+    {
+        var sections = Enumerable.Range(0, Count).Select(stripe => Cs.Section(
+            Cs.Body(answer(stripe)),
+            stripe == Count - 1 ? Cs.Default() : Cs.Case(Cs.Literal(stripe), null)));
+        var which = Cs.Binary(CsOperator.BitwiseAnd, ThreadId(), Cs.Literal(Count - 1));
+        return Cs.Switch(which, [.. sections]);
     }
 
     private static CsField Padding(TypeBuilder<TypeBuilder<FileBuilder>> wide, int stripe) =>

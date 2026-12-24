@@ -10,6 +10,7 @@ internal static class WrappedToArray
 {
     private const string Whole = "whole";
     private const string Rest = "rest";
+    private const int GuardedCopyMajor = 11;
 
     public static IEnumerable<CsStatement> Sized(ChainShape shape, TerminalExit exit)
     {
@@ -23,6 +24,7 @@ internal static class WrappedToArray
         CsStatement[] made =
         [
             .. counting,
+            .. PastTheEnd(shape),
             Cs.Var(Whole, whole),
             .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
             Cs.Var(WrappedToList.At, Cs.Literal(0)),
@@ -47,17 +49,39 @@ internal static class WrappedToArray
         var rest = Cs.Id(Rest);
         var array = Cs.Id(shape.Accumulator);
         var segments = Segment.Of(shape.Plan).Where(segment => segment.Link != last);
-        var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), rest);
+        var at = Arithmetic.Difference(array.Member("Length"), rest);
         return BufferedCollection.Over(
                 shape,
-                builder => segments.SelectMany(segment => WrappedToList.Walked(shape, segment, builder)),
+                builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)),
                 builder =>
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
+                    .. Shrunk(shape, last, array, at),
                     Cs.Statement(operand.Member("CopyTo").Call(array, at)),
                     .. exit.Answer(array),
                 ])
             .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
+    }
+
+    private static CsStatement[] PastTheEnd(ChainShape shape) =>
+        !shape.Compact
+        && shape.Plan.Terminal.LinqMajor < GuardedCopyMajor
+        && shape.State is { Kind: UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2 } copied
+        && copied.Source!.Kind == UnitKind.IListSkipTake
+            ? [WindowCopy.PastTheEnd(shape)]
+            : [];
+
+    private static IEnumerable<CsStatement> Shrunk(ChainShape shape, int link, CsExpression array, CsExpression at)
+    {
+        if (shape.Plan.Stages[link].OperandRoot != RootKind.List)
+        {
+            yield break;
+        }
+
+        var rest = Cs.Id(Rest);
+        var shorter = Cs.Binary(CsOperator.NotEqual, WrappedTerminal.OperandLength(shape, link), rest);
+        var cleared = ListBuilderNames.System("Array").Member("Clear").Call(array, at, rest);
+        yield return Cs.If(shorter, Cs.Body(Cs.Statement(cleared)));
     }
 
     public static bool CountsFirst(ChainShape shape) =>
@@ -73,7 +97,7 @@ internal static class WrappedToArray
             .SelectMany(segment => Laid(shape, segment));
         return laid.Concat(ends.Select((link, order) =>
         {
-            var at = Cs.Binary(CsOperator.Subtract, array.Member("Length"), Cs.Literal(ends.Count - order));
+            var at = Arithmetic.Difference(array.Member("Length"), Cs.Literal(ends.Count - order));
             return Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(shape.Local(link))));
         }));
     }
@@ -88,14 +112,14 @@ internal static class WrappedToArray
             return
             [
                 Cs.Statement(Cs.Id(shape.Local(link)).Member("CopyTo").Call(array, at)),
-                Cs.Statement(Cs.Assign(at, Cs.Binary(CsOperator.Add, at, length))),
+                Cs.Statement(Cs.Assign(at, Arithmetic.Sum(at, length))),
             ];
         }
 
         return SegmentWalk.Of(shape, segment, shape.Stages, false, current =>
         [
             Cs.Statement(Cs.Assign(NodeFactory.Index(array, at), Cs.Id(current))),
-            Cs.Statement(Cs.PostIncrement(at)),
+            Cs.Statement(Arithmetic.Next(at)),
         ]);
     }
 

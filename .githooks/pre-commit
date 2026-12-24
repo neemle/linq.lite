@@ -1,6 +1,2 @@
-#!/usr/bin/env bash
-# Runs the same lint and style scripts as CI.
-set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
-scripts/lint.sh
-scripts/style.sh
+#!/usr/bin/env -S dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- pre-commit
+# Runs the same lint and style commands as CI.

@@ -26,7 +26,7 @@ internal static class ReportFinder
     private static bool IsCandidate(SyntaxNode node) =>
         node is QueryExpressionSyntax or InvocationExpressionSyntax
         {
-            Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax
+            Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax or SimpleNameSyntax
         };
 
     private static ChainReportEntry? Find(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken) =>
@@ -46,10 +46,11 @@ internal static class ReportFinder
 
     private static bool IsAbsorbed(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        ChainWalk.IsOperatorCall(model, call, cancellationToken)
-        && ReportSyntax.IsReceiverOfEnumerableCall(model, call, cancellationToken);
+        (ChainWalk.IsOperatorCall(model, call, cancellationToken)
+            || OpenedRoot.Of(model, call, cancellationToken) is not null)
+        && LinkSource.IsConsumed(model, call, cancellationToken);
 
     private static bool IsAbsorbedQuery(SemanticModel model, QueryExpressionSyntax query,
         CancellationToken cancellationToken) =>
-        ReportSyntax.IsReceiverOfEnumerableCall(model, ReportSyntax.Outermost(query), cancellationToken);
+        LinkSource.IsConsumed(model, ReportSyntax.Outermost(query), cancellationToken);
 }

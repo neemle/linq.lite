@@ -1,0 +1,93 @@
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+// Over a collection walked through IEnumerator<T>, Current is read exactly where System.Linq reads it.
+public sealed class CurrentReadTests
+{
+    private const string Program = """
+        using System;
+        using System.Collections;
+        using System.Collections.Generic;
+        using System.Linq;
+        using System.Text;
+
+        var c = new Four();
+        T.Write(() => c.ElementAt(2));
+        T.Write(() => c.ElementAtOrDefault(2));
+        T.Write(() => c.ElementAtOrDefault(9));
+        T.Write(() => c.Select(x => x + 1).ElementAt(2));
+        T.Write(() => c.Skip(2).First());
+        T.Write(() => c.Skip(2).Any());
+        T.Write(() => c.Skip(2).Last());
+        T.Write(() => c.Take(3).ElementAt(2));
+        T.Write(() => c.Select(x => x + 1).Skip(2).First());
+        T.Write(() => c.Skip(1).Sum());
+        T.Write(() => c.Skip(1).Take(2).Select(x => x * 2).Sum());
+        T.Write(() => c.Skip(1).Where(x => x > 2).First());
+        T.Write(() => c.Where(x => x > 1).Skip(1).First());
+        T.Write(() => c.Select(x => x + 1).Skip(1).Max());
+        T.Write(() => c.Skip(1).Contains(3));
+        T.Write(() => c.Single());
+        T.Write(() => c.SingleOrDefault());
+        T.Write(() => c.Skip(2).Single());
+        T.Write(() => c.Skip(3).Single());
+        T.Write(() => c.Take(3).Single());
+        T.Write(() => c.Take(1).SingleOrDefault());
+        T.Write(() => c.Select(x => x + 1).Single());
+
+        sealed class Four : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                T.Trace.Append(" g");
+                return new Walk();
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            private sealed class Walk : IEnumerator<int>
+            {
+                private int _position;
+
+                public int Current
+                {
+                    get
+                    {
+                        T.Trace.Append(" c").Append(_position);
+                        return _position;
+                    }
+                }
+
+                object IEnumerator.Current => Current;
+
+                public bool MoveNext()
+                {
+                    T.Trace.Append(" m");
+                    return ++_position <= 4;
+                }
+
+                public void Reset() => throw new NotSupportedException();
+
+                public void Dispose() => T.Trace.Append(" d");
+            }
+        }
+
+        static class T
+        {
+            public static readonly StringBuilder Trace = new();
+
+            public static void Write<R>(Func<R> go)
+            {
+                Trace.Clear();
+                string outcome;
+                try { outcome = "= " + go(); }
+                catch (Exception e) { outcome = "! " + e.GetType().Name; }
+                Console.WriteLine(outcome + Trace);
+            }
+        }
+        """;
+
+    [Fact]
+    public void AnElementThatIsOnlySteppedOverIsNeverRead() => Parity.Intercepted(Program);
+}

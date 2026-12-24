@@ -7,4 +7,5 @@ public sealed record Terminal(
     Location Location,
     EquatableArray<TerminalArgument> Arguments = default,
     string? SourceElement = null,
-    int LinqMajor = 10);
+    int LinqMajor = 10,
+    bool Viewed = false);

@@ -40,7 +40,8 @@ internal static class ChainLimitWarning
     }
 
     private static InvocationExpressionSyntax? Previous(InvocationExpressionSyntax call) =>
-        (call.Expression as MemberAccessExpressionSyntax)?.Expression as InvocationExpressionSyntax;
+        LinkSource.Receiver(call) as InvocationExpressionSyntax
+        ?? LinkSource.Argument(call) as InvocationExpressionSyntax;
 
     private static IEnumerable<(SyntaxTree Tree, TextSpan Span, int Calls)> FindAll(
         Compilation compilation,
@@ -69,7 +70,7 @@ internal static class ChainLimitWarning
         }
 
         var walk = ChainWalk.Of(model, end, cancellationToken);
-        return ChainLimit.IsExceededBy(walk)
+        return ChainLimit.IsExceededBy(model, walk, cancellationToken)
             && ChainClassifier.Classify(model, walk, cancellationToken).Reason == RefusalReason.ChainTooLong
                 ? (end.SyntaxTree, end.Span, walk.Links.Length - 1)
                 : null;

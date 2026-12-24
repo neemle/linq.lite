@@ -7,7 +7,6 @@ namespace LinqLite.Emit;
 // Follows a chain through the classes of the size-optimised System.Linq and splits where a call decides the class.
 internal sealed class SizeOptGrowth(ChainPlan plan)
 {
-    // The forms double with every run of Skips that may skip nothing; past this a chain is System.Linq's.
     private const int GrowthBound = 64;
 
     private static readonly HashSet<TerminalKind> Deferring =
@@ -19,7 +18,6 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
 
     public static bool Defers(TerminalKind terminal) => Deferring.Contains(terminal);
 
-    // Null where the forms are more than the bound.
     public SizeOptTree? Grown()
     {
         var known = Enumerable.Range(0, plan.Stages.Length)
@@ -79,13 +77,11 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             From(end, built.Next(OperatorKind.Skip, false), idle, toValue));
     }
 
-    // The Skips of the run move no bound where the test holds, so equal readings need one form: the one that has them.
     private SizeOptTree Joined(SizeOptTest test, SizeOptTree yes, SizeOptTree no) =>
         yes.Matches(no, (one, other) => Reading(one, []) == Reading(other, [.. test.Idle]))
             ? no
             : new SizeOptTree(test, yes, no);
 
-    // All a terminal sees of a form: how a list is read, what a window answers, what Last defers, what the counts cut.
     private (bool Live, bool Asked, string Deferred, string Groups) Reading(SizeOptForm form, int[] idle)
     {
         var terminal = plan.Terminal.Kind;

@@ -21,8 +21,8 @@ internal static class WindowLoop
         var more = Cs.Binary(CsOperator.LessThanOrEqual, position, Cs.Id(Last));
         return
         [
-            Cs.Var(Last, end),
-            Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), [Read(shape, position), .. body]),
+            NodeFactory.Int(Last, end),
+            Loop(Cs.Id(WindowBounds.Min), Limited(limit, more), ReadOnce.Into(Read(shape, position), body)),
         ];
     }
 
@@ -31,15 +31,15 @@ internal static class WindowLoop
         var items = Cs.Id(ChainShape.ItemsName);
         var position = Cs.Id(Position);
         var min = Cs.Id(WindowBounds.Min);
-        var width = Cs.Binary(CsOperator.Subtract, Cs.Id(WindowBounds.Max), min);
+        var width = Arithmetic.Difference(Cs.Id(WindowBounds.Max), min);
         var inside = Cs.Binary(CsOperator.LessThanOrEqual, NodeFactory.Unsigned(position), NodeFactory.Unsigned(width));
-        var left = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, items.Member("Count"), min));
+        var left = Arithmetic.Difference(items.Member("Count"), min);
         var held = Cs.Binary(CsOperator.LessThan, position, left);
-        var at = Cs.Binary(CsOperator.Add, min, position);
+        var at = Arithmetic.Sum(min, position);
         var more = Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held));
         return
         [
-            Loop(Cs.Literal(0), more, [Read(shape, at), .. body]),
+            Loop(Cs.Literal(0), more, ReadOnce.Into(Read(shape, at), body)),
         ];
     }
 
@@ -48,7 +48,7 @@ internal static class WindowLoop
 
     private static CsStatement Loop(CsExpression start, CsExpression more, CsStatement[] body)
     {
-        var step = new Values<CsExpression>([Cs.PostIncrement(Cs.Id(Position))]);
+        var step = new Values<CsExpression>([Arithmetic.Next(Cs.Id(Position))]);
         return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body(body));
     }
 

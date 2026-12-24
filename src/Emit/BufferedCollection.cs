@@ -10,10 +10,13 @@ internal static class BufferedCollection
 {
     private const string Scratch = "scratch";
     private const string Builder = "builder";
+    private const string Read = "read";
 
+    // A list that its first link reads as a wider element has no length System.Linq sees.
     public static bool Needed(ChainShape shape) => shape.SkipsAWrapper || (shape.Wraps
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
-        : shape.Compact || shape.Cut > 0);
+            && !GrownList.Applies(shape)
+        : shape.Compact || shape.Cut > 0 || shape.LeavesIndexedLists || shape.Plan.Root == RootKind.Collection);
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
@@ -25,14 +28,31 @@ internal static class BufferedCollection
     {
         if (shape.SkipsAWrapper)
         {
-            return SegmentWalk.Over(
-                shape, shape.Stages, false, current => [Cs.Statement(builder.Member("Add").Call(Cs.Id(current)))]);
+            return SegmentWalk.Over(shape, shape.Stages, false, current => Stored(shape, builder, current));
         }
 
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        body.Add(Cs.Statement(builder.Member("Add").Call(Cs.Id(last))));
+        body.AddRange(Stored(shape, builder, last));
         return FusedLoop.Over(shape, body);
+    }
+
+    public static IEnumerable<CsStatement> Stored(ChainShape shape, CsExpression builder, string current)
+    {
+        if (ReadsWider(shape.Plan))
+        {
+            yield return Cs.Local(shape.ReadElement, Read, Cs.Id(current));
+            current = Read;
+        }
+
+        yield return Cs.Statement(builder.Member("Add").Call(NodeFactory.Ref(Cs.Id(current))));
+    }
+
+    private static bool ReadsWider(ChainPlan plan)
+    {
+        var stages = plan.Stages.ToArray();
+        var view = Array.FindLastIndex(stages, stage => stage.Viewed);
+        return plan.Terminal.Viewed || view > Array.FindLastIndex(stages, stage => OperatorTraits.Maps(stage.Operator));
     }
 
     public static IEnumerable<CsStatement> Over(
@@ -40,11 +60,11 @@ internal static class BufferedCollection
         Func<CsExpression, IEnumerable<CsStatement>> filled,
         Func<CsExpression, IEnumerable<CsStatement>> finished)
     {
-        var element = shape.Element(shape.TerminalIndex);
+        var element = shape.ReadElement;
         var builder = Cs.Id(Builder);
         yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
-        var create = NodeFactory.TypeReference(ListBuilderNames.BuilderOf(element)).Member("Create");
-        yield return Cs.Var(Builder, create.Call(ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch))));
+        var span = ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch));
+        yield return Cs.Var(Builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), span));
         CsStatement[] guarded = [.. filled(builder), .. finished(builder)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));

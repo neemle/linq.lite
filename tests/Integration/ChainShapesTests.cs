@@ -217,13 +217,19 @@ public sealed class ChainShapesTests
     }
 
     [Theory]
-    [InlineData("Console.WriteLine(a.Where<object>(o => o != null).Count());")]
-    [InlineData("Console.WriteLine(a.Select<object, int>(o => o.GetHashCode() & 1).Sum());")]
-    [InlineData("Console.WriteLine(a.Where(s => s != null).Count<object>());")]
-    public void LinkWhoseInputElementTypeIsNotThePreviousResultElementTypeRefusesTheWholeChain(string statement)
-    {
-        var source = "using System;\nusing System.Linq;\n\nstring[] a = { \"x\", \"yy\" };\n" + statement + "\n";
+    [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Count());")]
+    [InlineData("Console.WriteLine(a.Where(s => s != null).Take(1).Select<object, int>(o => 1).Sum());")]
+    [InlineData("Console.WriteLine(a.Skip(1).Count<object>());")]
+    public void AWiderReadOverAWindowIsIntercepted(string statement) => Parity.Intercepted(Reading(statement));
 
-        Parity.Untouched(source);
-    }
+    [Theory]
+    [InlineData("Console.WriteLine(new List<string>(a).Count<object>());")]
+    [InlineData("Console.WriteLine(a.Append(\"z\").Where<object>(o => o != null).Count());")]
+    [InlineData("Console.WriteLine(a.Skip(1).Where<object>(o => o != null).Skip(1).Count());")]
+    public void AWiderReadOfABareListBehindAnItemOrBeforeACountRefusesTheWholeChain(string statement) =>
+        Parity.Untouched(Reading(statement));
+
+    private static string Reading(string statement) =>
+        "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n"
+        + "string[] a = { \"x\", \"yy\" };\n" + statement + "\n";
 }

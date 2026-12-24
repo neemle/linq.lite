@@ -6,16 +6,6 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportMessageTests
 {
-    private const string Nested = """
-
-        class Outer<T>
-        {
-            public class Inner
-            {
-            }
-        }
-        """;
-
     private const string Open = """
 
         static class Folds
@@ -29,12 +19,18 @@ public sealed class ReportMessageTests
     private static readonly string[] ProvenByConsumerBuilds =
         ["LanguageVersionNotSupported", "LocationNotInterceptable"];
 
+    private static readonly string[] OfNoNameableType = ["RootElementNotSupported", "TypeTextNotSupported"];
+
     public static TheoryData<string, string, string> Messages => new()
     {
         { "QuerySyntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());",
             "Refused [QuerySyntax] query.Count" },
-        { "ChainShapeNotSupported", "int[]? n = a; Console.WriteLine(n?.Where(x => T.P(x)).Count());",
-            "Refused [ChainShapeNotSupported] Where.Count" },
+        {
+            "ChainShapeNotSupported",
+            "System.Linq.Expressions.Expression<Func<int[], int>> e = v => v.Where(x => x > 1).Count();\n"
+                + "Console.WriteLine(e);",
+            "Refused [ChainShapeNotSupported] Where.Count"
+        },
         { "LinkOutsideUnitTable", "Console.WriteLine(a.Skip(1).Where((x, i) => T.P(x) && i >= 0).Count());",
             "Refused [LinkOutsideUnitTable] Skip.Where.Count at link Where" },
         {
@@ -46,11 +42,6 @@ public sealed class ReportMessageTests
             "Refused [NoTerminal] Where.Select" },
         { "RootTypeNotSupported", "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());",
             "Refused [RootTypeNotSupported] Where.Count" },
-        { "RootElementNotSupported",
-            "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
-            "Refused [RootElementNotSupported] Where.Count" },
-        { "TypeTextNotSupported", "Console.WriteLine(a.Select(x => new Outer<int>.Inner()).Count());" + Nested,
-            "Refused [TypeTextNotSupported] Select.Count at link Select" },
         { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
             "Refused [TypeNotNameable] Select.Select.Count" },
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
@@ -67,9 +58,9 @@ public sealed class ReportMessageTests
         },
         {
             "ChainTooLong",
-            "Console.WriteLine(a" + string.Concat(Enumerable.Repeat(".Where(x => T.P(x))", OverTheLimit))
-                + ".Count());",
-            "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Where.", OverTheLimit)) + "Count"
+            "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
+                + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", OverTheLimit)) + ".Count());",
+            "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Select.", OverTheLimit)) + "Count"
         },
     };
 
@@ -89,6 +80,8 @@ public sealed class ReportMessageTests
     {
         var tested = Messages.Select(row => row.Data.Item1).Distinct();
 
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), tested.Concat(ProvenByConsumerBuilds).Order());
+        Assert.Equal(
+            Enum.GetNames<RefusalReason>().Order(),
+            tested.Concat(ProvenByConsumerBuilds).Concat(OfNoNameableType).Order());
     }
 }

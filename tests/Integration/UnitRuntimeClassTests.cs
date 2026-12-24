@@ -1,4 +1,5 @@
 using LinqLite.Emit;
+using LinqLite.Oracle;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -22,7 +23,7 @@ public sealed class UnitRuntimeClassTests
         var exercised = new HashSet<(UnitKind, OperatorKind)>();
         var chains = Chains();
         var counted = chains.Where(chain => chain.Length > 0 && Counting(chain[0])).ToList();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var counts in Counts)
             {
@@ -62,7 +63,7 @@ public sealed class UnitRuntimeClassTests
         return chains;
     }
 
-    private static bool Held(OperatorKind[] chain) => Enum.GetValues<RootKind>().Any(root => Holds(root, chain));
+    private static bool Held(OperatorKind[] chain) => CorpusRoots.All.Any(root => Holds(root, chain));
 
     private static bool Holds(RootKind root, OperatorKind[] chain) =>
         chain.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op)) is not null;
@@ -144,14 +145,19 @@ public sealed class UnitRuntimeClassTests
         {
             OperatorKind.Where => source.Where(x => x > 0),
             OperatorKind.Select => source.Select(x => x + 1),
-            OperatorKind.Skip => source.Skip(counts.Skip),
-            OperatorKind.Take => source.Take(counts.Take),
-            OperatorKind.TakeRange => source.Take(Math.Max(counts.Skip, 0)..Math.Max(counts.Take, 0)),
             OperatorKind.Append => source.Append(1),
             OperatorKind.Prepend => source.Prepend(1),
             OperatorKind.Concat => source.Concat([1]),
             OperatorKind.WhereIndexed => source.Where((x, i) => x > 0),
             OperatorKind.SelectIndexed => source.Select((x, i) => x + 1),
+            _ => Cut(source, op),
+        };
+
+        private IEnumerable<int> Cut(IEnumerable<int> source, OperatorKind op) => op switch
+        {
+            OperatorKind.Skip => source.Skip(counts.Skip),
+            OperatorKind.Take => source.Take(counts.Take),
+            OperatorKind.TakeRange => source.Take(Math.Max(counts.Skip, 0)..Math.Max(counts.Take, 0)),
             _ => throw new ArgumentOutOfRangeException(nameof(op), op, "the probe cannot build this operator"),
         };
     }

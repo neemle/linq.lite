@@ -133,7 +133,7 @@ public sealed class UnitFoldTests
     public static TheoryData<RootKind, int> EverySequence()
     {
         var data = new TheoryData<RootKind, int>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             for (var length = 1; length <= 6; length++)
             {
@@ -200,6 +200,10 @@ public sealed class UnitFoldTests
     [InlineData(RootKind.Array, "YSK", "2(- -)")]
     [InlineData(RootKind.List, "XSKSK", "2(4(- -) -)")]
     [InlineData(RootKind.Array, "XKWK", "3(- -)")]
+    [InlineData(RootKind.Array, "WSKTS", "-")]
+    [InlineData(RootKind.Array, "WSKSTS", "2(- -)")]
+    [InlineData(RootKind.List, "WSKSTS", "2(- -)")]
+    [InlineData(RootKind.Array, "WSKSTWT", "-")]
     public void TheEffectivePlanTreeSplitsOnlyWhereTheTwoFoldsDiffer(RootKind root, string chain, string tree)
     {
         Assert.Equal(tree, Written(SkipTree.Of(root, Operators(chain))));
@@ -224,6 +228,16 @@ public sealed class UnitFoldTests
 
         Assert.All(folds, result => Assert.Equal(
             (RefusalReason.CodeSize, link), (result.Refusal, result.FailingLink)));
+    }
+
+    [Fact]
+    public void AVeryLongChainOfWhereAndSkipIsRefusedAtTheSameSkipWithoutGrowingEveryVariant()
+    {
+        var chain = string.Concat(Enumerable.Repeat("WK", 32));
+
+        var fold = UnitTable.Fold(RootKind.Array, Operators(chain), TerminalKind.Count);
+
+        Assert.Equal((RefusalReason.CodeSize, 5), (fold.Refusal, fold.FailingLink));
     }
 
     [Theory]

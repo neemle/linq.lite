@@ -36,6 +36,9 @@ public sealed class SlotGateHammerTests
         {
             private const int Iterations = 20000;
 
+            // The gate opens on an overlap of two threads, and one round may be scheduled without any.
+            private const int Rounds = 100;
+
             public static int Slow(int x)
             {
                 var value = x;
@@ -49,6 +52,8 @@ public sealed class SlotGateHammerTests
                 var closed = Open();
                 var same = Equals(expected, generated()) && Open() == closed;
                 var ours = Run(generated, expected, threads, ref same);
+                for (var round = 1; round < Rounds && Open() == closed; round++)
+                    ours = Math.Max(ours, Run(generated, expected, threads, ref same));
                 var opened = Open() > closed;
                 var theirs = Run(linq, expected, threads, ref same);
                 Console.WriteLine(string.Join('|', name + " " + threads, same, opened,
@@ -105,10 +110,13 @@ public sealed class SlotGateHammerTests
 
         """;
 
-    [Fact]
-    public void AHammerOnAClosedGateOpensItAndAllocatesNoMoreThanSystemLinq()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHammerOnAClosedGateOpensItAndAllocatesNoMoreThanSystemLinq(bool dynamicCode)
     {
-        var result = AllocationConsumer.Run(Source(), "-p:Configuration=Release", "-p:TieredCompilation=false");
+        var result = AllocationConsumer.Run(Source(), "-p:Configuration=Release", "-p:TieredCompilation=false",
+            "-p:DynamicCodeSupport=" + (dynamicCode ? "true" : "false"));
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);

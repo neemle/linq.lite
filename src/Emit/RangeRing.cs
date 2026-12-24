@@ -14,11 +14,14 @@ internal static class RangeRing
     private const string Feed = "feed";
     private const string At = "at";
 
-    public static IEnumerable<CsStatement> Over(ChainShape shape, List<CsStatement> body)
+    public static IEnumerable<CsStatement> Over(
+        ChainShape shape,
+        List<CsStatement> body,
+        CsStatement? ending = null)
     {
         if (shape.Fed is not { } fed)
         {
-            return Guarded(shape, shape.Rings, FusedLoop.Sourced(shape, body));
+            return Guarded(shape, shape.Rings, FusedLoop.Sourced(shape, body, ending));
         }
 
         var source = shape.Before(fed);
@@ -52,7 +55,7 @@ internal static class RangeRing
             NodeFactory.Out(NodeFactory.Declaration(shape.Element(link + 1), value)));
         body.Add(Cs.If(
             Cs.Binary(CsOperator.NotEqual, before, Cs.Literal(0)),
-            Cs.Body(Cs.Statement(Cs.PostDecrement(before)), Cs.Continue())));
+            Cs.Body(Cs.Statement(Arithmetic.Previous(before)), Cs.Continue())));
         body.Add(Cs.If(Cs.Unary(CsOperator.Not, passed), Cs.Body(Cs.Continue())));
         return value;
     }
@@ -64,7 +67,7 @@ internal static class RangeRing
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
         var read = Cs.Local(
             shape.Element(link + 1), FusedLoop.Item, Named(Ring, link).Member(RangeRingType.At).Call(at));
-        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(at)]);
         return Cs.For(Cs.ForVar(At + link, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 

@@ -12,12 +12,13 @@ internal static class WindowBounds
 {
     public const string Min = "lower";
     public const string Max = "upper";
+    public const string Bare = "bare";
 
     private const string ClassName = "WindowBounds";
+    private const string Level = "level";
     private const string Count = "count";
     private const string First = "first";
     private const string Last = "last";
-    private const string Bare = "bare";
     private const string Length = "length";
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
@@ -49,26 +50,27 @@ internal static class WindowBounds
         ChainShape shape,
         IEnumerable<int> links,
         Func<int, CsExpression> held,
-        CsExpression length)
+        CsExpression length,
+        CsBody? past = null)
     {
-        yield return Cs.Var(Min, Cs.Literal(0));
-        yield return Cs.Var(Max, Cs.Literal(int.MaxValue));
+        yield return NodeFactory.Int(Min, Cs.Literal(0));
+        yield return NodeFactory.Int(Max, Cs.Literal(int.MaxValue));
         if (Measured(shape))
         {
-            yield return Cs.Var(Bare, Cs.Literal(true));
+            yield return Cs.Local(Cs.Type("bool"), Bare, Cs.Literal(true));
         }
 
         foreach (var (tested, op, count) in links.SelectMany(link => RangeBounds.Steps(shape, link, held(link))
             .Select(step => (shape.Tests(link), step.Operator, step.Count))))
         {
             var narrowed = Narrow(shape, op, count, length);
-            yield return tested
-                ? Emptied(narrowed, Cs.Id(Min), Cs.Id(Max), Cs.Literal(int.MaxValue), Cs.Literal(int.MaxValue))
-                : Cs.Statement(narrowed);
+            yield return past is not null ? Cs.If(Cs.Unary(CsOperator.Not, narrowed), past)
+                : tested
+                    ? Emptied(narrowed, Cs.Id(Min), Cs.Id(Max), Cs.Literal(int.MaxValue), Cs.Literal(int.MaxValue))
+                    : Cs.Statement(narrowed);
         }
     }
 
-    // A Skip past the last element: bounds no element is within.
     public static CsStatement Emptied(
         CsExpression narrowed,
         CsExpression lower,
@@ -95,6 +97,13 @@ internal static class WindowBounds
         {
             var none = Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(argument), Cs.Literal(0));
             return [Cs.If(none, Cs.Body(released))];
+        }
+
+        if (CarrierBounds.Shared(owner))
+        {
+            CsStatement[] narrowed = [.. CarrierBounds.Folded(owner, shape.GroupOf(stage), stage, chain)];
+            var taken = Emptying(shape, stage, Cs.Id(argument), Cs.Id(CarrierBounds.Length), released);
+            return shape.MayCollapse(stage) ? narrowed.Concat(taken) : [];
         }
 
         CsExpression Held(int link) => link == stage
@@ -132,15 +141,21 @@ internal static class WindowBounds
         var folded = group.Window
             ? Fold(shape, earlier, held, length)
             : SkipTakeBounds.Fold(shape, group, earlier, held);
-        foreach (var statement in folded)
-        {
-            yield return statement;
-        }
+        return folded.Concat(Emptying(shape, stage, held(stage), length, released));
+    }
 
+    private static IEnumerable<CsStatement> Emptying(
+        ChainShape shape,
+        int stage,
+        CsExpression argument,
+        CsExpression length,
+        CsStatement[] released)
+    {
+        var group = shape.GroupOf(stage);
         CsExpression Narrowed((OperatorKind Operator, CsExpression Count) step) => group.Window
             ? Narrow(shape, step.Operator, step.Count, length)
             : SkipTakeBounds.Narrow(group, step.Operator, step.Count);
-        var steps = RangeBounds.Steps(shape, stage, held(stage)).ToList();
+        var steps = RangeBounds.Steps(shape, stage, argument).ToList();
         foreach (var step in steps.SkipLast(1))
         {
             yield return Cs.Statement(Narrowed(step));
@@ -154,7 +169,7 @@ internal static class WindowBounds
             Cs.Body(released));
     }
 
-    private static CsExpression Narrow(ChainShape shape, OperatorKind op, CsExpression count, CsExpression length)
+    internal static CsExpression Narrow(ChainShape shape, OperatorKind op, CsExpression count, CsExpression length)
     {
         var min = Cs.Id(Min);
         var max = Cs.Id(Max);
@@ -178,7 +193,7 @@ internal static class WindowBounds
             [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(true)))),
                 .. Cutting(measured, false),
-                Cs.Var(First, NodeFactory.Unchecked(sum)),
+                NodeFactory.Int(First, NodeFactory.Unchecked(sum)),
                 Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.Statement(Cs.Assign(Cs.Id(Min), first)),
                 Cs.Return(Cs.Literal(true)),
@@ -229,7 +244,7 @@ internal static class WindowBounds
             [
                 Cs.If(Nothing(), Cs.Body(Cs.Return(Cs.Literal(false)))),
                 .. Cutting(measured, true),
-                Cs.Var(Last, NodeFactory.Unchecked(sum)),
+                NodeFactory.Int(Last, NodeFactory.Unchecked(sum)),
                 Cs.If(inside, Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Max), last)))),
                 Cs.Return(Cs.Literal(true)),
             ])

@@ -152,6 +152,18 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        {
+            TerminalEmission.ListedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -181,7 +193,8 @@ public static class EmissionRequirements
         plan.Terminal.Arguments.Length == FormSignatures.Of(TerminalForms.Argument(plan.Terminal.Kind)).Arguments.Count;
 
     private static string LastElement(ChainPlan plan) =>
-        plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType;
+        plan.Terminal.SourceElement
+        ?? (plan.Stages.Length == 0 ? plan.ElementType : plan.Stages[^1].ResultElementType);
 
     private static bool IsLastOrNullable(string result, ChainPlan plan) =>
         result == LastElement(plan) || result == LastElement(plan) + "?";

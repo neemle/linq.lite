@@ -51,8 +51,19 @@ internal static class NodeFactory
     public static CsExpression Is(CsExpression value, CsPattern pattern) =>
         new(ExpressionKind.Is, string.Empty, new Values<CsExpression>([value])) { Pattern = pattern };
 
+    public static bool IsName(CsNode node, string name) =>
+        node is CsExpression { Kind: ExpressionKind.Identifier } expression && expression.Text == name;
+
     public static CsExpression TypeOf(CsType type) =>
         new(ExpressionKind.TypeOf, string.Empty, new Values<CsExpression>([])) { Type = type };
+
+    public static CsStatement Int(string name, CsExpression value) => Cs.Local(Cs.Type("int"), name, value);
+
+    public static CsForInitializer Counter(string name, CsExpression start) =>
+        Cs.ForDeclaration(Cs.Type("int"), Cs.Variable(name, start));
+
+    public static CsType Enumerator(CsType walked) =>
+        new("Enumerator") { Form = TypeForm.Nested, Element = walked };
 
     public static CsExpression Default() =>
         new(ExpressionKind.Default, string.Empty, new Values<CsExpression>([]));
@@ -67,6 +78,11 @@ internal static class NodeFactory
 
     public static CsExpression NullForgiving(CsExpression value) =>
         new(ExpressionKind.NullForgiving, string.Empty, new Values<CsExpression>([value]));
+
+    public static CsExpression? Forgiven(CsExpression value) =>
+        value.Kind == ExpressionKind.NullForgiving ? value.Arguments[0] : null;
+
+    public static bool IsName(CsExpression value) => value.Kind == ExpressionKind.Identifier;
 
     public static CsExpression Index(CsExpression target, CsExpression index) =>
         new(ExpressionKind.Index, string.Empty, new Values<CsExpression>([target, index]));
@@ -121,10 +137,10 @@ internal static class NodeFactory
         return ranks.Aggregate(Named(type), Cs.Array);
     }
 
-    private static CsType Unannotated(CsType type) =>
+    internal static CsType Unannotated(CsType type) =>
         type is { Form: TypeForm.Nullable, Element: { Form: TypeForm.Array } array } ? array : type;
 
-    private static CsType Named(CsType type) => type switch
+    internal static CsType Named(CsType type) => type switch
     {
         { Form: TypeForm.Tuple } => ValueTuple([.. type.Elements.Select(element => element.Type)]),
         { Form: TypeForm.Nullable, Element: { Form: TypeForm.Tuple } tuple } => Cs.Nullable(Named(tuple)),

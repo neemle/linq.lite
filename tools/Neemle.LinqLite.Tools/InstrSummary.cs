@@ -16,6 +16,7 @@ internal static class InstrSummary
             text.Append(Row(row, calls)).Append('\n');
         }
 
+        text.Append(Startup(rows));
         text.Append("\nRaw Ir of every run, net = (N Ir - N=0 Ir) / N (scenario, generator-binary, N=0, N):\n\n");
         foreach (var row in rows)
         {
@@ -53,6 +54,13 @@ internal static class InstrSummary
     {
         var indexes = legs.Select(l => l.Index).Order();
         return string.Join(", ", indexes);
+    }
+
+    // The N=0 run starts the demo and calls no chain, so it is what the process costs before any chain.
+    private static string Startup(IReadOnlyList<ScenarioMeasure> rows)
+    {
+        var figures = rows.Take(1).SelectMany(row => row.Runs).Select(run => $"{run.Binary} {run.Baseline}");
+        return $"\nStart-up, Ir of a run that calls no chain, not gated here: {string.Join(", ", figures)}\n";
     }
 
     private static string RawLines(ScenarioMeasure row, long calls)

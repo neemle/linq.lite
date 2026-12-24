@@ -7,6 +7,8 @@ namespace LinqLite.Emit;
 // The names a consumer must leave free for generated code to bind what it means.
 public static class FrameworkNames
 {
+    public const string NativeInteger = "nint";
+
     private const string Suffix = "Attribute";
 
     public static IReadOnlyList<string> All { get; } =
@@ -26,7 +28,8 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.MethodImplAttribute", "System.Runtime.CompilerServices.MethodImplOptions",
         "System.Runtime.CompilerServices.RuntimeFeature", "System.Runtime.CompilerServices.RuntimeHelpers",
         "System.Runtime.CompilerServices.Unsafe",
-        "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.LayoutKind",
+        "System.Runtime.InteropServices.CollectionsMarshal", "System.Runtime.InteropServices.GCHandle`1",
+        "System.Runtime.InteropServices.LayoutKind",
         "System.Runtime.InteropServices.MemoryMarshal",
         "System.Runtime.InteropServices.RuntimeInformation", "System.Runtime.InteropServices.StructLayoutAttribute",
         "System.Span`1", "System.Threading.Interlocked", "System.Threading.Volatile", "System.Type",
@@ -41,10 +44,17 @@ public static class FrameworkNames
         "System.Runtime.CompilerServices.TupleElementNamesAttribute",
     ];
 
+    public static IReadOnlyList<string> Warned { get; } =
+    [
+        "System.MarshalByRefObject", "System.Runtime.CompilerServices.CompilerGeneratedAttribute",
+        "System.Runtime.CompilerServices.RuntimeHelpers", "System.Security.Permissions.SecurityAttribute",
+        "System.Threading.Tasks.Task", "System.Threading.Tasks.Task`1",
+    ];
+
     public static IReadOnlyList<string> Unqualified { get; } =
     [
         "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",
-        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var",
+        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var", NativeInteger,
     ];
 
     public static IReadOnlyList<string> Rivals { get; } =

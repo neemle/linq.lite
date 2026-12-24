@@ -46,9 +46,11 @@ public sealed class IndexOverloadTests
                 T.Write(() => G.Windowed(made()!, y, w, s));
             }
 
-            T.Write(() => new Own().Where((Func<int, int, bool>)null!).Count());
-            T.Write(() => new Own().Select(y).Where((Func<int, bool>)null!).Count());
-            T.Write(() => new Own().Where(p).Where((Func<int, bool>)null!).Take(1).Count());
+            // Typed as the list it derives from: the run-time type decides at the link.
+            Func<List<int>> own = () => new Own();
+            T.Write(() => own().Where((Func<int, int, bool>)null!).Count());
+            T.Write(() => own().Select(y).Where((Func<int, bool>)null!).Count());
+            T.Write(() => own().Where(p).Where((Func<int, bool>)null!).Take(1).Count());
         }
 
         static class G
@@ -87,7 +89,7 @@ public sealed class IndexOverloadTests
         // Its interface enumerator is not the one of the list it derives from.
         sealed class Own : List<int>, IEnumerable<int>
         {
-            public static bool Fail;
+            public static bool Fail = false;
 
             public Own() => Add(100);
 

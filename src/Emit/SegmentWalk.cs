@@ -129,6 +129,6 @@ internal static class SegmentWalk
         var walked = shape.Plan.Stages[link].OperandRoot == RootKind.List && !Passes(shape, segment)
             ? ToListNames.Marshal("AsSpan").Call(operand)
             : operand;
-        return Cs.ForEach(shape.Element(link), FusedLoop.Item, walked, Cs.Body([.. body]));
+        return TypeSpelling.ForEach(shape.Element(link), FusedLoop.Item, walked, Cs.Body([.. body]));
     }
 }

@@ -50,16 +50,27 @@ internal static class Handback
         Func<int, CsExpression> holder,
         IEnumerable<CsStatement> released)
     {
+        if (shape.Plan.Opening is { Shared: true } opening)
+        {
+            yield return OfAnotherType(
+                shape,
+                [
+                    Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder, Opened(shape, opening))),
+                    .. released,
+                    Cs.Return(StandDown.Called(shape, Cs.Id(Prefix))),
+                ]);
+        }
+
         if (!MayPassTheRange(shape))
         {
             yield break;
         }
 
-        var root = NodeFactory.Cast(Cs.Type("long"), DeadSkip.RootLength(shape));
+        var root = Arithmetic.Converted("long", DeadSkip.RootLength(shape));
         var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
         var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
             .Append(Cs.Literal(stages.Count(shape.IsItem)));
-        var most = parts.Aggregate(root, (sum, part) => Cs.Binary(CsOperator.Add, sum, part));
+        var most = parts.Aggregate(root, Arithmetic.Sum);
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)),
             Cs.Body(
@@ -69,6 +80,20 @@ internal static class Handback
                 Cs.Return(StandDown.Called(shape, Cs.Id(Prefix))),
             ]));
     }
+
+    public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { Shared: true } opening
+        ? [OfAnotherType(shape, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
+        : [];
+
+    private static CsStatement OfAnotherType(ChainShape shape, CsStatement[] handed)
+    {
+        var type = Cs.Id(ChainShape.ItemsName).Member("GetType").Call();
+        var other = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
+        return Cs.If(other, Cs.Body(handed));
+    }
+
+    private static CsExpression Opened(ChainShape shape, SourceCall opening) =>
+        StandDown.Opened(opening.Method, shape.SignatureText(0), Cs.Id(ChainShape.ItemsName));
 
     private static bool MayPassTheRange(ChainShape shape)
     {
@@ -98,9 +123,13 @@ internal static class Handback
         return stages.Exists(shape.IsSequence) && item >= 0 && stages.FindLastIndex(shape.IsSequence) > item;
     }
 
-    private static CsExpression Rebuilt(ChainShape owner, int links, Func<int, CsExpression> holder) =>
+    private static CsExpression Rebuilt(
+        ChainShape owner,
+        int links,
+        Func<int, CsExpression> holder,
+        CsExpression? root = null) =>
         Enumerable.Range(0, links).Aggregate(
-            NodeFactory.NullForgiving(holder(1).Member(ChainShape.SourceFieldName)),
+            root ?? NodeFactory.NullForgiving(holder(1).Member(ChainShape.SourceFieldName)),
             (source, link) => StandDown.Called(
                 owner,
                 link,

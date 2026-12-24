@@ -7,7 +7,7 @@ using System.Threading;
 
 namespace Neemle.LinqLite.Tools;
 
-// The upstream files per branch: fetched from the host scripts/check-units-table.sh reads, or taken from a folder
+// The upstream files per branch: fetched from the host check-units-table reads, or taken from a folder
 // with one subfolder of them per branch.
 internal static class UpstreamSources
 {

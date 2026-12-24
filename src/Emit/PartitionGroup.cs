@@ -13,15 +13,29 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
 
     public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan) => Of(plan, new Dictionary<int, RangeForm>());
 
-    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan, IReadOnlyDictionary<int, RangeForm> forms) =>
-    [
-        .. Enumerable.Range(0, plan.Stages.Length)
-            .Where(link => Partitions(plan.Stages[link])
-                && forms.GetValueOrDefault(link) is RangeForm.FromStart or RangeForm.Counted)
-            .GroupBy(link => Enumerable.Range(0, link).Count(before =>
-                Separates(plan.Stages[before]) || forms.ContainsKey(before)))
-            .Select((links, number) => new PartitionGroup(number, [.. links], number == 0 && links.Key == 0)),
-    ];
+    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan, IReadOnlyDictionary<int, RangeForm> forms)
+    {
+        var cuts = 0;
+        var links = new List<(int Link, int Cuts)>();
+        for (var link = 0; link < plan.Stages.Length; link++)
+        {
+            var stage = plan.Stages[link];
+            if (Partitions(stage) && forms.GetValueOrDefault(link) is RangeForm.FromStart or RangeForm.Counted)
+            {
+                links.Add((link, cuts));
+            }
+
+            cuts += Separates(stage) || forms.ContainsKey(link) ? 1 : 0;
+        }
+
+        return
+        [
+            .. links.GroupBy(pair => pair.Cuts, pair => pair.Link).Select((group, number) => new PartitionGroup(
+                number,
+                [.. group],
+                number == 0 && group.Key == 0 && plan.Root != RootKind.Collection)),
+        ];
+    }
 
     private static bool Separates(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
         || OperatorTraits.Filters(stage.Operator) || OperatorTraits.Indexed(stage.Operator);

@@ -30,4 +30,8 @@ public enum UnitKind
     IEnumerableSelect,
     AppendPrependN,
     ConcatN,
+    CollectionRoot,
+    CollectionSelect,
+    IndexedRoot,
+    IndexedSelect,
 }

@@ -28,12 +28,17 @@ internal static class WrappedToList
 
     public static IEnumerable<CsStatement> Buffered(ChainShape shape, TerminalExit exit)
     {
+        if (GrownList.Applies(shape))
+        {
+            return GrownList.Statements(shape, exit);
+        }
+
         var segments = Segment.Of(shape.Plan);
         var tail = Tail(shape);
         var walked = segments.Take(segments.Count - tail.Count);
         return BufferedCollection.Over(
             shape,
-            builder => walked.SelectMany(segment => Walked(shape, segment, builder)),
+            builder => walked.SelectMany(segment => Buffered(shape, segment, builder)),
             builder => tail.Count == 0
                 ? exit.Answer(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call())
                 : WrappedTerminal.Finished(shape, tail, builder, exit));
@@ -70,7 +75,7 @@ internal static class WrappedToList
         var body = new List<CsStatement> { Cs.Statement(Cs.Assign(Cs.Id("_"), place)) };
         var value = FusedLoop.Between(shape, run..shape.Stages, current, false, body);
         body.Add(Cs.Statement(Cs.Assign(place, Cs.Id(value))));
-        body.Add(Cs.Statement(Cs.PostIncrement(Cs.Id(At))));
+        body.Add(Cs.Statement(Arithmetic.Next(Cs.Id(At))));
         return body;
     }
 
@@ -95,4 +100,12 @@ internal static class WrappedToList
             shape.Stages,
             false,
             current => [Cs.Statement(target.Member("Add").Call(Cs.Id(current)))]);
+
+    public static IEnumerable<CsStatement> Buffered(ChainShape shape, Segment segment, CsExpression builder) =>
+        SegmentWalk.Of(
+            shape,
+            segment,
+            shape.Stages,
+            false,
+            current => BufferedCollection.Stored(shape, builder, current));
 }
