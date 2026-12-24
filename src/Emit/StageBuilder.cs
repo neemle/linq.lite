@@ -93,10 +93,10 @@ internal static class StageBuilder
 
     public static IEnumerable<CsStatement> Checked(ChainShape shape, string argument)
     {
-        yield return NullCheck("source");
+        yield return ArgumentChecks.Rejected("source");
         if (shape.IsDelegate(0))
         {
-            yield return NullCheck(argument);
+            yield return ArgumentChecks.Rejected(argument);
         }
         else if (shape.Counted(0) && shape.MayCollapse(0) && shape.Plan.Stages[0].Operator == OperatorKind.Take)
         {
@@ -275,7 +275,4 @@ internal static class StageBuilder
             : Cs.Id(argument);
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
-
-    private static CsStatement NullCheck(string name) =>
-        Cs.Statement(Cs.Id("ArgumentNullException").Member("ThrowIfNull").Call(Cs.Id(name)));
 }

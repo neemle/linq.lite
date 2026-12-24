@@ -33,7 +33,7 @@ internal static class EmptyArray
     {
         if (shape.IsDelegate(stage))
         {
-            yield return Rejected(argument);
+            yield return ArgumentChecks.Rejected(argument);
         }
 
         yield return Cs.Return(OperatorTraits.Filters(shape.Plan.Stages[stage].Operator)
@@ -53,14 +53,10 @@ internal static class EmptyArray
         var raises = TerminalForms.Result(kind) == ResultForm.Element || TerminalForms.SpanRaise(kind);
         return
         [
-            .. shape.CheckedArguments.Select(argument => Rejected(argument.Name)),
+            .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
             raises ? Failures.OverAnEmptyArray(shape) : Cs.Return(Answer(shape)),
         ];
     }
-
-    private static CsStatement Rejected(string argument) => Cs.If(
-        Cs.Binary(CsOperator.Equal, Cs.Id(argument), Cs.Literal(null)),
-        Cs.Body(ArgumentChecks.Throw(argument)));
 
     private static CsExpression Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {

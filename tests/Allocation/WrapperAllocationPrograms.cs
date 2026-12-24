@@ -127,6 +127,16 @@ internal static class WrapperAllocationPrograms
                 yield return ("Subclass " + unit + " " + terminal + " exact", "Subclass", "7", terminal, null);
             }
         }
+
+        // One emitter writes every link's null checks, so the other links raise here too, at the same shallow catch.
+        foreach (var (root, missing) in new[] { ("Array", "Missing"), ("List", "MissingList") })
+        {
+            yield return (missing + " Where Count throws", missing, "x => x > 0", "Count", null);
+            yield return (missing + " Select ToList throws", missing, "x => x + 1", "ToList", null);
+            yield return (missing + " Skip Count throws", missing, "1", "Count", null);
+            yield return (root + " Where Count throws", root, "default(Func<int, bool>)!", "Count", null);
+            yield return (root + " Select ToList throws", root, "default(Func<int, int>)!", "ToList", null);
+        }
     }
 
     private static string Site(int index, string unit, string root, string item, string terminal, string? expected)
