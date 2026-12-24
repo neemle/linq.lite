@@ -18,8 +18,15 @@ internal static class SteppedParts
         .Aggregate(type, (fields, field) => fields.Field(field.Type, field.Name).Internal().End());
 
     public static IEnumerable<CsStatement> Cleared(ChainShape shape, CsExpression chain) => Kept(shape)
-        .Select(field => Cs.Statement(Cs.Assign(
-            chain.Member(field.Name), field.Counts ? Cs.Literal(0) : Cs.Literal(null))));
+        .Select(field => field.Counts
+            ? Cs.Statement(Cs.Assign(chain.Member(field.Name), Cs.Literal(0)))
+            : Closed(chain.Member(field.Name)));
+
+    private static CsStatement Closed(CsExpression held) => Cs.If(
+        Cs.Binary(CsOperator.NotEqual, held, Cs.Literal(null)),
+        Cs.Body(
+            Cs.Statement(held.Member("Dispose").Call()),
+            Cs.Statement(Cs.Assign(held, Cs.Literal(null)))));
 
     public static CsStatement[] Over(ChainShape shape, CsStatement[] root) =>
     [

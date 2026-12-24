@@ -125,7 +125,8 @@ internal static class StageBuilder
 
         if (EmptyArray.Applies(shape))
         {
-            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, Cs.Id("source")));
+            var source = Cs.Id(shape.SourceName(0));
+            yield return Cs.Local(shape.Root, ChainShape.ItemsName, NodeFactory.Cast(shape.Root, source));
         }
 
         if (EmptyArray.OverArray(shape))

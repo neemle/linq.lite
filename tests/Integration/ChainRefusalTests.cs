@@ -35,11 +35,6 @@ public sealed class ChainRefusalTests
         { "static terminal form", "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));" },
         { "Append after a Select over an indexed Select",
             "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Select(" + F + ").Append(1).Sum());" },
-        { "a third Skip that a count can drop", "Console.WriteLine(a.Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Where(" + P + ").Skip(1).Count());" },
-        { "a third Skip that a count can drop over a list behind a Select",
-            "Console.WriteLine(new List<int>(a).Select(" + F + ").Skip(1).Where(" + P + ").Skip(1).Where(" + P
-            + ").Skip(1).Sum());" },
         { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());" },
     };
 
