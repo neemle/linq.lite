@@ -74,6 +74,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
             Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
             Fixed(ChainFamily.WrapperRefusals, WrapperShapes.Refused()),
+            Fixed(ChainFamily.Ranges, RangeShapes.All()),
         ];
     }
 

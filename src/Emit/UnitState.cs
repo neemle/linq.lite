@@ -35,10 +35,29 @@ public sealed class UnitState
 
     public bool MayCollapse(OperatorKind op) => Edge(op) is { MayCollapse: true };
 
+    internal bool CheaplyCounted => Kind
+        is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.ArraySelect or UnitKind.ListSelect
+        or UnitKind.IListSkipTake or UnitKind.IListSkipTakeSelect;
+
+    private bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
+        is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence
+        or UnitKind.ArrayIEnumerableSelect or UnitKind.ListIEnumerableSelect;
+
     private string Head => Kind
         + (Parameters.Length == 0 ? string.Empty : "(" + string.Join(",", Parameters) + ")");
 
-    internal UnitEdge? Edge(OperatorKind op) => _rule.Next(this, op);
+    internal UnitEdge? Edge(OperatorKind op) =>
+        op == OperatorKind.TakeRange ? FromTheStart() : _rule.Next(this, op);
+
+    internal UnitEdge? Edge(LinkStep step) => !step.FromEnd ? Edge(step.Operator)
+        : FromTheStart() is { } window ? new UnitEdge(UnitTable.OpaqueOver(CheaplyCounted ? window.Next : this))
+        : null;
+
+    private UnitEdge? FromTheStart() => !BehindAnIndex
+        && _rule.Next(this, OperatorKind.Take) is { } taken
+            && taken.Next.Edge(OperatorKind.Skip) is { } cut
+            ? new UnitEdge(cut.Next, true, taken.MayKeepSource)
+            : null;
 
     public TerminalEmission? Answer(TerminalKind terminal) => _rule.Answer(this, terminal)?.Emission;
 

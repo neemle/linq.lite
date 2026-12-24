@@ -549,6 +549,7 @@ Scenario[] scenarios =
     .. SkipTakeWhere.All(data, list, hundred, hundredList),
     .. Wrappers.All(data, list, hundred, hundredList, words),
     .. IndexChains.All(data, list, hundred, hundredList, noneList),
+    .. Ranges.All(data, list, hundred, hundredList),
     .. Concats.All(data, list, hundred, hundredList, words),
     .. GenericIndexChains.All(data, list, words),
     .. EmptyIndexChains.All(none),

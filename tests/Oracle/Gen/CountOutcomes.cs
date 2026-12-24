@@ -48,6 +48,7 @@ internal static class CountOutcomes
                 : OperatorTraits.Maps(op) ? current.Select(_ => 0)
                 : OperatorTraits.Filters(op) ? current.Where(_ => true)
                 : op == OperatorKind.Skip ? current.Skip(counts[slot++])
+                : op == OperatorKind.TakeRange ? current.Take(SlotValues.Cut(counts[slot++]))
                 : current.Take(counts[slot++]);
             if (current is int[] { Length: 0 })
             {

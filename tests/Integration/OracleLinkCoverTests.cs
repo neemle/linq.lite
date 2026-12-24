@@ -60,6 +60,15 @@ public sealed class OracleLinkCoverTests
         Assert.Subset(written, plain.Select(Key).ToHashSet());
     }
 
+    [Fact]
+    public void ASequenceWithATakeOverARangeTakesEveryTerminalWhateverElseItHolds()
+    {
+        var ranged = Space(3).Where(chain => chain.Links.Contains(nameof(OperatorKind.TakeRange))).ToList();
+
+        Assert.NotEmpty(ranged);
+        Assert.Subset(Written(3), ranged.Select(Key).ToHashSet());
+    }
+
     [Theory]
     [InlineData(3, 2)]
     [InlineData(4, 3)]

@@ -12,6 +12,14 @@ internal static class SlotValues
 
     public const int NullOperand = 3;
 
+    public const int WholeRange = Largest;
+
+    private const int Largest = 49;
+
+    private const int Reversed = 50;
+
+    private const int Shift = 100;
+
     private const string ItemName = "items";
 
     private const string ArrayName = "arrays";
@@ -22,6 +30,25 @@ internal static class SlotValues
 
     public static IReadOnlyList<int> Operands(RootKind root, RootKind operand) =>
         root == operand ? [0, 1, SeveralOperand, 3, 4] : [0, 1, SeveralOperand, 3];
+
+    // A range is one number: a hundred times its start plus its end, fifty more for an index from the end.
+    public static IReadOnlyList<int> Ranges(int length) =>
+    [
+        .. new (int Start, int End)[]
+        {
+            (0, Largest), (1, length), (Math.Max(length - 1, 0), length + 1), (2, 2), (0, Reversed + 1), (1, Reversed),
+            (length, Reversed), (Reversed + 1, Reversed), (Reversed + 2, Reversed + 1),
+            (Reversed + length + 1, Reversed), (Reversed, 1), (Reversed + 2, 2),
+        }.Select(range => (range.Start * Shift) + range.End).Distinct(),
+    ];
+
+    public static Range Cut(int code) => End(code / Shift)..End(code % Shift);
+
+    private static Index End(int part)
+    {
+        var value = part % Reversed;
+        return new Index(value == Largest ? int.MaxValue : value, part >= Reversed);
+    }
 
     public static string Item(string index) => ItemName + "[" + index + "]";
 
