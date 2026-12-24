@@ -212,7 +212,9 @@ public sealed class WrapperOverIteratorTests
         var text = Emitter.Emit(plan).Render();
 
         // The size-optimised call always stands; the arm that leaves writes the same call once more.
-        var calls = text.Split("Enumerable.Append<int>(source, element)").Length - 1;
+        // Behind a Select these plans hold strings.
+        var element = links.Contains('S', StringComparison.Ordinal) ? "string" : "int";
+        var calls = text.Split("Enumerable.Append<" + element + ">(source, element)").Length - 1;
         Assert.Equal(links.Count(link => link == 'A') * (leaves ? 2 : 1), calls);
     }
 
