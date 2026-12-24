@@ -60,7 +60,8 @@ internal static class ShapeKey
             return;
         }
 
-        Line(key, stage.ParamName + "|" + stage.SourceName + "|" + stage.OperandRoot + "|" + stage.Quiet + "|" + stage.Width);
+        Line(key, stage.ParamName + "|" + stage.SourceName + "|" + stage.OperandRoot + "|" + stage.Quiet
+            + "|" + stage.Width);
         foreach (var type in stage.TypeArguments)
         {
             Line(key, Canonical(type));

@@ -29,8 +29,11 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
         var op = AsOperator(method) ?? (immutable ? null : LaterCalls.Of(Declared(method)));
         var terminal = immutable ? null : AsTerminal(method);
-        return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
+        return Made(method, op, terminal);
     }
+
+    private static LinqCall? Made(IMethodSymbol method, OperatorKind? op, TerminalKind? terminal) =>
+        op is null && terminal is null ? null : new LinqCall(method, op, terminal);
 
     internal static bool IsStaticForm(IMethodSymbol method) =>
         method is { ReducedFrom: null, IsExtensionMethod: true } && IsEnumerable(method.ContainingType);

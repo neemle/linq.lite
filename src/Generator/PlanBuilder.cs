@@ -90,29 +90,41 @@ internal static class PlanBuilder
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        var result = OperatorTraits.Later(op)
-            ? Yielded(call.Method)
-            : call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
-        if (result is null || HasNullableKeys(op, call.Method))
+        if (Produced(op, call.Method) is not { } result)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
+        var read = argument.Type ?? result;
         types.Add(consumed);
-        types.Add(argument.Type ?? result);
+        types.Add(read);
         var stage = new Stage(
             op,
             call.Argument,
-            types.Text(argument.Type ?? result),
+            types.Text(read),
             types.Text(result),
             location,
             argument.OperandRoot,
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made));
-        stages.Add(OperatorTraits.Later(op) ? Quieted(Named(stage, call, types), consumed, model) : stage);
+        stages.Add(Described(stage, call, types, consumed, model));
         types.Add(result);
         return null;
     }
+
+    // Null where the link cannot be generated.
+    private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
+        HasNullableKeys(op, method) ? null
+        : OperatorTraits.Later(op) ? Yielded(method)
+        : method.TypeArguments[method.TypeArguments.Length - 1];
+
+    private static Stage Described(
+        Stage stage,
+        LinqCall call,
+        PlanTypes types,
+        ITypeSymbol consumed,
+        SemanticModel model) =>
+        OperatorTraits.Later(stage.Operator) ? Quieted(Named(stage, call, types), consumed, model) : stage;
 
     private static PlanAttempt? AddFromEnd(
         Compilation compilation,

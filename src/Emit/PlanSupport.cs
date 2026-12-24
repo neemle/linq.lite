@@ -66,20 +66,28 @@ internal static class PlanSupport
 
     private static int? OpenFromEnd(ChainPlan plan)
     {
-        var leaves = plan.Stages.Length > 0 && (plan.Stages[0].Origin == OperatorKind.SkipLast
-            || (plan.Root == RootKind.List && (plan.Stages[0].Viewed
-                || OperatorTraits.Indexed(plan.Stages[0].Operator))));
+        var leaves = LeavesFromEnd(plan);
         for (var index = 0; index < plan.Stages.Length; index++)
         {
-            var origin = plan.Stages[index].Origin;
-            var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
-            if (refused || (index > 0 && origin == OperatorKind.SkipLast))
+            if (RefusedFromEnd(plan, index, leaves))
             {
                 return index;
             }
         }
 
         return null;
+    }
+
+    private static bool LeavesFromEnd(ChainPlan plan) =>
+        plan.Stages.Length > 0 && (plan.Stages[0].Origin == OperatorKind.SkipLast
+            || (plan.Root == RootKind.List && (plan.Stages[0].Viewed
+                || OperatorTraits.Indexed(plan.Stages[0].Operator))));
+
+    private static bool RefusedFromEnd(ChainPlan plan, int index, bool leaves)
+    {
+        var origin = plan.Stages[index].Origin;
+        var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
+        return refused || (index > 0 && origin == OperatorKind.SkipLast);
     }
 
     private static int? SteppedRange(ChainPlan plan)

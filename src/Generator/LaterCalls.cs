@@ -122,10 +122,15 @@ internal static class LaterCalls
         { SpecialType: SpecialType.System_Int32 } => "N",
         _ when IsComparer(type) => "C",
         _ when IsSequence(type) => "S",
-        INamedTypeSymbol { Name: "Func", TypeArguments.Length: 2 } => "F",
-        INamedTypeSymbol { Name: "Func", TypeArguments.Length: 3 } function =>
-            function.TypeArguments[1].SpecialType == SpecialType.System_Int32 ? "I" : "G",
-        INamedTypeSymbol { Name: "Func", TypeArguments.Length: 4 } => "G",
+        INamedTypeSymbol { Name: "Func" } function => FunctionShape(function),
+        _ => "?",
+    };
+
+    private static string FunctionShape(INamedTypeSymbol function) => function.TypeArguments.Length switch
+    {
+        2 => "F",
+        3 => function.TypeArguments[1].SpecialType == SpecialType.System_Int32 ? "I" : "G",
+        4 => "G",
         _ => "?",
     };
 

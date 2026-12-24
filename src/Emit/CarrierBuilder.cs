@@ -117,7 +117,8 @@ internal static class CarrierBuilder
         var at = 0;
         foreach (var argument in shape.Plan.Stages[stage].Rest)
         {
-            type = type.Field(Cs.Nullable(TypeText.Parse(argument.Type)), shape.RestField(stage, at++)).Internal().End();
+            var held = Cs.Nullable(TypeText.Parse(argument.Type));
+            type = type.Field(held, shape.RestField(stage, at++)).Internal().End();
         }
 
         if (!shape.Holds(stage) || (shape.Counted(stage) && !shape.AsWritten))

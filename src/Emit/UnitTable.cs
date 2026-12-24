@@ -181,161 +181,11 @@ public static class UnitTable
     }
 
     private static bool Parts(OperatorKind before, OperatorKind op, UnitState state) =>
-        (Adds(before) && !OperatorTraits.Indexed(op)) || (Adds(op) && !IsSequence(state.Kind));
+        (RefusedLinks.Adds(before) && !OperatorTraits.Indexed(op))
+        || (RefusedLinks.Adds(op) && !IsSequence(state.Kind));
 
     private static bool IsSequence(UnitKind kind) =>
         kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence;
-
-    private static bool Adds(OperatorKind op) =>
-        op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
-
-    // DefaultIfEmpty and Reverse are read only where the terminal follows them.
-    private static int? Trailing(List<OperatorKind> links)
-    {
-        var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
-            or OperatorKind.DefaultIfEmptyValue or OperatorKind.Reverse);
-        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : Flushed(links);
-    }
-
-    // Zip disposes its cursors before Chunk gives its last, short chunk; the walk would dispose them after it.
-    private static int? Flushed(List<OperatorKind> links)
-    {
-        var chunk = links.LastIndexOf(OperatorKind.Chunk);
-        var zip = links.FindIndex(Zips);
-        return zip >= 0 && chunk > zip ? chunk : null;
-    }
-
-    private static bool Zips(OperatorKind op) =>
-        op is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
-
-    private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
-        or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
-
-    // A link that holds an enumerator, a set or a table, none of which a part runs.
-    private static bool Holding(OperatorKind op) => Zips(op) || op is OperatorKind.SelectMany or OperatorKind.Chunk
-        or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
-        or OperatorKind.Distinct or OperatorKind.DistinctComparer or OperatorKind.DistinctBy or OperatorKind.Join
-        or OperatorKind.LeftJoin or OperatorKind.GroupJoin;
-
-    private static int? Unjoined(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal)
-    {
-        if (BesideAUnion(root, links, terminal) is { } united)
-        {
-            return united;
-        }
-
-        // With a comparer only a run-time test tells whether Contains is the source's answer or a walk of the set.
-        var compared = links.LastIndexOf(OperatorKind.DistinctComparer);
-        if (terminal == TerminalKind.Contains && compared >= 0
-            && links.Skip(compared + 1).All(op => op == OperatorKind.Distinct))
-        {
-            return compared;
-        }
-
-        var added = links.FindIndex(Adds);
-        var range = links.IndexOf(OperatorKind.TakeRange);
-        if (BesideAZip(root, links) is { } zip)
-        {
-            return zip;
-        }
-
-        if (BesideASecond(links) is { } beside)
-        {
-            return beside;
-        }
-
-        var later = links.FindIndex(OperatorTraits.Later);
-        if (later >= 0 && range >= 0)
-        {
-            return Math.Max(later, range);
-        }
-
-        var fanned = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed
-            or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed or OperatorKind.Join
-            or OperatorKind.LeftJoin or OperatorKind.Chunk);
-        if (fanned >= 0 && links.FindIndex(fanned, op => op is OperatorKind.Skip or OperatorKind.Take) is var counted
-            && counted >= 0)
-        {
-            return counted;
-        }
-
-        var held = links.FindIndex(Holding);
-        if (held >= 0 && links.FindIndex(held, Adds) is var joined && joined >= 0)
-        {
-            return joined;
-        }
-
-        var zipped = links.FindLastIndex(Zips);
-        if (zipped > links.FindIndex(Zips))
-        {
-            return zipped;
-        }
-
-        if (added >= 0 && range >= 0)
-        {
-            return Math.Max(added, range);
-        }
-
-        return (state.HasWrapper || state.OverACollection) && SkipTree.Of(root, links) is null
-            ? links.LastIndexOf(OperatorKind.Skip)
-            : null;
-    }
-
-    // The second sequence is walked behind the walk of an array or a list, so no count stands in front of it and only
-    // Where and Select behind UnionBy. Union asks each sequence on its own for a first or a contained element.
-    private static int? BesideAUnion(RootKind root, List<OperatorKind> links, TerminalKind terminal)
-    {
-        var at = links.FindIndex(op => op is OperatorKind.Union or OperatorKind.UnionBy);
-        if (at < 0)
-        {
-            return null;
-        }
-
-        var keyed = links[at] == OperatorKind.UnionBy;
-        var behind = links.FindIndex(at + 1, op => !keyed || op is not (OperatorKind.Where or OperatorKind.Select));
-        var own = !keyed && terminal is TerminalKind.Contains or TerminalKind.First or TerminalKind.FirstOrDefault
-            or TerminalKind.Any or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault;
-        var ahead = links.Take(at).Any(op => Zips(op) || Counts(op));
-        return behind >= 0 ? behind
-            : own || ahead || root is not (RootKind.Array or RootKind.List) ? at
-            : null;
-    }
-
-    // Only over an array or a list do the enumerators of a Zip open, read and close in ZipIterator's order, and no
-    // further so behind SelectMany, whose inner enumerator the walk closes first.
-    private static int? BesideAZip(RootKind root, List<OperatorKind> links)
-    {
-        var at = links.FindIndex(Zips);
-        if (at < 0)
-        {
-            return null;
-        }
-
-        var ahead = links.Take(at).Any(op => Counts(op) || op is OperatorKind.SelectMany
-            or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed);
-        return ahead || root is not (RootKind.Array or RootKind.List) ? at : null;
-    }
-
-    // A second sequence is read even where a count before it hands on an empty array, and no part runs its own set
-    // or cursor.
-    private static int? BesideASecond(List<OperatorKind> links)
-    {
-        var last = links.FindLastIndex(op => OperatorTraits.ReadsASecond(op) || Zips(op));
-        if (last < 0)
-        {
-            return null;
-        }
-
-        var added = links.FindIndex(Adds);
-        return links.Take(last).Where(MayHandOnAnEmptyArray).Any() ? last
-            : added >= 0 ? Math.Max(added, last)
-            : null;
-    }
-
-    // A first Skip hands on an iterator over an array; a later one, and every Take, may hand on the empty array.
-    private static bool MayHandOnAnEmptyArray(OperatorKind op, int at) =>
-        op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast
-        || (at > 0 && op is OperatorKind.Skip or OperatorKind.SkipLast);
 
     public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
     {
@@ -381,7 +231,7 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && (Trailing(links) ?? Unjoined(root, links, walked.State!, terminal)) is { } link
+        return walked.Accepted && RefusedLinks.Of(root, links, walked.State!, terminal) is { } link
             ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
             : walked;
     }
