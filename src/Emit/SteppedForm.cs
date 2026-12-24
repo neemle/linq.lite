@@ -78,7 +78,7 @@ internal static class SteppedForm
 
     // A dictionary of a chain with a cheap count is made of that count, which the carrier reads from its source.
     private static bool Measured(ChainShape shape) =>
-        TerminalForms.Keys(shape.Plan.Terminal.Kind) && shape.State is { CheapCount: true };
+        TerminalForms.Keys(shape.Plan.Terminal.Kind) && CheapCount.Known(shape);
 
     private static IEnumerable<CsStatement> Measuring(ChainShape shape)
     {
@@ -90,7 +90,7 @@ internal static class SteppedForm
         }
 
         var source = TerminalBuilder.Holder(shape, 1).Member(ChainShape.SourceFieldName);
-        var length = shape.Plan.Root == RootKind.List ? "Count" : "Length";
+        var length = shape.Plan.Root == RootKind.Array ? "Length" : "Count";
         yield return Cs.Return(NodeFactory.NullForgiving(source).Member(length));
     }
 

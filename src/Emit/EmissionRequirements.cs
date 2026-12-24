@@ -161,6 +161,18 @@ public static class EmissionRequirements
             TerminalEmission.FusedToDictionary,
             EmissionRequirement.FormArguments | EmissionRequirement.SteppedSelects
         },
+        {
+            TerminalEmission.ListedElementAt,
+            EmissionRequirement.IndexArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.ListedLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -179,7 +191,8 @@ public static class EmissionRequirements
             || AccumulatorTypes.AreClosed(plan)
             || SteppedForm.Walks(plan)),
         // A key at a generic site behind a Select is a type no interface names: only a stepped carrier hands it on.
-        (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan) || SteppedForm.Walks(plan)),
+        (EmissionRequirement.SteppedSelects, plan => !GenericLayout.ThroughInterface(plan)
+            || (SteppedForm.Walks(plan) && plan.Root is RootKind.Array or RootKind.List)),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

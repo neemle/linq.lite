@@ -16,6 +16,7 @@ internal static class OracleArtifacts
     public const string CompactOn = "oracle-aot-compact/on";
     public const string Manifest = "manifest.json";
     public const string Output = "output.txt";
+    public const string CompactOutput = "compact.txt";
     public const string OffOutput = "output-off.txt";
     public const string Gen = "gen.txt";
     public const string Report = "report.sarif";
@@ -23,6 +24,7 @@ internal static class OracleArtifacts
     public const string TreeZip = "gen.zip";
     public const string TreeIndex = "gen-index.json";
     public const string SwitchFile = "switch.txt";
+    public const string CompactSwitchFile = "compact-switch.txt";
     public const string Switch = "System.Linq.Enumerable.IsSizeOptimized";
     public const string ProgramFact = "program_sha256";
     public const string SwitchFact = "size_optimized";

@@ -10,18 +10,27 @@ internal sealed record LinqCall(IMethodSymbol Method, OperatorKind? Operator, Te
 
     public static LinqCall? Bind(IMethodSymbol? method)
     {
-        if (method is null || method.ReducedFrom is null || !IsEnumerable(method.ContainingType))
+        if (method is null || method.ReducedFrom is null)
+        {
+            return null;
+        }
+
+        var immutable = IsImmutable(method.ContainingType);
+        if (!immutable && !IsEnumerable(method.ContainingType))
         {
             return null;
         }
 
         var op = AsOperator(method);
-        var terminal = AsTerminal(method);
+        var terminal = immutable ? null : AsTerminal(method);
         return op is null && terminal is null ? null : new LinqCall(method, op, terminal);
     }
 
     internal static bool IsEnumerable(INamedTypeSymbol type) =>
         IsNamedEnumerable(type) && type.ContainingAssembly.Name == "System.Linq";
+
+    internal static bool IsImmutable(INamedTypeSymbol type) =>
+        type is { Name: "ImmutableArrayExtensions", ContainingAssembly.Name: "System.Collections.Immutable" };
 
     internal static bool IsNamedEnumerable(INamedTypeSymbol type) =>
         type is

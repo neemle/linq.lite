@@ -18,16 +18,20 @@ internal static class ElementAtTerminal
         ? IndexValueTerminal.Wanted
         : shape.Plan.Terminal.Arguments[0].Name;
 
-    private static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
+    public static IEnumerable<CsStatement> Indexed(ChainShape shape, TerminalExit exit)
     {
         var items = Cs.Id(ChainShape.ItemsName);
         var index = Cs.Id(IndexName(shape));
-        var inside = Cs.Binary(CsOperator.LessThan, index, items.Member(shape.LengthMember));
+        var length = items.Member(shape.LengthMember);
+        var inside = Cs.Binary(CsOperator.LessThan, index, length);
         var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
+        var held = shape.Plan.Root == RootKind.Listed
+            ? Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(index), NodeFactory.Unsigned(length))
+            : Cs.Binary(CsOperator.AndAlso, positive, inside);
         var body = new List<CsStatement> { Cs.Var(FusedLoop.Item, NodeFactory.Index(items, index)) };
         var value = FusedLoop.Between(shape, 0..shape.Stages, FusedLoop.Item, false, body);
         body.AddRange(exit.Answer(Cs.Id(value)));
-        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, positive, inside), Cs.Body([.. body]));
+        yield return Cs.If(held, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
@@ -38,13 +42,15 @@ internal static class ElementAtTerminal
     public static IEnumerable<CsStatement> Scan(
         ChainShape shape,
         CsExpression index,
-        Func<CsExpression, IEnumerable<CsStatement>> answer) => Scan(shape, shape.Cut, index, answer);
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        int? mapped = null) => Scan(shape, shape.Cut, index, answer, mapped);
 
     public static IEnumerable<CsStatement> Scan(
         ChainShape shape,
         int cut,
         CsExpression index,
-        Func<CsExpression, IEnumerable<CsStatement>> answer)
+        Func<CsExpression, IEnumerable<CsStatement>> answer,
+        int? mapped = null)
     {
         var open = OpenCut.Applies(shape);
         var scan = SegmentWalk.Over(shape, cut, false, current =>
@@ -52,7 +58,7 @@ internal static class ElementAtTerminal
             var hit = new List<CsStatement>();
             var value = open
                 ? OpenCut.OnTheAnswer(shape, current, hit)
-                : FusedLoop.Between(shape, cut..shape.Stages, current, false, hit);
+                : FusedLoop.Between(shape, cut..(mapped ?? shape.Stages), current, false, hit);
             hit.AddRange(answer(Cs.Id(value)));
             return
             [

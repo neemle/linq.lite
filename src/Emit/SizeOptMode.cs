@@ -43,14 +43,13 @@ internal sealed class SizeOptMode
             return WrapsARoot(shape.Plan) ? Wrapped : Left;
         }
 
-        if (shape.Plan.Root is not (RootKind.Array or RootKind.List)
-            || shape.NamesItsCarrier
-            || Unread(shape.Plan)
-            || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
-        {
-            return Left;
-        }
+        return !shape.NamesItsCarrier && !Unread(shape.Plan) && new SizeOptGrowth(shape.Plan).Grown() is { } tree
+            ? Read(shape, tree)
+            : Left;
+    }
 
+    private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
+    {
         var guarded = shape.Plan.Root == RootKind.List && !shape.LeavesIndexedLists;
         if (Same(shape, tree))
         {
@@ -68,13 +67,16 @@ internal sealed class SizeOptMode
 
     // One item or operand on the root, answered without a test of the source's class.
     private static bool WrapsARoot(ChainPlan plan) => plan.Stages.Length == 1
+        && plan.Stages[0].OperandRoot != RootKind.Collection
         && plan.Terminal.Kind is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
 
-    // A range, a count behind an index link, a position from the end and a built collection: no form of their own.
+    // Another collection, a range, a count behind an index link, a position from the end and a built collection:
+    // SizeOptObject has no class for them.
     private static bool Unread(ChainPlan plan)
     {
         var indexed = Array.FindIndex(plan.Stages.ToArray(), stage => OperatorTraits.Indexed(stage.Operator));
-        return TerminalForms.CountsFromEnd(plan.Terminal)
+        return plan.Root is not (RootKind.Array or RootKind.List)
+            || TerminalForms.CountsFromEnd(plan.Terminal)
             || TerminalForms.Builds(plan.Terminal.Kind)
             || plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)
             || (indexed >= 0 && plan.Stages.Skip(indexed).Any(stage => stage.ArgumentKind == ArgumentKind.Count));

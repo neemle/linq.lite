@@ -10,6 +10,8 @@ namespace LinqLite.Emit;
 internal static class SkipTakeTerminal
 {
     private const string Target = "target";
+    private const string Found = "found";
+    private const string Kept = "kept";
 
     private const int SummedInOneNesting = 2;
 
@@ -57,7 +59,10 @@ internal static class SkipTakeTerminal
                 return exit.Answer(NodeFactory.Cast(Cs.Type("int"), left));
             },
         };
-        return AccumulatingTerminal.Statements(shape.Source(), skipped);
+        var source = shape.Source();
+        return source.State?.Kind == UnitKind.CollectionRoot && shape.Plan.Opening is not { Method: "OfType" }
+            ? skipped.Answer(CollectionLoop.Count(source))
+            : AccumulatingTerminal.Statements(source, skipped);
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)
@@ -101,13 +106,47 @@ internal static class SkipTakeTerminal
         TerminalExit exit)
     {
         var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type(OverSequence(shape) ? "uint" : "int"), position));
-        CsStatement[] scan = [target, .. ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer)];
+        var found = MapsAfterTheDispose(shape)
+            ? KeptScan(shape, exit)
+            : ElementAtTerminal.Scan(shape.Source(), Cs.Id(Target), exit.Answer);
+        CsStatement[] scan = [target, .. found];
         CsStatement[] guarded = guard is null ? scan : [Cs.If(guard, Cs.Body(scan))];
         foreach (var statement in guarded.Concat(exit.Missing))
         {
             yield return statement;
         }
     }
+
+    private static bool MapsAfterTheDispose(ChainShape shape) =>
+        shape.IsIteratorSelect
+        && shape.WalksCollection
+        && (shape.Plan.Collection!.Walk == CollectionWalk.Interface
+            || shape.Plan.Collection is { Walk: CollectionWalk.Enumerator, IsExact: false });
+
+    private static IEnumerable<CsStatement> KeptScan(ChainShape shape, TerminalExit exit)
+    {
+        var source = shape.Source();
+        var cut = shape.TrailingCut;
+        yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
+        yield return Cs.Local(shape.Element(cut), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
+        var scan = ElementAtTerminal.Scan(source, Cs.Id(Target), Keep, cut);
+        foreach (var statement in scan)
+        {
+            yield return statement;
+        }
+
+        var after = new List<CsStatement>();
+        var last = FusedLoop.Between(source, cut..shape.Stages, Kept, false, after);
+        after.AddRange(exit.Answer(Cs.Id(last)));
+        yield return Cs.If(Cs.Id(Found), Cs.Body([.. after]));
+    }
+
+    private static IEnumerable<CsStatement> Keep(CsExpression element) =>
+    [
+        Cs.Statement(Cs.Assign(Cs.Id(Kept), element)),
+        Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))),
+        Cs.Break(),
+    ];
 
     private static CsExpression Lower(ChainShape shape) => Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Lower));
 }

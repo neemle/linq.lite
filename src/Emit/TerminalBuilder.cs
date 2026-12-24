@@ -70,6 +70,9 @@ internal static class TerminalBuilder
         { TerminalEmission.SkipTakeLastOrDefault, FullScanTerminal.Matching },
         { TerminalEmission.IteratorSelectLast, FullScanTerminal.Trailing },
         { TerminalEmission.IteratorSelectLastOrDefault, FullScanTerminal.Trailing },
+        { TerminalEmission.ListedElementAt, ListedTerminal.At },
+        { TerminalEmission.ListedLastMatch, ListedTerminal.LastMatch },
+        { TerminalEmission.ListedLastOrDefaultMatch, ListedTerminal.LastMatch },
         { TerminalEmission.WrappedCount, WrappedTerminal.Count },
         { TerminalEmission.WrappedCountOver, WrappedTerminal.CountOver },
         { TerminalEmission.WrappedSum, AccumulatingTerminal.Statements },
@@ -100,16 +103,25 @@ internal static class TerminalBuilder
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
-        method = shape.PerSite
-            ? shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location))
-            : method.Generic(ChainShape.SiteTag)
-                .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
-        method = shape.PerSite && shape.ThroughInterface && !shape.Stepped
+        var body = Interception(shape, TakesCarrier(shape));
+        return shape.PerSite
+            ? SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End()
+            : SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+    }
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> Shared(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape) => method.Generic(ChainShape.SiteTag)
+        .Parameter(Cs.Nullable(shape.RootLevel.Carrier), ChainShape.SlotName, "ref");
+
+    private static MethodBuilder<TypeBuilder<FileBuilder>> SiteOwn(
+        MethodBuilder<TypeBuilder<FileBuilder>> method,
+        ChainShape shape)
+    {
+        method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
+        return shape.ThroughInterface && !shape.Stepped
             ? method.Attribute(InterfaceCall.Compiled(shape))
             : method;
-        var body = Interception(shape, TakesCarrier(shape));
-        type = method.Body([.. shape.PerSite && !shape.Compact ? OfSite(shape) : [], .. body]).End();
-        return shape.PerSite ? type : SizedFill.AddTo(type, shape);
     }
 
     // The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
@@ -221,7 +233,7 @@ internal static class TerminalBuilder
     }
 
     private static bool Walks(ChainShape shape) =>
-        shape.Plan.Root != RootKind.List
+        shape.Plan.Root == RootKind.Array
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
         && !(shape.IsWindow && shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstOrDefault);
@@ -289,7 +301,7 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
-        yield return DeadSkip.Source(shape, source);
+        yield return RunTimeRoot.Held(shape, source);
         foreach (var statement in Loaded(shape))
         {
             yield return statement;
@@ -301,13 +313,13 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in Answered(shape))
+        foreach (var statement in RunTimeRoot.Choosing(shape, Answered))
         {
             yield return statement;
         }
     }
 
-    private static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Choices is { } choices
+    public static IEnumerable<CsStatement> Answered(ChainShape shape) => shape.Choices is { } choices
         ? choices.Answered(shape, form => Bounds(form).Concat(Answer(form, TerminalExit.Of(form))))
         : RangeBounds.Choosing(shape, plan => Bounds(plan)
             .Concat(DeadSkip.Choosing(plan, leaf => Answer(leaf, TerminalExit.Of(leaf)))));
@@ -316,11 +328,18 @@ internal static class TerminalBuilder
     {
         CsExpression Held(int stage) => Cs.Id(shape.Local(stage));
         var length = DeadSkip.Length(shape);
+        var past = shape.Plan is { Root: RootKind.Listed, Collection.IsExact: false }
+            ? Cs.Body([.. Past(shape)])
+            : null;
         return shape.Groups.Where(group => !Pulled(shape, group)).SelectMany(group => group.Window
-            ? WindowBounds.Fold(shape, group.Links, Held, length)
+            ? WindowBounds.Fold(shape, group.Links, Held, length, past)
             : SkipTakeBounds.Fold(
                 shape, group, group.Links, Held, group == shape.Groups[^1] && SkipTakeTerminal.Nests(shape)));
     }
+
+    private static IEnumerable<CsStatement> Past(ChainShape shape) => shape.DefersSelector
+        ? [Cs.Return(Cs.Id(shape.Plan.Terminal.Arguments[0].Name))]
+        : EmptyArray.Absent(shape);
 
     private static bool Pulled(ChainShape shape, PartitionGroup group) =>
         group.Links.Any(link => shape.Form(link) == RangeForm.Counted);
