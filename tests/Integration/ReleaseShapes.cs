@@ -29,6 +29,12 @@ internal static class ReleaseShapes
         where HoldsAnIndex(chain)
         select chain;
 
+    public static bool Maps(string operators) => operators.Contains('S') || operators.Contains('Y');
+
+    // At a generic site an index Select behind a Select stays on System.Linq (LINQ-405).
+    private static bool RefusedInGenericCode(string operators) =>
+        Enumerable.Range(0, operators.Length).Any(link => operators[link] == 'Y' && Maps(operators[..link]));
+
     // The where after a window: every sequence up to three links that holds a count and a Where after it, then for
     // each further edge of its states the first sequence of four or five links that ends with it.
     private static IEnumerable<string> Filtered() =>
@@ -77,7 +83,7 @@ internal static class ReleaseShapes
         from overList in new[] { false, true }
         from terminal in Terminals
         from operators in Sequences()
-        where !generic || (!HoldsAnIndex(operators) && (!OverInt(terminal) || operators.Contains('S')))
+        where !generic || (!RefusedInGenericCode(operators) && (!OverInt(terminal) || Maps(operators)))
         select new ReleaseShape(operators, terminal, overList, generic);
 
     // One Append (A) or Prepend (P) of an int item over a closed root, with the terminals it answers.

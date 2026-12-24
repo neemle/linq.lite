@@ -29,8 +29,8 @@ internal static class GenericLayout
             }
 
             var argument = isSelect
-                ? FormSignatures.Func(input, element)
-                : FormSignatures.Func(counted ? Int : input, "bool");
+                ? FormSignatures.Link(stage.Operator, input, element)
+                : FormSignatures.Link(stage.Operator, counted ? Int : input, "bool");
             stages.Add(stage with { ArgumentType = argument, ResultElementType = element });
         }
 

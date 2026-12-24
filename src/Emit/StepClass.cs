@@ -109,9 +109,7 @@ internal static class StepClass
 
         foreach (var op in held)
         {
-            var (argument, name) = op == OperatorKind.Where
-                ? (TypeText.Parse("global::System.Func<T, bool>"), Predicate)
-                : (Cs.Type("int"), Count);
+            var (argument, name) = HeldArgument(op);
             type = type.Method(Cs.Generic("IEnumerable", item), op.ToString()).Public().Virtual()
                 .Parameter(argument, name)
                 .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
@@ -121,6 +119,10 @@ internal static class StepClass
         return type.Add(CarrierBuilder.Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
             .End().Build().Types[0];
     }
+
+    private static (CsType Type, string Name) HeldArgument(OperatorKind op) => OperatorTraits.Filters(op)
+        ? (TypeText.Parse(FormSignatures.Link(op, "T", "bool")), Predicate)
+        : (Cs.Type("int"), Count);
 
     // The level under a Where, a Skip or a Take: the link takes its one child, a count after its collapse test.
     private static TypeBuilder<FileBuilder> AddHeld(

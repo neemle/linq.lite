@@ -781,3 +781,7 @@ subclass-list-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13
 subclass-operand-concat-count: 22
 subclass-operand-concat-sum: 88
 subclass-operand-concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,1,5,9,2,6,5,3,5] count 22
+generic-select-indexed-where-count: 7
+generic-string-select-indexed-where-count: 3
+generic-indexed-select-where-sum: 84
+generic-list-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5] count 11 capacity 16

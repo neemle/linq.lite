@@ -549,6 +549,7 @@ Scenario[] scenarios =
     .. Wrappers.All(data, list, hundred, hundredList, words),
     .. IndexChains.All(data, list, hundred, hundredList, noneList),
     .. Concats.All(data, list, hundred, hundredList, words),
+    .. GenericIndexChains.All(data, list, words),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
