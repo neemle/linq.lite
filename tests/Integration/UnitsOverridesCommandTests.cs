@@ -185,8 +185,9 @@ public sealed class UnitsOverridesCommandTests : IDisposable
     {
         using var error = new StringWriter();
 
-        Assert.Equal(2, Commands.Run(["units-overrides"], error));
-        Assert.Empty(error.ToString());
+        // An unknown name: running the command itself would write to the console that other tests capture.
+        Assert.Equal(2, Commands.Run(["no-such-command"], error));
+        Assert.Contains("units-overrides", error.ToString(), StringComparison.Ordinal);
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
