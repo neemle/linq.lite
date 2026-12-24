@@ -43,13 +43,23 @@ public sealed class ZipOperatorTests
     [InlineData("none", "Lazy()")]
     [InlineData("a.Where(p)", "two")]
     [InlineData("l.Select(f)", "Lazy()")]
-    [InlineData("a.Take(2)", "Lazy()")]
     public void EveryTerminalOverTheLinkAnswersAsSystemLinqDoes(string source, string second)
     {
         var chains = Terminals.Select(terminal => source + ".Zip(" + second + ")" + terminal);
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals), "Zip");
+    }
+
+    [Theory]
+    [InlineData("a.Take(0).Zip(Lazy())")]
+    [InlineData("a.Take(2).Zip(Lazy())")]
+    [InlineData("a.Select(f).Skip(9).Zip(Lazy())")]
+    public void ACountBeforeTheLinkStaysSystemLinqs(string chain)
+    {
+        var source = LaterOperatorPrograms.Wrap([chain + ".Count()", chain + ".ToArray()"], Locals);
+
+        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
     }
 
     [Fact]

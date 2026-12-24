@@ -161,6 +161,7 @@ public sealed class SetOperatorTests
 
     [Theory]
     [InlineData("a.Take(0).Except(Read(\"r\")).Count()")]
+    [InlineData("a.Select(f).Skip(99).Except(Read(\"r\")).Count()")]
     [InlineData("l.Take(2).Intersect(b).ToArray()")]
     [InlineData("a.Except(b).Append(1).Count()")]
     [InlineData("a.Append(1).Except(b).Count()")]

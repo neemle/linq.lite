@@ -93,7 +93,7 @@ internal static class PlanBuilder
         var result = OperatorTraits.Later(op)
             ? Yielded(call.Method)
             : call.Method.TypeArguments[call.Method.TypeArguments.Length - 1];
-        if (result is null)
+        if (result is null || HasNullableKeys(op, call.Method))
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
@@ -146,6 +146,12 @@ internal static class PlanBuilder
         });
         return null;
     }
+
+    // A join skips the inner elements whose key is null, which ToLookup keeps: the key has to be never null.
+    private static bool HasNullableKeys(OperatorKind op, IMethodSymbol method) =>
+        op is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin
+        && (!method.TypeArguments[2].IsValueType
+            || method.TypeArguments[2].OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
 
     private static Stage Quieted(Stage stage, ITypeSymbol element, SemanticModel model) =>
         stage.ArgumentKind != ArgumentKind.Comparer

@@ -21,7 +21,8 @@ internal static class LaterEdges
             or OperatorKind.SkipWhileIndexed or OperatorKind.Index or OperatorKind.Zip or OperatorKind.ZipSelector
             or OperatorKind.Zip3 or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed
             or OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy
-            or OperatorKind.DistinctBy => Yielded(state),
+            or OperatorKind.DistinctBy or OperatorKind.Join or OperatorKind.LeftJoin
+            or OperatorKind.GroupJoin => Yielded(state),
         _ => null,
     };
 }

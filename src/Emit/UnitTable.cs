@@ -200,7 +200,8 @@ public static class UnitTable
         }
 
         var fanned = links.FindIndex(op => op is OperatorKind.SelectMany or OperatorKind.SelectManyIndexed
-            or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed);
+            or OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed or OperatorKind.Join
+            or OperatorKind.LeftJoin);
         if (fanned >= 0 && links.FindIndex(fanned, op => op is OperatorKind.Skip or OperatorKind.Take) is var counted
             && counted >= 0)
         {
@@ -223,21 +224,25 @@ public static class UnitTable
             : null;
     }
 
-    // A second sequence is read even where a Take before it hands on an empty array, and no part runs its own set.
+    // A second sequence is read even where a count before it hands on an empty array, and no part runs its own set.
     private static int? BesideASecond(List<OperatorKind> links)
     {
-        var reading = links.FindIndex(OperatorTraits.ReadsASecond);
+        var reading = links.FindIndex(op => OperatorTraits.ReadsASecond(op) || Zips(op));
         if (reading < 0)
         {
             return null;
         }
 
-        var taken = links.FindIndex(op => op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast);
-        var added = links.FindIndex(Adds);
-        return taken >= 0 && taken < reading ? reading
+        var added = OperatorTraits.ReadsASecond(links[reading]) ? links.FindIndex(Adds) : -1;
+        return links.Take(reading).Where(MayHandOnAnEmptyArray).Any() ? reading
             : added >= 0 ? Math.Max(added, reading)
             : null;
     }
+
+    // A first Skip hands on an iterator over an array; a later one, and every Take, may hand on the empty array.
+    private static bool MayHandOnAnEmptyArray(OperatorKind op, int at) =>
+        op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast
+        || (at > 0 && op is OperatorKind.Skip or OperatorKind.SkipLast);
 
     public static FoldResult Fold(RootKind root, IEnumerable<Stage> stages, Terminal terminal)
     {
