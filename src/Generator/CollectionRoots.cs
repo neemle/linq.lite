@@ -14,6 +14,7 @@ internal static class CollectionRoots
     private static readonly Dictionary<string, CollectionWalk> Views = new(StringComparer.Ordinal)
     {
         { "System.Collections.Immutable.ImmutableArray`1", CollectionWalk.Immutable },
+        { "System.ArraySegment`1", CollectionWalk.Segment },
     };
 
     private static readonly Dictionary<string, (string Size, bool HoldsCount)> Walked = new(StringComparer.Ordinal)

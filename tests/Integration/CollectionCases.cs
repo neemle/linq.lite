@@ -178,6 +178,19 @@ internal static class CollectionCases
         new CollectionRoot("ImmutableArray<{0}>", string.Empty, CollectionWalk.Immutable, "Count", true, true),
         [TerminalKind.CountPredicate, TerminalKind.Sum, TerminalKind.Min, TerminalKind.Max]);
 
+    public static CollectionCase Segment { get; } = new(
+        "ArraySegment",
+        "ArraySegment<int>",
+        "int",
+        "3",
+        [
+            "() => new(new[] { 90, 1, 2, 3, 4, 5, 6, 7, 91 }, 1, 7)", "() => new(new[] { 90, 3, 91 }, 1, 1)",
+            "() => new(new[] { 90, 91 }, 1, 0)", "() => default",
+        ],
+        ["a => a.Array![a.Offset] = 100", "a => a.Array![a.Offset + a.Count - 1] = 104"],
+        string.Empty,
+        new CollectionRoot("ArraySegment<{0}>", string.Empty, CollectionWalk.Segment, "Count", true, true));
+
     public static IReadOnlyList<CollectionCase> All { get; } =
-        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable];
+        [HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment];
 }

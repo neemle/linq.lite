@@ -6,4 +6,5 @@ public enum CollectionWalk
     Interface,
     Index,
     Immutable,
+    Segment,
 }

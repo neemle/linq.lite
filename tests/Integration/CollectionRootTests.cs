@@ -190,6 +190,23 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void ASegmentOfACovariantArrayIsReadAsItsElementType()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Linq;
+
+            var a = new ArraySegment<object>(new string[] { "a", "b", "c", "d" }, 1, 2);
+            Console.WriteLine(string.Join(",", a.Where(x => x is string).ToArray()));
+            Console.WriteLine(string.Join(",", a.Select(x => x + "!").ToList()));
+            Console.WriteLine(a.Skip(1).ToArray().GetType());
+            Console.WriteLine(a.Count(x => x is string));
+            """);
+
+        Assert.Equal(2 + 2 + 2 + 1, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void AHashSetOfTheConsumersOwnIsNotTheFrameworksOne()
     {
         const string source = """

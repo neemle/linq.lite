@@ -189,7 +189,7 @@ internal static class CollectionPrograms
 
         if (chain.Length == 0)
         {
-            if (root.Bare is { } bare && !bare.Contains(kind))
+            if (root.Bare is { } bare && !bare.Contains(kind) || BindsToSpan(root, kind))
             {
                 return false;
             }
@@ -201,6 +201,9 @@ internal static class CollectionPrograms
         return new[] { RootKind.Collection, RootKind.Listed, RootKind.Array }
             .All(kindOfRoot => UnitTable.Fold(kindOfRoot, Operators(chain), kind).Accepted);
     }
+
+    private static bool BindsToSpan(CollectionCase root, TerminalKind kind) =>
+        root.Type == "string" && kind == TerminalKind.Contains;
 
     private static bool Mapped(string chain) => chain.Contains('S') || chain.Contains('Y');
 

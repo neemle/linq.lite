@@ -15,15 +15,18 @@ internal static class BoxedLoop
     public static CsStatement[] Over(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var type = shape.Plan.Collection!.Type(shape.ElementText(0));
+        var view = Cs.Id(View);
         var array = Cs.Id(Array);
+        var segment = shape.Plan.Collection.Walk == CollectionWalk.Segment;
+        CsExpression[] part = segment ? [array, view.Member("Offset"), view.Member("Count")] : [array];
         var none = Cs.Binary(CsOperator.Equal, array, Cs.Literal(null));
         var span = Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
         return
         [
             Cs.Var(View, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName))),
-            Cs.Var(Array, ImmutableSource.Array(Cs.Id(View))),
+            Cs.Var(Array, segment ? view.Member("Array") : ImmutableSource.Array(view)),
             Cs.If(none, Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("InvalidOperationException"))))),
-            Cs.Local(span, Span, NodeFactory.New(span, array)),
+            Cs.Local(span, Span, NodeFactory.New(span, part)),
             Loop(shape, left, body),
         ];
     }
