@@ -46,7 +46,7 @@ internal static class WindowCopy
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var count = Cs.Id(Count);
-        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, count));
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type));
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
