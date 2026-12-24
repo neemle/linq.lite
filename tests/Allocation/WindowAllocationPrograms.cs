@@ -144,14 +144,11 @@ internal static class WindowAllocationPrograms
 
     private static string Site(int index, string root, string[] links, string method, string arguments)
     {
-        var fluent = "Data." + root;
-        var linq = "Data." + root;
-        foreach (var link in links)
-        {
-            var parts = link.Split(':');
-            fluent += "." + parts[0] + "(" + parts[1] + ")";
-            linq = "Enumerable." + parts[0] + "(" + linq + ", " + parts[1] + ")";
-        }
+        var calls = links.Select(link => link.Split(':')).ToList();
+        var fluent = "Data." + root + string.Concat(calls.Select(call => "." + call[0] + "(" + call[1] + ")"));
+        var linq = calls.Aggregate(
+            "Data." + root,
+            (source, call) => "Enumerable." + call[0] + "(" + source + ", " + call[1] + ")");
 
         fluent += "." + method + "(" + arguments + ")";
         linq = "Enumerable." + method + "(" + linq + (arguments.Length == 0 ? "" : ", " + arguments) + ")";

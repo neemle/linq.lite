@@ -14,7 +14,7 @@ internal static class ShardRun
         var exit = 0;
         var totals = RunTotals.None;
         var batches = ArgumentBatches.Split(plan.Ids, plan.Budget)
-            .Concat(plan.Apart.Select(id => (IReadOnlyList<string>)[id]))
+            .Concat(plan.Apart.Select<string, IReadOnlyList<string>>(id => [id]))
             .ToList();
         for (var number = 0; number < batches.Count; number++)
         {

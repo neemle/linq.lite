@@ -63,14 +63,16 @@ internal static class OracleSpaces
         OperatorKind[] windowed = [.. Counted, OperatorKind.Select, OperatorKind.Where];
         return
         [
-            .. windowed.Select(last => (OperatorKind[])[.. skips, last]),
-            .. Counted.Select(last => (OperatorKind[])[.. selects, last]),
-            .. windowed.Select(last => (OperatorKind[])[.. cut, last]),
+            .. windowed.Select(last => Followed(skips, last)),
+            .. Counted.Select(last => Followed(selects, last)),
+            .. windowed.Select(last => Followed(cut, last)),
             .. from prefix in Filtered(length)
                from last in Delegating
-               select (OperatorKind[])[.. prefix, last],
+               select Followed(prefix, last),
         ];
     }
+
+    private static OperatorKind[] Followed(OperatorKind[] prefix, OperatorKind last) => [.. prefix, last];
 
     // The states a Where opens over a window: where and where-select over the window and over the window over a
     // select, and where over a where-select. The last two first stand at four links.

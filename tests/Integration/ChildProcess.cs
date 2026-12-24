@@ -1,14 +1,19 @@
 // Runs a child process with a deadline; a process that does not finish is killed with its tree and throws.
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace LinqLite.Integration.Tests;
 
 internal static class ChildProcess
 {
+    // The host of the runtime this process is on, three folders up from shared/<framework>/<version>/.
+    private static readonly string Host =
+        Path.GetFullPath(Path.Join(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet"));
+
     public static ProcessStartInfo Dotnet(string workingDirectory, IEnumerable<string> arguments)
     {
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        var start = new ProcessStartInfo(Host)
         {
             WorkingDirectory = workingDirectory,
         };

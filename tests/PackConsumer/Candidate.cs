@@ -33,7 +33,14 @@ public sealed class Candidate : IDisposable
             }
             else
             {
-                Take(Directory.Exists(path) ? Directory.EnumerateFiles(path, "*.nupkg").Single() : path);
+                var full = Path.GetFullPath(path);
+                if (!Allowed(full))
+                {
+                    throw new InvalidOperationException(
+                        Variable + " must name a path in the repository or the temporary folder, not " + full);
+                }
+
+                Take(Directory.Exists(full) ? Directory.EnumerateFiles(full, "*.nupkg").Single() : full);
             }
         }
         catch
@@ -68,6 +75,16 @@ public sealed class Candidate : IDisposable
     }
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
+
+    // The path comes from the environment, so only the repository and the temporary folder are read.
+    private static bool Allowed(string full) =>
+        new[] { RepoRoot.Find(), Path.GetTempPath() }.Any(root => Inside(root, full));
+
+    private static bool Inside(string root, string full)
+    {
+        var relative = Path.GetRelativePath(root, full);
+        return !Path.IsPathRooted(relative) && relative.Split(Path.DirectorySeparatorChar)[0] != "..";
+    }
 
     private void Take(string source)
     {
