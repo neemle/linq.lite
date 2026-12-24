@@ -138,4 +138,9 @@ internal static class TracedSites
 
         return text.Append(Runtime).ToString();
     }
+
+    // Sites that are whole expressions, a root call among them: each runs once.
+    public static string Calls(string[] sites) => Header
+        + string.Concat(sites.Select((site, at) => "T.Show(\"" + at + "\", () => " + site + ");\n"))
+        + Runtime;
 }

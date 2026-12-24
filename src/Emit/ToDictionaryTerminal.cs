@@ -6,7 +6,8 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit;
 
 // A Dictionary of the cheap count where there is one, empty and unwalked at zero; then one Add per element.
-// Over KeyValuePair elements it is new Dictionary(source, comparer): only a window says a count, zero is walked.
+// Over KeyValuePair elements it is new Dictionary(source, comparer): only an ICollection<T> (a window, a bare Repeat)
+// says a count, and zero is walked.
 internal static class ToDictionaryTerminal
 {
     private const string Capacity = "capacity";
@@ -20,7 +21,7 @@ internal static class ToDictionaryTerminal
         var comparer = ToHashSetTerminal.Comparers(shape);
         var copied = TerminalForms.TakesKeyValuePairs(shape.Plan.Terminal);
         var probed = !copied && MayBeListed(shape);
-        var counted = probed || (copied ? shape.State is { Kind: UnitKind.IListSkipTake } : CheapCount.Known(shape));
+        var counted = probed || (copied ? shape.State is { IsCollection: true } : CheapCount.Known(shape));
         CsExpression[] arguments = counted ? [Cs.Id(Capacity), .. comparer] : comparer;
         if (probed)
         {
