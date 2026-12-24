@@ -43,7 +43,6 @@ public sealed class ZipOperatorTests
     [InlineData("none", "Lazy()")]
     [InlineData("a.Where(p)", "two")]
     [InlineData("l.Select(f)", "Lazy()")]
-    [InlineData("a.Take(2)", "Lazy()")]
     public void EveryTerminalOverTheLinkAnswersAsSystemLinqDoes(string source, string second)
     {
         var chains = Terminals.Select(terminal => source + ".Zip(" + second + ")" + terminal);
@@ -62,6 +61,24 @@ public sealed class ZipOperatorTests
             int[] a = { 1, 2, 3 };
             int[] b = { 4, 5 };
             Console.WriteLine(a.Zip(b).Zip(a).Count());
+            """;
+
+        Parity.Untouched(source);
+    }
+
+    [Theory]
+    [InlineData("a.Take(0).Zip(a).Count()")]
+    [InlineData("a.Skip(1).Zip(a).ToList()")]
+    [InlineData("a.SelectMany(x => new[] { x }).Zip(a).Count()")]
+    [InlineData("a.Zip(a).Append((1, 2)).Count()")]
+    public void ALinkThatWouldChangeTheOrderOfTheCursorsStaysSystemLinqs(string chain)
+    {
+        var source = $$"""
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            Console.WriteLine({{chain}});
             """;
 
         Parity.Untouched(source);

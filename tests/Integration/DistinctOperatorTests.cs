@@ -56,6 +56,9 @@ public sealed class DistinctOperatorTests
         string[] chains =
         [
             "a.Distinct().Contains(2)",
+            "a.Distinct().Distinct().First()",
+            "keys.Distinct().Distinct().Any()",
+            "keys.Distinct().Distinct().Contains(keys[3])",
             "keys.Distinct().Contains(keys[3])",
             "l.Where(p).Distinct().Contains(9)",
             "((int[])null!).Distinct().Count()",

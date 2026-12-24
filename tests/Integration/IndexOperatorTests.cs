@@ -37,6 +37,7 @@ public sealed class IndexOperatorTests
             "((int[])null!).Index().Count()",
             "((List<int>)null!).Index().ToList()",
             "a.Where(boom).Index().Count()",
+            "a.Index().Concat(new (int, int)[0]).ToList()",
             "l.Index().Select(t => { if (t.Index == 1) { l.Add(9); } return t.Item; }).Sum()",
         ];
 

@@ -28,7 +28,7 @@ public sealed class SelectManyOperatorTests
         ".Sum()", ".Min()", ".Max()", ".Any()", ".Any(q)", ".All(q)", ".First()", ".FirstOrDefault()", ".First(q)",
         ".Last()", ".LastOrDefault()", ".Single()", ".ElementAt(2)", ".ElementAtOrDefault(99)", ".ElementAt(-1)",
         ".Count(q)", ".Aggregate((s, x) => s * 7 + x)", ".Where(p).Count()", ".Where(p).ToList()",
-        ".Select(f).ToArray()", ".Select(f).Sum()", ".Where(p).Take(2).Sum()", ".TakeWhile(q).Sum()",
+        ".Select(f).ToArray()", ".Select(f).Sum()", ".TakeWhile(q).Sum()",
     ];
 
     [Theory]
@@ -44,6 +44,23 @@ public sealed class SelectManyOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals), "SelectMany");
+    }
+
+    [Theory]
+    [InlineData("a.SelectMany(x => new[] { x }).Append(1).Count()")]
+    [InlineData("a.SelectMany(x => new[] { x }).Where(x => x > 1).Concat(a).ToList()")]
+    [InlineData("a.SelectMany(x => new[] { x }).Distinct().Contains(1)")]
+    public void ALinkOrTerminalThatAsksTheInnerSequencesStaysSystemLinqs(string chain)
+    {
+        var source = $$"""
+            using System;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            Console.WriteLine({{chain}});
+            """;
+
+        Parity.Untouched(source);
     }
 
     [Fact]
