@@ -286,7 +286,13 @@ internal sealed class ChainShape
 
     public bool Wraps => FirstWrapper >= 0;
 
-    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind == TerminalKind.Contains;
+    public bool ShowsParts => RunsLambdas || Plan.Terminal.Kind switch
+    {
+        TerminalKind.Contains or TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate => true,
+        TerminalKind.Single or TerminalKind.SingleOrDefault
+            or TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault => Plan.Root == RootKind.List,
+        _ => false,
+    };
 
     public bool RunsLambdas => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Delegate);
 
