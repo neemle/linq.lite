@@ -73,7 +73,10 @@ internal static class SlotValues
 
     private static string Held(Shape shape, Domain domain)
     {
-        var first = domain == shape.At(0) ? "Trace.Held<" + domain.Type + ">(source)" : domain.Make("5");
+        // The source of a generated root is the two arguments of its call, no element of the chain.
+        var first = domain == shape.At(0) && !RootTraits.Generated(shape.Root)
+            ? "Trace.Held<" + domain.Type + ">(source)"
+            : domain.Make("5");
         return "            var " + Name(ItemName, shape, domain) + " = new " + domain.Type + "[] { " + first + ", "
             + domain.Make("11") + ", " + domain.Make("0") + " };\n";
     }

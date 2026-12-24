@@ -99,13 +99,17 @@ internal static class Handback
     }
 
     private static CsExpression Rebuilt(ChainShape owner, int links, Func<int, CsExpression> holder) =>
-        Enumerable.Range(0, links).Aggregate(
-            NodeFactory.NullForgiving(holder(1).Member(ChainShape.SourceFieldName)),
+        Enumerable.Range(0, links).Where(link => !owner.Narrows(link)).Aggregate(
+            Source(owner, holder(1)),
             (source, link) => StandDown.Called(
                 owner,
                 link,
                 source,
                 Held(owner, link, holder(owner.HolderLevel(link)))));
+
+    private static CsExpression Source(ChainShape owner, CsExpression first) => owner.OverGenerated
+        ? first.Member(ChainShape.SourceFieldName).Member(RootItems.Rebuilt).Call()
+        : NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
 
     private static CsExpression Held(ChainShape owner, int link, CsExpression holder) => NodeFactory.NullForgiving(
         owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());

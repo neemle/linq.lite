@@ -12,7 +12,7 @@ public sealed class OracleDocumentsTests
     private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources) Documents,
         SyntaxTree Moved)> First = new(() =>
         {
-            var input = Harness.Parse(DefaultOracle.Shapes(Enum.GetValues<RootKind>()));
+            var input = Harness.Parse(DefaultOracle.Shapes(RootTraits.Collections));
             return (Generate(input), input.WithFilePath("/checkout/one/tests/Oracle/Out/File0.cs"));
         });
 

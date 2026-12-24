@@ -179,7 +179,7 @@ internal static class WrappedTerminal
         var readOnly = Cs.Generic("global::System.ReadOnlySpan", shape.Element(shape.TerminalIndex));
         if (segments.Any(segment => segment.Link is null))
         {
-            yield return Cs.Local(readOnly, Root, Cs.Id(ChainShape.ItemsName));
+            yield return Cs.Local(shape.OverGenerated ? shape.Root : readOnly, Root, Cs.Id(ChainShape.ItemsName));
         }
 
         foreach (var link in Operands(shape, segments))

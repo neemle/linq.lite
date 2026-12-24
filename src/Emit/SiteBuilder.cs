@@ -37,6 +37,12 @@ internal static class SiteBuilder
                 type = SlotStripes.AddTo(type, shape.RootLevel.Carrier, site.ToString(), Wide(shape, site));
             }
 
+            if (shape.OverGenerated)
+            {
+                var taken = shape.IsGeneric ? RootSlot(shape, site) : Slot(shape, site, SlotStripes.Take);
+                type = RootBuilder.AddSiteTo(type, shape, site, sites[site].RootLocation!, taken);
+            }
+
             for (var stage = 0; stage < sites[site].Stages.Length; stage++)
             {
                 type = AddStage(type, shape, stage, sites[site], site);
@@ -83,7 +89,7 @@ internal static class SiteBuilder
         int site)
     {
         var shared = shape.Method(stage);
-        var slot = Slot(shape, site, stage == 0 ? SlotStripes.Take : SlotStripes.Later);
+        var slot = Slot(shape, site, shape.Enters(stage) ? SlotStripes.Take : SlotStripes.Later);
         var argument = shape.ArgumentName(stage);
         var handed = shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(argument)) : Cs.Id(argument);
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call(input, handed, slot);
@@ -115,7 +121,7 @@ internal static class SiteBuilder
         Func<CsExpression, CsExpression> shared)
     {
         var (type, name) = StageBuilder.Input(shape, stage);
-        if (stage == 0)
+        if (shape.Enters(stage))
         {
             return [.. StageBuilder.Entered(shape, argument), Cs.Return(shared(Cs.Id(name)))];
         }
@@ -208,6 +214,9 @@ internal static class SiteBuilder
 
     private static CsExpression Slot(ChainShape shape, int site, string accessor) =>
         NodeFactory.Ref(SlotCall(shape, site, accessor));
+
+    private static CsExpression RootSlot(ChainShape shape, int site) => NodeFactory.Ref(
+        NodeFactory.GenericName(HolderName + site, [RootBuilder.Element(shape)]).Member(SlotStripes.Take).Call());
 
     private static CsExpression SlotCall(ChainShape shape, int site, string accessor) => shape.IsGeneric
         ? NodeFactory.GenericName(HolderName + site, shape.Parameters.Select(Cs.TypeParameter))

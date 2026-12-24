@@ -21,7 +21,7 @@ public sealed class SelectFillFrameTests
     [InlineData("SKSK", true)]
     public void TheInterceptorOfTheSiteHoldsTheBodyAndAWindowIsInlinedIntoItsCaller(string chain, bool window)
     {
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
             {

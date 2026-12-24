@@ -196,7 +196,7 @@ internal static class LeftOutChains
             + ").First());", RefusalReason.LinkOutsideUnitTable, "OrderBy"),
         .. Overloads.Select(row => Outside(row.Name, row.Method, row.Call)),
         .. Forms,
-        .. Enum.GetValues<RootKind>().SelectMany(CellChains),
+        .. RootTraits.Collections.SelectMany(CellChains),
     ];
 
     public static string Source() => ChainPrograms.Wrap(

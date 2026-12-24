@@ -62,6 +62,7 @@ public sealed class ChainPlanEqualityTests
         "TypeParameter.Name",
         "Optimized",
         "TypeParameter.Carried",
+        "RootLocation",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -75,6 +76,7 @@ public sealed class ChainPlanEqualityTests
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> PlanVariations => new()
     {
         ["Root"] = plan => plan with { Root = RootKind.List },
+        ["RootLocation"] = plan => plan with { RootLocation = plan.Terminal.Location },
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["Optimized"] = plan => plan with { Optimized = false },
         ["TypeParameters.Count"] = plan => plan with { TypeParameters = [plan.TypeParameters[0], new("U")] },
@@ -148,7 +150,7 @@ public sealed class ChainPlanEqualityTests
     }
 
     [Theory]
-    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,Optimized")]
+    [InlineData(typeof(ChainPlan), "Root,ElementType,Stages,Terminal,TypeParameters,RootLocation,Optimized")]
     [InlineData(typeof(Stage), "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]

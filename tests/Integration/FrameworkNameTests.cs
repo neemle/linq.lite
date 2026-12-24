@@ -15,13 +15,17 @@ public sealed class FrameworkNameTests
         "R", "WR",
     ];
 
+    private static readonly string[] Generated = ["R", "RS", "RW", "RSW", "E", "ES", "EW", "ESW",
+        "RK", "RT", "RSKT", "RWKT", "EK", "ET", "ESKT", "EKSTWK"];
+
     // The lists the front end guards are checked against what the emitter writes for every shape of a table plan.
     [Fact]
     public void EveryNameTheGeneratedCodeCanBindIsOneTheFrontEndGuards()
     {
         var tuples = TupleDocuments().ToList();
         Assert.NotEmpty(tuples);
-        var compilation = Harness.Compiled(Documents().Concat(tuples).ToList()).Output;
+        var compilation = Harness.Compiled(
+            [.. Documents(), .. GeneratedDocuments(), .. tuples]).Output;
 
         // One model a tree for both questions, so that the tree is bound once.
         var models = compilation.SyntaxTrees.Select(tree => compilation.GetSemanticModel(tree)).ToList();
@@ -154,7 +158,7 @@ public sealed class FrameworkNameTests
 
     // Two sites of one shape where the shape is shared, so the code that only a later site has is written too.
     private static IEnumerable<string> Documents() =>
-        from root in Enum.GetValues<RootKind>()
+        from root in RootTraits.Collections
         from terminal in Enum.GetValues<TerminalKind>()
         from chain in Chains
         from plan in Plans(chain, terminal).Select(plan => plan with { Root = root })
@@ -162,6 +166,13 @@ public sealed class FrameworkNameTests
         select Emitter.ShareKey(plan) is null
             ? Emitter.Emit([plan]).Render()
             : Emitter.Emit([plan, plan]).Render();
+
+    private static IEnumerable<string> GeneratedDocuments() =>
+        from terminal in Enum.GetValues<TerminalKind>()
+        from chain in Generated
+        let plan = EmitterPlans.Build(chain, terminal)
+        where Emitter.Check(plan).Accepted
+        select Emitter.Emit([plan, plan]).Render();
 
     // A root element of a tuple is refused, so the tuple is what a Select returns: 2 to 8 elements, named or not.
     private static IEnumerable<string> TupleDocuments() =>

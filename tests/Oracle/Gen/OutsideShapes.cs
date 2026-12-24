@@ -19,7 +19,7 @@ internal static class OutsideShapes
 
     public static List<Shape> Distinct() =>
     [
-        .. Enum.GetValues<RootKind>().SelectMany(root => BeforeDistinct
+        .. RootTraits.Collections.SelectMany(root => BeforeDistinct
             .SelectMany(before => Tails.Select(tail => Cut(root, before, tail)))
             .Concat(Typed(root))),
     ];

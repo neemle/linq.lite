@@ -66,6 +66,7 @@ internal static class ObjectLayout
 
     private static string[] Outputs(ChainPlan plan, int first, int end) => Enumerable.Range(first + 1, end - first)
         .Select(position => plan.Stages[position - 1].ResultElementType)
+        .Concat(first == 0 && RootTraits.Generated(plan.Root) ? [plan.ElementType] : [])
         .DistinctBy(TypeText.RunTimeType)
         .ToArray();
 }

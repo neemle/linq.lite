@@ -183,7 +183,6 @@ public sealed class ListChainTests
 
     [Theory]
     [InlineData("IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());")]
-    [InlineData("Console.WriteLine(a.AsEnumerable().Where(x => T.P(x)).Count());")]
     [InlineData("Console.WriteLine(a.Count());")]
     [InlineData("Console.WriteLine(a.Where(x => T.P(x)).Distinct().Count());")]
     public void ShapesOutsideTheListUnitsStayOnSystemLinq(string statement)

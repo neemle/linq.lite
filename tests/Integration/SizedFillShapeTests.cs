@@ -84,7 +84,7 @@ public sealed class SizedFillShapeTests
     public static TheoryData<RootKind, string, TerminalKind, string> Closed()
     {
         var data = new TheoryData<RootKind, string, TerminalKind, string>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
             {
@@ -121,7 +121,7 @@ public sealed class SizedFillShapeTests
     [InlineData("ST")]
     public void ABodyThatIsNoSizedSelectHasNoFillKernelAndNoJitTest(string chain)
     {
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var kind in new[] { TerminalKind.ToArray, TerminalKind.ToList })
             {

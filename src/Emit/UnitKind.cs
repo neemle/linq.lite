@@ -30,4 +30,7 @@ public enum UnitKind
     IEnumerableSelect,
     AppendPrependN,
     ConcatN,
+    RangeRoot,
+    RangeSelect,
+    RepeatRoot,
 }

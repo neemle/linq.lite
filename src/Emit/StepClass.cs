@@ -150,7 +150,14 @@ internal static class StepClass
     {
         var self = NodeFactory.This();
         var chain = Cs.Id("chain");
-        if (shape.Counted(stage) && shape.MayCollapse(stage))
+        if (shape.Narrows(stage))
+        {
+            foreach (var statement in RootNarrowing.Statements(shape, shape, stage, argument, self))
+            {
+                yield return statement;
+            }
+        }
+        else if (shape.Counted(stage) && shape.MayCollapse(stage))
         {
             foreach (var statement in WindowBounds.Collapsing(shape, shape, stage, argument, self))
             {
@@ -165,7 +172,11 @@ internal static class StepClass
                 Cs.Statement(Cs.Assign(chain, NodeFactory.New(next.Carrier))),
                 Cs.Statement(Cs.Assign(chain.Member(Previous), self)),
                 Cs.Statement(Cs.Assign(self.Member(Spare), chain))));
-        yield return StageBuilder.Store(next, chain, stage, argument);
+        if (next.Holds(stage))
+        {
+            yield return StageBuilder.Store(next, chain, stage, argument);
+        }
+
         yield return Cs.Return(chain);
     }
 

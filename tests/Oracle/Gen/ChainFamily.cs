@@ -20,4 +20,5 @@ internal enum ChainFamily
     WrapperRefusals,
     Ranges,
     WrapperOrders,
+    Generated,
 }

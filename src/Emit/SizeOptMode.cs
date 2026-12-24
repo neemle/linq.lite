@@ -38,13 +38,18 @@ internal sealed class SizeOptMode
 
     public static SizeOptMode Of(ChainShape shape)
     {
+        // The call of a generated root leaves first, so no later call of its chain has a carrier to work on.
+        if (shape.OverGenerated)
+        {
+            return Left;
+        }
+
         if (shape.Wraps)
         {
             return WrapsARoot(shape.Plan) ? Wrapped : Left;
         }
 
-        if (shape.Plan.Root is not (RootKind.Array or RootKind.List)
-            || shape.NamesItsCarrier
+        if (shape.NamesItsCarrier
             || Unread(shape.Plan)
             || new SizeOptGrowth(shape.Plan).Grown() is not { } tree)
         {

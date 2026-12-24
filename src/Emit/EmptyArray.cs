@@ -12,13 +12,15 @@ internal static class EmptyArray
 
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0;
 
-    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts;
+    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts || shape.OverGenerated;
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
-    public static CsExpression Result(ChainShape shape, int stage) => NodeFactory
-        .Generic("global::System.Array", "Empty", TypeText.Parse(shape.SignatureText(stage + 1)))
-        .Call();
+    public static CsExpression Result(ChainShape shape, int stage) =>
+        Of(TypeText.Parse(shape.SignatureText(stage + 1)));
+
+    public static CsExpression Of(CsType element) =>
+        NodeFactory.Generic("global::System.Array", "Empty", element).Call();
 
     public static CsStatement Guard(ChainShape shape, int stage, CsExpression items) => Cs.If(
         Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0)),

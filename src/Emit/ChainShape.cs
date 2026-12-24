@@ -248,6 +248,12 @@ internal sealed class ChainShape
     public bool LeavesIndexedLists => Plan.Root == RootKind.List
         && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
 
+    public bool OverGenerated => RootTraits.Generated(Plan.Root);
+
+    public bool Enters(int stage) => stage == 0 && !OverGenerated;
+
+    public bool Narrows(int stage) => RootTraits.Narrows(Plan, stage);
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => _form?.Cut ?? Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max() + 1, Array.FindLastIndex(
@@ -263,13 +269,15 @@ internal sealed class ChainShape
 
     public string LengthMember => Plan.Root == RootKind.List && !IteratesSpan ? "Count" : "Length";
 
-    public bool Holds(int stage) => !IsItem(stage)
-        || Plan.Terminal.Kind != TerminalKind.Count
-        || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate);
+    // Count answers from the root's length alone, so its item is evaluated at the call and kept nowhere.
+    public bool Holds(int stage) => !Narrows(stage)
+        && (!IsItem(stage)
+            || Plan.Terminal.Kind != TerminalKind.Count
+            || Plan.Stages.Skip(stage).Any(later => later.ArgumentKind == ArgumentKind.Delegate));
 
     public IEnumerable<int> LoadedStages =>
-        Enumerable.Range(0, Stages).Where(stage => Compact || Counted(stage) || IsSequence(stage)
-            || RangeLinks.Count > 0 || (!CheapLength && Holds(stage)));
+        Enumerable.Range(0, Stages).Where(stage => !Narrows(stage) && (Compact || Counted(stage) || IsSequence(stage)
+            || RangeLinks.Count > 0 || (!CheapLength && Holds(stage))));
 
     public string ClassName { get; init; } = CarrierName;
 
@@ -394,8 +402,8 @@ internal sealed class ChainShape
 
     public bool ReadsByIndex => Walk == WalkForm.Index;
 
-    public CsType Root => Plan.Root == RootKind.List
-        ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
+    public CsType Root => OverGenerated ? RootItems.Type(Plan)
+        : Plan.Root == RootKind.List ? Cs.Generic("global::System.Collections.Generic.List", Element(0))
         : Cs.Array(Element(0));
 
     // A List<T> subclass never reaches a compact shape, so its reads need no interface.

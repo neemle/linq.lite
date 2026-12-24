@@ -7,11 +7,20 @@ internal static class EmitterPlans
     public static readonly string[] Chains =
         ["W", "S", "WS", "WW", "SS", "SW", "WSW", "SWS", "SWW", "SSW", "SWSW", "WSWS", "WSWSW"];
 
+    // A chain that begins with R stands over Enumerable.Range, one that begins with E over Enumerable.Repeat.
+    public static (RootKind Root, string Links) Rooted(string chain) => chain.FirstOrDefault() switch
+    {
+        'R' => (RootKind.Range, chain[1..]),
+        'E' => (RootKind.Repeat, chain[1..]),
+        _ => (RootKind.Array, chain),
+    };
+
     public static ChainPlan Build(string chain, TerminalKind terminal, string root = "int")
     {
+        var (kind, links) = Rooted(chain);
         var stages = new List<Stage>();
         var element = root;
-        foreach (var letter in chain)
+        foreach (var letter in links)
         {
             var index = stages.Count;
             if (letter is 'K' or 'T')
@@ -49,7 +58,8 @@ internal static class EmitterPlans
         var resultType = Result(terminal, element, list, "long", "string");
         var arguments = Arguments(terminal, element, "long", "string");
         var closed = new Terminal(terminal, resultType, At(stages.Count), arguments);
-        return new ChainPlan(RootKind.Array, root, [.. stages], closed, []);
+        var call = RootTraits.Generated(kind) ? new Location(1, "data-root", "Program.cs(5,1)") : null;
+        return new ChainPlan(kind, root, [.. stages], closed, [], call);
     }
 
     // X and Y are the index forms of W and S.

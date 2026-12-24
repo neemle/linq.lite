@@ -16,7 +16,7 @@ public sealed class UnitTableLookupTests
     public static TheoryData<RootKind> Roots()
     {
         var data = new TheoryData<RootKind>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             data.Add(root);
         }
@@ -29,7 +29,7 @@ public sealed class UnitTableLookupTests
         UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect, UnitKind.IEnumerableWhere,
         UnitKind.IEnumerableWhereSelect, UnitKind.AppendPrepend1, UnitKind.IEnumerableSkipTake,
         UnitKind.IteratorSelect, UnitKind.Concat2, UnitKind.OpaqueSequence, UnitKind.IEnumerableSelect,
-        UnitKind.AppendPrependN, UnitKind.ConcatN,
+        UnitKind.AppendPrependN, UnitKind.ConcatN, UnitKind.RangeRoot, UnitKind.RangeSelect, UnitKind.RepeatRoot,
     ];
 
     [Fact]

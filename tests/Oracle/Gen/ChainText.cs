@@ -9,6 +9,7 @@ internal static class ChainText
     {
         RootKind.Array => domain.Type + "[]",
         RootKind.List => "List<" + domain.Type + ">",
+        _ when RootTraits.Generated(root) => "int[]",
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 
@@ -30,7 +31,8 @@ internal static class ChainText
         string prefix,
         ExpressionOptions options)
     {
-        var text = new StringBuilder(source);
+        var called = RootTraits.Generated(shape.Root);
+        var text = new StringBuilder(called ? RootCorpus.Call(shape.Root, shape.At(0), source) : source);
         var seen = new Dictionary<OperatorKind, int>();
         var slots = ArgumentSlots.Of(shape).ToList();
         for (var position = 0; position < shape.Operators.Count; position++)

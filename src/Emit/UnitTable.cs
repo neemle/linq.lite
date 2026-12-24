@@ -54,6 +54,10 @@ public static class UnitTable
 
     private static readonly OpaqueRule Opaque = new();
 
+    private static readonly RangeRule Range = new();
+
+    private static readonly RepeatRule Repeat = new();
+
     public static IReadOnlyList<UnitState> States { get; } =
         [.. UnitRows.All.Select(row => Interner.Intern(row.Kind, Flat, null))];
 
@@ -94,10 +98,18 @@ public static class UnitTable
     internal static UnitState SelectOver(UnitState sequence) =>
         Interner.Intern(UnitKind.IEnumerableSelect, Opaque, sequence);
 
+    internal static UnitState RangeRoot => Interner.Intern(UnitKind.RangeRoot, Range, null);
+
+    internal static UnitState RepeatRoot => Interner.Intern(UnitKind.RepeatRoot, Repeat, null);
+
+    internal static UnitState RangeSelect => Interner.Intern(UnitKind.RangeSelect, Range, null);
+
     public static UnitState Start(RootKind root) => root switch
     {
         RootKind.Array => ArrayRoot,
         RootKind.List => ListRoot,
+        RootKind.Range => RangeRoot,
+        RootKind.Repeat => RepeatRoot,
         _ => throw new ArgumentOutOfRangeException(nameof(root)),
     };
 

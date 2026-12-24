@@ -149,9 +149,10 @@ internal static class GenericLayout
         return Carried(closed, SelectForm.Fused(plan.Terminal), signatures, prefix, first);
     }
 
-    private static ChainShape? Prefixed(ChainPlan plan, List<string> signatures, int first) => first > 0
-        ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
-        : null;
+    private static ChainShape? Prefixed(ChainPlan plan, List<string> signatures, int first) =>
+        first > 0 || RootTraits.Generated(plan.Root)
+            ? ObjectLayout.Of(plan, new ObjectSpec("Prefix", [Parameter(0)], signatures, true, first, [Parameter(0)]))
+            : null;
 
     private static ChainShape Carried(
         ChainPlan plan,

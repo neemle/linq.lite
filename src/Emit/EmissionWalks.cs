@@ -13,6 +13,7 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Asked = [.. Looped, WalkForm.CountOnly];
     private static readonly WalkForm[] Counting = [WalkForm.Array, WalkForm.CountOnly];
     private static readonly WalkForm[] Sliced = [WalkForm.Array, WalkForm.Span];
+    private static readonly WalkForm[] Copied = [WalkForm.Array, WalkForm.Span, WalkForm.Enumerator];
     private static readonly WalkForm[] Backward = [WalkForm.Array, WalkForm.Span];
     private static readonly WalkForm[] Endpoint = [WalkForm.Array, WalkForm.Index];
     private static readonly WalkForm[] Sized = [WalkForm.Array, WalkForm.CountOnly];
@@ -20,6 +21,9 @@ internal static class EmissionWalks
     private static readonly WalkForm[] Kept = [WalkForm.Array, WalkForm.Enumerator];
     private static readonly WalkForm[] Grown =
         [WalkForm.Array, WalkForm.Enumerator, WalkForm.LiveIndex];
+    private static readonly WalkForm[] Held = [WalkForm.CountOnly];
+    private static readonly WalkForm[] Passed = [WalkForm.Enumerator];
+    private static readonly WalkForm[] Indexed = [WalkForm.Index];
 
     private static readonly Dictionary<TerminalKind, TerminalEmission> ByPart = new()
     {
@@ -85,7 +89,7 @@ internal static class EmissionWalks
         { TerminalEmission.WrappedCount, Counting },
         { TerminalEmission.WrappedCountOver, Asked },
         { TerminalEmission.WrappedSum, Looped },
-        { TerminalEmission.WrappedToList, Sliced },
+        { TerminalEmission.WrappedToList, Copied },
         { TerminalEmission.WrappedToListCounted, Looped },
         { TerminalEmission.WrappedToListBuffered, Looped },
         { TerminalEmission.WrappedToListFilled, Looped },
@@ -116,6 +120,20 @@ internal static class EmissionWalks
         { TerminalEmission.IteratorSelectLast, Matched },
         { TerminalEmission.IteratorSelectLastOrDefault, Matched },
         { TerminalEmission.GrownToList, Grown },
+        { TerminalEmission.RootCount, Held },
+        { TerminalEmission.MappedCount, Passed },
+        { TerminalEmission.RepeatToList, Indexed },
+        { TerminalEmission.RootSingle, Indexed },
+        { TerminalEmission.RootSingleOrDefault, Indexed },
+        { TerminalEmission.RootLastMatch, Indexed },
+        { TerminalEmission.RootLastOrDefaultMatch, Indexed },
+        { TerminalEmission.RangeContains, Held },
+        { TerminalEmission.RepeatContains, Indexed },
+        { TerminalEmission.RangeToArray, Indexed },
+        { TerminalEmission.RangeToList, Indexed },
+        { TerminalEmission.RepeatToArray, Indexed },
+        { TerminalEmission.RootMin, Indexed },
+        { TerminalEmission.RootMax, Indexed },
     };
 
     public static UnitAnswer Cell(TerminalEmission emission, WalkForm walk) =>
@@ -144,7 +162,8 @@ internal static class EmissionWalks
         }
 
         var array = state.Root.Kind == UnitKind.ArrayRoot;
-        var walk = array ? WalkForm.Array : WalkForm.Span;
+        var generated = state.Root.Kind is UnitKind.RangeRoot or UnitKind.RepeatRoot;
+        var walk = array ? WalkForm.Array : generated ? WalkForm.Enumerator : WalkForm.Span;
         return terminal switch
         {
             TerminalKind.Count => Cell(TerminalEmission.WrappedCount, array ? WalkForm.Array : WalkForm.CountOnly),

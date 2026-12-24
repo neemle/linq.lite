@@ -85,6 +85,20 @@ internal static class TerminalBuilder
         { TerminalEmission.WrappedContains, PartTerminal.Contains },
         { TerminalEmission.WrappedToArray, WrappedToArray.Sized },
         { TerminalEmission.WrappedToArrayBuffered, WrappedToArray.Buffered },
+        { TerminalEmission.RootCount, RootTerminal.Count },
+        { TerminalEmission.MappedCount, RootTerminal.MappedCount },
+        { TerminalEmission.RepeatToList, RootTerminal.RepeatToList },
+        { TerminalEmission.RootSingle, RootTerminal.Single },
+        { TerminalEmission.RootSingleOrDefault, RootTerminal.Single },
+        { TerminalEmission.RootLastMatch, RootTerminal.LastMatch },
+        { TerminalEmission.RootLastOrDefaultMatch, RootTerminal.LastMatch },
+        { TerminalEmission.RangeContains, RootTerminal.RangeContains },
+        { TerminalEmission.RepeatContains, RootTerminal.RepeatContains },
+        { TerminalEmission.RangeToArray, RootTerminal.RangeToArray },
+        { TerminalEmission.RangeToList, RootTerminal.RangeToList },
+        { TerminalEmission.RepeatToArray, RootTerminal.RepeatToArray },
+        { TerminalEmission.RootMin, RootTerminal.Extreme },
+        { TerminalEmission.RootMax, RootTerminal.Extreme },
     };
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)

@@ -364,7 +364,7 @@ public sealed class TakeRangeTests
             tails = [.. tails.SelectMany(tail => letters.Select<OperatorKind, OperatorKind[]>(op => [.. tail, op]))];
         }
 
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in RootTraits.Collections)
         {
             foreach (var tail in tails)
             {

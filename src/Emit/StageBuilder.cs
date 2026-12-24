@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -55,12 +56,12 @@ internal static class StageBuilder
 
     public static (CsType Type, string Name) Input(ChainShape shape, int stage)
     {
-        if (stage == 0)
+        if (shape.Enters(stage))
         {
             return (shape.Root, ChainShape.ItemsName);
         }
 
-        var input = shape.ObjectOf(stage - 1);
+        var input = shape.ObjectOf(Math.Max(stage - 1, 0));
         return (input.Carrier, input == shape.ObjectOf(stage) ? Chain : Up);
     }
 
@@ -86,7 +87,7 @@ internal static class StageBuilder
             return Linked(shape, shape.Prefix!, stage, argument);
         }
 
-        return stage == 0
+        return shape.Enters(stage)
             ? First(shape.RootLevel, argument)
             : Conversion(shape, shape.RootLevel, stage, argument);
     }
@@ -94,12 +95,12 @@ internal static class StageBuilder
     private static IEnumerable<CsStatement> Linked(ChainShape shape, ChainShape chain, int stage, string argument)
     {
         var target = chain.ObjectOf(stage);
-        if (stage == 0)
+        if (shape.Enters(stage))
         {
             return First(target, argument);
         }
 
-        var input = chain.ObjectOf(stage - 1);
+        var input = chain.ObjectOf(Math.Max(stage - 1, 0));
         return input == target
             ? Later(shape, target, stage, argument)
             : Successor(shape, input, target, stage, argument);
@@ -250,7 +251,7 @@ internal static class StageBuilder
         yield return Cs.Statement(Cs.Assign(
             chain.Member(ChainShape.SourceFieldName),
             Holder(1).Member(ChainShape.SourceFieldName)));
-        for (var copied = 0; copied < stage; copied++)
+        foreach (var copied in Enumerable.Range(0, stage).Where(prefix.Holds))
         {
             var field = Holder(prefix.HolderLevel(copied)).Member(prefix.Field(copied));
             yield return Cs.Statement(Cs.Assign(chain.Member(root.Field(copied)), field));
@@ -278,6 +279,7 @@ internal static class StageBuilder
                 ArgumentChecks.Releasing(owner, chain, argument),
                 .. Handback.Link(shape, owner, stage, argument, chain),
             ]
+        : shape.Narrows(stage) ? RootNarrowing.Statements(shape, owner, stage, argument, chain)
         : shape.Counted(stage) && shape.MayCollapse(stage)
             ? WindowBounds.Collapsing(shape, owner, stage, argument, chain)
         : [];

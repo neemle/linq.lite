@@ -15,7 +15,7 @@ public sealed class DemoCoversWrappersTests
         var names = InstrManifests.RealNames().ToHashSet(StringComparer.Ordinal);
 
         var expected =
-            from root in Enum.GetValues<RootKind>()
+            from root in RootTraits.Collections
             let state = UnitTable.Start(root).Next(wrapper)!
             from terminal in Enum.GetValues<TerminalKind>()
             where state.Answer(terminal) is not null

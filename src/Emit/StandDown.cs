@@ -73,6 +73,12 @@ internal static class StandDown
         return Call(OperatorTraits.Method(op), types, [source, argument]);
     }
 
+    public static CsStatement Root(ChainShape shape, CsExpression[] arguments) =>
+        Cs.If(On, Cs.Body(Cs.Return(Call(
+            RootBuilder.Name(shape),
+            shape.Plan.Root == RootKind.Repeat ? [shape.SignatureText(0)] : [],
+            arguments))));
+
     // The same for a terminal; its call takes the compact shape and the carrier the source is.
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,

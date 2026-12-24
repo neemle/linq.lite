@@ -88,8 +88,10 @@ internal static class SizedFill
             : null;
     }
 
-    private static CsType Source(ChainShape shape) =>
-        Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
+    // The items of a generated root are a struct with an indexer, passed as they are.
+    private static CsType Source(ChainShape shape) => shape.OverGenerated
+        ? shape.Root
+        : Cs.Generic("global::System.ReadOnlySpan", shape.Element(0));
 
     private static IEnumerable<string> Generics(ChainShape shape) => shape.PerSite ? [] : shape.TerminalParameters;
 

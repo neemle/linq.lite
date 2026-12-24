@@ -152,6 +152,26 @@ public static class EmissionRequirements
         { TerminalEmission.IteratorSelectLast, EmissionRequirement.LastElementResult },
         { TerminalEmission.IteratorSelectLastOrDefault, EmissionRequirement.NullableLastElementResult },
         { TerminalEmission.GrownToList, EmissionRequirement.None },
+        { TerminalEmission.RootCount, EmissionRequirement.IntResult },
+        { TerminalEmission.MappedCount, EmissionRequirement.IntResult },
+        { TerminalEmission.RepeatToList, EmissionRequirement.None },
+        { TerminalEmission.RootSingle, EmissionRequirement.LastElementResult },
+        { TerminalEmission.RootSingleOrDefault, EmissionRequirement.NullableLastElementResult },
+        {
+            TerminalEmission.RootLastMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.LastElementResult
+        },
+        {
+            TerminalEmission.RootLastOrDefaultMatch,
+            EmissionRequirement.PredicateArgument | EmissionRequirement.NullableLastElementResult
+        },
+        { TerminalEmission.RangeContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.RepeatContains, EmissionRequirement.ValueArgument | EmissionRequirement.BoolResult },
+        { TerminalEmission.RangeToArray, EmissionRequirement.None },
+        { TerminalEmission.RangeToList, EmissionRequirement.None },
+        { TerminalEmission.RepeatToArray, EmissionRequirement.None },
+        { TerminalEmission.RootMin, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
+        { TerminalEmission.RootMax, EmissionRequirement.IntResult | EmissionRequirement.IntLastElement },
     };
 
     private static readonly (EmissionRequirement Flag, Func<ChainPlan, bool> Test)[] Tests =
@@ -168,7 +188,10 @@ public static class EmissionRequirements
         // Behind a Select at a generic site an open accumulator is stepped: not yet over Skip, Take or an index link.
         (EmissionRequirement.ClosedOverWindow, plan => !GenericLayout.ThroughInterface(plan)
             || AccumulatorTypes.AreClosed(plan)
-            || SteppedForm.Walks(plan)),
+            || SteppedForm.Walks(plan)
+            || Enumerable.Range(0, plan.Stages.Length).All(stage => RootTraits.Narrows(plan, stage)
+                || (plan.Stages[stage].ArgumentKind != ArgumentKind.Count
+                    && !OperatorTraits.Indexed(plan.Stages[stage].Operator)))),
     ];
 
     public static EmissionRequirement? Of(TerminalEmission emission) =>

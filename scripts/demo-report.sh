@@ -4,9 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 on=$1 off=$2 srcs=(samples/Demo/*.cs)
 fail=0 total=0 expect=0
-# Skip, Take, Append, Prepend and Concat are edges of no flat row (FlatRule builds them), so they are named here.
+# Skip, Take, Append, Prepend, Concat and the root calls are edges of no flat row, so they are named here.
 ops=$( { grep -oE '(OperatorKind|TerminalKind)\.[A-Za-z]+' src/Emit/UnitRows.cs | sed 's/.*\.//'
-  printf 'Skip\nTake\nAppend\nPrepend\nConcat\n'; } | sort -u | tr '\n' ' ')
+  printf 'Skip\nTake\nAppend\nPrepend\nConcat\nRange\nRepeat\n'; } | sort -u | tr '\n' ' ')
 [ "$(grep -c '"ruleId": "LQL0001"' "$off" || true)" -eq 0 ] ||
   { echo "demo report: the generator-off build reports intercepted chains" >&2; exit 1; }
 seen=$(awk '
@@ -36,7 +36,7 @@ while IFS=: read -r name _; do
     !($0 in ok) && bad == "" { bad = $0 }
     { n++ }
     $0 != "Where" && $0 != "Select" && $0 != "Skip" && $0 != "Take" && $0 != "Append" && $0 != "Prepend" &&
-    $0 != "Concat" {
+    $0 != "Concat" && $0 != "Range" && $0 != "Repeat" {
       parts++; if (all || $0 == "Distinct") refused++; else icalls += n; n = 0 }
     END { print parts + 0, refused + 0, icalls + 0, (bad == "" ? "-" : bad) }')"
   [ "$bad" = - ] ||
