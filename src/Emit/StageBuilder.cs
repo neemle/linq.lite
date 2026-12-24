@@ -130,6 +130,11 @@ internal static class StageBuilder
             }
         }
 
+        if (shape.LeavesIndexedLists)
+        {
+            yield return ForeignList.IndexedFirst(shape);
+        }
+
         var root = EmptyArray.Applies(shape)
             ? Cs.Id(ChainShape.ItemsName)
             : NodeFactory.Cast(shape.Root, Cs.Id(shape.SourceName(0)));
@@ -256,15 +261,23 @@ internal static class StageBuilder
         }
 
         var source = Cs.Id("source");
-        if (!EmptyArray.Applies(shape))
+        if (shape.LeavesIndexedLists)
+        {
+            foreach (var statement in ForeignList.Carried(owner.Carrier, name, StandDown.Returned(shape, stage)))
+            {
+                yield return statement;
+            }
+        }
+        else if (!EmptyArray.Applies(shape))
         {
             var cast = NodeFactory.Cast(owner.Carrier, NodeFactory.NullForgiving(source));
             yield return Cs.Local(owner.Carrier, name, cast);
-            yield break;
         }
-
-        yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
-        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
+        else
+        {
+            yield return Cs.Local(Cs.Nullable(owner.Carrier), name, NodeFactory.As(owner.Carrier, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id(name));
+        }
     }
 
     public static IEnumerable<CsStatement> Acquire(ChainShape shape)

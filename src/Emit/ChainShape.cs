@@ -80,6 +80,9 @@ internal sealed class ChainShape
     public bool LeavesAtTheLink => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
         || (Wraps && Plan.Root == RootKind.List);
 
+    public bool LeavesIndexedLists => Plan.Root == RootKind.List
+        && Plan.Stages.Take(1).Any(stage => OperatorTraits.Indexed(stage.Operator));
+
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
     public int Cut => Array.FindLastIndex(

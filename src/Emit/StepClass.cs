@@ -84,14 +84,22 @@ internal static class StepClass
     private static IEnumerable<CsStatement> Taken(ChainShape shape, int stage, string argument, CsType type)
     {
         var source = Cs.Id("source");
-        if (!EmptyArray.Applies(shape))
+        if (shape.LeavesIndexedLists)
+        {
+            foreach (var statement in ForeignList.Carried(type, "up", StandDown.Returned(shape, stage)))
+            {
+                yield return statement;
+            }
+        }
+        else if (!EmptyArray.Applies(shape))
         {
             yield return Cs.Local(type, "up", NodeFactory.Cast(type, source));
-            yield break;
         }
-
-        yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
-        yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+        else
+        {
+            yield return Cs.Local(Cs.Nullable(type), "up", NodeFactory.As(type, source));
+            yield return EmptyArray.Passed(shape, stage, argument, Cs.Id("up"));
+        }
     }
 
     private static CsTypeDeclaration Declaration(bool linked, OperatorKind[] held)

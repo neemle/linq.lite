@@ -59,6 +59,19 @@ internal static class ForeignList
         }
     }
 
+    public static CsStatement IndexedFirst(ChainShape shape)
+    {
+        var type = Cs.Id(shape.SourceName(0)).Member("GetType").Call();
+        var foreign = Cs.Binary(CsOperator.NotEqual, type, NodeFactory.TypeOf(shape.Root));
+        return Cs.If(foreign, Cs.Body(StandDown.Returned(shape, 0)));
+    }
+
+    public static CsStatement[] Carried(CsType carrier, string name, CsStatement otherwise) =>
+    [
+        Cs.Local(Cs.Nullable(carrier), name, NodeFactory.As(carrier, Cs.Id("source"))),
+        Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body(otherwise)),
+    ];
+
     public static CsExpression Terminal(ChainShape shape, CsExpression source)
     {
         var held = NodeFactory.NullForgiving(source);

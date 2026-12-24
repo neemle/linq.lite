@@ -121,6 +121,12 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
+        if (shape.LeavesIndexedLists)
+        {
+            var carried = ForeignList.Carried(shape.Carrier, Link, StandDown.Returned(shape));
+            return [.. carried, .. Statements(shape, link, slot)];
+        }
+
         if (!arrays)
         {
             return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)), slot);

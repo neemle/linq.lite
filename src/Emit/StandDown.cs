@@ -25,20 +25,24 @@ internal static class StandDown
             .Internal().Static().Get().Initialize(Read()).End()
             .End().Build().Types[0];
 
-    public static CsStatement Link(ChainShape shape, int stage)
+    public static CsStatement Link(ChainShape shape, int stage) => Standing(Returned(shape, stage));
+
+    public static CsStatement Returned(ChainShape shape, int stage)
     {
         var op = shape.Plan.Stages[stage].Operator;
         var input = shape.SignatureText(stage);
         string[] types = OperatorTraits.Maps(op) ? [input, shape.SignatureText(stage + 1)] : [input];
         var passed = new[] { shape.SourceName(stage), shape.ArgumentName(stage) };
-        return Guard(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
+        return Return(OperatorTraits.Method(op), types, [.. passed.Select(name => Cs.Id(name))]);
     }
 
-    public static CsStatement Terminal(ChainShape shape)
+    public static CsStatement Terminal(ChainShape shape) => Standing(Returned(shape));
+
+    public static CsStatement Returned(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        return Guard(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]);
+        return Return(TerminalForms.Method(kind), TypeArguments(shape, kind), [Cs.Id("source"), .. arguments]);
     }
 
     private static IEnumerable<string> TypeArguments(ChainShape shape, TerminalKind kind)
@@ -58,13 +62,16 @@ internal static class StandDown
         };
     }
 
-    private static CsStatement Guard(string method, IEnumerable<string> types, CsExpression[] arguments)
+    private static CsStatement Standing(CsStatement returned) =>
+        Cs.If(Cs.Id(TypeName).Member(PropertyName), Cs.Body(returned));
+
+    private static CsStatement Return(string method, IEnumerable<string> types, CsExpression[] arguments)
     {
         var target = ForeignList.Linq(method) with
         {
             TypeArguments = new Values<CsType>([.. types.Select(TypeText.Parse)]),
         };
-        return Cs.If(Cs.Id(TypeName).Member(PropertyName), Cs.Body(Cs.Return(target.Call(arguments))));
+        return Cs.Return(target.Call(arguments));
     }
 
     private static CsExpression Read()
