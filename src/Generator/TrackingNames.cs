@@ -6,6 +6,8 @@ public static class TrackingNames
 
     public const string Collected = "Collected";
 
+    public const string Queries = "Queries";
+
     public const string Settings = "Settings";
 
     public const string Active = "Active";

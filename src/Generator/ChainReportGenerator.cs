@@ -15,12 +15,12 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
             .Select(static (compilation, _) => ReportDiagnostics.Enabled(compilation.Options));
         var active = settings
             .Combine(readable)
-            .Select(static (pair, _) => pair.Left.Active && pair.Right)
+            .Select(static (pair, _) => (Read: pair.Left.Active && pair.Right, Queries: pair.Left.QueryRewrite))
             .WithTrackingName(ReportTrackingNames.Active);
         var entries = context.CompilationProvider
             .Combine(active)
             .SelectMany(static (pair, cancellationToken) =>
-                pair.Right ? ReportFinder.FindAll(pair.Left, cancellationToken) : [])
+                pair.Right.Read ? ReportFinder.FindAll(pair.Left, pair.Right.Queries, cancellationToken) : [])
             .WithTrackingName(ReportTrackingNames.Entries)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainReportEntry>(all))

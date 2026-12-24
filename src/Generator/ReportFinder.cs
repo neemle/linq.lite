@@ -8,14 +8,17 @@ namespace LinqLite.Generator;
 
 internal static class ReportFinder
 {
-    public static IEnumerable<ChainReportEntry> FindAll(Compilation compilation, CancellationToken cancellationToken)
+    public static IEnumerable<ChainReportEntry> FindAll(
+        Compilation compilation,
+        bool queries,
+        CancellationToken cancellationToken)
     {
         foreach (var tree in compilation.SyntaxTrees)
         {
             var model = compilation.GetSemanticModel(tree);
             foreach (var entry in tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
                 .Where(IsCandidate)
-                .Select(node => Find(model, node, cancellationToken))
+                .Select(node => Find(model, node, queries, cancellationToken))
                 .OfType<ChainReportEntry>())
             {
                 yield return entry;
@@ -29,16 +32,33 @@ internal static class ReportFinder
             Expression: MemberAccessExpressionSyntax or MemberBindingExpressionSyntax or SimpleNameSyntax
         };
 
-    private static ChainReportEntry? Find(SemanticModel model, SyntaxNode node, CancellationToken cancellationToken) =>
-        node switch
+    private static ChainReportEntry? Find(
+        SemanticModel model,
+        SyntaxNode node,
+        bool queries,
+        CancellationToken cancellationToken) => node switch
         {
+            QueryExpressionSyntax query when queries => Walked(model, query, cancellationToken),
             QueryExpressionSyntax query => IsAbsorbedQuery(model, query, cancellationToken) ? null
                 : ChainClassifier.Query(query),
             InvocationExpressionSyntax call => IsChainEnd(model, call, cancellationToken)
-                ? ChainClassifier.Classify(model, ChainWalk.Of(model, call, cancellationToken), cancellationToken)
+                && !(queries && QueryLinks.Takes(model, call, cancellationToken))
+                ? ChainClassifier.Classify(
+                    model, ChainWalk.Of(model, call, cancellationToken, queries), cancellationToken)
                 : null,
             _ => null,
         };
+
+    // With the patch step a query no call consumes is the end of its own chain, and one of another provider is none.
+    private static ChainReportEntry? Walked(
+        SemanticModel model,
+        QueryExpressionSyntax query,
+        CancellationToken cancellationToken) =>
+        !IsAbsorbedQuery(model, query, cancellationToken)
+        && QueryLinks.Of(model, query, cancellationToken) is { } clauses
+            ? ChainClassifier.Classify(
+                model, ChainWalk.Of(model, query, clauses, cancellationToken), cancellationToken, query)
+            : null;
 
     internal static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
