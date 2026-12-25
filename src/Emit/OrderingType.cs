@@ -139,8 +139,8 @@ internal static class OrderingType
     {
         var word = Cs.Type("uint");
         var sign = level.Signed
-            ? Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(31))
-            : NodeFactory.Cast(word, Cs.Literal(0));
+            ? Cs.Binary(CsOperator.LeftShift, Arithmetic.Converted("uint", Cs.Literal(1)), Cs.Literal(31))
+            : Arithmetic.Converted("uint", Cs.Literal(0));
         CsExpression turned = level.Descending
             ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), sign)
             : sign;
@@ -227,8 +227,7 @@ internal static class OrderingType
         var size = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
             .Member("SizeOf") with
         { TypeArguments = new Values<CsType>([Element]) };
-        var bytes = Cs.Binary(
-            CsOperator.Multiply, NodeFactory.Cast(Cs.Type("long"), held.Member("Length")), size.Call());
+        var bytes = Arithmetic.Product(Arithmetic.Converted("long", held.Member("Length")), size.Call());
         var written = NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Min")
             .Call(Cs.Id(Used), held.Member("Length"));
         var clear = NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("Clear")

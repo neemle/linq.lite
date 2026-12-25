@@ -211,8 +211,8 @@ internal static class OrderedSort
             .Member("As") with
         { TypeArguments = new Values<CsType>([level.Type, word]) };
         var mask = Cs.Id(OrderingType.Name).Member(OrderingType.Mask);
-        var high = NodeFactory.Cast(
-            Cs.Type("ulong"), Cs.Binary(CsOperator.ExclusiveOr, bits.Call(NodeFactory.Ref(key)), mask));
+        var high = Arithmetic.Converted(
+            "ulong", Cs.Binary(CsOperator.ExclusiveOr, bits.Call(NodeFactory.Ref(key)), mask));
         var packed = Cs.Binary(
             CsOperator.BitwiseOr,
             Cs.Binary(CsOperator.LeftShift, Cs.Id(High), Cs.Literal(32)),

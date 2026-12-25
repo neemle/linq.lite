@@ -99,7 +99,7 @@ public sealed class DemoReportCommandTests
     }
 
     [Theory]
-    [InlineData(".Prepend(4)", ".Reverse()", "scenario line Scenarios.cs:3 has an unexpected call Reverse")]
+    [InlineData(".Prepend(4)", ".OfType()", "scenario line Scenarios.cs:3 has an unexpected call OfType")]
     [InlineData("\"refused-shuffle\"", "\"shuffle\"", "scenario shuffle has a Shuffle")]
     [InlineData("new(\"folded\",", "new(\"renamed\",", "scenario folded is not in a source of samples/Demo")]
     [InlineData(".Skip(1)", "", "Skip of the unit table occurs in no scenario")]

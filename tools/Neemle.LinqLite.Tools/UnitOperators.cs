@@ -12,6 +12,15 @@ internal sealed class UnitOperators
     private static readonly string[] Passing =
         ["Where", "Select", "Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat"];
 
+    // The later operators stand in no row of the table: a link of one passes, as a Where does.
+    private static readonly string[] Later =
+    [
+        "TakeWhile", "SkipWhile", "SkipLast", "TakeLast", "Index", "DefaultIfEmpty", "Reverse", "Distinct",
+        "DistinctBy", "Chunk", "Zip", "SelectMany", "Order", "OrderDescending", "OrderBy", "OrderByDescending",
+        "ThenBy", "ThenByDescending", "Union", "Except", "Intersect", "UnionBy", "ExceptBy", "IntersectBy",
+        "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin",
+    ];
+
     private static readonly string[] Unrowed =
         ["Skip", "Take", "Append", "Prepend", "Concat", "Range", "Repeat", "LongCount"];
 
@@ -31,12 +40,13 @@ internal sealed class UnitOperators
 
     public static bool Passes(string call)
     {
-        return Passing.Contains(call);
+        return Passing.Contains(call) || Later.Contains(call);
     }
 
     public bool Knows(string call)
     {
-        return call == "Shuffle" || names.Contains(call) || names.Contains(call + "Predicate");
+        return call == "Shuffle" || Later.Contains(call) || names.Contains(call)
+            || names.Contains(call + "Predicate");
     }
 
     public IEnumerable<string> Uncovered(string scenarios)

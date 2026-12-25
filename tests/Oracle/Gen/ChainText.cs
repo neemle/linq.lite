@@ -29,6 +29,15 @@ internal static class ChainText
         Func<OperatorKind, bool>? nulled,
         string source,
         string prefix,
+        ExpressionOptions options) => shape.Calls is { } calls
+            ? source + string.Concat(calls)
+            : Walked(shape, nulled, source, prefix, options);
+
+    private static string Walked(
+        Shape shape,
+        Func<OperatorKind, bool>? nulled,
+        string source,
+        string prefix,
         ExpressionOptions options)
     {
         var called = RootTraits.Generated(shape.Root);

@@ -77,6 +77,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Ranges, RangeShapes.All()),
             Fixed(ChainFamily.WrapperOrders, WrapperShapes.Orders()),
             Fixed(ChainFamily.Generated, RootShapes.All()),
+            Fixed(ChainFamily.Later, LaterShapes.All()),
         ];
     }
 

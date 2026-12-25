@@ -10,15 +10,15 @@ namespace LinqLite.Integration.Tests;
 public sealed class OracleDocumentsTests
 {
     // The program is parsed once and moved to the second path; the first compilation can then be collected.
-    private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources) Documents,
-        SyntaxTree Moved)> First = new(() =>
+    private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources,
+        ImmutableArray<string> Diagnostics) Documents, SyntaxTree Moved)> First = new(() =>
         {
             var input = Harness.Parse(DefaultOracle.Shapes(CorpusRoots.All));
             return (Generate(input), input.WithFilePath("/checkout/one/tests/Oracle/Out/File0.cs"));
         });
 
-    private static readonly Lazy<(ImmutableArray<string> Names, ImmutableArray<string> Sources)> Moved =
-        new(() => Generate(First.Value.Moved));
+    private static readonly Lazy<(ImmutableArray<string> Names, ImmutableArray<string> Sources,
+        ImmutableArray<string> Diagnostics)> Moved = new(() => Generate(First.Value.Moved));
 
     [Fact]
     public void NoFileLocalTypeNameOfTheOracleProgramIsDeclaredInTwoDocumentsOfOneNamespace()
@@ -36,6 +36,8 @@ public sealed class OracleDocumentsTests
     [Fact]
     public void TheOracleProgramGivesTheSameDocumentsUnderTwoCheckoutPaths()
     {
+        AssertGenerated(First.Value.Documents);
+        AssertGenerated(Moved.Value);
         Assert.Equal(First.Value.Documents.Names, Moved.Value.Names);
         Assert.Equal(First.Value.Documents.Sources, Moved.Value.Sources);
     }
@@ -43,12 +45,22 @@ public sealed class OracleDocumentsTests
     [Fact]
     public void NoOperationOfTheOracleDocumentsTakesTheOverflowSettingOfTheConsumer()
     {
+        AssertGenerated(First.Value.Documents);
         Assert.Empty(First.Value.Documents.Sources.SelectMany(OverflowContexts.Inherited).Distinct());
     }
 
-    private static (ImmutableArray<string> Names, ImmutableArray<string> Sources) Generate(SyntaxTree input)
+    // Documents that the generator did not write would agree with each other and hold no operation.
+    private static void AssertGenerated((ImmutableArray<string> Names, ImmutableArray<string> Sources,
+        ImmutableArray<string> Diagnostics) run)
+    {
+        Assert.Empty(run.Diagnostics);
+        Assert.True(run.Sources.Length > 1);
+    }
+
+    private static (ImmutableArray<string> Names, ImmutableArray<string> Sources, ImmutableArray<string> Diagnostics)
+        Generate(SyntaxTree input)
     {
         var run = Harness.Generate(input);
-        return (run.Names, run.Sources);
+        return (run.Names, run.Sources, [.. run.DriverDiagnostics.Select(diagnostic => diagnostic.ToString())]);
     }
 }
