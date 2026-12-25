@@ -58,6 +58,8 @@ public sealed class ChainPlanEqualityTests
         "Stage.Rest",
         "Stage.Quiet",
         "Stage.Width",
+        "Stage.SortKey",
+        "Stage.SignedKey",
         "Stage.Origin",
         "Stage.OperandLocation",
         "Stage.Consumed",
@@ -120,6 +122,8 @@ public sealed class ChainPlanEqualityTests
         ["Stage.ParamName"] = plan => WithStage(plan, stage => stage with { ParamName = "other" }),
         ["Stage.Quiet"] = plan => WithStage(plan, stage => stage with { Quiet = true }),
         ["Stage.Width"] = plan => WithStage(plan, stage => stage with { Width = QuietWidth.Bits8 }),
+        ["Stage.SortKey"] = plan => WithStage(plan, stage => stage with { SortKey = SortKey.Signed }),
+        ["Stage.SignedKey"] = plan => WithStage(plan, stage => stage with { SignedKey = true }),
         ["Stage.Origin"] = plan => WithStage(plan, stage => stage with { Origin = OperatorKind.TakeLast }),
         ["Stage.SourceName"] = plan => WithStage(plan, stage => stage with { SourceName = "other" }),
         ["Stage.TypeArguments"] = plan => WithStage(plan, stage => stage with { TypeArguments = ["long"] }),
@@ -199,7 +203,8 @@ public sealed class ChainPlanEqualityTests
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
-        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,Origin")]
+        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,"
+        + "Origin")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display,Kind")]

@@ -114,6 +114,16 @@ internal static class OrderedSort
             yield break;
         }
 
+        if (body.Plan.Runs)
+        {
+            foreach (var statement in RunSort.Statements(body))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         foreach (var statement in Prepared(body))
         {
             yield return statement;
@@ -133,7 +143,7 @@ internal static class OrderedSort
         }
     }
 
-    private static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
+    public static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
         .TypeReference(Cs.Type("global::System.MemoryExtensions"))
         .Member(method)
         .Call(arguments);

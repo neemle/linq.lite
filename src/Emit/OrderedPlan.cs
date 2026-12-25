@@ -45,6 +45,10 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;
 
+    public bool Runs => Levels.Count == 1 && Levels[0].Order != SortKey.None;
+
+    public bool HasWords => Runs && Levels[0].Order != SortKey.Money;
+
     public bool OverAnArray => Shape.Plan.Root == RootKind.Array;
 
     public CsExpression RootSize => Cs.Id(ChainShape.ItemsName).Member(OverAnArray ? "Length" : "Count");
@@ -73,6 +77,11 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
             is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
         var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
         var key = identity ? element : stage.TypeArguments[1];
-        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at));
+        var order = identity ? SortKey.None : stage.SortKey;
+        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at))
+        {
+            Order = order,
+            Signed = stage.SignedKey,
+        };
     }
 }
