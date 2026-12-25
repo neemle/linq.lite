@@ -84,14 +84,16 @@ public sealed class OverflowContextTests
 
             public static int Appended(int[] a, int x, int n, int m)
             {
-                var s = a.Append(x).Skip(n).Count() + a.Append(x).Take(m).Count() + a.Prepend(x).Skip(n).Take(m).Count();
+                var s = a.Append(x).Skip(n).Count() + a.Append(x).Take(m).Count()
+                    + a.Prepend(x).Skip(n).Take(m).Count();
                 s += a.Append(x).Skip(n).First() + a.Prepend(x).Take(m).FirstOrDefault();
                 s += (a.Append(x).Skip(n).Any() ? 1 : 0) + a.Append(x).Skip(n).Take(m).ElementAt(n);
                 s += a.Prepend(x).Skip(n).ElementAtOrDefault(m) + a.Append(x).Skip(n).Last();
                 s += a.Append(x).Take(m).LastOrDefault() + a.Append(x).Skip(n).ToArray().Length;
                 s += a.Prepend(x).Take(m).ToList().Count + a.Append(x).Skip(n).Sum() + a.Append(x).Take(m).Max();
                 s += a.Append(x).Skip(n).Select(v => v + 1).Count() + a.Append(x).Skip(n).Select(v => v + 1).Last();
-                s += a.Append(x).Select(v => v + 1).Skip(n).ElementAt(m) + a.Append(x).Skip(n).Contains(x).GetHashCode();
+                s += a.Append(x).Select(v => v + 1).Skip(n).ElementAt(m)
+                    + a.Append(x).Skip(n).Contains(x).GetHashCode();
                 return s + a.Append(x).Skip(n).Append(x).Take(m).Count();
             }
 
@@ -112,7 +114,8 @@ public sealed class OverflowContextTests
             {
                 double s = a.SequenceEqual(b) ? 1 : 0;
                 s += (a.Where(v => v > 1).SequenceEqual(l) ? 1 : 0) + (a.SequenceEqual(b.Select(v => v)) ? 1 : 0);
-                s += w.Count(c => c > 'a') + w.ElementAt(n) + w.Last() + w.Concat(w).ElementAt(n) + w.Append('a').Last();
+                s += w.Count(c => c > 'a') + w.ElementAt(n) + w.Last()
+                    + w.Concat(w).ElementAt(n) + w.Append('a').Last();
                 s += a.Average() + d.Where(v => v > 1).Average() + a.Where(v => v > 1).Average() + d.Average(v => v);
                 s += a.GroupBy(v => v % 3).Count() + a.ToLookup(v => v % 3).Count + a.Chunk(n).Count();
                 s += a.OrderBy(v => v).ElementAt(n) + a.OrderBy(v => v).Skip(n).Take(n).Sum();
