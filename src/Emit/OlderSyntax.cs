@@ -78,7 +78,11 @@ internal sealed class OlderSyntax
         ReturnType = Type(method.ReturnType),
         ExplicitInterface = Optional(method.ExplicitInterface, Type),
         Attributes = Each(method.Attributes, Attribute),
-        Parameters = Each(method.Parameters, parameter => parameter with { Type = Optional(parameter.Type, Type) }),
+        Parameters = Each(method.Parameters, parameter => parameter with
+        {
+            Type = Optional(parameter.Type, Type),
+            Modifier = parameter.Modifier == "scoped ref" ? "ref" : parameter.Modifier,
+        }),
         Body = Optional(method.Body, Body),
     };
 
