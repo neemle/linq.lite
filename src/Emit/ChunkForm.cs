@@ -75,7 +75,7 @@ internal sealed class ChunkForm : IStageForm
                 .. rest,
             ];
             var tail = Cs.While(Cs.Binary(CsOperator.NotEqual, filled, Cs.Literal(0)), Cs.Body(flushed));
-            return (rest, [tail]);
+            return (rest, [.. StageForms.Rewalk(shape), tail]);
         });
         return value;
     }

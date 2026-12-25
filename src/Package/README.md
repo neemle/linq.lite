@@ -43,7 +43,7 @@ A chain is rewritten when its source and every operator are supported, in the or
 
 **Operators**
 
-`Where`, `Select` (also with an index), `Skip`, `Take` (also with a range), `SkipLast`, `TakeLast`, `SkipWhile`, `TakeWhile`, `Append`, `Prepend`, `Concat`, `Index`, `DefaultIfEmpty`, `Reverse`, `Distinct`, `DistinctBy`, `Union`, `UnionBy`, `Except`, `ExceptBy`, `Intersect`, `IntersectBy`, `Order`, `OrderDescending`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `GroupBy`, `Join`, `LeftJoin`, `GroupJoin`, `SelectMany`, `Zip`, `Chunk`.
+`Where`, `Select` (also with an index), `Skip`, `Take` (also with a range), `SkipLast`, `TakeLast`, `SkipWhile`, `TakeWhile`, `Append`, `Prepend`, `Concat`, `Index`, `DefaultIfEmpty`, `Reverse`, `Distinct`, `DistinctBy`, `Union`, `UnionBy`, `Except`, `ExceptBy`, `Intersect`, `IntersectBy`, `Order`, `OrderDescending`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `GroupBy`, `Join`, `LeftJoin`, `RightJoin`, `GroupJoin`, `SelectMany`, `Zip`, `Chunk`.
 
 **Calls that end a chain**
 
@@ -53,11 +53,13 @@ A chain is rewritten when its source and every operator are supported, in the or
 
 - A chain with no ending call, for example one used by `foreach` or returned from a method.
 - A source typed `IEnumerable<T>`, unless a cast, `as` or `AsEnumerable()` written there shows that it is an array or a `List<T>`.
-- `RightJoin`, `FullJoin`, `CountBy`, `AggregateBy`, `Shuffle`, `ToLookup`, `TryGetNonEnumeratedCount`, and `Cast` or `OfType` other than as above.
-- `Join`, `LeftJoin` and `GroupJoin` whose key is a reference type, such as `string`, or a nullable value type.
+- `FullJoin`, `CountBy`, `AggregateBy`, `Shuffle`, `ToLookup`, `TryGetNonEnumeratedCount`, and `Cast` or `OfType` other than as above.
+- `Join`, `LeftJoin`, `RightJoin` and `GroupJoin` whose key is of an anonymous type.
+- Around `RightJoin`: before it, anything but `Where`, `Select`, `Skip` and `Take`; after it, anything but `Where`, `Select`, `TakeWhile`, `SkipWhile` and `Index`.
+- Joins, grouping, ordering, set operators, `SelectMany`, `Zip`, `Chunk`, `TakeWhile`, `SkipWhile`, `Index`, `Reverse` and `DefaultIfEmpty` over a collection other than an array or a `List<T>` (such as a `HashSet<T>` or a `string`), or over a type parameter or an anonymous type (so also a join with an anonymous result).
 - Most calls made directly on an array or a `List<T>`, such as `array.Sum()` or `array.First()`. The exceptions are `LongCount`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ElementAt` counted from the end, and `Sum`, `Average`, `Min` and `Max` with a selector.
 - `Reverse` or `DefaultIfEmpty` followed by another operator.
-- Some other combinations, mostly around `Zip`, `Chunk`, `GroupBy`, the set operators, `Take` with a range, and `Append`, `Prepend` or `Concat`. Over sources other than arrays and `List<T>` there are more of them.
+- Some other combinations, mostly around `Zip`, `Chunk`, `GroupBy`, joins, the set operators, `Take` with a range, and `Append`, `Prepend` or `Concat`. Over sources other than arrays and `List<T>` there are more of them.
 - Chains inside expression trees, and some chains behind `?.`.
 - Very long chains in generic code (warning LQL0100).
 
@@ -84,7 +86,7 @@ To get there, each call site keeps an object and reuses it for as long as the pr
 
 Other chains:
 
-- Operators that need a buffer, such as `Distinct`, `OrderBy` or `GroupBy`, may keep small buffers between calls, and may still allocate.
+- Operators that need a buffer, such as `Distinct`, `OrderBy`, `GroupBy` or `Join`, may keep small buffers between calls, and may still allocate.
 - `ToList` and `ToArray` may rent temporary arrays from `ArrayPool<T>.Shared` and return them.
 
 In every chain:
@@ -104,6 +106,10 @@ A query made of one `from`, `where` clauses and a `select`, ended by one of the 
 The compiler cannot redirect a query clause, so a build step of the package changes the call targets in the compiled assembly. In a signed assembly it also updates the signature.
 
 The step runs when the generator is on, the build writes a portable or embedded PDB, the build is deterministic, and a signed assembly has a readable key file. `LinqLiteQueryRewrite=false` switches it off. `LinqLiteQueryRewriteStrict=true` makes a query that the step leaves on System.Linq an error (LQL0101).
+
+### Hot Reload and Edit and Continue
+
+The build step runs only in a build. A method you edit while the program runs, under `dotnet watch` or a debugger, is compiled without it, so the query expressions in that method run on System.Linq until the next build. Edit and Continue in a debugger has not been tested.
 
 ## See what was rewritten
 

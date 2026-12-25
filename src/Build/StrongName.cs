@@ -39,18 +39,21 @@ internal static class StrongName
         return sha.ComputeHash(content.ToArray());
     }
 
-    // Writes the signature of the image as it now is, and the PE checksum where the compiler had written one.
-    public static void Sign(byte[] image, RSAParameters key)
+    // Writes the signature of the patched image, and the PE checksum where the compiler had written one. False, with
+    // nothing written, for a key that did not make the compiler's signature: it would change who signed the assembly.
+    public static bool Sign(byte[] compiled, byte[] image, RSAParameters key)
     {
-        var (start, length) = Signature(image, out var headers);
         using var rsa = RSA.Create();
         rsa.ImportParameters(key);
-        var signature = rsa.SignHash(Hash(image), HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
-        if (signature.Length != length)
+        var (at, size) = Signature(compiled, out _);
+        var made = compiled.Skip(at).Take(size).Reverse().ToArray();
+        if (!rsa.VerifyHash(Hash(compiled), made, HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1))
         {
-            throw new BadImageFormatException("The key is not the one the image reserved its signature for.");
+            return false;
         }
 
+        var (start, _) = Signature(image, out var headers);
+        var signature = rsa.SignHash(Hash(image), HashAlgorithmName.SHA1, RSASignaturePadding.Pkcs1);
         Array.Reverse(signature);
         signature.CopyTo(image, start);
         var checksum = headers.PEHeaderStartOffset + ChecksumInOptionalHeader;
@@ -62,6 +65,8 @@ internal static class StrongName
                 image[checksum + index] = unchecked((byte)(value >> (8 * index)));
             }
         }
+
+        return true;
     }
 
     private static (int Start, int Length) Signature(byte[] image, out PEHeaders headers)

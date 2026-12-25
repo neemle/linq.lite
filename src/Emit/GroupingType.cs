@@ -49,7 +49,7 @@ internal static class GroupingType
     {
         var joined = shape.Plan.Stages.Any(stage => Joins(stage.Operator));
         return joined || shape.Plan.Stages.Any(stage => GroupForm.Is(stage.Operator))
-            ? [Grouping(), Walker(), Table(joined)]
+            ? [Grouping(), Walker(), Table(joined, shape.Plan.Optimized)]
             : [];
     }
 
@@ -226,7 +226,7 @@ internal static class GroupingType
         return type.End().Build().Types[0];
     }
 
-    private static CsTypeDeclaration Table(bool joined)
+    private static CsTypeDeclaration Table(bool joined, bool optimized)
     {
         var type = Cs.Document(Emitter.Version).Class(Lookup).Modifier("file").Sealed()
             .Generic("TKey").Generic("TElement")
@@ -234,27 +234,31 @@ internal static class GroupingType
             .Field(Cs.Array(Cs.Nullable(Grouped)), Buckets).Private().End()
             .Field(Cs.Nullable(Grouped), Last).Internal().End()
             .Field(Cs.Type("int"), Count).Internal().End();
-        type = Resizing(Added(Started(type)));
-        return (joined ? Sought(Kept(type)) : type).End().Build().Types[0];
+        type = Resizing(Added(Started(type), optimized));
+        return (joined ? Sought(Kept(type, optimized), optimized) : type).End().Build().Types[0];
     }
 
-    private static TypeBuilder<FileBuilder> Kept(TypeBuilder<FileBuilder> type)
+    private static TypeBuilder<FileBuilder> Kept(TypeBuilder<FileBuilder> type, bool optimized)
     {
         var key = Cs.Id("key");
         var added = Cs.Id(Get).Call(key).Member(Add).Call(Cs.Id("element"));
         return type.Method(Cs.Type("void"), Keep).Internal()
             .Parameter(KeyType, "key")
             .Parameter(Element, "element")
-            .Body(Cs.If(Cs.Binary(CsOperator.NotEqual, key, Cs.Literal(null)), Cs.Body(Cs.Statement(added))))
+            .Body(Cs.If(Present(optimized, key), Cs.Body(Cs.Statement(added))))
             .End();
     }
 
-    private static TypeBuilder<FileBuilder> Sought(TypeBuilder<FileBuilder> type) =>
+    private static CsExpression Present(bool optimized, CsExpression key) => optimized
+        ? Cs.Binary(CsOperator.NotEqual, key, Cs.Literal(null))
+        : Cs.Unary(CsOperator.Not, NullTest.Of(optimized, KeyType, key));
+
+    private static TypeBuilder<FileBuilder> Sought(TypeBuilder<FileBuilder> type, bool optimized) =>
         type.Method(Cs.Nullable(Grouped), Find).Internal().Parameter(KeyType, "key")
-            .Body([.. Searched(), Cs.Return(Cs.Literal(null))])
+            .Body([.. Searched(optimized), Cs.Return(Cs.Literal(null))])
             .End();
 
-    private static CsStatement[] Searched()
+    private static CsStatement[] Searched(bool optimized)
     {
         var key = Cs.Id("key");
         var hash = Cs.Id("hash");
@@ -262,8 +266,7 @@ internal static class GroupingType
         var length = Cs.Id(Buckets).Member("Length");
         var masked = Cs.Binary(
             CsOperator.BitwiseAnd, Cs.Id(Comparer).Member("GetHashCode").Call(key), Cs.Literal(int.MaxValue));
-        var hashed = NodeFactory.Conditional(
-            Cs.Binary(CsOperator.Equal, key, Cs.Literal(null)), Cs.Literal(0), masked);
+        var hashed = NodeFactory.Conditional(NullTest.Of(optimized, KeyType, key), Cs.Literal(0), masked);
         var slot = NodeFactory.Index(Cs.Id(Buckets), Cs.Binary(
             CsOperator.Modulo, NodeFactory.Unsigned(hash), NodeFactory.Unsigned(length)));
         var same = Cs.Binary(
@@ -296,7 +299,7 @@ internal static class GroupingType
             .End();
     }
 
-    private static TypeBuilder<FileBuilder> Added(TypeBuilder<FileBuilder> type)
+    private static TypeBuilder<FileBuilder> Added(TypeBuilder<FileBuilder> type, bool optimized)
     {
         var key = Cs.Id("key");
         var hash = Cs.Id("hash");
@@ -318,7 +321,7 @@ internal static class GroupingType
         return type.Method(Grouped, Get).Internal().Parameter(KeyType, "key")
             .Body(
             [
-                .. Searched(),
+                .. Searched(optimized),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, length), Cs.Body(Cs.Statement(Cs.Id("Resize").Call()))),
                 Cs.Local(Cs.Type("int"), "bucket", Cs.Binary(CsOperator.Modulo, hash, length)),
                 Cs.Var("added", NodeFactory.New(Grouped, key, hash)),

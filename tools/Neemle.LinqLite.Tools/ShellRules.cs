@@ -11,15 +11,24 @@ internal static class ShellRules
 {
     private const string Hook = "#!/usr/bin/env -S dotnet ";
 
+    private const string Made = @"\$\{\{((?!\}\}).)*"
+        + @"(\b(needs|steps|inputs)\b|\bgithub\.(event|head_ref)\b|\bmatrix\.(sdk\b|leg\.))";
+
     public static IEnumerable<string> Steps(string file, string[] lines)
     {
         for (var at = 0; at < lines.Length; at++)
         {
             var key = Regex.Match(lines[at], @"^(\s*(?:-\s+)?)[""']?(run|shell)[""']?\s*:(.*)$");
             var flow = Regex.IsMatch(lines[at], @"^\s*-\s*\{");
-            if (flow || (key.Success && !IsStep(lines, at, key)))
+            var command = key.Success ? Command(lines, at, key) : null;
+            if (flow || (key.Success && (command is null || !IsOneDotnetCall(command))))
             {
                 yield return $"line {at + 1} of {file}: a step is one dotnet command, not a shell script";
+            }
+            else if (command is not null && Regex.IsMatch(command, Made))
+            {
+                yield return $"line {at + 1} of {file}: a command takes a value made outside the workflow file "
+                    + "through env, never as an expression";
             }
         }
     }
@@ -53,15 +62,16 @@ internal static class ShellRules
         return shell ? $"{path}: a shell script; tooling is a command of tools/Neemle.LinqLite.Tools" : null;
     }
 
-    private static bool IsStep(string[] lines, int at, Match key)
+    // The command of a run key on one line; null for another key or a text that is not one line.
+    private static string? Command(string[] lines, int at, Match key)
     {
-        return key.Groups[2].Value == "run"
-            && Command(lines, at, key.Groups[1].Length, key.Groups[3].Value.Trim()) is { } command
-            && IsOneDotnetCall(command);
-    }
+        if (key.Groups[2].Value != "run")
+        {
+            return null;
+        }
 
-    private static string? Command(string[] lines, int at, int column, string value)
-    {
+        var column = key.Groups[1].Length;
+        var value = key.Groups[3].Value.Trim();
         var more = lines.Skip(at + 1)
             .TakeWhile(line => line.Trim().Length == 0 || Indent(line) > column)
             .Reverse()

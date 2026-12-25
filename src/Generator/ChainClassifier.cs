@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
@@ -8,9 +9,23 @@ namespace LinqLite.Generator;
 
 internal static class ChainClassifier
 {
+    // A chain the report throws on has no entry and takes no other with it; LinqGenerator names it (LQL0102).
+    public static T Contained<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return default!;
+        }
+    }
+
     public static ChainReportEntry Classify(
         SemanticModel model,
         ChainWalk walk,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken,
         SyntaxNode? end = null)
     {
@@ -21,15 +36,26 @@ internal static class ChainClassifier
             return Refused(RefusalReason.QuerySyntax, string.Empty, text, place);
         }
 
-        var attempt = PlanBuilder.Attempt(model, walk, cancellationToken);
+        var attempt = planner(model, walk, cancellationToken);
         if (attempt.Reason == RefusalReason.ChainTooLong)
         {
             attempt = AtAnyLength(model, walk, cancellationToken) ?? attempt;
         }
 
-        return attempt.Plan is not null
-            ? new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place)
-            : Refused(attempt.Reason!.Value, attempt.Link, text, place);
+        if (attempt.Plan is not { } plan)
+        {
+            return Refused(attempt.Reason!.Value, attempt.Link, text, place);
+        }
+
+        Render(model.Compilation, plan);
+        return new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place);
+    }
+
+    private static void Render(Compilation compilation, ChainPlan plan)
+    {
+        var optimized = compilation.Options.OptimizationLevel == OptimizationLevel.Release;
+        var alone = PlanSources.Configured(EquatableArray.From(new[] { plan }), optimized);
+        _ = PlanSources.Render(PlanSources.Group(alone).Single());
     }
 
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
