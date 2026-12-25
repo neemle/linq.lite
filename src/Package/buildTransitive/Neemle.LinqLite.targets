@@ -22,10 +22,16 @@
 
   <PropertyGroup>
     <LinqLiteQueryRewriteStrict Condition="'$(LinqLiteQueryRewriteStrict)' == ''">false</LinqLiteQueryRewriteStrict>
-    <LinqLiteBuildAssembly Condition="'$(LinqLiteBuildAssembly)' == ''">$(MSBuildThisFileDirectory)../tasks/netstandard2.0/Neemle.LinqLite.Build.dll</LinqLiteBuildAssembly>
   </PropertyGroup>
 
-  <UsingTask TaskName="LinqLite.Build.QueryRewriteTask" AssemblyFile="$(LinqLiteBuildAssembly)" />
+  <!-- A build runs the task of the package. LinqLiteBuildAssembly, which any environment variable of that name sets,
+       names a task only where the package holds none: the source tree, whose task is built elsewhere. -->
+  <PropertyGroup>
+    <_LinqLiteTaskAssembly>$(MSBuildThisFileDirectory)../tasks/netstandard2.0/Neemle.LinqLite.Build.dll</_LinqLiteTaskAssembly>
+    <_LinqLiteTaskAssembly Condition="!Exists('$(_LinqLiteTaskAssembly)') And '$(LinqLiteBuildAssembly)' != ''">$(LinqLiteBuildAssembly)</_LinqLiteTaskAssembly>
+  </PropertyGroup>
+
+  <UsingTask TaskName="LinqLite.Build.QueryRewriteTask" AssemblyFile="$(_LinqLiteTaskAssembly)" />
 
   <!-- On the intermediate assembly, so the copy, the trimmer, ReadyToRun and NativeAOT all read the patched one. -->
   <Target Name="LinqLiteRewriteQueries" AfterTargets="CoreCompile"

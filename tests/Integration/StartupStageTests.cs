@@ -108,6 +108,10 @@ public sealed class StartupStageTests
         Assert.Equal("map statics: all=2 Wide=1 Far=1", MapStatics.Line(new StringReader(map)));
     }
 
+    [Fact]
+    public void AMapThatDeclaresADocumentTypeIsRefused() => Assert.Throws<System.Xml.XmlException>(
+        () => MapStatics.Line(new StringReader("<!DOCTYPE ObjectNodes []><ObjectNodes />")));
+
     private static string Template(string name) =>
         File.ReadAllText(Path.Join(RepoRoot.Find(), "tests", "Startup", name + ".cs")).ReplaceLineEndings("\n");
 
