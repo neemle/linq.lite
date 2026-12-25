@@ -42,6 +42,10 @@ public static class Cli
         if (arguments.Shard is { } shard)
         {
             output.WriteLine(OracleShardLine.Of(shard));
+            if (shard.Count > 1)
+            {
+                output.WriteLine(OracleShardLine.WholeRecords(program.WholeRecords));
+            }
         }
 
         Print(output, program);

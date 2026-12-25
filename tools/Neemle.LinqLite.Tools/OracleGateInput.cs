@@ -10,6 +10,9 @@ internal sealed record OracleGateInput(
     string? WholeGen = null,
     string? WholeIds = null)
 {
+    // The one shard the gate reads; without it the gate reads every shard of the channel.
+    public ShardSpec? Only { get; init; }
+
     public static OracleGateInput From(string[] args, ToolContext tool)
     {
         var commit = tool.Variable("GITHUB_SHA");

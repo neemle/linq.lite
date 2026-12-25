@@ -54,14 +54,16 @@ internal static class FamilySelections
         ([OperatorKind.Where, OperatorKind.Select], TerminalKind.ToList),
     ];
 
-    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table)
+    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table) => All(table, OracleSet.Whole);
+
+    public static IReadOnlyList<FamilySelection> All(IReadOnlyList<Shape> table, bool whole)
     {
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Covering(ChainFamily.Length3, Space(3, table)),
-            Covering(ChainFamily.Length4, Space(4, table)),
-            Covering(ChainFamily.Length5, Space(5, table)),
+            Covering(ChainFamily.Length3, Space(3, table), whole),
+            Covering(ChainFamily.Length4, Space(4, table), whole),
+            Covering(ChainFamily.Length5, Space(5, table), whole),
             Derived(ChainFamily.Reach4, Reach(4, CorpusRoots.All)),
             Derived(ChainFamily.Reach5, Reach(5, CorpusRoots.All)),
             Fixed(ChainFamily.Bare, Bare(table)),
@@ -91,10 +93,10 @@ internal static class FamilySelections
         return new FamilySelection(family, space.Count, written, true);
     }
 
-    private static FamilySelection Covering(ChainFamily family, IReadOnlyList<Shape> space)
+    private static FamilySelection Covering(ChainFamily family, IReadOnlyList<Shape> space, bool whole)
     {
-        var whole = Derived(family, space);
-        return whole with { Shapes = [.. whole.Shapes.Where(LinkCover.Writes)] };
+        var derived = Derived(family, space);
+        return whole ? derived : derived with { Shapes = [.. derived.Shapes.Where(LinkCover.Writes)] };
     }
 
     private static IReadOnlyList<Shape> Written(IReadOnlyList<Shape> space) =>

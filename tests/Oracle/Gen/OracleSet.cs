@@ -4,6 +4,11 @@ namespace LinqLite.Oracle;
 
 internal sealed record OracleSet(IReadOnlyList<CorpusEntry> Corpus, IReadOnlyList<FamilySelection> Families)
 {
+    public const string WholeVariable = "LINQLITE_ORACLE_FULL";
+
+    // Set to 1 for the run before a release: every family takes all of its shapes, none is left to a covering rule.
+    public static bool Whole => Environment.GetEnvironmentVariable(WholeVariable) == "1";
+
     public static OracleSet Default { get; } = Of([]);
 
     public static OracleSet Of(IEnumerable<string> droppedEntries) =>

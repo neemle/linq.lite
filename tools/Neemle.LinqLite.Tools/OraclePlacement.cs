@@ -14,6 +14,13 @@ internal static class OraclePlacement
     {
         var problems = new List<string>();
         var valid = found.Where(a => Accepted(a, input, slots, problems)).ToList();
+        if (input.Only is { } only)
+        {
+            problems.AddRange(valid.Where(a => ShardOf(a) != only).Select(a => Foreign(a, only)));
+            var own = Own(valid, slots, only, problems);
+            return (problems.Count > 0 ? [] : [own], problems);
+        }
+
         var counts = valid.Select(a => ShardOf(a).Count).Distinct().Order().ToList();
         if (counts.Count > 1)
         {
@@ -26,6 +33,12 @@ internal static class OraclePlacement
             .Select(index => Own(valid, slots, new ShardSpec(index, count), problems))
             .ToList();
         return (problems.Count > 0 ? [] : shards, problems);
+    }
+
+    private static string Foreign(LoadedArtifact artifact, ShardSpec only)
+    {
+        var other = OracleShardLine.Text(ShardOf(artifact));
+        return $"artifact {artifact.Name.Safe()} is of shard {other}, this gate reads {OracleShardLine.Text(only)}";
     }
 
     private static ShardSpec ShardOf(LoadedArtifact artifact)

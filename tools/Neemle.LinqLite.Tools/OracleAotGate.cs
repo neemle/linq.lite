@@ -16,7 +16,12 @@ internal static class OracleAotGate
 
     public static void Run(OracleGateInput input, Action<string> publish)
     {
-        OracleNeeds.Require(input.Needs, NeededJobs);
+        // A gate of one shard stands alone: the placement names what is missing, not the results of the matrices.
+        if (input.Only is null)
+        {
+            OracleNeeds.Require(input.Needs, NeededJobs);
+        }
+
         var found = LoadedArtifact.ReadAll(input.Directory);
         var (placed, placement) = OraclePlacement.Place(found, input, OracleArtifacts.Slots);
         OracleGateChecks.Require(placement);
@@ -34,6 +39,7 @@ internal static class OracleAotGate
         Check(sets, OracleGateChecks.Lines);
         Check(sets, OracleGateChecks.Equality);
         Check(sets, OracleGateChecks.Il);
+        Check(sets, set => OracleGateChecks.OffEqualsOn(set.JitOn).ToList());
         var jit = sets.Select(s => s.JitOn).ToList();
         OracleShardSums.Require(input.WholeGen, jit);
         OracleShardCoverage.Require(jit, OracleRecordIds.Whole(input));

@@ -1,0 +1,204 @@
+# The whole oracle corpus, nothing sampled: every sequence of links of Length3 to Length5 with every terminal and every
+# entry, JIT and NativeAOT, both channels, both forms of System.Linq. Run before a release. No required check: it runs
+# on a push of ci/full-run, or by hand once this file is on the default branch. Not here: the whole-program tests of
+# tests/Integration (sharing, documents, readers of the records); CI runs them over the covering set only.
+# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2.
+name: Full oracle
+on:
+  push:
+    branches: [ci/full-run]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  LINQLITE_ORACLE_FULL: "1"
+jobs:
+  channels:
+    name: full channels
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      sdks: ${{ steps.probe.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - id: probe
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- channels
+  pack:
+    name: full pack (${{ matrix.sdk }})
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts/*
+          retention-days: 7
+          if-no-files-found: error
+  # One shard of the whole set, generator off and on in JIT, with both forms of System.Linq.
+  oracle-leg:
+    name: full oracle-leg (${{ matrix.sdk }}, ${{ matrix.shard }})
+    needs: [pack, channels]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+          28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54,
+          55, 56, 57, 58, 59, 60, 61, 62, 63]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle ${{ matrix.shard }}/64
+        env:
+          ORACLE_OUT: ${{ runner.temp }}/oracle
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-art-${{ matrix.sdk }}-${{ matrix.shard }}-jit
+          path: ${{ runner.temp }}/oracle-art/*
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-gen-${{ matrix.sdk }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/oracle/gen.txt
+          retention-days: 7
+          if-no-files-found: error
+  oracle-aot-leg:
+    name: full oracle-aot-leg (${{ matrix.sdk }}, ${{ matrix.linq }}, ${{ matrix.shard }})
+    needs: [pack, channels]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        linq: ["default", "compact"]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+          28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54,
+          55, 56, 57, 58, 59, 60, 61, 62, 63]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot ${{ matrix.sdk }} both ${{ matrix.linq }} ${{ matrix.shard }}/64
+        env:
+          ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
+          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} off ${{ matrix.sdk }}
+          "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-off"
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
+          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} on ${{ matrix.sdk }}
+          "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-on"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-art-${{ matrix.sdk }}-${{ matrix.shard }}-aot-${{ matrix.linq }}-off
+          path: ${{ runner.temp }}/oracle-aot-art-off/*
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-art-${{ matrix.sdk }}-${{ matrix.shard }}-aot-${{ matrix.linq }}-on
+          path: ${{ runner.temp }}/oracle-aot-art-on/*
+          retention-days: 7
+          if-no-files-found: error
+  # NativeAOT against JIT, one shard at a time: the outputs of all shards together outgrow the disk of a runner.
+  gate:
+    name: full gate (${{ matrix.sdk }}, ${{ matrix.shard }})
+    needs: [oracle-leg, oracle-aot-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+          28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54,
+          55, 56, 57, 58, 59, 60, 61, 62, 63]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: full-art-${{ matrix.sdk }}-${{ matrix.shard }}-*
+          path: ${{ runner.temp }}/oracle-artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" --shard ${{ matrix.shard }}/64
+  # Green only if every job above is, and the shards of the channel hold every record of the whole set.
+  verdict:
+    name: full verdict (${{ matrix.sdk }})
+    needs: [oracle-leg, oracle-aot-leg, gate, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: full-gen-${{ matrix.sdk }}-*
+          path: ${{ runner.temp }}/oracle-gen
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-sums "$RUNNER_TEMP/oracle-gen" 64
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- needs-gate
+        env:
+          NEEDS: ${{ toJSON(needs) }}
