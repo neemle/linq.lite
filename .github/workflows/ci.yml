@@ -10,8 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The project's own runners take the short jobs ahead of the tests, so that they do not wait for a GitHub runner.
   channels:
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 5
     outputs:
       sdks: ${{ steps.probe.outputs.sdks }}
@@ -25,7 +28,9 @@ jobs:
       - id: probe
         run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- channels
   lint:
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -37,7 +42,9 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- lint
   style:
     needs: lint
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -56,7 +63,9 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -73,7 +82,9 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
