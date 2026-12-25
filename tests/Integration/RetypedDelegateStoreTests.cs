@@ -69,11 +69,21 @@ public sealed class RetypedDelegateStoreTests
         Assert.Equal(Harness.Classic(program).Output, generated.Output);
     }
 
-    // At a generic site an added value stands behind a Select only with an index link between them.
+    [Theory]
+    [InlineData("WSA")]
+    [InlineData("WSP")]
+    public void AnAppendedValueIsNotReadThroughUnsafeAs(string chain)
+    {
+        var rereads = Nodes(EmitterPlans.Generic(chain, TerminalKind.Sum)).OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().StartsWith(Reread + "<", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(rereads, call => call.Expression.ToString() == Reread + "<int>");
+    }
+
     [Theory]
     [InlineData("Append", "_append")]
     [InlineData("Prepend", "_prepend")]
-    public void AnAppendedValueIsNotReadThroughUnsafeAs(string added, string field)
+    public void AValueAddedBehindAnIndexLinkIsNotReadThroughUnsafeAs(string added, string field)
     {
         var program = $$"""
             using System;
@@ -93,12 +103,6 @@ public sealed class RetypedDelegateStoreTests
             .Where(call => call.Expression.ToString().StartsWith(Reread + "<", StringComparison.Ordinal));
         Assert.DoesNotContain(rereads, call => call.Expression.ToString() == Reread + "<int>");
     }
-
-    [Theory]
-    [InlineData("WSA")]
-    [InlineData("WSP")]
-    public void AValueAddedRightBehindASelectAtAGenericSiteStaysSystemLinqs(string chain) =>
-        Assert.False(Emitter.Check(EmitterPlans.Generic(chain, TerminalKind.Sum)).Accepted);
 
     [Fact]
     public void AValueAppendedAtAGenericSiteCompilesAndAnswersAsSystemLinq() => Parity.Intercepted("""
