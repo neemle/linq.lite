@@ -28,20 +28,27 @@ internal sealed partial class TypeText
 
     private readonly string _text;
     private readonly bool _runTime;
+    private readonly bool _spelled;
     private readonly List<string> _names = [];
     private int _position;
     private bool _failed;
     private int _height;
 
-    private TypeText(string text, bool runTime)
+    private TypeText(string text, bool runTime, bool spelled = false)
     {
         _text = text;
         _runTime = runTime;
+        _spelled = spelled;
     }
 
     public static CsType Parse(string text) => TryParse(text, false) ?? throw NotUnderstood(text);
 
+    // The key of a run-time type: two texts of one type give one value, which is not the spelling C# reads back.
     public static CsType RunTimeType(string text) => TryParse(text, true) ?? throw NotUnderstood(text);
+
+    // The run-time type as generated code writes it: no annotation or tuple name, ranks in the order C# reads them.
+    public static CsType ErasedType(string text) =>
+        new TypeText(text, true, true).ReadWhole() ?? throw NotUnderstood(text);
 
     public static bool IsUnderstood(string text)
     {
@@ -76,6 +83,7 @@ internal sealed partial class TypeText
     {
         var type = Peek() == '(' ? ReadTuple() : Follows(FunctionPointer) ? ReadFunctionPointer() : ReadNamed();
         _height++;
+        var erased = new List<int>();
         while (true)
         {
             SkipSpaces();
@@ -89,18 +97,32 @@ internal sealed partial class TypeText
                 type = type.Pointer();
                 _height++;
             }
+            else if (_spelled && Peek() == '[')
+            {
+                // A group behind an annotation is the outer one, so without the annotation it is written first.
+                erased.InsertRange(0, ReadRanks());
+            }
             else if (Peek() == '[')
             {
-                type = ReadRankGroup(type);
+                var ranks = ReadRanks();
+                if (_runTime)
+                {
+                    ranks.Reverse();
+                }
+
+                type = Arrayed(type, ranks);
             }
             else
             {
-                return type;
+                return Arrayed(type, erased);
             }
         }
     }
 
-    private CsType ReadRankGroup(CsType element)
+    private static CsType Arrayed(CsType element, List<int> ranks) =>
+        ranks.Aggregate(element, (inner, rank) => Cs.Array(inner, rank));
+
+    private List<int> ReadRanks()
     {
         var ranks = new List<int>();
         while (Accept('['))
@@ -115,13 +137,8 @@ internal sealed partial class TypeText
             ranks.Add(rank);
         }
 
-        if (_runTime)
-        {
-            ranks.Reverse();
-        }
-
         _height += ranks.Count;
-        return ranks.Aggregate(element, (inner, rank) => Cs.Array(inner, rank));
+        return ranks;
     }
 
     private CsType ReadTuple()
