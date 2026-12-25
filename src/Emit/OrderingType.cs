@@ -139,7 +139,7 @@ internal static class OrderingType
     {
         var word = Cs.Type("uint");
         var sign = level.Signed
-            ? Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(level.Bits - 1))
+            ? Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(31))
             : NodeFactory.Cast(word, Cs.Literal(0));
         CsExpression turned = level.Descending
             ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), sign)
