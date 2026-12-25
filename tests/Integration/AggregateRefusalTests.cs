@@ -29,6 +29,28 @@ public sealed class AggregateRefusalTests
         }
         """;
 
+    private const string Selector = "x => T.Select(x)";
+
+    private const string Folder = "(t, x) => T.Fold(t, x)";
+
+    private const string Traced = """
+
+        static class T
+        {
+            public static string Select(int x)
+            {
+                Console.WriteLine("select " + x);
+                return x == 9 ? throw new FormatException() : "s" + x;
+            }
+
+            public static object Fold(object total, object item)
+            {
+                Console.WriteLine("fold " + total + " " + item);
+                return "s8".Equals(item) ? throw new OverflowException() : total + "," + item;
+            }
+        }
+        """;
+
     [Theory]
     [InlineData("a.Select(x => x).Skip(1).Aggregate(seed, (t, x) => x)")]
     [InlineData("a.Select(x => x).Skip(1).Aggregate(new { N = 0 }, (t, x) => new { N = t.N + 1 }).N")]
@@ -60,7 +82,6 @@ public sealed class AggregateRefusalTests
 
     [Theory]
     [InlineData("a.Aggregate((t, x) => t + x)", "LinkOutsideUnitTable")]
-    [InlineData("a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x)", "LinkOutsideUnitTable")]
     public void AFormOrTypeTheGeneratorCannotWriteStaysOnSystemLinqAndSaysWhy(string expression, string reason)
     {
         var source = Header + "var a = new[] { 1, 2, 3 };\nConsole.WriteLine(" + expression + ");\n";
@@ -71,6 +92,31 @@ public sealed class AggregateRefusalTests
         Assert.Equal(ReportDescriptors.RefusedId, chain.Id);
         Assert.Equal(reason, chain.Reason);
         Parity.Untouched(source);
+    }
+
+    // An accumulator that reads the elements as a base type is intercepted; the traced rows fix calls and throws.
+    [Theory]
+    [InlineData("new[] { 1, 2, 3 }", "x => \"s\" + x", "(t, x) => x")]
+    [InlineData("new[] { 1, 2, 3 }", Selector, Folder)]
+    [InlineData("new[] { 7 }", Selector, Folder)]
+    [InlineData("new int[0]", Selector, Folder)]
+    [InlineData("new[] { 1, 9, 3 }", Selector, Folder)]
+    [InlineData("new[] { 1, 8, 3 }", Selector, Folder)]
+    [InlineData("(int[])null!", Selector, Folder)]
+    [InlineData("new[] { 1, 2, 3 }", "(Func<int, string>)null!", Folder)]
+    [InlineData("new[] { 1, 2, 3 }", Selector, "(Func<object, object, object>)null!")]
+    [InlineData("new int[0]", Selector, "(Func<object, object, object>)null!")]
+    public void AWiderAccumulatorOverASelectIsInterceptedAndAnswersAsSystemLinq(
+        string array, string selector, string folder)
+    {
+        var source = Header + "var a = " + array + ";\ntry\n{\n    Console.WriteLine(a.Select(" + selector
+            + ").Aggregate<object>(" + folder + "));\n}\ncatch (Exception e)\n{\n"
+            + "    Console.WriteLine(e.GetType().Name + \" \" + (e as ArgumentException)?.ParamName);\n}\n" + Traced;
+
+        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Theory]
