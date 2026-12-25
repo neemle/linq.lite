@@ -33,12 +33,20 @@ internal static class OperandBuilder
         ChainShape shape,
         int site,
         int stage,
-        Location location) =>
-        Signature(type, shape, stage, Call + stage + "_" + site)
+        ChainPlan plan)
+    {
+        var location = plan.Stages[stage].OperandLocation!;
+        var first = Cs.Id(First(shape, stage));
+        return Signature(type, shape, stage, Call + stage + "_" + site)
             .Attribute(LocationAttribute.Usage(location))
             .Attribute(SiteBuilder.Inlined())
-            .Body(Cs.Return(Cs.Id(Call + stage).Call(Cs.Id(First(shape, stage)), Cs.Id(Count))))
+            .Body(
+            [
+                .. QueryGate.Before(plan, location, site, RootBuilder.Linq(Kind(shape, stage), first)),
+                Cs.Return(Cs.Id(Call + stage).Call(first, Cs.Id(Count))),
+            ])
             .End();
+    }
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
@@ -145,9 +153,7 @@ internal static class OperandBuilder
             : Cs.Id(Name(stage));
         if (!shape.SizeOptimised.Mirrored)
         {
-            yield return Cs.If(
-                StandDown.On,
-                Cs.Body(Cs.Return(ForeignList.Linq(kind.ToString()).Call(first, count))));
+            yield return Cs.If(StandDown.On, Cs.Body(RootBuilder.Linq(kind, first)));
         }
 
         yield return RootBuilder.Rejected(kind, first);
