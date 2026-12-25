@@ -71,7 +71,7 @@ internal static class OrderedSource
         {
             return
             [
-                .. Built(plan, Cs.Array(plan.Element), Buffer, "ToArray", TerminalKind.ToArray),
+                .. Built(plan, TypeSpelling.ArrayOf(plan.Element), Buffer, "ToArray", TerminalKind.ToArray),
                 Cs.Statement(Cs.Assign(Cs.Id(Count), Cs.Id(Buffer).Member("Length"))),
             ];
         }

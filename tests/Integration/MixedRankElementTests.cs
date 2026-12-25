@@ -47,6 +47,29 @@ public sealed class MixedRankElementTests
         }
         """;
 
+    private const string Grids = """
+        int[][,] grids = { new int[2, 2], new int[1, 1] };
+        var byLength = Comparer<int[,]>.Create((x, y) => x.Length - y.Length);
+
+        """;
+
+    private static readonly string[] SortedAndGrouped =
+    [
+        "grids.OrderBy(g => g.Length).ToArray()",
+        "grids.OrderBy(g => g.Length).ThenBy(g => g.Rank).ToList()",
+        "grids.Where(g => g.Length > 0).OrderByDescending(g => g.Length).ToArray()",
+        "grids.OrderBy(g => g.Length).Where(g => g.Length > 1).ToArray()",
+        "grids.OrderBy(g => g.Length).Select(g => g).ToArray()",
+        "grids.OrderBy(g => g.Length).Skip(1).ToArray()",
+        "grids.OrderBy(g => g.Length).First()",
+        "new List<int[,]>(grids).OrderBy(g => g.Length).ToList()",
+        "a.OrderBy(x => grids[x % 2], byLength).ToArray()",
+        "grids.GroupBy(g => g.Length).Count()",
+        "grids.GroupBy(g => g.Length).ToArray()",
+        "grids.GroupBy(g => g.Length, (key, all) => all.Count()).ToList()",
+        "a.GroupBy(x => x % 2, x => grids[x % 2]).ToList()",
+    ];
+
     [Fact]
     public void AnElementThatIsAnArrayOfAnotherRankCompilesAndAnswersAsSystemLinqDoes() =>
         Parity.Intercepted(Program);
@@ -58,4 +81,9 @@ public sealed class MixedRankElementTests
                 ["grids.SequenceEqual(grids)", "new List<int[,]>(grids).SequenceEqual(grids)"],
                 "int[][,] grids = { new int[1, 1] };\n"),
             "SequenceEqual");
+
+    [Fact]
+    public void SortingAndGroupingOverRectangularElementsAreIntercepted() =>
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(SortedAndGrouped, Grids), "By");
 }

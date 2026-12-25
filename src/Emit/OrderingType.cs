@@ -88,7 +88,7 @@ internal static class OrderingType
     {
         type = type.Field(Cs.Nullable(Cs.Type(Name)), Spare).Private().Static()
             .Attribute(Cs.Attribute(Cs.Type("global::System.ThreadStaticAttribute"))).End()
-            .Field(Cs.Nullable(Cs.Array(plan.Element)), Items).Internal().End()
+            .Field(Cs.Nullable(TypeSpelling.ArrayOf(plan.Element)), Items).Internal().End()
             .Field(Cs.Nullable(Cs.Array(Int)), Map).Internal().End()
             .Field(Cs.Nullable(Comparison), "general").Private().End();
         type = plan.Levels.Count == 1
@@ -100,7 +100,7 @@ internal static class OrderingType
         for (var at = 0; at < plan.Levels.Count; at++)
         {
             var level = plan.Levels[at];
-            type = type.Field(Cs.Nullable(Cs.Array(level.Type)), Keys(at)).Internal().End();
+            type = type.Field(Cs.Nullable(TypeSpelling.ArrayOf(level.Type)), Keys(at)).Internal().End();
             type = Holds(level)
                 ? type.Field(Cs.Nullable(ComparerOf(level.Type)), Comparer(at)).Internal().End()
                 : type;

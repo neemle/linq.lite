@@ -136,7 +136,7 @@ internal static class OrderedWalk
         var finish = listed ? "ToList" : "ToArray";
         var type = listed
             ? Cs.Generic("global::System.Collections.Generic.List", body.Plan.Result)
-            : Cs.Array(body.Plan.Result);
+            : TypeSpelling.ArrayOf(body.Plan.Result);
         var builder = Cs.Id(Builder);
         var sorted = OrderedSort.Sorted(body, rank =>
         [

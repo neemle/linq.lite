@@ -156,6 +156,17 @@ public sealed class RootDefaultIfEmptyTests
         ".Append(7).ToArray()", ".Prepend(7).ToList()", ".ToArray()", ".ToList()", ".Count()", ".Any()",
     ];
 
+    private static readonly string[] SortedAndGrouped =
+    [
+        ".Order().Count()", ".OrderBy(x => x).ToArray()", ".OrderBy(x => x).Last()",
+        ".Where(p).OrderBy(x => x).ToList()", ".Select(f).OrderByDescending(x => x).First()",
+        ".Where(p).GroupBy(x => x % 2).ToArray()", ".Select(f).GroupBy(x => x % 2).Count()",
+    ];
+
+    [Fact]
+    public void SortingAndGroupingOverEveryRootAnswerAsSystemLinqDoes() =>
+        Parity.Intercepted(LaterOperatorPrograms.Wrap(Chains(Sources, SortedAndGrouped), Roots));
+
     [Fact]
     public void DefaultIfEmptyOverACollectionWithoutASizeOfItsOwnAnswersAsSystemLinqDoes()
     {
