@@ -7,7 +7,7 @@ public static class ModelCheck
 {
     public static string? Fault(CsDocument document)
     {
-        var walk = new ModelWalk(ModelTypes.Of(document));
+        var walk = new ModelWalk(ModelTypes.Of(document), document.LanguageVersion >= CsLanguageVersion.CSharp8);
         walk.Visit(document, ModelScope.Root());
         return walk.Fault;
     }

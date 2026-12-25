@@ -5,6 +5,7 @@ using System.Text;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Generator;
 
@@ -45,10 +46,15 @@ internal static class PlanSources
     public static EquatableArray<ChainPlan> Configured(EquatableArray<ChainPlan> plans, bool optimized) =>
         optimized ? plans : EquatableArray.From(plans.Select(plan => plan with { Optimized = false }));
 
-    public static string Render(PlanDocument document)
+    public static IEnumerable<PlanDocument> Apart(PlanDocument document) => document.Sites.Select(
+        (site, at) => new PlanDocument(HintNames.Site(document.Hint, at), EquatableArray.From(new[] { site })));
+
+    public static string Render(PlanDocument document) => Render(document, ModelCheck.Fault);
+
+    public static string Render(PlanDocument document, Func<CsDocument, string?> fault)
     {
         var model = Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint));
-        return ModelCheck.Fault(model) is null ? model.Render() : string.Empty;
+        return fault(model) is null ? model.Render() : string.Empty;
     }
 
     public static SourceDocument Attribute() => new(HintNames.Attribute, Emitter.SharedAttribute().Render());

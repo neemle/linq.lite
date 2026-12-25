@@ -3,12 +3,14 @@ using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Neemle.LinqLite.Tools;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
 // The gate against a consumer build that the generator breaks: the output for a broad set of chains compiles at each
 // language version, unoptimised and optimised, with arithmetic checked and every warning, nullable too, an error.
+[SharedFixture(ShardApart.OwnJob)]
 public sealed class CompileMatrixTests
 {
     // The programs of a cell are compiled one after another, so memory holds one of them.
@@ -42,17 +44,16 @@ public sealed class CompileMatrixTests
     [MemberData(nameof(Cells))]
     public void TheGeneratedCodeOfEveryChainCompiles(LanguageVersion version, OptimizationLevel level)
     {
-        // The report names what was left out, so the two ends of the versions also prove that the check of the
-        // model's names refuses none of these chains and that most of them are intercepted at all.
-        var report = version is LanguageVersion.CSharp7_3 or LanguageVersion.Latest;
         var broken = new Dictionary<string, (int Count, string Line)>(StringComparer.Ordinal);
+        var apart = new List<string>();
         var documents = 0;
         var entries = new List<Diagnostic>();
         foreach (var program in CompileMatrixCorpus.Programs(version, Chunk))
         {
-            var cell = Harness.Cell(program, version, level, report);
-            documents += cell.Documents;
+            var cell = Harness.Cell(program, version, level);
+            documents += cell.Sources.Length;
             entries.AddRange(cell.Report.Where(entry => entry.Id != ReportDescriptors.SummaryId));
+            apart.AddRange(GeneratedShapes.Disagreements(program, cell.Report, cell.Sources));
             foreach (var error in cell.Broken)
             {
                 var key = error.Id + " " + error.GetMessage(CultureInfo.InvariantCulture);
@@ -64,13 +65,13 @@ public sealed class CompileMatrixTests
         Assert.True(broken.Count == 0, broken.Count + " kinds of break:" + Environment.NewLine + string.Join(
             Environment.NewLine,
             broken.Take(Shown).Select(one => one.Value.Count + " x " + one.Key + " | " + one.Value.Line)));
+        Assert.True(apart.Count == 0, apart.Count + " disagreements:" + Environment.NewLine
+            + string.Join(Environment.NewLine, apart.Take(Shown)));
         Assert.True(documents > 1000, "only " + documents + " documents");
-        if (report)
-        {
-            AssertRead(entries, version == LanguageVersion.Latest ? entries.Count / 2 : OlderFloor);
-        }
+        AssertRead(entries, version < LanguageVersion.CSharp11 ? OlderFloor : entries.Count / 2);
     }
 
+    // No chain is refused by the check of the model's names, and many of them are intercepted at all.
     private static void AssertRead(List<Diagnostic> entries, int floor)
     {
         var unsound = entries

@@ -4,11 +4,12 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Generator;
 
 // Texts of the last run by document: Roslyn matches step results by position. A stored dictionary is never changed.
-internal sealed class DocumentRenderer
+internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
 {
     private Dictionary<PlanDocument, string> _texts = [];
 
@@ -20,13 +21,14 @@ internal sealed class DocumentRenderer
         foreach (var document in PlanSources.Group(plans))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var source = Rendered(known, document);
-            if (source.Failures.Length == 0)
+            var source = Rendered(known, next, document);
+            if (source.Text.Length > 0 || source.Failures.Length > 0 || document.Sites.Length == 1)
             {
-                next[document] = source.Text;
+                sources.Add(source);
+                continue;
             }
 
-            sources.Add(source);
+            sources.AddRange(PlanSources.Apart(document).Select(one => Rendered(known, next, one)));
         }
 
         if (plans.Any(plan => plan.Language == LanguageForm.Older))
@@ -38,11 +40,15 @@ internal sealed class DocumentRenderer
         return sources.ToImmutable();
     }
 
-    private static SourceDocument Rendered(Dictionary<PlanDocument, string> known, PlanDocument document)
+    private SourceDocument Rendered(
+        Dictionary<PlanDocument, string> known,
+        Dictionary<PlanDocument, string> next,
+        PlanDocument document)
     {
         try
         {
-            var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document);
+            var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document, fault);
+            next[document] = text;
             return new SourceDocument(document.Hint, text);
         }
         catch (Exception error) when (error is not OperationCanceledException)

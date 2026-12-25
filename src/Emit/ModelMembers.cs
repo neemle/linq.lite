@@ -40,7 +40,12 @@ internal static class ModelMembers
         + method.Name + "`" + method.TypeParameters.Count + Listed(method.Parameters);
 
     private static string Listed(IEnumerable<CsParameter> parameters) =>
-        "(" + string.Join(",", parameters.Select(one => one.Type is { } type ? Written(type) : "?")) + ")";
+        "(" + string.Join(",", parameters.Select(
+            one => (ByReference(one) ? "&" : string.Empty) + (one.Type is { } type ? Written(type) : "?"))) + ")";
+
+    private static bool ByReference(CsParameter parameter) =>
+        parameter.Modifier is { } modifier && (modifier.Contains("ref", StringComparison.Ordinal)
+            || modifier is "out" or "in");
 
     private static string Written(CsType type) =>
         type.Form + " " + type.Name + type.Rank

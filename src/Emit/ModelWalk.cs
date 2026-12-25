@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit;
 
 // One walk of a document, each node in the scope it is written in; the first fault ends it.
-internal sealed class ModelWalk(ModelTypes types)
+internal sealed class ModelWalk(ModelTypes types, bool lambdasShadow)
 {
     private static readonly StatementKind[] Scoping =
         [StatementKind.For, StatementKind.While, StatementKind.DoWhile, StatementKind.Using, StatementKind.Switch];
@@ -200,10 +200,12 @@ internal sealed class ModelWalk(ModelTypes types)
                 Reached(expression, scope);
             }
 
-            Children(expression, NodeFactory.IsFunction(expression) ? scope.Method() : scope);
+            Children(expression, NodeFactory.IsFunction(expression) ? Function(scope) : scope);
             Declare(scope, NodeFactory.IsDeclared(expression) ? expression.Text : null);
         }
     }
+
+    private ModelScope Function(ModelScope scope) => lambdasShadow ? scope.Method() : scope.Block();
 
     private void Assigned(CsExpression initializer, ModelScope scope)
     {

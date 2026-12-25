@@ -11,6 +11,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Integration;
 
@@ -151,8 +152,8 @@ public static class Harness
     }
 
     // One cell of the compile matrix: a consumer and its generated code, compiled and not run, arithmetic checked and
-    // every warning an error. No nullable before C# 8. The report is asked for only where the cell reads it.
-    public static CompiledCell Cell(string source, LanguageVersion version, OptimizationLevel level, bool report)
+    // every warning an error, with the report beside it. No nullable before C# 8.
+    public static CompiledCell Cell(string source, LanguageVersion version, OptimizationLevel level)
     {
         var properties = Properties(null);
         var parseOptions = ParseOptions(properties).WithLanguageVersion(version);
@@ -161,7 +162,7 @@ public static class Harness
             .WithNullableContextOptions(version < LanguageVersion.CSharp8
                 ? NullableContextOptions.Disable
                 : NullableContextOptions.Enable));
-        var driver = Driver(properties, parseOptions, report)
+        var driver = Driver(properties, parseOptions, withReport: true)
             .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
         using var image = new MemoryStream();
         ImmutableArray<Diagnostic> broken =
@@ -169,8 +170,19 @@ public static class Harness
             .. diagnostics.Where(d => !IsReport(d) && d.Severity >= DiagnosticSeverity.Warning),
             .. output.Emit(image).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
         ];
-        return new CompiledCell(
-            broken, driver.GetRunResult().GeneratedTrees.Length, [.. diagnostics.Where(IsReport)]);
+        var sources = driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString());
+        return new CompiledCell(broken, [.. sources], [.. diagnostics.Where(IsReport)]);
+    }
+
+    // The generator alone, with the check of a model's names given, for documents it is to refuse.
+    internal static GeneratorRunResult Refusing(string source, Func<CsDocument, string?> fault)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var driver = CSharpGeneratorDriver.Create(
+            [new LinqGenerator(ChainFinder.Find, fault).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results[0];
     }
 
     // A referenced library of the consumer, as metadata.
