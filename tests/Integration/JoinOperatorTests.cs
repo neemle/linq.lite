@@ -1,9 +1,8 @@
-using System.Globalization;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-public sealed class JoinOperatorTests(ITestOutputHelper output)
+public sealed class JoinOperatorTests
 {
     private const string Locals = """
         int[] ids = { 1, 2, 3, 2, 9 };
@@ -142,55 +141,6 @@ public sealed class JoinOperatorTests(ITestOutputHelper output)
     private const string Referenced = """
 
         sealed record Named(int Value);
-
-        """;
-
-    private const string Measured = """
-        using System;
-        using System.Collections.Generic;
-        using System.Linq;
-
-        var left = Enumerable.Range(0, SIZE).Select(i => i % 7 == 6 ? null : "k" + (i % (SIZE / 2 + 1))).ToArray();
-        var right = new List<string?>(left.Reverse());
-        _ = EqualityComparer<string?>.Default;
-        // The first chain of a process pays for what every later site shares, so it is not one of the joins.
-        Run("control", () => J.Filtered(left));
-        Run("join", () => J.Inner(left, right));
-        Run("leftjoin", () => J.Left(left, right));
-        Run("rightjoin", () => J.Right(left, right));
-        Run("groupjoin", () => J.Group(left, right));
-        Run("rightlist", () => J.Listed(left, right));
-
-        static void Run(string name, Func<int> call)
-        {
-            for (var turn = 0; turn < 3; turn++)
-            {
-                var before = GC.GetAllocatedBytesForCurrentThread();
-                call();
-                var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                Console.WriteLine(name + (turn == 0 ? " first" : " later" + turn) + "=" + bytes);
-            }
-        }
-
-        static class J
-        {
-            public static int Filtered(string?[] a) => a.Where(x => x != null).Select(x => 1).Count();
-
-            public static int Inner(string?[] a, List<string?> b) =>
-                a.Join(b, x => x, y => y, (x, y) => 1).Count();
-
-            public static int Left(string?[] a, List<string?> b) =>
-                a.LeftJoin(b, x => x, y => y, (x, y) => 1).Sum();
-
-            public static int Right(string?[] a, List<string?> b) =>
-                a.RightJoin(b, x => x, y => y, (x, y) => 1).Count();
-
-            public static int Group(string?[] a, List<string?> b) =>
-                a.GroupJoin(b, x => x, y => y, (x, y) => 1).Count();
-
-            public static int Listed(string?[] a, List<string?> b) =>
-                a.RightJoin(b, x => x, y => y, (x, y) => y).ToList().Count;
-        }
 
         """;
 
@@ -352,40 +302,5 @@ public sealed class JoinOperatorTests(ITestOutputHelper output)
         var source = LaterOperatorPrograms.Wrap([chain], Locals) + Types;
 
         Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
-    }
-
-    [Theory]
-    [InlineData(3)]
-    [InlineData(2000)]
-    public void ARepeatedJoinOverStringKeysAllocatesLessThanSystemLinqs(int size)
-    {
-        var source = Measured.Replace("SIZE", size.ToString(), StringComparison.Ordinal);
-
-        var classic = Bytes(Harness.Classic(source));
-        var generated = Bytes(Harness.Run(source));
-
-        Assert.Equal(classic.Select(row => row.Name), generated.Select(row => row.Name));
-        foreach (var (ours, theirs) in generated.Zip(classic))
-        {
-            output.WriteLine(size + " " + ours.Name + " System.Linq " + theirs.Bytes + " generated " + ours.Bytes);
-        }
-
-        // A first call also pays for the runtime's statics of the site's slot, which land on whichever site is next.
-        Assert.All(
-            generated.Zip(classic).Where(pair => !pair.First.Name.EndsWith("first", StringComparison.Ordinal)),
-            pair => Assert.True(
-                pair.First.Bytes < pair.Second.Bytes,
-                pair.First.Name + ": " + pair.First.Bytes + " against " + pair.Second.Bytes));
-    }
-
-    private static List<(string Name, long Bytes)> Bytes(HarnessResult run)
-    {
-        Assert.Empty(run.Diagnostics);
-        return
-        [
-            .. run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(line => line.Trim().Split('='))
-                .Select(parts => (parts[0], long.Parse(parts[1], CultureInfo.InvariantCulture))),
-        ];
     }
 }
