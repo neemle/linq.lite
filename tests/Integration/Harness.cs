@@ -145,7 +145,7 @@ public static class Harness
         ImmutableArray<Diagnostic> errors =
         [
             .. diagnostics.Concat(output.Emit(image).Diagnostics)
-                .Where(d => d.Severity == DiagnosticSeverity.Error),
+                .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == ReportDescriptors.ChainFailedId),
         ];
         return (errors, [.. driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString())]);
     }

@@ -8,7 +8,8 @@ using Parameters = Neemle.CSharpComposer.Model.Values<Neemle.CSharpComposer.Mode
 
 namespace LinqLite.Emit;
 
-// The document for C# 7.3 to 10: no file type, no nullable annotation, a method in place of a static local function.
+// The document for C# 7.3 to 10: no file type, no nullable annotation, no scoped, a method in place of a static local
+// function.
 internal sealed class OlderSyntax
 {
     private readonly List<CsMember> _hoisted = [];
@@ -78,8 +79,15 @@ internal sealed class OlderSyntax
         ReturnType = Type(method.ReturnType),
         ExplicitInterface = Optional(method.ExplicitInterface, Type),
         Attributes = Each(method.Attributes, Attribute),
-        Parameters = Each(method.Parameters, parameter => parameter with { Type = Optional(parameter.Type, Type) }),
+        Parameters = Each(method.Parameters, Parameter),
         Body = Optional(method.Body, Body),
+    };
+
+    // A plain ref narrows what the method returns to the local it is given, and every caller keeps it that long.
+    private static CsParameter Parameter(CsParameter parameter) => parameter with
+    {
+        Modifier = parameter.Modifier == "scoped ref" ? "ref" : parameter.Modifier,
+        Type = Optional(parameter.Type, Type),
     };
 
     private CsBody Body(CsBody body)
