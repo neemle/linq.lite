@@ -13,7 +13,7 @@ internal sealed class LoopDriver(PlanSegment segment) : ILoopDriver
     private static CsExpression Items => Cs.Id(CoreNames.Items);
 
     public Capabilities Capabilities => segment.Stages.Aggregate(
-        _source.Capabilities,
+        segment.Entering(_source.Capabilities),
         (before, node) => CoreStages.Of(node.Operator).After(before));
 
     public CsType Element => TypeText.Parse(segment.Element);

@@ -4,17 +4,27 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// What the links of a chain hand each other: the source and the lambdas, as every sequence type a link returns.
+// What the links of a chain hand each other: the root's values and the lambdas, as every sequence type returned.
 internal static class FrameCarrier
 {
     public const string SourceField = "_source";
 
-    public static CsTypeDeclaration Declaration(CorePlan plan, CsType source)
+    public const string SizeField = "_size";
+
+    public static CsTypeDeclaration Declaration(CorePlan plan, FrameSource root)
     {
-        var outputs = plan.Stages.Select(node => node.Output).DistinctBy(TypeText.RunTimeType).ToList();
+        // A generated root returns the carrier itself, so it is a sequence of the root's element too.
+        var made = plan.Stages.Select(node => node.Output);
+        var outputs = (root.IsGenerated ? made.Prepend(plan.First.Source.Element) : made)
+            .DistinctBy(TypeText.RunTimeType)
+            .ToList();
         var type = Cs.Document(Emitter.Version).Class(FrameNames.Carrier).Modifier("file").Sealed();
         type = outputs.Aggregate(type, (header, text) => header.Base(FrameNames.Sequence(text)));
-        type = type.Field(Cs.Nullable(source), SourceField).Internal().End();
+        foreach (var value in root.Held)
+        {
+            type = type.Field(value.Declared, value.Field).Internal().End();
+        }
+
         foreach (var node in plan.Stages)
         {
             var held = Cs.Nullable(TypeText.Parse(node.Lambda.DelegateType));
