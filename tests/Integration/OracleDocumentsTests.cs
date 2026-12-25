@@ -1,52 +1,42 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using LinqLite.Emit;
 using LinqLite.Oracle;
 using Microsoft.CodeAnalysis;
+using Neemle.LinqLite.Tools;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-[SharedFixture("OracleDocuments")]
 public sealed class OracleDocumentsTests
 {
-    // The program is parsed once and moved to the second path; the first compilation can then be collected.
-    private static readonly Lazy<((ImmutableArray<string> Names, ImmutableArray<string> Sources,
-        ImmutableArray<string> Diagnostics) Documents, SyntaxTree Moved)> First = new(() =>
+    private const int Count = 32;
+
+    public static TheoryData<int> Parts => [.. Enumerable.Range(0, Count).Select(part => new TheoryDataRow<int>(part)
+        .WithTrait(TestListing.TurnTrait, part.ToString(CultureInfo.InvariantCulture)))];
+
+    // Every shape twice in one case outgrows a CI job, so a shape key picks one compilation, parsed once and moved.
+    [Theory]
+    [MemberData(nameof(Parts))]
+    public void TheOracleDocumentsNameEachFileLocalTypeOnceAndTakeNoCheckoutPathOrOverflowSetting(int part)
+    {
+        lock (OracleParts.Gate)
         {
-            var input = Harness.Parse(DefaultOracle.Shapes(CorpusRoots.All));
-            return (Generate(input), input.WithFilePath("/checkout/one/tests/Oracle/Out/File0.cs"));
-        });
+            var input = Harness.Parse(DefaultOracle.Shapes(CorpusRoots.All, new ShardSpec(part, Count)));
+            var first = Generate(input);
+            var moved = Generate(input.WithFilePath("/checkout/one/tests/Oracle/Out/File0.cs"));
 
-    private static readonly Lazy<(ImmutableArray<string> Names, ImmutableArray<string> Sources,
-        ImmutableArray<string> Diagnostics)> Moved = new(() => Generate(First.Value.Moved));
-
-    [Fact]
-    public void NoFileLocalTypeNameOfTheOracleProgramIsDeclaredInTwoDocumentsOfOneNamespace()
-    {
-        var run = First.Value.Documents;
-
-        var pairs = run.Sources.SelectMany(source => GeneratedDocuments.FileLocalTypes(source).Distinct()).ToList();
-
-        Assert.True(run.Sources.Length > 1);
-        Assert.Equal(pairs.Count, pairs.Distinct().Count());
-        Assert.Equal(run.Names.Length, run.Names.Distinct().Count());
-        Assert.True(pairs.Count(pair => pair.Name == "Carrier") > 1);
-    }
-
-    [Fact]
-    public void TheOracleProgramGivesTheSameDocumentsUnderTwoCheckoutPaths()
-    {
-        AssertGenerated(First.Value.Documents);
-        AssertGenerated(Moved.Value);
-        Assert.Equal(First.Value.Documents.Names, Moved.Value.Names);
-        Assert.Equal(First.Value.Documents.Sources, Moved.Value.Sources);
-    }
-
-    [Fact]
-    public void NoOperationOfTheOracleDocumentsTakesTheOverflowSettingOfTheConsumer()
-    {
-        AssertGenerated(First.Value.Documents);
-        Assert.Empty(First.Value.Documents.Sources.SelectMany(OverflowContexts.Inherited).Distinct());
+            AssertGenerated(first);
+            AssertGenerated(moved);
+            var pairs = first.Sources.SelectMany(source => GeneratedDocuments.FileLocalTypes(source).Distinct())
+                .ToList();
+            Assert.Equal(pairs.Count, pairs.Distinct().Count());
+            Assert.Equal(first.Names.Length, first.Names.Distinct().Count());
+            Assert.True(pairs.Count(pair => pair.Name == "Carrier") > 1);
+            Assert.Equal(first.Names, moved.Names);
+            Assert.Equal(first.Sources, moved.Sources);
+            Assert.Empty(first.Sources.SelectMany(OverflowContexts.Inherited).Distinct());
+        }
     }
 
     // Documents that the generator did not write would agree with each other and hold no operation.

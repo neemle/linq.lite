@@ -4,34 +4,41 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// A sharing case runs in a process of its own; the sharing cases, dealt by turn, and each heavy fixture have shards.
+// A sharing or documents case runs in a process of its own, on a shard of its kind dealt by turn; records have one.
 internal static class ShardApart
 {
     private const string Sharing = "LinqLite.Integration.Tests.OracleSharingTests.";
 
-    private const int SharingLanes = 8;
+    private const string Documents = "LinqLite.Integration.Tests.OracleDocumentsTests.";
+
+    private const int SharingLanes = 4;
+
+    private const int DocumentLanes = 4;
 
     private const string Records = "OracleRecords";
-
-    private const string Documents = "OracleDocuments";
 
     // The cases of this fixture run in a CI job of their own, as the last of the shards.
     public const string OwnJob = "CompileMatrix";
 
     public static IReadOnlyList<Func<TestCase, bool>> Lanes { get; } =
     [
-        .. Enumerable.Range(0, SharingLanes).Select(SharingLane),
+        .. Enumerable.Range(0, SharingLanes).Select(lane => Lane(Sharing, lane, SharingLanes)),
+        .. Enumerable.Range(0, DocumentLanes).Select(lane => Lane(Documents, lane, DocumentLanes)),
         test => test.Fixture == Records,
-        test => test.Fixture == Documents,
     ];
 
     public static bool Owns(TestCase test)
     {
-        return test.DisplayName.StartsWith(Sharing, StringComparison.Ordinal);
+        return Of(test, Sharing) || Of(test, Documents);
     }
 
-    private static Func<TestCase, bool> SharingLane(int lane)
+    private static bool Of(TestCase test, string prefix)
     {
-        return test => Owns(test) && (test.Turn ?? 0) % SharingLanes == lane;
+        return test.DisplayName.StartsWith(prefix, StringComparison.Ordinal);
+    }
+
+    private static Func<TestCase, bool> Lane(string prefix, int lane, int lanes)
+    {
+        return test => Of(test, prefix) && (test.Turn ?? 0) % lanes == lane;
     }
 }

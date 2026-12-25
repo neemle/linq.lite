@@ -149,15 +149,15 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        # Shards 0 to 7: the parts of the sharing test; 8 and 9: the records' readers, the documents test; part builds
-        # the rest. Shard 22 of 23 is the compile matrix, which test-matrix runs.
-        shard: ["0/23", "1/23", "2/23", "3/23", "4/23", "5/23", "6/23", "7/23", "8/23", "9/23", "10/23", "11/23",
-          "12/23", "13/23", "14/23", "15/23", "16/23", "17/23", "18/23", "19/23", "20/23", "21/23"]
-    # The project's own runners take the heavy shards: 0 and 1 of each SDK. Shards 8 and 9 need more memory than an
+        # Shards 0 to 3: the parts of the sharing test; 4 to 7: of the documents test; 8: the records' readers; part
+        # builds the rest. Shard 21 of 22 is the compile matrix, which test-matrix runs.
+        shard: ["0/22", "1/22", "2/22", "3/22", "4/22", "5/22", "6/22", "7/22", "8/22", "9/22", "10/22", "11/22",
+          "12/22", "13/22", "14/22", "15/22", "16/22", "17/22", "18/22", "19/22", "20/22"]
+    # The project's own runners take the heavy shards: 0 and 1 of each SDK. Shard 8 needs more memory than an
     # own runner gives them. A fork's job keeps a GitHub runner; a fork that edits this file is held by approval.
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && contains(fromJSON('["10.0.x 0/23", "10.0.x 1/23", "11.0.x 0/23", "11.0.x 1/23"]'),
+      && contains(fromJSON('["10.0.x 0/22", "10.0.x 1/22", "11.0.x 0/22", "11.0.x 1/22"]'),
       format('{0} {1}', matrix.sdk, matrix.shard))
       && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
     timeout-minutes: 120
@@ -211,7 +211,7 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - run: dotnet build tests/Integration -c Release -warnaserror
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration 22/23 "$RUNNER_TEMP/shard"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration 21/22 "$RUNNER_TEMP/shard"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

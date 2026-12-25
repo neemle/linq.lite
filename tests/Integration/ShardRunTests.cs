@@ -52,8 +52,8 @@ public sealed class ShardRunTests : IDisposable
     [Theory]
     [InlineData(3)]
     [InlineData(7)]
-    [InlineData(23)]
-    public void EachLeadingShardTakesFourOfTheCasesThatRunApartAndNothingElse(int count)
+    [InlineData(22)]
+    public void EachLeadingShardTakesItsShareOfTheCasesThatRunApartAndNothingElse(int count)
     {
         var listing = OwnListing.Cases;
         var apart = listing.Where(ShardApart.Owns).Select(c => c.Id).Order(StringComparer.Ordinal).ToList();
@@ -61,10 +61,10 @@ public sealed class ShardRunTests : IDisposable
 
         var leading = Enumerable.Range(0, lanes).Select(index => new ShardSpec(index, count).Select(listing)).ToList();
 
-        Assert.Equal(32, apart.Count);
-        Assert.All(leading, shard => Assert.Equal(4, shard.Count));
+        Assert.Equal(64, apart.Count);
+        Assert.All(leading, shard => Assert.Equal(8, shard.Count));
         Assert.All(leading.SelectMany(shard => shard), test => Assert.Contains(test.Id, apart));
-        Assert.Equal(4 * lanes, leading.SelectMany(shard => shard).Select(test => test.Id).Distinct().Count());
+        Assert.Equal(8 * lanes, leading.SelectMany(shard => shard).Select(test => test.Id).Distinct().Count());
     }
 
     [Fact]
