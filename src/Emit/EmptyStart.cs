@@ -38,8 +38,10 @@ internal static class EmptyStart
             .Select(stage => shape.Plan.Stages[stage])
             .ToList();
         return after.Any(one => OperatorTraits.Maps(one.Operator))
-            && after.All(one => one.ArgumentKind == ArgumentKind.Item || OperatorTraits.Maps(one.Operator));
+            && after.All(one => one.ArgumentKind == ArgumentKind.Item || CountsCheaply(one.Operator));
     }
+
+    private static bool CountsCheaply(OperatorKind op) => OperatorTraits.Maps(op) && !OperatorTraits.Indexed(op);
 
     public static CsStatement Statement(
         ChainShape shape,
