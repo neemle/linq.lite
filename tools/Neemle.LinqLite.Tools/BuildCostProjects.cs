@@ -60,11 +60,8 @@ internal static class BuildCostProjects
             "<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>"
             + "</PropertyGroup><ItemGroup><PackageVersion Include=\"Neemle.LinqLite\" Version=\"" + version
             + "\" /></ItemGroup></Project>");
-        File.WriteAllText(
-            Path.Join(project, "nuget.config"),
-            "<configuration><packageSources><clear /><add key=\"feed\" value=\"" + Path.Join(root, "artifacts")
-            + "\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" /></packageSources>"
-            + "</configuration>");
+        // The package id is not claimed on nuget.org, so the mapping lets it come from the local feed alone.
+        File.WriteAllText(Path.Join(project, "nuget.config"), UpstreamProjects.Feeds(Path.Join(root, "artifacts")));
         File.Copy(Path.Join(root, "global.json"), Path.Join(project, "global.json"), true);
     }
 }
