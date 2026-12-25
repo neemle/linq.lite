@@ -82,7 +82,7 @@ internal static class OrderedElement
         var sorter = Cs.Id(OrderedSort.Sorter);
         var selected = sorter.Member(OrderingType.Selected).Call(Arithmetic.Difference(total, Cs.Literal(1)), index);
         var buffer = Cs.Id(OrderedSource.Buffer);
-        var sorted = OrderedSort.Sorting(
+        var sorted = OrderedSort.Sorting(body.Plan,
         [
             .. OrderedSort.Collected(body.Plan),
             Cs.If(

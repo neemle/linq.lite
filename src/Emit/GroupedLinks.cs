@@ -37,7 +37,8 @@ internal static class GroupedLinks
             return null;
         }
 
-        for (var at = 0; at < links.Count; at++)
+        var ordering = links.FindIndex(grouped, OperatorTraits.Orders);
+        for (var at = 0; at < (ordering < 0 ? links.Count : ordering); at++)
         {
             if (at != grouped && !(at < grouped ? Ahead : Behind).Contains(links[at]))
             {

@@ -58,7 +58,7 @@ internal static class OrderedTerminal
             return Chosen(keyed);
         }
 
-        CsExpression plain = Cs.Id(OrderingType.Name).Member(OrderingType.Plain);
+        CsExpression plain = OrderingType.Qualifier(plan).Member(OrderingType.Plain);
         if (plan.Levels[0].Given is not null)
         {
             var usual = NodeFactory.TypeReference(Cs.Type("object")).Member("ReferenceEquals")

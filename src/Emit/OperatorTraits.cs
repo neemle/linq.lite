@@ -64,6 +64,12 @@ public static class OperatorTraits
 
     public static bool Refines(OperatorKind op) => op is OperatorKind.ThenBy or OperatorKind.ThenByDescending;
 
+    // An ordering with a key selector: Order and OrderDescending compare the elements themselves.
+    public static bool OrdersByKey(OperatorKind op) => Orders(op)
+        && op is not (OperatorKind.Order or OperatorKind.OrderDescending);
+
+    public static bool Groups(OperatorKind op) => GroupForm.Is(op);
+
     public static bool Windows(OperatorKind op) => op is OperatorKind.OrderedSkip or OperatorKind.OrderedTake;
 
     public static bool ReadsASecond(OperatorKind op) => op

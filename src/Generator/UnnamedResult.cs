@@ -51,13 +51,20 @@ internal static class UnnamedResult
         Names(stage.ResultElementType, name) || Names(stage.Consumed, name)
         || Parameters(stage).Any(type => Names(type, name));
 
-    // The first link that reads the type makes it, and only Where links stand behind that one.
+    // The first link that reads the type makes it; behind it stand Where links, and behind a GroupBy also the
+    // links that order what it made and take from that order.
     private static bool Carries(IReadOnlyList<Stage> stages, string name)
     {
         var made = stages.TakeWhile(stage => !Reads(stage, name)).Count();
+        var grouped = stages.Any(stage => OperatorTraits.Groups(stage.Operator));
         return made < stages.Count && Makes(stages[made], name)
-            && stages.Skip(made + 1).All(stage => Filters(stage, name));
+            && stages.Skip(made + 1).All(stage => Filters(stage, name) || (grouped && Arranges(stage, name)));
     }
+
+    private static bool Arranges(Stage stage, string name) =>
+        stage is { Viewed: false, Consumed: null } && stage.ResultElementType.TrimEnd('?') == name
+        && (OperatorTraits.Windows(stage.Operator)
+            || (OperatorTraits.OrdersByKey(stage.Operator) && !Names(stage.TypeArguments[1], name)));
 
     private static bool Filters(Stage stage, string name) =>
         stage is { Operator: OperatorKind.Where, Viewed: false, Consumed: null }

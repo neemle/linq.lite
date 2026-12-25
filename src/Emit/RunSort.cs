@@ -32,8 +32,8 @@ internal static class RunSort
         var position = Cs.Id(Position);
         var keys = Cs.Id(name);
         var map = Cs.Id(OrderedSort.Map);
-        yield return Cs.Var(name, OrderedSort.Room(name, total));
-        yield return Cs.Var(OrderedSort.Map, OrderedSort.Room(OrderingType.Map, total));
+        yield return Cs.Var(name, OrderedSort.Room(body.Plan, name, total));
+        yield return Cs.Var(OrderedSort.Map, OrderedSort.Room(body.Plan, OrderingType.Map, total));
         yield return OrderedSource.Counted(
             Position,
             total,

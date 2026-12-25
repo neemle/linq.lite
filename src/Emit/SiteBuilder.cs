@@ -107,18 +107,21 @@ internal static class SiteBuilder
             .. shape.ArgumentNames(stage).Select(name =>
                 shape.IsSequence(stage) ? NodeFactory.NullForgiving(Cs.Id(name)) : Cs.Id(name)),
         ];
-        CsExpression Shared(CsExpression input) => Cs.Id(shared).Call([input, .. handed, slot]);
+        CsExpression method = shape.HasAnUnreadKey(stage)
+            ? NodeFactory.GenericName(shared, shape.StageParameters(stage).Select(Cs.TypeParameter))
+            : Cs.Id(shared);
+        CsExpression Shared(CsExpression input) => method.Call([input, .. handed, slot]);
         var location = plan.Stages[stage].Location;
         var gate = QueryGate.Before(plan, location, site, StandDown.Returned(shape, stage));
         var thin = ThinName(shared, site);
         var forwarded = Forwarder.Applies(shape, plan, stage);
         var written = forwarded ? Forwarder.Forwarded(thin) : thin;
-        var method = StageBuilder.Signature(type, shape, stage, written, asCalled: true);
-        method = (forwarded ? method : method.Attribute(LocationAttribute.Usage(location))).Attribute(Inlined());
+        var declared = StageBuilder.Signature(type, shape, stage, written, asCalled: true);
+        declared = (forwarded ? declared : declared.Attribute(LocationAttribute.Usage(location))).Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared, () => SlotCall(shape, site, SlotStripes.Take))
             : Handed(shape, stage, argument, Shared);
-        type = method.Body(
+        type = declared.Body(
             [
                 .. ImmutableSource.Opened(shape, stage), .. gate, .. StandDown.Link(shape, stage),
                 .. FromEndLink.Statements(shape, stage), .. body,

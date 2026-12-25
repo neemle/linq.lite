@@ -29,8 +29,8 @@ internal static class RefusedLinks
     ];
 
     public static int? Of(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal) =>
-        GroupedLinks.Refused(links) ?? Trailing(links) ?? Flushed(links) ?? Unshared(root, links, terminal)
-        ?? Uncut(root, links, state);
+        GroupedLinks.Refused(links) ?? GatheredLinks.Refused(links, terminal) ?? Trailing(links) ?? Flushed(links)
+        ?? Unshared(root, links, terminal) ?? Uncut(root, links, state);
 
     public static bool Adds(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;

@@ -52,7 +52,7 @@ internal static class OrderedWalk
             Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank)),
             .. body.Selected(body.Plan.Past..end, FusedLoop.Item, action),
         ]);
-        return OrderedSort.Sorting([.. OrderedSort.Collected(body.Plan), loop]);
+        return OrderedSort.Sorting(body.Plan, [.. OrderedSort.Collected(body.Plan), loop]);
     }
 
     private static IEnumerable<CsStatement> Guarded(CsExpression? predicate, CsExpression value) => predicate is null
@@ -163,7 +163,7 @@ internal static class OrderedWalk
                 [Cs.Local(body.Plan.Result, "added", value), BuilderCalls.Add(builder, Cs.Id("added"))]),
         ]);
         yield return Cs.Local(type, Made, NodeFactory.NullForgiving(Cs.Literal(null)));
-        yield return OrderedSort.Sorting(
+        yield return OrderedSort.Sorting(body.Plan,
         [
             .. OrderedSort.Collected(body.Plan),
             OrderedSource.Filled(body.Plan.Result, sorted, Made, finish),
