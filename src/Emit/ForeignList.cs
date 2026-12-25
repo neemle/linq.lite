@@ -115,7 +115,13 @@ internal static class ForeignList
     public static CsExpression Uncarried(ChainShape shape, int stage) =>
         stage > 0 ? NotOf(StageBuilder.InputType(shape, stage), Cs.Id(shape.SourceName(stage)))
         : shape.Plan.Root == RootKind.Collection ? Indexable(shape)
+        : shape.Plan.Root == RootKind.Array ? Emptied(Cs.Id(shape.SourceName(0)))
         : Foreign(Cs.Id(shape.SourceName(0)), shape.Root);
+
+    private static CsExpression Emptied(CsExpression source) => Cs.Binary(
+        CsOperator.AndAlso,
+        NodeFactory.Is(source, Cs.DeclarationPattern(Cs.Type("global::System.Array"), "emptied")),
+        Cs.Binary(CsOperator.Equal, Cs.Id("emptied").Member("Length"), Cs.Literal(0)));
 
     private static CsExpression Indexable(ChainShape shape) => Cs.Binary(
         CsOperator.NotEqual,
