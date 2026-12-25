@@ -10,11 +10,10 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
+        var settings = GeneratorSettings.Of(context);
         var readable = context.CompilationProvider.Select(ReportSeverities.Enabled);
-        var signs = context.CompilationProvider.Select(static (compilation, _) => KeyContainer.Signs(compilation));
         var active = settings
-            .Combine(signs)
+            .Combine(context.CompilationProvider)
             .Select(static (pair, _) => KeyContainer.Applied(pair.Left, pair.Right))
             .Combine(readable)
             .Select(static (pair, _) => (Read: pair.Left.Active && pair.Right, Queries: pair.Left.QueryRewrite))

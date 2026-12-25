@@ -44,6 +44,38 @@ public sealed class FrameworkNameTests
         Assert.True(open.Count == 0, "open to a consumer: " + string.Join("\n", open));
     }
 
+    // The links that work in a framework collection, which the table plans above do not all reach.
+    private const string Collecting = """
+        using System.Collections.Generic;
+        using System.Linq;
+
+        var values = new[] { 1, 2, 3 };
+        var other = new List<int> { 2 };
+        System.Console.WriteLine(values.Where(x => x > 0).ToHashSet().Count);
+        System.Console.WriteLine(values.Where(x => x > 0).ToDictionary(x => x).Count);
+        System.Console.WriteLine(values.Where(x => x > 0).Distinct().Count());
+        System.Console.WriteLine(values.Where(x => x > 0).ElementAt(^1));
+        System.Console.WriteLine(values.GroupBy(x => x % 2).Count());
+        System.Console.WriteLine(values.Join(other, x => x, y => y, (x, y) => x + y).Sum());
+        System.Console.WriteLine(values.Where(x => x > 0).Max());
+        """;
+
+    [Fact]
+    public void TheCollectionsALinkWorksInAreGuarded()
+    {
+        var output = Harness.Generate([Collecting]).Output;
+
+        var named = output.SyntaxTrees.Where(tree => tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal))
+            .SelectMany(tree => DecoyTypes.Referred(output.GetSemanticModel(tree)))
+            .Select(FullName)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Contains("System.Collections.Generic.HashSet`1", named);
+        Assert.Contains("System.Collections.Generic.Queue`1", named);
+        Assert.Empty(named.Except(FrameworkNames.All));
+    }
+
     // Every other way a name of the consumer's could be bound: an unqualified name, an attribute, a namespace on the
     // way to a type, and an extension method, which any namespace in scope could supply.
     private static IEnumerable<string> Open(SemanticModel model)

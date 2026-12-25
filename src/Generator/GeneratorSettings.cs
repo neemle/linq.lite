@@ -1,6 +1,9 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
+using LinqLite.Emit;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace LinqLite.Generator;
@@ -9,7 +12,8 @@ internal readonly record struct GeneratorSettings(
     bool Enabled,
     bool Embedded,
     string? UnsupportedTarget,
-    bool QueryRewrite = false)
+    bool QueryRewrite = false,
+    bool Imported = true)
 {
     public const string EnabledProperty = "build_property.LinqLiteEnabled";
 
@@ -25,11 +29,24 @@ internal readonly record struct GeneratorSettings(
 
     private const int LowestSupportedMajor = 10;
 
+    private static readonly string[] Interceptors = ["InterceptorsNamespaces", "InterceptorsPreviewNamespaces"];
+
     public bool Active => Enabled && !Embedded && UnsupportedTarget is null;
 
     public string? StandDownTarget => Enabled && !Embedded ? UnsupportedTarget : null;
 
-    public static GeneratorSettings From(AnalyzerConfigOptionsProvider provider, CancellationToken cancellationToken)
+    // Without the build assets no property is visible and no interceptor is enabled: then nothing may be written.
+    public static IncrementalValueProvider<GeneratorSettings> Of(IncrementalGeneratorInitializationContext context) =>
+        context.AnalyzerConfigOptionsProvider.Select(From)
+            .Combine(context.ParseOptionsProvider.Select(static (options, _) => Intercepts(options)))
+            .Select(static (pair, _) =>
+                pair.Left.Imported || pair.Right ? pair.Left : pair.Left with { Enabled = false });
+
+    private static bool Intercepts(ParseOptions options) => Interceptors
+        .SelectMany(name => options.Features.TryGetValue(name, out var list) ? list.Split(';') : [])
+        .Any(named => (Emitter.GeneratedNamespace + ".").StartsWith(named + ".", StringComparison.Ordinal));
+
+    private static GeneratorSettings From(AnalyzerConfigOptionsProvider provider, CancellationToken cancellationToken)
     {
         provider.GlobalOptions.TryGetValue(EnabledProperty, out var enabled);
         provider.GlobalOptions.TryGetValue(EmbeddedProperty, out var embedded);
@@ -40,7 +57,8 @@ internal readonly record struct GeneratorSettings(
             enabled is null || IsTrue(enabled),
             embedded is not null && IsTrue(embedded),
             Unsupported(identifier, version),
-            rewrite is not null && IsTrue(rewrite));
+            rewrite is not null && IsTrue(rewrite),
+            enabled is not null);
     }
 
     private static bool IsTrue(string value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);

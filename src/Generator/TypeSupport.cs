@@ -15,8 +15,11 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
-    public static bool AreBound(IEnumerable<ITypeSymbol> types, Compilation compilation) =>
-        types.All(type => IsBound(type, compilation));
+    public static bool AreBound(IEnumerable<ITypeSymbol> types, Compilation compilation)
+    {
+        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        return types.All(type => IsBound(type, compilation, seen));
+    }
 
     public static bool IsCarried(ITypeSymbol type, Compilation compilation) =>
         IsLost(type, compilation) || IsDiagnosed(type, compilation);
@@ -56,15 +59,16 @@ internal static class TypeSupport
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;
 
-    private static bool IsBound(ITypeSymbol type, Compilation compilation) => type switch
+    private static bool IsBound(ITypeSymbol type, Compilation compilation, HashSet<ITypeSymbol> seen) => type switch
     {
-        IArrayTypeSymbol array => IsBound(array.ElementType, compilation),
+        IArrayTypeSymbol array => IsBound(array.ElementType, compilation, seen),
         IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsBoundPointer(type, compilation),
         ITypeParameterSymbol or IDynamicTypeSymbol => true,
-        INamedTypeSymbol { IsAnonymousType: true } anonymous =>
-            anonymous.GetMembers().OfType<IPropertySymbol>().All(property => IsBound(property.Type, compilation)),
+        INamedTypeSymbol { IsAnonymousType: true } anonymous => !seen.Add(anonymous)
+            || anonymous.GetMembers().OfType<IPropertySymbol>()
+                .All(property => IsBound(property.Type, compilation, seen)),
         INamedTypeSymbol named => named.TypeKind != TypeKind.Error
-            && Named(named).All(part => IsBound(part, compilation)),
+            && Named(named).All(part => IsBound(part, compilation, seen)),
         _ => false,
     };
 
@@ -85,7 +89,7 @@ internal static class TypeSupport
         compilation.Options is CSharpCompilationOptions { AllowUnsafe: true };
 
     public static bool IsWritten(ITypeSymbol type, Compilation compilation) =>
-        IsBound(type, compilation) && IsSpelled(type, compilation) && !NamesDiagnosed(type, compilation);
+        AreBound([type], compilation) && IsSpelled(type, compilation) && !NamesDiagnosed(type, compilation);
 
     private static bool IsFound(INamedTypeSymbol named, Compilation compilation) =>
         !named.IsFileLocal
@@ -98,7 +102,7 @@ internal static class TypeSupport
         !IsLost(type, compilation) && type switch
         {
             IArrayTypeSymbol array => IsSpelled(array.ElementType, compilation),
-            IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsBound(type, compilation),
+            IPointerTypeSymbol or IFunctionPointerTypeSymbol => IsBoundPointer(type, compilation),
             INamedTypeSymbol named => named.TypeArguments.All(argument => IsSpelled(argument, compilation)),
             _ => true,
         };

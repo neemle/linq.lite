@@ -10,10 +10,10 @@ internal static class KeyContainer
 
     private const string Delayed = "System.Reflection.AssemblyDelaySignAttribute";
 
-    public static GeneratorSettings Applied(GeneratorSettings settings, bool signs) =>
-        signs ? settings with { QueryRewrite = false } : settings;
+    public static GeneratorSettings Applied(GeneratorSettings settings, Compilation compilation) =>
+        settings.QueryRewrite && Signs(compilation) ? settings with { QueryRewrite = false } : settings;
 
-    public static bool Signs(Compilation compilation)
+    private static bool Signs(Compilation compilation)
     {
         var options = compilation.Options;
         if (options.PublicSign || options.DelaySign == true)

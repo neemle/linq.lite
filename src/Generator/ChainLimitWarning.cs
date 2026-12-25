@@ -15,7 +15,7 @@ internal static class ChainLimitWarning
 {
     public static void Register(IncrementalGeneratorInitializationContext context)
     {
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
+        var settings = GeneratorSettings.Of(context);
         var chains = context.SyntaxProvider
             .CreateSyntaxProvider(IsCandidate, static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
             .Combine(settings)
