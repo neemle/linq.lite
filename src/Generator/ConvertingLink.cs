@@ -7,7 +7,12 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace LinqLite.Generator;
 
 // Cast or OfType behind a link. A Cast to the element it is given, and OfType over or to a value type, are no links.
-internal sealed record ConvertingLink(OperatorKind Operator, ITypeSymbol Consumed, ITypeSymbol Result, bool Upcast)
+internal sealed record ConvertingLink(
+    InvocationExpressionSyntax Call,
+    ITypeSymbol Consumed,
+    ITypeSymbol Result,
+    OperatorKind Operator,
+    bool Upcast = false)
 {
     private const string Cast = nameof(OperatorKind.Cast);
 
@@ -21,7 +26,7 @@ internal sealed record ConvertingLink(OperatorKind Operator, ITypeSymbol Consume
         && model.GetSymbolInfo(call, cancellationToken).Symbol is IMethodSymbol { TypeArguments.Length: 1 } method
         && LinqCall.IsEnumerable(method.ContainingType)
         && Made(model, call, cancellationToken) is { } made
-            ? Read((CSharpCompilation)model.Compilation, method.Name == Cast, made, method.TypeArguments[0])
+            ? Read(call, (CSharpCompilation)model.Compilation, made, method.TypeArguments[0])
             : null;
 
     private static ITypeSymbol? Made(
@@ -38,22 +43,27 @@ internal sealed record ConvertingLink(OperatorKind Operator, ITypeSymbol Consume
             ? sequence.TypeArguments[0]
             : null;
 
-    private static ConvertingLink? Read(CSharpCompilation compilation, bool cast, ITypeSymbol made, ITypeSymbol read)
+    private static ConvertingLink? Read(
+        InvocationExpressionSyntax call,
+        CSharpCompilation compilation,
+        ITypeSymbol made,
+        ITypeSymbol read)
     {
         if (made.TypeKind == TypeKind.Dynamic || read.TypeKind == TypeKind.Dynamic)
         {
             return null;
         }
 
-        if (!cast)
+        if (LinkName.Of(call) == OfType)
         {
-            return IsTested(made, read) ? new ConvertingLink(OperatorKind.OfType, made, read, false) : null;
+            return IsTested(made, read) ? new ConvertingLink(call, made, read, OperatorKind.OfType) : null;
         }
 
         var conversion = compilation.ClassifyConversion(made, read);
         return ElementSpelling.IsSame(compilation, made, read)
             ? null
-            : new ConvertingLink(OperatorKind.Cast, made, read, conversion is { IsImplicit: true, IsReference: true });
+            : new ConvertingLink(
+                call, made, read, OperatorKind.Cast, conversion is { IsImplicit: true, IsReference: true });
     }
 
     private static bool IsTested(ITypeSymbol made, ITypeSymbol read) =>

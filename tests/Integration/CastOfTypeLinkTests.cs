@@ -160,6 +160,8 @@ public sealed class CastOfTypeLinkTests
 
         Assert.Null(result.Failure);
         var chains = ReportReader.Chains(Harness.Report(source).Report);
-        Assert.All(chains, chain => Assert.Equal((ReportDescriptors.InterceptedId, chain.Chain), (chain.Id, chain.Chain)));
+        Assert.All(
+            chains,
+            chain => Assert.Equal((ReportDescriptors.InterceptedId, chain.Chain), (chain.Id, chain.Chain)));
     }
 }

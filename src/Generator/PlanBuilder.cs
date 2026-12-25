@@ -86,10 +86,9 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
-        if (link is InvocationExpressionSyntax invoked
-            && ConvertingLink.Of(model, invoked, cancellationToken) is { } converting)
+        if (Converting(model, link, cancellationToken) is { } converting)
         {
-            return AddConversion(model, invoked, converting, types, stages);
+            return AddConversion(model, converting, types, stages);
         }
 
         var call = Linked(Bound(model, link, cancellationToken), types, stages);
@@ -139,20 +138,26 @@ internal static class PlanBuilder
         return null;
     }
 
+    private static ConvertingLink? Converting(
+        SemanticModel model,
+        SyntaxNode link,
+        CancellationToken cancellationToken) => link is InvocationExpressionSyntax call
+        ? ConvertingLink.Of(model, call, cancellationToken)
+        : null;
+
     private static PlanAttempt? AddConversion(
         SemanticModel model,
-        InvocationExpressionSyntax link,
         ConvertingLink converting,
         PlanTypes types,
         ImmutableArray<Stage>.Builder stages)
     {
-        var name = LinkName.Of(link);
+        var name = LinkName.Of(converting.Call);
         if (!ElementSpelling.IsSame(model.Compilation, converting.Consumed, types.Last))
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
 
-        if (LinkLocation.Of(model, link, default) is not { } location)
+        if (LinkLocation.Of(model, converting.Call, default) is not { } location)
         {
             return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
         }

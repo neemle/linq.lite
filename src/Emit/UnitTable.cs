@@ -235,9 +235,7 @@ public static class UnitTable
         for (var index = 0; index < links.Count; index++)
         {
             wider |= links[index].Viewed;
-            var held = !OperatorTraits.Converts(links[index].Operator)
-                && (!wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate));
-            if (!held || state.Edge(LinkStep.Of(links[index])) is not { } edge)
+            if (!IsHeld(links[index], wider, plain) || state.Edge(LinkStep.Of(links[index])) is not { } edge)
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);
             }
@@ -255,6 +253,9 @@ public static class UnitTable
                 RefusalReason.LinkOutsideUnitTable, links.FindLastIndex(link => link.Operator == OperatorKind.Skip))
             : FoldResult.Accept(read);
     }
+
+    private static bool IsHeld(Stage link, bool wider, bool plain) => !OperatorTraits.Converts(link.Operator)
+        && (!wider || (plain && link.ArgumentKind == ArgumentKind.Delegate));
 
     private static bool Unread(RootKind root, List<Stage> links, Terminal terminal) =>
         links.Count == 0 && (root != RootKind.List || TerminalForms.CountsFromEnd(terminal));
