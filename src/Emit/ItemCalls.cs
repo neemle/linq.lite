@@ -30,8 +30,13 @@ internal static class ItemCalls
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape) => Answers[shape.Plan.Terminal.Kind](shape);
 
-    private static IEnumerable<CsStatement> Counted(ChainShape shape) =>
-        [Cs.Return(Wrapping.One(shape, Wrapping.Linq(shape, "Count", Wrapping.Root(shape))))];
+    private static IEnumerable<CsStatement> Counted(ChainShape shape)
+    {
+        var count = TextPart.Root(shape) is { } text
+            ? TextPart.Length(text)
+            : Wrapping.Linq(shape, "Count", Wrapping.Root(shape));
+        return [Cs.Return(Wrapping.One(shape, count))];
+    }
 
     private static IEnumerable<CsStatement> Anything(ChainShape shape)
     {
@@ -53,19 +58,30 @@ internal static class ItemCalls
     }
 
     private static IEnumerable<CsStatement> Front(ChainShape shape) => Wrapping.Appends(shape)
-        ? [Cs.Return(Wrapping.Linq(shape, "FirstOrDefault", Wrapping.Root(shape), Wrapping.Other(shape)))]
+        ? [Cs.Return(OrItem(shape, "FirstOrDefault", TextPart.Front))]
         : [Cs.Return(Wrapping.Other(shape))];
 
     private static IEnumerable<CsStatement> Back(ChainShape shape) => Wrapping.Appends(shape)
         ? [Cs.Return(Wrapping.Other(shape))]
-        : [Cs.Return(Wrapping.Linq(shape, "LastOrDefault", Wrapping.Root(shape), Wrapping.Other(shape)))];
+        : [Cs.Return(OrItem(shape, "LastOrDefault", TextPart.Back))];
+
+    // The source's own element at that end, or the item when the source has none.
+    private static CsExpression OrItem(ChainShape shape, string method, Func<CsExpression, CsExpression> read)
+    {
+        var other = Wrapping.Other(shape);
+        return TextPart.Root(shape) is { } text
+            ? NodeFactory.Conditional(TextPart.Filled(text), read(text), other)
+            : Wrapping.Linq(shape, method, Wrapping.Root(shape), other);
+    }
 
     private static IEnumerable<CsStatement> Contained(ChainShape shape)
     {
         var argument = shape.Plan.Terminal.Arguments[0];
         var sought = Cs.Id(argument.Name);
         var item = TerminalTest.Comparison(argument, Wrapping.Other(shape), sought);
-        var rest = Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), NodeFactory.NullForgiving(sought));
+        var rest = TextPart.Root(shape) is { } text
+            ? TextPart.Contains(text, sought)
+            : Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), NodeFactory.NullForgiving(sought));
         return [Cs.Return(Cs.Binary(CsOperator.OrElse, item, rest))];
     }
 
@@ -79,6 +95,19 @@ internal static class ItemCalls
             Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)),
             Cs.Body(Cs.Return(Wrapping.Other(shape))));
         var less = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, index, Cs.Literal(1)));
+        if (TextPart.Root(shape) is { } text)
+        {
+            var at = Cs.Id(At);
+            yield return Cs.Var(At, less);
+            yield return ReturnedWithin(text, at);
+            foreach (var statement in TerminalExit.MissingAnswer(shape))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         if (shape.Plan.Terminal.Kind == TerminalKind.ElementAtOrDefault)
         {
             yield return Cs.Return(Wrapping.Linq(shape, "ElementAtOrDefault", Wrapping.Root(shape), less));
@@ -110,9 +139,36 @@ internal static class ItemCalls
         return Cs.If(Searched.IsListed(shape, Wrapping.Root(shape)), Cs.Body(front), walked);
     }
 
+    private static CsStatement ReturnedWithin(CsExpression text, CsExpression at) =>
+        Cs.If(TextPart.Holds(text, at), Cs.Body(Cs.Return(NodeFactory.Index(text, at))));
+
     private static IEnumerable<CsStatement> AfterTheSource(ChainShape shape)
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
+        var walked = TextPart.Root(shape) is { } text
+            ? Read(shape, text, index)
+            : Scanned(shape, index);
+        foreach (var statement in walked)
+        {
+            yield return statement;
+        }
+
+        foreach (var statement in TerminalExit.MissingAnswer(shape))
+        {
+            yield return statement;
+        }
+    }
+
+    private static IEnumerable<CsStatement> Read(ChainShape shape, CsExpression text, CsExpression index)
+    {
+        yield return ReturnedWithin(text, index);
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, index, TextPart.Length(text)),
+            Cs.Body(Cs.Return(Wrapping.Other(shape))));
+    }
+
+    private static IEnumerable<CsStatement> Scanned(ChainShape shape, CsExpression index)
+    {
         var other = Wrapping.Other(shape);
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)),
@@ -129,9 +185,5 @@ internal static class ItemCalls
             Cs.Body(
                 Searched.Enumerating(shape, Wrapping.Root(shape), scan),
                 Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body(Cs.Return(other)))));
-        foreach (var statement in TerminalExit.MissingAnswer(shape))
-        {
-            yield return statement;
-        }
     }
 }

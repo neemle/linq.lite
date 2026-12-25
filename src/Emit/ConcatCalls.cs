@@ -30,27 +30,20 @@ internal static class ConcatCalls
 
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
-        var size = Cs.Id(Size);
-        var more = Cs.Id(More);
-        foreach (var statement in Count(shape, Size, Wrapping.Root(shape)))
-        {
-            yield return statement;
-        }
-
-        if (Wrapping.IsText(shape.Plan))
-        {
-            yield return Cs.Var(More, Wrapping.Text(shape).Member("Length"));
-        }
-        else
-        {
-            foreach (var statement in Count(shape, More, Wrapping.Operand(shape)))
-            {
-                yield return statement;
-            }
-        }
-
-        yield return Cs.Return(NodeFactory.Checked(Cs.Binary(CsOperator.Add, size, more)));
+        CsStatement[] parts =
+        [
+            .. Sized(shape, Size, Wrapping.Root(shape), TextPart.Root(shape)),
+            .. Sized(shape, More, Wrapping.Operand(shape), TextPart.Operand(shape)),
+        ];
+        return [.. parts, Cs.Return(Total())];
     }
+
+    private static IEnumerable<CsStatement> Sized(
+        ChainShape shape,
+        string name,
+        CsExpression source,
+        CsExpression? text) =>
+        text is null ? Count(shape, name, source) : [Cs.Var(name, TextPart.Length(text))];
 
     private static IEnumerable<CsStatement> Count(ChainShape shape, string name, CsExpression source)
     {
@@ -73,34 +66,64 @@ internal static class ConcatCalls
 
     private static IEnumerable<CsStatement> Anything(ChainShape shape)
     {
-        var some = Cs.Return(Cs.Binary(CsOperator.NotEqual, Total(), Cs.Literal(0)));
-        yield return Cs.If(BothKnown(shape), Cs.Body(some));
-        yield return Cs.Block(Searched.First(shape, Wrapping.Root(shape), Found));
-        yield return Cs.Block(Searched.First(shape, Wrapping.Operand(shape), Found));
+        var root = TextPart.Root(shape);
+        if (root is null)
+        {
+            var some = Cs.Return(Cs.Binary(CsOperator.NotEqual, Total(), Cs.Literal(0)));
+            yield return Cs.If(BothKnown(shape), Cs.Body(some));
+        }
+
+        yield return Cs.Block(Some(shape, Wrapping.Root(shape), root));
+        yield return Cs.Block(Some(shape, Wrapping.Operand(shape), TextPart.Operand(shape)));
         yield return Cs.Return(Cs.Literal(false));
     }
+
+    private static CsStatement Some(ChainShape shape, CsExpression source, CsExpression? text) => text is null
+        ? Searched.First(shape, source, Found)
+        : Cs.If(TextPart.Filled(text), Cs.Body(Cs.Return(Cs.Literal(true))));
 
     private static IEnumerable<CsStatement> Found(CsExpression value) =>
         [.. Searched.Discarded(value), Cs.Return(Cs.Literal(true))];
 
-    private static IEnumerable<CsStatement> Front(ChainShape shape) =>
-    [
-        Searched.First(shape, Wrapping.Root(shape), value => [Cs.Return(value)]),
-        Cs.Return(Remaining(shape, Wrapping.Operand(shape))),
-    ];
+    private static IEnumerable<CsStatement> Front(ChainShape shape)
+    {
+        var text = TextPart.Root(shape);
+        yield return text is null
+            ? Searched.First(shape, Wrapping.Root(shape), value => [Cs.Return(value)])
+            : Cs.If(TextPart.Filled(text), Cs.Body(Cs.Return(TextPart.Front(text))));
+        yield return Cs.Return(
+            Remaining(shape, Wrapping.Operand(shape), TextPart.Operand(shape), TextPart.Front));
+    }
 
-    private static IEnumerable<CsStatement> Back(ChainShape shape) =>
-    [
-        Searched.Last(shape, Wrapping.Operand(shape), value => [Cs.Return(value)]),
-        Cs.Return(Remaining(shape, Wrapping.Root(shape))),
-    ];
+    private static IEnumerable<CsStatement> Back(ChainShape shape)
+    {
+        var text = TextPart.Operand(shape);
+        yield return text is null
+            ? Searched.Last(shape, Wrapping.Operand(shape), value => [Cs.Return(value)])
+            : Cs.If(TextPart.Filled(text), Cs.Body(Cs.Return(TextPart.Back(text))));
+        yield return Cs.Return(Remaining(shape, Wrapping.Root(shape), TextPart.Root(shape), TextPart.Back));
+    }
 
-    private static CsExpression Remaining(ChainShape shape, CsExpression source)
+    // Over an empty string only a terminal that raises still calls System.Linq, for its exception.
+    private static CsExpression Remaining(
+        ChainShape shape,
+        CsExpression source,
+        CsExpression? text,
+        Func<CsExpression, CsExpression> read)
     {
         var method = shape.Plan.Terminal.Kind.ToString();
-        return TerminalForms.Fallback(shape.Plan.Terminal) is { } given
+        var call = TerminalForms.Fallback(shape.Plan.Terminal) is { } given
             ? Wrapping.Linq(shape, method, source, Cs.Id(given.Name))
             : Wrapping.Linq(shape, method, source);
+        if (text is null)
+        {
+            return call;
+        }
+
+        var none = TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.ElementOrDefault
+            ? TerminalExit.Defaulted(shape)
+            : call;
+        return NodeFactory.Conditional(TextPart.Filled(text), read(text), none);
     }
 
     private static IEnumerable<CsStatement> Placed(ChainShape shape)
@@ -110,13 +133,27 @@ internal static class ConcatCalls
         yield return Cs.If(
             positive,
             Cs.Body(
-                Part(shape, index, Size, Wrapping.Root(shape)),
-                Part(shape, index, More, Wrapping.Operand(shape))));
+                Passed(shape, index, Size, Wrapping.Root(shape), TextPart.Root(shape)),
+                Passed(shape, index, More, Wrapping.Operand(shape), TextPart.Operand(shape))));
         foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
             yield return statement;
         }
     }
+
+    private static CsStatement Passed(
+        ChainShape shape,
+        CsExpression index,
+        string name,
+        CsExpression source,
+        CsExpression? text) => text is null
+        ? Part(shape, index, name, source)
+        : Cs.Block(
+            Cs.If(
+                Cs.Binary(CsOperator.LessThan, index, TextPart.Length(text)),
+                Cs.Body(Cs.Return(NodeFactory.Index(text, index)))),
+            Cs.Statement(
+                Cs.Assign(index, Cs.Binary(CsOperator.Subtract, index, TextPart.Length(text)))));
 
     private static CsStatement Part(ChainShape shape, CsExpression index, string name, CsExpression source)
     {
@@ -139,10 +176,17 @@ internal static class ConcatCalls
     private static IEnumerable<CsStatement> Contained(ChainShape shape)
     {
         var sought = NodeFactory.NullForgiving(Cs.Id(shape.Plan.Terminal.Arguments[0].Name));
-        var first = Wrapping.Linq(shape, "Contains", Wrapping.Root(shape), sought);
-        var second = Wrapping.Linq(shape, "Contains", Wrapping.Operand(shape), sought);
+        var first = In(shape, Wrapping.Root(shape), TextPart.Root(shape), sought);
+        var second = In(shape, Wrapping.Operand(shape), TextPart.Operand(shape), sought);
         return [Cs.Return(Cs.Binary(CsOperator.OrElse, first, second))];
     }
+
+    private static CsExpression In(
+        ChainShape shape,
+        CsExpression source,
+        CsExpression? text,
+        CsExpression sought) =>
+        text is null ? Wrapping.Linq(shape, "Contains", source, sought) : TextPart.Contains(text, sought);
 
     private static IEnumerable<CsStatement> Listed(ChainShape shape)
     {
