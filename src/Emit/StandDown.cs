@@ -178,7 +178,7 @@ internal static class StandDown
         return target.Call(arguments);
     }
 
-    private static CsExpression Read()
+    internal static CsExpression Read()
     {
         var value = NodeFactory.Out(NodeFactory.Declaration(Cs.Type("bool"), Value));
         var found = NodeFactory.TypeReference(Cs.Type("global::System.AppContext")).Member("TryGetSwitch")

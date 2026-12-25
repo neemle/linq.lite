@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -25,6 +26,8 @@ internal static class Failures
     private const string Switch = "System.Resources.UseSystemResourceKeys";
 
     private const string OverEmptyArray = "OverEmptyArray";
+
+    private const string OutsideEmptied = "OutsideEmptied";
 
     private const string Description = "description";
 
@@ -56,7 +59,9 @@ internal static class Failures
         var kind = shape.Plan.Terminal.Kind;
         if (IsIndexed(kind))
         {
-            return Ranged(Cs.Literal(IndexParameter), Cs.Literal(OutsideTheArray));
+            return EmptyArray.StaysIterator(shape)
+                ? Thrown(OutsideEmptied)
+                : Ranged(Cs.Literal(IndexParameter), Cs.Literal(OutsideTheArray));
         }
 
         return TerminalForms.SpanRaise(kind) ? Thrown(MissingName(shape) + OverEmptyArray) : Missing(shape);
@@ -67,12 +72,18 @@ internal static class Failures
         var kind = shape.Plan.Terminal.Kind;
         var missing = TerminalForms.Raises(kind);
         var second = TerminalForms.Only(kind);
-        if (!missing && !second)
+        var emptied = DeclaresOutsideEmptied(shape);
+        if (!missing && !second && !emptied)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
+        if (emptied)
+        {
+            type = EmptiedIndexFactory(type);
+        }
+
         if (missing)
         {
             type = Factory(type, shape, MissingName(shape));
@@ -119,6 +130,10 @@ internal static class Failures
     private static string SecondName(ChainShape shape) =>
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? "MoreThanOneMatch" : "MoreThanOneElement";
 
+    // Any Where or Select, because a form with an operand or a link taken out still reads this declaration.
+    private static bool DeclaresOutsideEmptied(ChainShape shape) =>
+        shape.Plan.Terminal.Kind == TerminalKind.ElementAt && shape.Plan.Stages.Any(EmptyArray.MakesIterator);
+
     private static bool RaisesOverEmptyArray(ChainShape shape) =>
         EmptyArray.Applies(shape) && TerminalForms.SpanRaise(shape.Plan.Terminal.Kind);
 
@@ -150,7 +165,17 @@ internal static class Failures
     private static TypeBuilder<FileBuilder> EmptyArrayFactory(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
-        string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape.Plan.Terminal.LinqMajor));
+        string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape));
+
+    // The size-optimised iterator answers an index with the default text, an empty array with the indexer's.
+    private static TypeBuilder<FileBuilder> EmptiedIndexFactory(TypeBuilder<FileBuilder> type)
+    {
+        var parameter = Cs.Literal(IndexParameter);
+        var ofTheIterator = NodeFactory.New(Cs.Type(OutOfRange), parameter);
+        var ofTheArray = NodeFactory.New(Cs.Type(OutOfRange), parameter, Cs.Literal(OutsideTheArray));
+        return type.Method(Cs.Type(OutOfRange), OutsideEmptied).Public().Static()
+            .Body(Cs.If(StandDown.Read(), Cs.Body(Cs.Return(ofTheIterator))), Cs.Return(ofTheArray)).End();
+    }
 
     private static IEnumerable<CsStatement> Chosen(string name) =>
     [
@@ -158,11 +183,16 @@ internal static class Failures
         Cs.Return(Written(name, ResourceKeys())),
     ];
 
-    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name, int compiled)
+    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name, ChainShape shape)
     {
         var (first, key, text) = SpanTexts[name];
         yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
-        var resource = Cs.Literal(compiled >= first ? key : name);
+        if (EmptyArray.StaysIterator(shape))
+        {
+            yield return Cs.If(StandDown.Read(), Cs.Body(Cs.Return(Written(name, ResourceKeys()))));
+        }
+
+        var resource = Cs.Literal(shape.Plan.Terminal.LinqMajor >= first ? key : name);
         yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(resource)));
         foreach (var statement in MajorOfTheRuntime())
         {

@@ -172,11 +172,9 @@ public sealed class SizeOptFormTests
     [InlineData("W", TerminalKind.Count)]
     [InlineData("W", TerminalKind.ToArray)]
     [InlineData("Wv", TerminalKind.Sum)]
-    [InlineData("v", TerminalKind.Max)]
     [InlineData("vW", TerminalKind.First)]
     [InlineData("vWs", TerminalKind.Last)]
     [InlineData("Ws", TerminalKind.Contains)]
-    [InlineData("Ws", TerminalKind.ElementAt)]
     public void AnArrayChainThatReadsAlikeInBothModesHasOneBodyAndDoesNotReadTheSwitch(
         string chain,
         TerminalKind terminal)
@@ -184,6 +182,21 @@ public sealed class SizeOptFormTests
         var text = Emitter.Emit(Plan(chain, terminal)).Render();
 
         Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
+    // The two libraries differ here only in the message of a raise over an empty array (LINQ-568).
+    [Theory]
+    [InlineData("v", TerminalKind.Max)]
+    [InlineData("Ws", TerminalKind.ElementAt)]
+    public void AnArrayChainThatRaisesOtherwiseHasOneBodyAndReadsTheSwitchInTheRaiseAlone(
+        string chain,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(Plan(chain, terminal)).Render();
+
+        Assert.Equal(2, text.Split("System.Linq.Enumerable.IsSizeOptimized").Length);
+        Assert.DoesNotContain("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
     }
 
