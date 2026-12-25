@@ -121,7 +121,7 @@ public sealed class PerSiteTerminalShapeTests
             var sized = kind is TerminalKind.ToArray or TerminalKind.ToList && !chain.Contains('W');
             string[] fills = sized ? [kind.ToString() + chain.Length + "Fill"] : [];
 
-            Assert.Equal(sized, terminal.ToString().Contains(JitTest, StringComparison.Ordinal));
+            Assert.DoesNotContain(JitTest, terminal.ToString(), StringComparison.Ordinal);
             Assert.Equal(fills, Siblings(terminal).Where(IsStatic).Where(Loops).Select(one => one.Identifier.Text));
         }
     }
