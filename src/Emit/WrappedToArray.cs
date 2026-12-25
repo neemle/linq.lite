@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// ToArray of a wrapper: allocated once where the reference knows the count without a lambda, else buffered.
+// ToArray of a wrapper: one array where no lambda is needed to count, else buffered; second source counted first.
 internal static class WrappedToArray
 {
     private const string Whole = "whole";
@@ -50,7 +50,6 @@ internal static class WrappedToArray
             builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)));
     }
 
-    // The reference counts its second source first, gathers the first one and then copies the second behind it.
     public static IEnumerable<CsStatement> OperandLast(
         ChainShape shape,
         TerminalExit exit,

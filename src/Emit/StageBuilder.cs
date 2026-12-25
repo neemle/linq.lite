@@ -7,6 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// The link methods: a Take of nothing hands on an empty sequence; one reference type may be held as another.
 internal static class StageBuilder
 {
     private const string Chain = "chain";
@@ -395,7 +396,6 @@ internal static class StageBuilder
             ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
 
-    // A Take of nothing reads nothing, so it hands on an empty sequence and no walk begins.
     private static CsStatement[] Untaken(
         ChainShape shape,
         ChainShape owner,
@@ -473,7 +473,6 @@ internal static class StageBuilder
         ? NodeFactory.Cast(shape.Delegate(stage), NodeFactory.Cast(Cs.Type("object"), Cs.Id(argument)))
         : InterfaceCall.Reinterpreted(argument, shape.SignatureText(stage), shape.Plan.Stages[stage].ArgumentType);
 
-    // For a reference the carrier holds under another type that is the same one at run time.
     public static CsExpression Reinterpreted(CsType type, CsExpression value) =>
         NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(value);
 }

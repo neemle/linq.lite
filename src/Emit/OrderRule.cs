@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// The ordered iterators of System.Linq over an array or list state, and what reads them: a Select, a Where.
+// System.Linq's ordered iterators over array or list states, and over gathered GroupBy groups (LINQ-517).
 internal sealed class OrderRule : IUnitRule
 {
     public const int Sorted = 0;
@@ -47,7 +47,6 @@ internal sealed class OrderRule : IUnitRule
             ? new UnitEdge(UnitTable.OrderedOver(state, Sorted, 1))
             : null;
 
-    // The groups of a GroupBy, or what Where and Select make of them, are gathered and then ordered (LINQ-517).
     private static bool Gathers(UnitState? state) => state?.Kind switch
     {
         UnitKind.GroupedSequence => true,

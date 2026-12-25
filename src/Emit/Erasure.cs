@@ -2,8 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// The result of the last link may have no name: the carrier holds its lambda over object, and only the methods
-// of that link and of the terminal take it as a type parameter, so every object they make is of that type (LINQ-382).
+// An unnamed last result is held over object; only its link and the terminal take the type (LINQ-382).
 internal static class Erasure
 {
     private const string Held = "object";

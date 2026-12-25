@@ -6,10 +6,9 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// What stands before the ordering is walked as the chain walks it: into the lookup, then out of its groups.
+// Links before an ordering are walked into the lookup, then out of its groups, the buffer made in between.
 internal static class GatheredSource
 {
-    // Only Selects stand behind the GroupBy: the table counts what is gathered, and the sorter's room takes it.
     public static IEnumerable<CsStatement> Counted(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
     {
         var buffer = Cs.Id(OrderedSource.Buffer);
@@ -18,7 +17,6 @@ internal static class GatheredSource
         var at = NodeFactory.Index(buffer, Cs.Id("at" + plan.Grouped));
         body.Add(Cs.Statement(Cs.Assign(at, Cs.Id(current))));
 
-        // The walk of the groups ends the statements: the buffer is made between the two walks.
         var groups = LoopScopes.Closed(body).After.Count;
         var walk = FusedLoop.Over(prefix, body).ToList();
         var counted = Cs.Id(GroupForm.Table(plan.Grouped)).Member(GroupingType.Count);

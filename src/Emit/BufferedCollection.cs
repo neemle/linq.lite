@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A list that its first link reads as a wider element has no length System.Linq sees.
+// Gathered as System.Linq gathers where no length is seen: a wider element or an opened wrapper, then operand.
 internal static class BufferedCollection
 {
     private const string Scratch = "scratch";
@@ -19,7 +19,6 @@ internal static class BufferedCollection
             && !GrownList.Applies(shape)
         : shape.Cut > 0 || shape.LeavesIndexedLists || (!shape.WalksItsRoot && !shape.SizedByCells));
 
-    // An opened wrapper has no length of its own: its array is gathered as System.Linq gathers it.
     private static bool WalksToArray(ChainShape shape) =>
         shape is { Opened: true, State: { IsWrapper: true, CheapCount: false } }
         && shape.Plan.Terminal.Kind == TerminalKind.ToArray;
@@ -36,7 +35,6 @@ internal static class BufferedCollection
                 builder => Walked(shape, current => Stored(shape, builder, current)),
                 builder => exit.Answer(Collected(shape, builder)));
 
-    // Every part but the operand, which is copied behind them.
     private static IEnumerable<CsStatement> Gathered(ChainShape shape, CsExpression builder)
     {
         var body = new List<CsStatement>();

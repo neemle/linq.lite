@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A sized select fills in a static kernel of System.Linq's Fill shape, in every host: in the body the loop spills.
+// A sized select fills in a static kernel as Fill does (no spills); array overloads are named before C# 14.
 internal static class SizedFill
 {
     private const string Suffix = "Fill";
@@ -100,7 +100,6 @@ internal static class SizedFill
 
     public static bool InTheInterceptors(ChainShape shape) => shape.NamesItsCarrier && !shape.ThroughInterface;
 
-    // Before C# 14 an array converts to a ReadOnlySpan<T> and to an IList<T> alike, so the two are not overloads.
     private static string Name(ChainShape shape) =>
         shape.TerminalMethod + (shape.Plan.Root == RootKind.Listed ? ListedSuffix : Suffix);
 }

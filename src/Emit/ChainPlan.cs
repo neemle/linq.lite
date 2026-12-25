@@ -2,7 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// A list the site cannot name is walked as the sequence its first link reads; a collection of that one leaves.
+// One chain: a list the site cannot name is walked as its first link's sequence; Unwritten marks a hidden type.
 public sealed record ChainPlan(
     RootKind Root,
     string ElementType,
@@ -21,7 +21,6 @@ public sealed record ChainPlan(
 
     public bool ThroughSequence { get; init; }
 
-    // The placeholder of the last link's result where the generated file cannot write its type.
     public string? Unwritten { get; init; }
 
     public bool JoinsAWiderList => Root == RootKind.List && Stages.Length == 1 && Stages[0].Viewed

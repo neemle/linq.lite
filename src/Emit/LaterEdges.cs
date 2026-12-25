@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// Edges of later operators, unseen by the state walk (Next); a compiler iterator hides a wrapper from terminals only.
+// Edges of later operators: an iterator hides a wrapper from terminals; Cast over a collection is another one.
 internal static class LaterEdges
 {
     private static readonly HashSet<UnitKind> Filtered =
@@ -53,7 +53,6 @@ internal static class LaterEdges
         : op == OperatorKind.Reverse && state.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? Composed(state, op)
         : null;
 
-    // Over an ICollection Cast is another iterator, which counts without converting.
     private static UnitEdge? Converted(UnitState state, OperatorKind op) =>
         op == OperatorKind.OfType ? new UnitEdge(UnitTable.WhereOver(state))
         : state.IsCollection || state.Kind == UnitKind.RangeSelect ? null

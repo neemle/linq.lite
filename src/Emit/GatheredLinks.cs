@@ -3,8 +3,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// An ordering behind a GroupBy: Where and Select stand around the grouping, ordering, Skip, Take and Select behind
-// it, and the chain builds an array or a list; any other stays System.Linq's (LINQ-517).
+// Ordering behind GroupBy: taken only with Where, Select, Skip, Take around it into array or list (LINQ-517).
 internal static class GatheredLinks
 {
     public static int? Refused(List<OperatorKind> links, TerminalKind terminal)

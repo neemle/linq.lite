@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A list is made for what is buffered and for `more` elements; a Concat part is sized before the array is made.
+// The list builder: sized for buffered and added elements, fields stored one by one, T[] made as a span.
 internal static class ListBuilderMembers
 {
     private const string Item = "item";
@@ -13,7 +13,6 @@ internal static class ListBuilderMembers
     private const string Segments = "segments";
     private const string Index = "i";
 
-    // Each field by its own store: `this = default` would clear the whole builder a second time on every call.
     public static TypeBuilder<TypeBuilder<FileBuilder>> Constructor(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
         CsType span,
@@ -33,7 +32,6 @@ internal static class ListBuilderMembers
             .End();
     }
 
-    // The span over the inline array of the caller, made here where T[] is written for any element type.
     public static TypeBuilder<TypeBuilder<FileBuilder>> Rented(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
         CsType segments,

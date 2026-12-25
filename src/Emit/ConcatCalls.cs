@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The terminals a Concat2Iterator answers itself, by the calls it makes on its two sources, in its order.
+// The terminals a Concat2Iterator answers by calls on its two sources; an empty string is called only to raise.
 internal static class ConcatCalls
 {
     private const string Size = "size";
@@ -104,7 +104,6 @@ internal static class ConcatCalls
         yield return Cs.Return(Remaining(shape, Wrapping.Root(shape), TextPart.Root(shape), TextPart.Back));
     }
 
-    // Over an empty string only a terminal that raises still calls System.Linq, for its exception.
     private static CsExpression Remaining(
         ChainShape shape,
         CsExpression source,

@@ -6,7 +6,7 @@ using Members = Neemle.CSharpComposer.Builders.TypeBuilder<
 
 namespace LinqLite.Emit;
 
-// SegmentedArrayBuilder.AddRange call for call: what a collection is asked and what is rented are the reference's.
+// SegmentedArrayBuilder.AddRange call for call: whole copies only without holes; new segments are unwritten.
 internal static class ListBuilderRanges
 {
     private const string Source = "source";
@@ -70,7 +70,6 @@ internal static class ListBuilderRanges
             .End();
     }
 
-    // A collection is copied whole only where no hole is left: otherwise, and over an unused scratch, it is walked.
     private static CsStatement Copied(CsExpression collection, CsExpression total)
     {
         var room = Cs.Id(Room);
@@ -122,7 +121,6 @@ internal static class ListBuilderRanges
             .End();
     }
 
-    // A new segment, twice the current one or what is asked for, and nothing written in it: the caller fills it.
     private static Members Expanded(Members type, CsType item)
     {
         var required = Cs.Id(Required);

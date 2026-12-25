@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Reverse over a bare array or list: the storage is read directly. A copy is taken only where System.Linq's answer is
-// a copy, or where the caller's predicate could write the source while it is walked.
+// Reverse over a bare array or list reads storage, copying where System.Linq does or a lambda may write it.
 internal static class ReversedRoot
 {
     private const string Produced = "produced";
@@ -97,7 +96,6 @@ internal static class ReversedRoot
         return [.. Copied(shape), Cs.Statement(reverse.Call(produced)), .. exit.Answer(produced)];
     }
 
-    // An array may be of a derived element type: Array.Copy reads it where a span over it would refuse.
     private static IEnumerable<CsStatement> Copied(ChainShape shape)
     {
         if (shape.Plan.Root == RootKind.List)

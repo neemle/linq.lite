@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// SelectMany as the last link: Count, Contains, ToArray and ToList ask each inner sequence, as its iterator does.
+// SelectMany last: Count, Contains, ToArray, ToList ask each inner sequence behind the fused loop's links.
 internal static class SelectManyTerminal
 {
     public const string AddRange = "AddRange";
@@ -32,7 +32,6 @@ internal static class SelectManyTerminal
                 builder => exit.Answer(builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call())),
         };
 
-    // The links before this one as the fused loop walks them, then what is done with the inner sequence.
     private static IEnumerable<CsStatement> Walked(ChainShape shape, Func<CsExpression, CsStatement> use)
     {
         var last = shape.Stages - 1;

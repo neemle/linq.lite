@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A carried chain goes back to System.Linq by calling its links again; Concat of an empty array hands a window back.
+// Back to System.Linq by calling the links again: an empty-array Concat behind a window or before a Last.
 internal static class Handback
 {
     private const string Prefix = "prefix";
@@ -54,7 +54,6 @@ internal static class Handback
         && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList
         && Ending(shape.State) is { IsWrapper: true, Window: not null };
 
-    // A Skip or Take behind the Concat that cuts nothing is gone at run time, and the Concat ends the chain again.
     private static UnitState? Ending(UnitState? state) =>
         state is { Kind: UnitKind.IEnumerableSkipTake } ? state.Source : state;
 
@@ -121,7 +120,6 @@ internal static class Handback
         return tests;
     }
 
-    // Behind a head that is an empty array System.Linq hands the last operand on, so Last searches it from the end.
     private static CsExpression? EmptiedHead(ChainShape shape, List<int> stages)
     {
         var tail = stages.FindLastIndex(stage => !shape.IsSequence(stage)) + 1;

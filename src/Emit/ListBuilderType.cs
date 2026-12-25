@@ -9,7 +9,7 @@ using Members = Neemle.CSharpComposer.Builders.TypeBuilder<
 
 namespace LinqLite.Emit;
 
-// Over a wrapper the Skips of nothing may leave more behind the buffer; a second body buffers the whole result.
+// Over a wrapper skipped Skips may leave more behind the buffer: a second body; Reverse fills it itself.
 internal static class ListBuilderType
 {
     private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> Finishes = new()
@@ -66,7 +66,6 @@ internal static class ListBuilderType
         yield return Builder(container, Finished(shape), shape.Segmented, gathers).End().Build().Types[0];
     }
 
-    // Behind Reverse the builder is filled by the source's own terminal.
     private static ChainShape Filling(ChainShape shape) =>
         shape.State?.Kind == UnitKind.ReversedSequence ? ComposedTerminal.Source(shape) ?? shape : shape;
 

@@ -7,7 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The interceptor calls the carrier itself, unless the accumulator has to be read as another type on the way.
+// The interceptor calls the carrier itself, casting only where a type must be read back as what it is.
 internal static class TerminalBuilder
 {
     public const string Link = "link";
@@ -219,7 +219,6 @@ internal static class TerminalBuilder
         ];
     }
 
-    // A sequence of a type parameter converts to the carrier only by way of object, which costs nothing.
     private static CsExpression Cast(ChainShape shape, CsExpression source) => shape.Plan.Unwritten is null
         ? NodeFactory.NullForgiving(source)
         : NodeFactory.Cast(Cs.Type("object"), NodeFactory.NullForgiving(source));
@@ -458,7 +457,6 @@ internal static class TerminalBuilder
         }
     }
 
-    // The carrier holds a lambda of the unnamed type over object; it is read back as what it is.
     private static CsExpression Typed(ChainShape shape, string text, CsType type, CsExpression held) =>
         shape.Names(text) ? StageBuilder.Reinterpreted(type, held) : held;
 

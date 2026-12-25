@@ -4,8 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Take behind a join: the walk is left as soon as the last element it takes is through the rest of the body, so
-// nothing more is read and no lambda runs for an element System.Linq never asks for (LINQ-552).
+// Take behind a join leaves at its last element: nothing more is read and no extra lambda runs (LINQ-552).
 internal sealed class TakeForm : IStageForm
 {
     public static readonly TakeForm Instance = new();

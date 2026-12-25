@@ -5,6 +5,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace LinqLite.Generator;
 
+// Types generated code cannot name: preview features (CA2252, an error there) and those out of its reach.
 internal static class TypeSupport
 {
     private const string Obsolete = "System.ObsoleteAttribute";
@@ -15,7 +16,6 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
-    // The SDK's analyzer reports CA2252, an error, in generated code too.
     private const string Preview = "System.Runtime.Versioning.RequiresPreviewFeaturesAttribute";
 
     public static bool AreBound(IEnumerable<ITypeSymbol> types, Compilation compilation)
@@ -27,7 +27,6 @@ internal static class TypeSupport
     public static bool IsCarried(ITypeSymbol type, Compilation compilation) =>
         IsLost(type, compilation) || IsDiagnosed(type, compilation);
 
-    // A type no name of the generated file reaches; a diagnosed one is reached, but the compiler reports the name.
     public static bool IsLost(ITypeSymbol type, Compilation compilation) =>
         type is IDynamicTypeSymbol || (type is INamedTypeSymbol { TypeKind: not TypeKind.Error } named
             && (named.IsAnonymousType || !IsFound(named, compilation)));

@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Min, Max, MinBy and MaxBy by a comparer: what the reference compares, in its order, and where null is stepped over.
+// Min, Max, MinBy, MaxBy by a comparer, in the reference's order; known element types use the operator.
 internal static class OrderedExtreme
 {
     private const string Found = "found";
@@ -22,7 +22,6 @@ internal static class OrderedExtreme
 
     private const string Comparer = "global::System.Collections.Generic.Comparer";
 
-    // The element types Min and Max of System.Linq compare with the operator under the default comparer.
     private static readonly HashSet<string> Operated =
     [
         "byte", "sbyte", "short", "ushort", "char", "int", "uint", "long", "ulong", "nint", "nuint",
