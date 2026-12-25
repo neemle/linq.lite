@@ -70,6 +70,23 @@ internal static class CountState
             .Select(value => Cs.Local(
                 value.Type, value.Name, holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name)));
 
+    public static IEnumerable<CsStatement> Uncut(ChainShape shape, int end, Func<int, CsExpression> holder) =>
+        Values(shape).Where(value => value.Stage < end)
+            .Select(value => Cs.Statement(Cs.Assign(
+                holder(shape.HolderLevel(value.Stage)).Member("_" + value.Name), Uncutting(shape, value.Name))));
+
+    private static CsExpression Uncutting(ChainShape shape, string name)
+    {
+        if (shape.Groups.FirstOrDefault(group => group.Named(Upper) == name) is { } bounded)
+        {
+            return Unbounded(bounded);
+        }
+
+        return shape.Groups.Any(group => !group.Window && group.Named(Lower) == name)
+            ? Cs.Literal(0L)
+            : Cs.Literal(0);
+    }
+
     public static CsExpression Dead(ChainShape shape, IReadOnlyList<int> run)
     {
         if (Whole(shape, run) is { } group)

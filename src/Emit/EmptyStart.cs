@@ -76,12 +76,24 @@ internal static class EmptyStart
             }
         }
 
-        foreach (var link in Enumerable.Range(0, stage).Where(shape.Counted))
+        foreach (var statement in Uncut(shape, stage))
         {
-            var holder = Cs.Id(Named(shape.HolderLevel(link)));
-            var held = shape.Plan.Stages[link].Operator == OperatorKind.Take ? 1 : 0;
-            yield return Cs.Statement(Cs.Assign(holder.Member(shape.Field(link)), Cs.Literal(held)));
+            yield return statement;
         }
+    }
+
+    private static IEnumerable<CsStatement> Uncut(ChainShape shape, int stage)
+    {
+        CsExpression Holder(int level) => Cs.Id(Named(level));
+        if (!shape.AsWritten)
+        {
+            return CountState.Uncut(shape, stage, Holder);
+        }
+
+        return Enumerable.Range(0, stage).Where(link => shape.Counted(link) && shape.Holds(link))
+            .Select(link => Cs.Statement(Cs.Assign(
+                Holder(shape.HolderLevel(link)).Member(shape.Field(link)),
+                Cs.Literal(shape.Plan.Stages[link].Operator == OperatorKind.Take ? 1 : 0))));
     }
 
     private static IEnumerable<CsStatement> Linked(CsType carrier, int level)
