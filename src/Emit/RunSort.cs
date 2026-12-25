@@ -51,7 +51,6 @@ internal static class RunSort
         }
     }
 
-    // The index breaks a tie in both directions, so a run is ascending whichever way the keys go.
     private static IEnumerable<CsStatement> Runs(CsExpression keys, CsExpression map, CsExpression total)
     {
         var start = Cs.Id(Start);
@@ -114,7 +113,6 @@ internal static class RunSort
         return NodeFactory.Unchecked(NodeFactory.Cast(Word, ticks));
     }
 
-    // The word whose unsigned order is the asked one: the sign bit flipped, and every bit for a descending key.
     private static CsExpression Turned(OrderedLevel level, CsExpression word)
     {
         var signed = level.Order is SortKey.Signed or SortKey.Span or SortKey.Real;
@@ -130,7 +128,6 @@ internal static class RunSort
         return Cs.Binary(CsOperator.ExclusiveOr, word, mask);
     }
 
-    // As Comparer<double>.Default: every NaN alike and below all, the two zeros alike.
     private static IEnumerable<CsStatement> Real(OrderedLevel level, CsExpression slot)
     {
         var key = Cs.Id(Key);

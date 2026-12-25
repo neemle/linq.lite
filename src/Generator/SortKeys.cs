@@ -17,7 +17,6 @@ internal static class SortKeys
             _ => Word(type.SpecialType),
         };
 
-    // Whether a key sorted packed with its index has a sign bit to flip.
     public static bool IsNarrowSigned(ITypeSymbol type) =>
         (type is INamedTypeSymbol { EnumUnderlyingType: { } under } ? under : type).SpecialType
             is SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_Int32;
@@ -29,7 +28,6 @@ internal static class SortKeys
         _ => SortKey.None,
     };
 
-    // Asked of a quiet type only, so a name here is the type of the core library.
     private static SortKey Named(string name) => name switch
     {
         "TimeSpan" => SortKey.Span,

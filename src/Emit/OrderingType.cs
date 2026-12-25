@@ -116,18 +116,15 @@ internal static class OrderingType
 
     private static CsType Comparison => Cs.Generic("global::System.Comparison", Int);
 
-    // Types are told apart by typeof alone: Type.GetTypeCode makes a runtime type object on the first call.
     private static TypeBuilder<FileBuilder> Plainness(TypeBuilder<FileBuilder> type, CsType element)
     {
         var plain = new[]
             {
-                "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Int128",
-                "UInt128", "IntPtr", "UIntPtr",
+                "bool", "char", "sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong",
+                "global::System.Int128", "global::System.UInt128", "global::System.IntPtr", "global::System.UIntPtr",
             }
             .Select(name => Cs.Binary(
-                CsOperator.Equal,
-                NodeFactory.TypeOf(Element),
-                NodeFactory.TypeOf(Cs.Type("global::System." + name))))
+                CsOperator.Equal, NodeFactory.TypeOf(Element), NodeFactory.TypeOf(Cs.Type(name))))
             .Aggregate(
                 NodeFactory.TypeOf(Element).Member("IsEnum"),
                 (any, one) => Cs.Binary(CsOperator.OrElse, any, one));
