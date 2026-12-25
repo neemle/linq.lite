@@ -45,6 +45,8 @@ A chain is rewritten when its source and every operator are supported, in the or
 
 `Where`, `Select` (also with an index), `Skip`, `Take` (also with a range), `SkipLast`, `TakeLast`, `SkipWhile`, `TakeWhile`, `Append`, `Prepend`, `Concat`, `Index`, `DefaultIfEmpty`, `Reverse`, `Distinct`, `DistinctBy`, `Union`, `UnionBy`, `Except`, `ExceptBy`, `Intersect`, `IntersectBy`, `Order`, `OrderDescending`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `GroupBy`, `Join`, `LeftJoin`, `RightJoin`, `GroupJoin`, `SelectMany`, `Zip`, `Chunk`.
 
+`Cast` to another element type, and `OfType` from a reference type to a non-nullable reference type, are also rewritten behind `Where`, `Select`, `Skip` or `Take`, in a chain whose other links are `Where`, `Select`, `Skip`, `Take`, `TakeWhile`, `SkipWhile` or `Index` and that does not end in `SequenceEqual`. `Cast` directly after `Skip` or `Take` of an array or a `List<T>` stays on System.Linq.
+
 **Calls that end a chain**
 
 `Count`, `LongCount`, `Any`, `All`, `First`, `Last`, `Single`, `ElementAt` (and their `OrDefault` forms), `Contains`, `Sum`, `Average`, `Min`, `Max`, `MinBy`, `MaxBy`, `Aggregate`, `ToArray`, `ToList`, `ToHashSet`, `ToDictionary`, `SequenceEqual`.

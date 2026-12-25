@@ -6,7 +6,6 @@ namespace LinqLite.Generator;
 // An anonymous key has no name: a join reads it as object, which calls the same members of the key (LINQ-552).
 internal static class AnonymousKey
 {
-    // The other sequence, the two key selectors and the result selector; a comparer of anonymous keys stays behind.
     private const int Uncompared = 4;
 
     private const int Key = 2;

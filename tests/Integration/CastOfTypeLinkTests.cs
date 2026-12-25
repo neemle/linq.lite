@@ -138,6 +138,39 @@ public sealed class CastOfTypeLinkTests
             """);
     }
 
+    [Fact]
+    public void OfTypeBehindASkipOfAListCountsWhatSystemLinqCounts()
+    {
+        Compare("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            object[] mixed = ["a", 1, null!, "bb", 2.5, "ccc"];
+            object[] one = ["a"];
+            object[] none = [];
+
+            foreach (var a in new[] { mixed, one, none })
+            {
+                var list = new List<object>(a);
+                T.Write(() => list.Skip(1).OfType<string>().Count());
+            }
+            """);
+    }
+
+    [Theory]
+    [InlineData("Cast<string>()")]
+    [InlineData("OfType<string>()")]
+    public void AForeachOverAConvertingLinkIsReportedWithNoTerminal(string call)
+    {
+        var source = "using System;\nusing System.Linq;\nobject[] a = [\"a\"];\n"
+            + "foreach (var v in a.Where(x => x != null)." + call + ") Console.WriteLine(v);\n";
+
+        var entry = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+
+        Assert.Equal(("NoTerminal", string.Empty), (entry.Reason, entry.Link));
+    }
+
     [Theory]
     [InlineData("new int[] { 1 }.Where(x => x > 0).Cast<int>().Count()")]
     [InlineData("new int[] { 1 }.Where(x => x > 0).OfType<int>().Count()")]

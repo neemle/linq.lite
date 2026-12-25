@@ -188,7 +188,6 @@ internal static class PlanBuilder
         return IsLeftSort(call, op, types) ? null : call with { Operator = op };
     }
 
-    // A count behind an ordering cuts the sorted window; a Take behind a join leaves the join's walk.
     private static OperatorKind Ordered(OperatorKind op, ImmutableArray<Stage>.Builder stages) =>
         op is OperatorKind.Skip or OperatorKind.Take && stages.Any(stage => OperatorTraits.Orders(stage.Operator))
             ? op == OperatorKind.Skip ? OperatorKind.OrderedSkip : OperatorKind.OrderedTake
@@ -568,7 +567,7 @@ internal static class PlanBuilder
         refusal = null;
         if (call?.Terminal is not { } kind)
         {
-            refusal = call?.Operator is null
+            refusal = call?.Operator is null && Converting(model, last, cancellationToken) is null
                 ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name)
                 : PlanAttempt.Refuse(RefusalReason.NoTerminal, string.Empty);
             return null;

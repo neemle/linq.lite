@@ -6,8 +6,7 @@ using Terminal = LinqLite.Emit.Terminal;
 
 namespace LinqLite.Generator;
 
-// An anonymous or private result of the last link: the chain is planned with a placeholder where the link's lambda
-// returns it. A chain that reads that type anywhere else, or whose terminal names another type, stays (LINQ-382).
+// An anonymous or private result of the last link is planned with a placeholder where its lambda returns it (LINQ-382).
 internal static class UnnamedResult
 {
     private static readonly HashSet<OperatorKind> Making =
@@ -29,7 +28,6 @@ internal static class UnnamedResult
             ? name
             : null;
 
-    // Without a later operator the generic sites already carry the type through the chain.
     private static bool Walks(PlanRoot root, IReadOnlyList<Stage> stages) =>
         root.Kind is RootKind.Array or RootKind.List && stages.Any(stage => OperatorTraits.Later(stage.Operator));
 
@@ -45,7 +43,6 @@ internal static class UnnamedResult
         Names(stage.ResultElementType, name) || Names(stage.Consumed, name)
         || Parameters(stage).Any(type => Names(type, name));
 
-    // Exactly one lambda of the link names the type, and only as what it returns.
     private static bool Makes(Stage stage, string name)
     {
         var naming = Parameters(stage).Where(type => Names(type, name)).ToImmutableArray();
