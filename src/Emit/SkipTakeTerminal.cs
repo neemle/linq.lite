@@ -51,9 +51,10 @@ internal static class SkipTakeTerminal
         && Sums(shape.Plan, shape.Groups[^1].Links);
 
     public static bool MayNest(ChainShape shape) => Positioned.Contains(shape.Plan.Terminal.Kind)
-        && (shape.Upstream is not null || shape.Plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator)))
         && PartitionGroup.Of(shape.Plan) is { Count: > 0 } groups
-        && Sums(shape.Plan, groups[^1].Links);
+        && Sums(shape.Plan, groups[^1].Links)
+        && (shape.Upstream is not null || shape.Plan.Stages.Any(stage => OperatorTraits.Indexed(stage.Operator))
+            || Nests(shape));
 
     private static bool Sums(ChainPlan plan, IReadOnlyList<int> links) =>
         links.Count(link => plan.Stages[link].Operator == OperatorKind.Skip)
