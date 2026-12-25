@@ -184,7 +184,7 @@ internal static class PlanSupport
             return plan.Stages.Length;
         }
 
-        return null;
+        return InterfaceName.SecondTooLong(plan);
     }
 
     private static bool IsEmitted(UnitState state, ChainPlan plan) => StoredTerminal.Answers(plan)

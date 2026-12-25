@@ -44,13 +44,18 @@ internal static class CarrierBuilder
             enumerable,
             Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException"))));
 
+    public static CsMethod Enumerator(string element)
+    {
+        var item = TypeText.Parse(element);
+        var named = Enumerator(Cs.Generic("IEnumerator", item), Cs.Generic("IEnumerable", item));
+        return InterfaceName.Fits(element)
+            ? named
+            : named with { ExplicitInterface = null, Modifiers = new Values<string>(["public"]) };
+    }
+
     private static TypeBuilder<FileBuilder> Enumerators(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        foreach (var text in shape.ImplementedTexts)
-        {
-            var element = TypeText.Parse(text);
-            type = type.Add(Enumerator(Cs.Generic("IEnumerator", element), Cs.Generic("IEnumerable", element)));
-        }
+        type = shape.ImplementedTexts.Aggregate(type, (declared, text) => declared.Add(Enumerator(text)));
 
         return type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
     }
