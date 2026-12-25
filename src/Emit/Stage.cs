@@ -25,5 +25,7 @@ public sealed record Stage(
 
     public QuietWidth Width { get; init; }
 
+    public SortKey SortKey { get; init; }
+
     public OperatorKind? Origin { get; init; }
 }

@@ -19,6 +19,8 @@ internal static class OrderingType
 
     public const string Packed = "packed";
 
+    public const string Words = "words";
+
     public const string Mask = "Mask";
 
     public const string Take = "Take";
@@ -96,6 +98,9 @@ internal static class OrderingType
             : type;
         type = plan.Packed
             ? type.Field(Cs.Nullable(Cs.Array(Cs.Type("ulong"))), Packed).Internal().End()
+            : type;
+        type = plan.HasWords
+            ? type.Field(Cs.Nullable(Cs.Array(Cs.Type("ulong"))), Words).Internal().End()
             : type;
         for (var at = 0; at < plan.Levels.Count; at++)
         {
@@ -206,6 +211,12 @@ internal static class OrderingType
         {
             released.Add(Dropped(sorter.Member(Packed)));
         }
+
+        if (plan.HasWords)
+        {
+            released.Add(Dropped(sorter.Member(Words)));
+        }
+
         for (var at = 0; at < plan.Levels.Count; at++)
         {
             var keys = sorter.Member(Keys(at));

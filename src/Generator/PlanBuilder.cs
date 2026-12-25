@@ -213,7 +213,12 @@ internal static class PlanBuilder
         stage.ArgumentKind != ArgumentKind.Comparer
         && stage.Rest.All(argument => argument.Kind != ArgumentKind.Comparer)
         && QuietTypes.IsQuiet(element, model.Compilation)
-            ? stage with { Quiet = true, Width = QuietTypes.Width(element, model.Compilation) }
+            ? stage with
+            {
+                Quiet = true,
+                Width = QuietTypes.Width(element, model.Compilation),
+                SortKey = SortKeys.Of(element),
+            }
             : stage;
 
     private static Stage Named(Stage stage, LinqCall call, PlanTypes types)
