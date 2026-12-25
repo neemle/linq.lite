@@ -90,4 +90,27 @@ public sealed class CurrentReadTests
 
     [Fact]
     public void AnElementThatIsOnlySteppedOverIsNeverRead() => Parity.Intercepted(Program);
+
+    // The trace shows where an exception is raised: Single() disposes first, Single(predicate) after it.
+    // The programs run in this process, so only what their own thread raises is written.
+    [Fact]
+    public void ASecondElementIsRefusedOnTheSideOfDisposeThatSystemLinqRefusesIt() => Parity.Intercepted(Program
+        .Replace(
+            "var c = new Four();",
+            """
+            var c = new Four();
+            var thread = Environment.CurrentManagedThreadId;
+            EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> raised = (_, _) =>
+            {
+                if (Environment.CurrentManagedThreadId == thread) T.Trace.Append(" raised");
+            };
+            AppDomain.CurrentDomain.FirstChanceException += raised;
+            T.Write(() => c.Where(x => x > 1).Single());
+            T.Write(() => c.Single(x => x > 1));
+            """,
+            StringComparison.Ordinal)
+        .Replace(
+            "sealed class Four : IEnumerable<int>",
+            "AppDomain.CurrentDomain.FirstChanceException -= raised;\n\nsealed class Four : IEnumerable<int>",
+            StringComparison.Ordinal));
 }

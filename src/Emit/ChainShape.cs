@@ -110,6 +110,9 @@ internal sealed class ChainShape
 
     public bool Compact => _form is not null;
 
+    internal bool MapsAfterTheDispose => _form is { Built.SelectsOverAFilter: true } && WalksCollection
+        && Plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault;
+
     public SizeOptMode SizeOptimised
     {
         get

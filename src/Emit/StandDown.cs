@@ -53,7 +53,7 @@ internal static class StandDown
     {
         if (!shape.SizeOptimised.Mirrored)
         {
-            return [Cs.If(On, Cs.Body(Returned(shape, stage)))];
+            return [Cs.If(On, Cs.Body(Handed(shape, stage)))];
         }
 
         return shape.SizeOptimised.Guarded
@@ -67,7 +67,34 @@ internal static class StandDown
     public static CsExpression Opened(string method, string element, CsExpression source) =>
         Call(method, [element], [source]);
 
-    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Returned(shape)));
+    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Handed(shape)));
+
+    // A null argument is refused before the hand-back: behind it the exception would record one frame more.
+    public static CsStatement[] Handed(ChainShape shape) => [.. Refused(shape), Returned(shape)];
+
+    public static CsStatement[] Handed(ChainShape shape, int stage) =>
+        [.. Refused(shape, stage), Returned(shape, stage)];
+
+    private static IEnumerable<CsStatement> Refused(ChainShape shape) =>
+        shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name));
+
+    private static IEnumerable<CsStatement> Refused(ChainShape shape, int stage)
+    {
+        if (shape.Enters(stage))
+        {
+            yield return ArgumentChecks.Rejected(shape.SourceName(stage));
+        }
+
+        if (shape.IsChecked(stage))
+        {
+            yield return ArgumentChecks.Rejected(shape.ArgumentName(stage));
+        }
+
+        foreach (var name in shape.CheckedRest(stage))
+        {
+            yield return ArgumentChecks.Rejected(name);
+        }
+    }
 
     public static bool TestsTheSource(ChainShape shape, int stage) =>
         stage == 0 && shape.SizeOptimised is { Mirrored: true, Guarded: true };
@@ -127,20 +154,20 @@ internal static class StandDown
         var mode = shape.SizeOptimised;
         if (!mode.Mirrored)
         {
-            return [Cs.If(On, Cs.Body(Returned(shape)))];
+            return [Terminal(shape)];
         }
 
         var source = Cs.Id("source");
         if (mode.Terminal is not { } compact)
         {
-            return mode.Guarded ? [When(ForeignList.NotOf(carrier, source), Returned(shape))] : [];
+            return mode.Guarded ? [When(ForeignList.NotOf(carrier, source), Handed(shape))] : [];
         }
 
         var given = SiteBuilder.CarrierGiven("source", carrier, Given, call(compact, Cs.Id(Given)));
-        return [Cs.If(On, mode.Guarded ? Cs.Body(given, Returned(shape)) : Cs.Body(given))];
+        return [Cs.If(On, mode.Guarded ? Cs.Body([given, .. Handed(shape)]) : Cs.Body(given))];
     }
 
-    private static CsStatement When(CsExpression test, CsStatement returned) =>
+    private static CsStatement When(CsExpression test, params CsStatement[] returned) =>
         Cs.If(Cs.Binary(CsOperator.AndAlso, On, test), Cs.Body(returned));
 
     public static CsStatement Returned(ChainShape shape) => Cs.Return(Called(shape, Cs.Id("source")));

@@ -3,13 +3,15 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A type text with a pointer in it, int*[], is written in unsafe types only.
+// A type text with a pointer in it, int*[], is written in unsafe types only, also inside a collection or a cell type.
 internal static class PointerElements
 {
     private const char Pointer = '*';
 
     public static bool In(ChainPlan plan) =>
         plan.ElementType.Contains(Pointer)
+        || plan.Collection?.Owner.Contains(Pointer) == true
+        || plan.Opening?.Cell.Contains(Pointer) == true
         || plan.Stages.Any(stage => stage.ArgumentType.Contains(Pointer) || stage.ResultElementType.Contains(Pointer))
         || plan.Terminal.ResultType.Contains(Pointer)
         || plan.Terminal.Arguments.Any(argument => argument.TypeText.Contains(Pointer));

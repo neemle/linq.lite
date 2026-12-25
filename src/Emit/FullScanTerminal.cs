@@ -13,12 +13,14 @@ internal static class FullScanTerminal
     private const string Mapped = "mapped";
     private const string Value = "value";
     private const string Place = "place";
+    private const string Repeated = "repeated";
 
     public static IEnumerable<CsStatement> Closed(ChainShape shape, TerminalExit exit) => OpenCut.Applies(shape)
         ? OpenCut.Tests(shape).Concat(OpenCut.Declared(shape)).Concat(Statements(shape, shape.Cut, exit, false))
         : Statements(shape, shape.Cut, exit, MapsBeforeTheDispose(shape));
 
     private static bool MapsBeforeTheDispose(ChainShape shape) => shape.WalksCollection
+        && !shape.MapsAfterTheDispose
         && shape.Cut < shape.Stages
         && shape.Plan.Stages.Take(shape.Cut).All(stage => stage.Operator == OperatorKind.Where);
 
@@ -29,7 +31,26 @@ internal static class FullScanTerminal
         shape.MovesTheCut ? Moving(shape, shape.TrailingCuts, exit)
             : Statements(shape, shape.TrailingCut, exit, false);
 
+    // System.Linq's Single() disposes before it refuses a second element: the walk is jumped out of, and every
+    // using and finally around it has run at the label. Single(predicate) throws where it stands, as this does.
     private static IEnumerable<CsStatement> Statements(
+        ChainShape shape,
+        int cut,
+        TerminalExit exit,
+        bool mapsBeforeTheDispose)
+    {
+        if (exit.Second.Count == 0 || TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind))
+        {
+            return Scanned(shape, cut, exit, mapsBeforeTheDispose);
+        }
+
+        var jumping = exit with { Second = [new CsStatement(StatementKind.Goto, null!, Repeated)] };
+        var scan = Scanned(shape, cut, jumping, mapsBeforeTheDispose);
+        var target = new CsStatement(StatementKind.Label, null!, Repeated) { Body = Cs.Body(exit.Second[0]) };
+        return [Cs.Block([.. scan, target])];
+    }
+
+    private static IEnumerable<CsStatement> Scanned(
         ChainShape shape,
         int cut,
         TerminalExit exit,

@@ -13,9 +13,12 @@ internal static class LaterEdges
     ];
 
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
-        state.OverACollection || state.HasWrapper || state.IsComposed ? null
+        state.OverACollection || Adds(state) || state.IsComposed ? null
         : GroupForm.Is(op) ? new UnitEdge(UnitTable.GroupedOver(state))
         : To(state, op);
+
+    // A compiler iterator hides a wrapper below it from the terminals, not from the walk, which stays part by part.
+    private static bool Adds(UnitState state) => state.IsWrapper || (state.Source is { } source && Adds(source));
 
     private static UnitEdge Yielded(UnitState state) => new(state.Kind switch
     {

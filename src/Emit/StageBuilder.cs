@@ -410,7 +410,7 @@ internal static class StageBuilder
         var source = Cs.Id(shape.SourceName(stage));
         if (shape.TakesReturned)
         {
-            var returned = StandDown.Returned(shape, stage);
+            var returned = StandDown.Handed(shape, stage);
             foreach (var statement in ForeignList.Carried(source, owner.Carrier, name, returned))
             {
                 yield return statement;
