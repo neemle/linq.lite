@@ -42,8 +42,11 @@ public sealed class SelectManyOperatorTests
     {
         var chains = Walked.Select(terminal => source + ".SelectMany(x => " + inner + ")" + terminal);
 
+        // A local function no chain of the row calls is a warning, and the harness builds with warnings as errors.
+        var locals = inner.StartsWith("Lazy", StringComparison.Ordinal) ? Locals : string.Empty;
+
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
-            LaterOperatorPrograms.Wrap(chains, Locals), "SelectMany");
+            LaterOperatorPrograms.Wrap(chains, locals), "SelectMany");
     }
 
     [Theory]
