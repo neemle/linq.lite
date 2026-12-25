@@ -47,10 +47,13 @@ internal static class WindowCopy
 
     private static CsStatement Some(CsStatement[] body) => Cs.If(Any(), Cs.Body(body));
 
+    // An empty slice matters only past the end, where it throws: the running version, an object a read, is asked there.
     private static CsStatement SomeOrOlder(CsStatement[] body)
     {
+        var past = Cs.Binary(CsOperator.LessThan, Cs.Id(WindowTerminal.Size), Cs.Id(WindowBounds.Min));
         var older = Cs.Binary(CsOperator.LessThan, ForeignList.RunningMajor, Cs.Literal(GuardedCopyMajor));
-        return Cs.If(Cs.Binary(CsOperator.OrElse, Any(), older), Cs.Body(body));
+        var thrown = Cs.Binary(CsOperator.AndAlso, past, older);
+        return Cs.If(Cs.Binary(CsOperator.OrElse, Any(), thrown), Cs.Body(body));
     }
 
     private static CsExpression Any() => Cs.Binary(CsOperator.NotEqual, Cs.Id(Count), Cs.Literal(0));

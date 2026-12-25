@@ -21,7 +21,8 @@ public sealed class OlderBuildWindowCopyTests
             var text = Emitter.Emit(plan).Render();
 
             Assert.Equal(asks, text.Contains(
-                "count != 0 || global::System.Environment.Version.Major < 11", StringComparison.Ordinal));
+                "count != 0 || size < lower && global::System.Environment.Version.Major < 11",
+                StringComparison.Ordinal));
         }
     }
 }
