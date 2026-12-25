@@ -319,7 +319,6 @@ public static class UnitTable
         return null;
     }
 
-    // One state of each that answers and links alike: kept as they come, they double at every Skip that can be dropped.
     private static List<UnitState> Alike(IEnumerable<UnitState> states) =>
     [
         .. states.DistinctBy(state =>
