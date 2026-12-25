@@ -91,7 +91,7 @@ internal static class GroupingType
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
             Cs.Body(Set(Cs.Id(Elements), NodeFactory.NewArray(Element, Cs.Literal(1))))) with
         {
-            Else = Resized(doubled),
+            Else = Cs.Block(Resized(doubled)),
         };
         type = type.Method(Cs.Type("void"), Add).Internal().Parameter(Element, "element")
             .Body(
