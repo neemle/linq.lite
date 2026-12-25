@@ -102,7 +102,9 @@ public static class SlotStripes
 
     private static CsAttribute Layout() => Cs.Attribute(
         Cs.Type("global::System.Runtime.InteropServices.StructLayoutAttribute"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type("global::System.Runtime.InteropServices.LayoutKind")).Member("Auto")));
+        Cs.AttributeArgument(NodeFactory
+            .TypeReference(Cs.Type("global::System.Runtime.InteropServices.LayoutKind"))
+            .Member("Auto")));
 
     private static TypeBuilder<FileBuilder> Accessors(
         TypeBuilder<FileBuilder> type,

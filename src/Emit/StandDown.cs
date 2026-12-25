@@ -46,7 +46,7 @@ internal static class StandDown
         type.Property(Cs.Type("bool"), PropertyName)
             .Attribute(Cs.Attribute(
                 Cs.Type("global::System.Diagnostics.CodeAnalysis.FeatureSwitchDefinitionAttribute"),
-                Cs.Arg(Cs.Literal(Switch))))
+                Cs.AttributeArgument(Cs.Literal(Switch))))
             .Internal().Static().Get().Initialize(Read()).End();
 
     public static IEnumerable<CsStatement> Link(ChainShape shape, int stage)
