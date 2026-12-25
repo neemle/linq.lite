@@ -30,4 +30,6 @@ public sealed record Stage(
     public bool SignedKey { get; init; }
 
     public OperatorKind? Origin { get; init; }
+
+    public bool ErasedKey { get; init; }
 }

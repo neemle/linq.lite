@@ -138,6 +138,21 @@ public sealed class JoinOperatorTests
 
         """;
 
+    private const string Composite = """
+        var ak = (int x) =>
+        {
+            Console.Write("o" + x + " ");
+            return new { Part = new Hashed(x % 4), Odd = x % 2 };
+        };
+        var bk = (int x) =>
+        {
+            Console.Write("i" + x + " ");
+            return new { Part = new Hashed(x % 4), Odd = x % 2 };
+        };
+        _ = (Func<object[]>)(() => new object[] { ak, bk });
+
+        """;
+
     private const string Referenced = """
 
         sealed record Named(int Value);
@@ -269,6 +284,54 @@ public sealed class JoinOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals + Keyed) + Types + Referenced, "Join");
+    }
+
+    [Theory]
+    [InlineData("a", "Join(ids, ak, bk, pair)")]
+    [InlineData("a.Where(p)", "Join(Lazy(\"j\", 6), ak, bk, pair)")]
+    [InlineData("l", "LeftJoin(many, ak, bk, pair)")]
+    [InlineData("a", "GroupJoin(ids, ak, bk, group)")]
+    [InlineData("l.Where(p)", "RightJoin(Lazy(\"j\", 5), ak, bk, pair)")]
+    [InlineData("a", "LeftJoin(ids, x => x % 2 == 0 ? null : new { x }, y => y % 3 == 0 ? null : new { x = y }, pair)")]
+    [InlineData("l", "RightJoin(ids, x => x % 2 == 0 ? null : new { x }, y => y % 3 == 0 ? null : new { x = y }, pair)")]
+    public void TheJoinsOverAnonymousCompositeKeysAnswerAsSystemLinqDoes(string source, string link)
+    {
+        var chains = Terminals.Select(terminal => source + "." + link + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + Composite) + Types + Keys, "Join");
+    }
+
+    [Fact]
+    public void AnonymousKeysOverRecordsJoinAndFailAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "orders.Join(buyers, o => new { o.Buyer, o.Area }, b => new { Buyer = b.Id, b.Area }, "
+            + "(o, b) => o.Id + b.Name).ToList()",
+            "orders.GroupJoin(buyers, o => new { o.Buyer, o.Area }, b => new { Buyer = b.Id, b.Area }, "
+            + "(o, found) => o.Id + found.Count()).ToArray()",
+            "orders.Join(buyers, o => new { o.Buyer }, b => new { Buyer = b.Id }, (o, b) => o)"
+            + ".Join(buyers, o => new { o.Area }, b => new { b.Area }, (o, b) => o.Id + b.Name).ToList()",
+            "a.Join(ids, ak, null!, pair).Count()",
+            "a.Join((int[])null!, ak, bk, pair).Count()",
+            "a.LeftJoin(ids, x => boom(x) ? new { x } : null, y => new { x = y }, pair).ToList()",
+        ];
+        const string Shop = """
+            Order[] orders = { new(1, 1, "n"), new(2, 2, "s"), new(3, 1, "s") };
+            List<Buyer> buyers = new() { new(1, "n", "ann"), new(2, "s", "bo"), new(1, "n", "cy") };
+
+            """;
+        const string Records = """
+
+            sealed record Order(int Id, int Buyer, string Area);
+
+            sealed record Buyer(int Id, string Area, string Name);
+
+            """;
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + Composite + Shop) + Types + Keys + Records, "Join");
     }
 
     [Fact]

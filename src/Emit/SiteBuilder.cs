@@ -110,18 +110,21 @@ internal static class SiteBuilder
         CsExpression Shared(CsExpression input) => Cs.Id(shared).Call([input, .. handed, slot]);
         var location = plan.Stages[stage].Location;
         var gate = QueryGate.Before(plan, location, site, StandDown.Returned(shape, stage));
-        var method = StageBuilder.Signature(type, shape, stage, ThinName(shared, site), asCalled: true)
-            .Attribute(LocationAttribute.Usage(location))
-            .Attribute(Inlined());
+        var thin = ThinName(shared, site);
+        var erased = plan.Stages[stage].ErasedKey;
+        var written = erased ? KeyForwarder.Forwarded(thin) : thin;
+        var method = StageBuilder.Signature(type, shape, stage, written, asCalled: true);
+        method = (erased ? method : method.Attribute(LocationAttribute.Usage(location))).Attribute(Inlined());
         var body = StageBuilder.TakesInput(shape, stage)
             ? Deciding(shape, stage, argument, Shared, () => SlotCall(shape, site, SlotStripes.Take))
             : Handed(shape, stage, argument, Shared);
-        return method.Body(
+        type = method.Body(
             [
                 .. ImmutableSource.Opened(shape, stage), .. gate, .. StandDown.Link(shape, stage),
                 .. FromEndLink.Statements(shape, stage), .. body,
             ])
             .End();
+        return erased ? KeyForwarder.AddTo(type, shape, stage, thin, location) : type;
     }
 
     private static IEnumerable<CsStatement> Handed(
