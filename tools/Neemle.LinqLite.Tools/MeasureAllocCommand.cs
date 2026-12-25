@@ -65,7 +65,9 @@ internal sealed class MeasureAllocCommand(
 
         var runs = new AllocRuns(errors, names);
         var rows = runs.Rows();
-        StepSummary.Publish(AllocTable.Markdown(channel, rows, binaries, runs.Context), tool);
+        var table = AllocTable.Markdown(channel, rows, binaries, runs.Context);
+        var listed = AllocTable.NotStrictlyBetter(channel, rows, tool.Variable("RUNNER_ARCH"));
+        StepSummary.Publish(table + listed, tool);
         var failures = AllocTable.Failures(rows).ToList();
         failures.ForEach(Errors.WriteLine);
         return failures.Count == 0 ? 0 : 1;

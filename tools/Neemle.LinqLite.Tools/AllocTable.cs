@@ -34,6 +34,18 @@ internal static class AllocTable
         return string.Join('\n', lines) + "\n";
     }
 
+    public static string NotStrictlyBetter(string channel, IEnumerable<AllocRow> rows, string? architecture)
+    {
+        var jit = NotBetter.Platform("JIT", architecture);
+        var aot = NotBetter.Platform("NativeAOT", architecture);
+        var pairs = rows.SelectMany(row => new ShapePair[]
+        {
+            new(row.Name, jit, row.OffJit, row.OnJit, 1),
+            new(row.Name, aot, row.OffAot, row.OnAot, 1),
+        });
+        return NotBetter.Bytes(channel, pairs);
+    }
+
     public static IEnumerable<string> Failures(IReadOnlyList<AllocRow> rows)
     {
         var missing = rows.All(row => row.Name != Control)

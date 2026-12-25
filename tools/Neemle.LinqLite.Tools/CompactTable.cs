@@ -19,6 +19,13 @@ internal static class CompactTable
         return string.Join('\n', lines) + "\n";
     }
 
+    public static string NotStrictlyBetter(string channel, IEnumerable<CompactRow> rows, string? architecture)
+    {
+        var platform = NotBetter.Platform("NativeAOT", architecture);
+        var pairs = rows.Select(row => new ShapePair(row.Name, platform, row.Off, row.On, 1));
+        return NotBetter.Bytes($"{channel}, compact System.Linq", pairs);
+    }
+
     public static IEnumerable<string> Failures(IReadOnlyList<CompactRow> rows)
     {
         var missing = rows.All(row => row.Name != AllocTable.Control)

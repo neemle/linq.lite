@@ -4,7 +4,12 @@ namespace Neemle.LinqLite.Tools;
 
 internal sealed record DemoScenario(string Name, string At, IReadOnlyList<string> Calls)
 {
-    public bool Refused => Name.StartsWith("refused-", System.StringComparison.Ordinal);
+    public bool Refused => IsRefused(Name);
+
+    public static bool IsRefused(string name)
+    {
+        return name.StartsWith("refused-", System.StringComparison.Ordinal);
+    }
 
     public (int Parts, int Refusals, int Calls) Split()
     {

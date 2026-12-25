@@ -31,6 +31,12 @@ public sealed class MeasureAllocCommandTests
         Assert.Contains("NativeAOT binary bytes off/on: 100/90\n", table, StringComparison.Ordinal);
         Assert.Contains("jit: context b worst=40\n", table, StringComparison.Ordinal);
         Assert.Contains("aot: gcmode concurrent=False server=False\n", table, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "Listed: 1 of 3 shapes. Rows: 2 equal. Refused shapes among them: 0.\n\n"
+            + "| scenario | platform | off | on | verdict |\n|---|---|---|---|---|\n"
+            + $"| {Control} | JIT x86-64 | 88 | 88 | equal |\n| {Control} | NativeAOT x86-64 | 88 | 88 | equal |\n",
+            table,
+            StringComparison.Ordinal);
         Assert.StartsWith("verified off-jit 0 bytes ", output, StringComparison.Ordinal);
         Assert.EndsWith(table, output, StringComparison.Ordinal);
         Assert.Equal(4, calls.Count);
@@ -120,7 +126,9 @@ public sealed class MeasureAllocCommandTests
     {
         using var output = new StringWriter { NewLine = "\n" };
         using var error = new StringWriter();
-        var context = new ToolContext(output, name => name == "GITHUB_STEP_SUMMARY" ? summary : null);
+        var context = new ToolContext(
+            output,
+            name => name == "GITHUB_STEP_SUMMARY" ? summary : name == "RUNNER_ARCH" ? "X64" : null);
         var command = new MeasureAllocCommand(
             call => Demo(calls, call, off, on, 0),
             context,

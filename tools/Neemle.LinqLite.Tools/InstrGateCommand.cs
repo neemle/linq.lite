@@ -37,7 +37,9 @@ internal sealed class InstrGateCommand(ToolContext? context = null) : ICommand
         }
 
         var rows = GateChecks.Merge(expected, legs);
-        StepSummary.Publish(InstrSummary.Build(args[0], legs, rows), tool);
+        var architecture = args.Length == 3 ? args[2].Safe() : null;
+        var listed = InstrSummary.NotStrictlyBetter(args[0], rows, legs[0].Calls, architecture);
+        StepSummary.Publish(InstrSummary.Build(args[0], legs, rows) + listed, tool);
         var failures = NativeAotRule.Failures(rows).Concat(JitRule.Failures(rows)).ToList();
         failures.ForEach(f => Console.Error.WriteLine(f));
         return failures.Count == 0 ? 0 : 1;

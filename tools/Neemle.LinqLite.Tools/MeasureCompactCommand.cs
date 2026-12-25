@@ -33,7 +33,8 @@ internal sealed class MeasureCompactCommand(
         Same(folder);
         var demo = new NativeDemo(run ?? ProcessCalls.Run, Errors);
         var rows = new CompactRuns(folder, ExpectedNames.Read(root), demo).Rows();
-        StepSummary.Publish(CompactTable.Markdown(args[0], rows), tool);
+        var listed = CompactTable.NotStrictlyBetter(args[0], rows, tool.Variable("RUNNER_ARCH"));
+        StepSummary.Publish(CompactTable.Markdown(args[0], rows) + listed, tool);
         var failures = CompactTable.Failures(rows).ToList();
         failures.ForEach(Errors.WriteLine);
         return failures.Count == 0 ? Instructions(args[0], folder, tool) : 1;
