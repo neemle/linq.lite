@@ -50,7 +50,8 @@ internal static class PlanBuilder
             return Earliest(walk, root.Kind, types, stages, refusal!);
         }
 
-        return TableRefusal(walk, root.Kind, types, stages, terminal)
+        var unwritten = UnnamedResult.Of(root, stages, terminal, types);
+        return TableRefusal(walk, root.Kind, unwritten is null ? types : null, stages, terminal)
             ?? Planned(model, walk, root, types, Sequenced(root, stages.ToImmutable()), terminal, cancellationToken);
     }
 
@@ -400,6 +401,11 @@ internal static class PlanBuilder
         }
 
         var plan = Plan(root, stages, terminal, types, model.Compilation);
+        if (plan is not null && UnnamedResult.Of(root, stages, terminal, types) is { } unwritten)
+        {
+            plan = plan with { TypeParameters = default, Unwritten = unwritten };
+        }
+
         return plan is not null
             ? Checked(model, walk, plan, cancellationToken)
             : PlanAttempt.Refuse(RefusalReason.TypeNotNameable, string.Empty);
@@ -447,7 +453,7 @@ internal static class PlanBuilder
     private static PlanAttempt? TableRefusal(
         ChainWalk walk,
         RootKind root,
-        PlanTypes types,
+        PlanTypes? types,
         IReadOnlyList<Stage> stages,
         Terminal terminal)
     {
@@ -457,7 +463,7 @@ internal static class PlanBuilder
         }
 
         var fold = UnitTable.Fold(root, stages, terminal);
-        return OpenLink(walk, root, types, stages)
+        return (types is null ? null : OpenLink(walk, root, types, stages))
             ?? (fold.Accepted
                 ? null
                 : PlanAttempt.Refuse(fold.Refusal!.Value, FailingLink(walk, fold.FailingLink)));
@@ -498,7 +504,9 @@ internal static class PlanBuilder
     }
 
     private static RefusalReason? OpenQuery(ChainWalk walk, ChainPlan plan) =>
-        walk.HasClauses && plan.TypeParameters.Length > 0 ? RefusalReason.QuerySyntax : null;
+        walk.HasClauses && (plan.TypeParameters.Length > 0 || plan.Unwritten is not null)
+            ? RefusalReason.QuerySyntax
+            : null;
 
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;

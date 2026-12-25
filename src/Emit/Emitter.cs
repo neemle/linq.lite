@@ -196,7 +196,7 @@ public static class Emitter
             yield return declaration;
         }
 
-        var held = (shape.Prefix?.Objects ?? []).Concat(carriers);
+        var held = (shape.Prefix?.Objects ?? []).Concat(carriers).Select(carrier => carrier.Held());
         foreach (var declaration in held.SelectMany(CarrierBuilder.Declarations))
         {
             yield return declaration;

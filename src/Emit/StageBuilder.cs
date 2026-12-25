@@ -210,7 +210,7 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Cs.Return(NodeFactory.NullForgiving(chain));
+        yield return Returned(shape, 0, NodeFactory.NullForgiving(chain));
     }
 
     private static IEnumerable<CsStatement> Continued(ChainShape shape, string argument)
@@ -245,7 +245,7 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Cs.Return(NodeFactory.NullForgiving(chain));
+        yield return Returned(shape, stage, NodeFactory.NullForgiving(chain));
     }
 
     public static IEnumerable<CsStatement> Stored(
@@ -261,8 +261,15 @@ internal static class StageBuilder
             .. StoredRest(owner, chain, stage)];
 
     private static IEnumerable<CsStatement> StoredRest(ChainShape owner, CsExpression chain, int stage) =>
-        owner.Plan.Stages[stage].Rest.Select((argument, at) =>
-            Cs.Statement(Cs.Assign(chain.Member(owner.RestField(stage, at)), Cs.Id(argument.ParamName))));
+        owner.Plan.Stages[stage].Rest.Select((argument, at) => Cs.Statement(Cs.Assign(
+            chain.Member(owner.RestField(stage, at)), Kept(owner, argument.Type, Cs.Id(argument.ParamName)))));
+
+    private static CsExpression Kept(ChainShape owner, string type, CsExpression value) => owner.Names(type)
+        ? Reinterpreted(TypeText.Parse(Erasure.Erased(type, owner.Plan.Unwritten!)), value)
+        : value;
+
+    private static CsStatement Returned(ChainShape shape, int stage, CsExpression chain) => Cs.Return(
+        shape.Names(shape.ElementText(stage + 1)) ? Reinterpreted(shape.Yield(stage), chain) : chain);
 
     private static IEnumerable<CsStatement> Successor(
         ChainShape shape,
@@ -295,7 +302,7 @@ internal static class StageBuilder
             yield return statement;
         }
 
-        yield return Cs.Return(next);
+        yield return Returned(shape, stage, next);
     }
 
     private static IEnumerable<CsStatement> Opened(
@@ -441,7 +448,7 @@ internal static class StageBuilder
             : !shape.IsDelegate(stage) && shape.NeedsCast(stage) ? Retyped(shape, stage, argument)
             : shape.IsSequence(stage) ? NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument))
             : shape.NeedsCast(stage) ? Reinterpreted(shape.Delegate(stage), Cs.Id(argument))
-            : Cs.Id(argument);
+            : Kept(shape, shape.Plan.Stages[stage].ArgumentType, Cs.Id(argument));
         return Cs.Statement(Cs.Assign(target.Member(shape.Field(stage)), value));
     }
 
