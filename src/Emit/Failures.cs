@@ -134,8 +134,8 @@ internal static class Failures
     private static bool DeclaresOutsideEmptied(ChainShape shape) =>
         shape.Plan.Terminal.Kind == TerminalKind.ElementAt && shape.Plan.Stages.Any(EmptyArray.MakesIterator);
 
-    private static bool RaisesOverEmptyArray(ChainShape shape) =>
-        EmptyArray.Applies(shape) && TerminalForms.SpanRaise(shape.Plan.Terminal.Kind);
+    private static bool RaisesOverEmptyArray(ChainShape shape) => TerminalForms.SpanRaise(shape.Plan.Terminal.Kind)
+        && (EmptyArray.Applies(shape) || EmptyArray.AnswersOverNoOperands(shape));
 
     private static CsStatement Ranged(params CsExpression[] arguments) =>
         Cs.Throw(NodeFactory.New(Cs.Type(OutOfRange), arguments));

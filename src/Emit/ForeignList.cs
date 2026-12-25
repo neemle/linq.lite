@@ -151,6 +151,7 @@ internal static class ForeignList
 
         return
         [
+            .. EmptyArray.OverNoOperands(shape),
             .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
             Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
                 ? StandDown.Called(shape, held)

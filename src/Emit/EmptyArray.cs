@@ -99,13 +99,45 @@ internal static class EmptyArray
         && Failures.Throws(shape.Plan.Terminal.Kind)
         && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
 
-    private static IEnumerable<CsStatement> Raised(ChainShape shape)
+    // Concat over an empty array answers the other side, an array or a list: what raises over an empty one, or selects
+    // from the seed, does so in the interceptor.
+    public static IEnumerable<CsStatement> OverNoOperands(ChainShape shape) => AnswersOverNoOperands(shape)
+        ? Raised(shape, HandsAList(shape) ? NoList(shape) : null)
+        : [];
+
+    public static bool AnswersOverNoOperands(ChainShape shape) =>
+        shape.LeavesAtTheLink && !shape.TakesReturned
+        && shape.Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
+        && (TerminalForms.Raises(shape.Plan.Terminal.Kind)
+            || shape.Plan.Terminal.Kind is TerminalKind.ElementAt or TerminalKind.AggregateSelector);
+
+    private static bool HandsAList(ChainShape shape) => shape.Plan.Root == RootKind.List
+        || shape.Plan.Stages.Any(stage => stage.OperandRoot == RootKind.List);
+
+    // Exactly a List<T>: a subclass may enumerate otherwise than it counts.
+    private static CsExpression NoList(ChainShape shape)
+    {
+        var source = Cs.Id(Source);
+        var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
+        var list = Cs.Generic("global::System.Collections.Generic.List", element);
+        var exact = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.NotEqual, source, Cs.Literal(null)),
+            Cs.Binary(CsOperator.Equal, source.Member("GetType").Call(), NodeFactory.TypeOf(list)));
+        var count = NodeFactory.Cast(list, source).Member("Count");
+        return Cs.Binary(CsOperator.AndAlso, exact, Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)));
+    }
+
+    private static IEnumerable<CsStatement> Raised(ChainShape shape, CsExpression? also = null)
     {
         var emptied = Cs.Id(Emptied);
         yield return Cs.Var(Emptied, NodeFactory.As(Cs.Type("global::System.Array"), Cs.Id(Source)));
         var found = Cs.Binary(CsOperator.NotEqual, emptied, Cs.Literal(null));
         var none = Cs.Binary(CsOperator.Equal, emptied.Member("Length"), Cs.Literal(0));
-        yield return Cs.If(Cs.Binary(CsOperator.AndAlso, found, none), Cs.Body([.. Absent(shape)]));
+        var nothing = Cs.Binary(CsOperator.AndAlso, found, none);
+        yield return Cs.If(
+            also is null ? nothing : Cs.Binary(CsOperator.OrElse, nothing, also),
+            Cs.Body([.. Absent(shape)]));
     }
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape) =>
