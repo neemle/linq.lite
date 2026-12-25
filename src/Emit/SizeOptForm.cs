@@ -19,6 +19,11 @@ internal sealed record SizeOptForm(
         TerminalKind.LastOrDefault, TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault,
     ];
 
+    private static readonly HashSet<TerminalKind> ByPlace =
+    [
+        TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault,
+    ];
+
     private static readonly Dictionary<TerminalKind, TerminalEmission> OverSkipTake = new()
     {
         { TerminalKind.Last, TerminalEmission.SkipTakeLast },
@@ -85,6 +90,12 @@ internal sealed record SizeOptForm(
         if (TerminalForms.Reduces(terminal))
         {
             return Answer(root, TerminalKind.Aggregate) with { Emission = TerminalEmission.FusedReduce };
+        }
+
+        // A select behind cut Range or Repeat bounds reads one place, as the select over the root does.
+        if (Built.OverMoved && ByPlace.Contains(terminal))
+        {
+            return RootAnswers.Mapped(terminal)!.Value;
         }
 
         var start = UnitTable.Start(root);

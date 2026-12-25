@@ -190,8 +190,9 @@ internal sealed class ChainShape
 
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
-    public bool AsWritten => _asWritten ??= Compact || Ranged || OverGenerated || SkipTakeTerminal.MayNest(this)
-        || (HasCounts && CountsApart) || CountsAreSmaller;
+    // A stepped walk reads its bounds from the fields only folded counts have, over a generated root too.
+    public bool AsWritten => _asWritten ??= Compact || Ranged || (OverGenerated && !Stepped)
+        || SkipTakeTerminal.MayNest(this) || (HasCounts && CountsApart) || CountsAreSmaller;
 
     private bool CountsAreSmaller => !Stepped && Upstream is null && Plan.Stages.Length == 4
         && Plan.Stages.Count(stage => stage.Operator is OperatorKind.Where or OperatorKind.Select) == 2

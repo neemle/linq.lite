@@ -19,7 +19,8 @@ internal static class ReadOnce
             && at < body.Count
             && !ByReference(body[at], read.Text)
             && body[at].Expression is { } first
-            && Uses(first, read.Text) == 1;
+            && Uses(first, read.Text) == 1
+            && !Behind(first, read.Text);
         return once ? [.. body.Take(at), Placed(body[at], read), .. body.Skip(at + 1)] : [read, .. body];
     }
 
@@ -35,6 +36,15 @@ internal static class ReadOnce
 
         return at < body.Count ? [.. body.Take(at), .. Into(read, [.. body.Skip(at)])] : [read, .. body];
     }
+
+    // A read moved into the right operand of && would run behind what the left one calls.
+    private static bool Behind(CsExpression expression, string name) =>
+        (expression is { Kind: ExpressionKind.Binary, Operator: CsOperator.AndAlso }
+            && Uses(expression.Arguments[1], name) > 0 && Calls(expression.Arguments[0]))
+        || expression.Arguments.Any(one => Behind(one, name));
+
+    private static bool Calls(CsExpression expression) =>
+        expression.Kind == ExpressionKind.Invocation || expression.Arguments.Any(Calls);
 
     private static bool Passes(CsStatement statement, string name, bool yields) =>
         Uses(statement, name) == 0

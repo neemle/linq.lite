@@ -9,7 +9,7 @@ namespace LinqLite.Emit;
 // The reference's window is an Iterator<T> and an IList<T>: most terminals ask its count, indexer or ends.
 internal static class WindowTerminal
 {
-    private const string Size = "size";
+    public const string Size = "size";
     public const string Count = "count";
     private const string Position = "position";
 

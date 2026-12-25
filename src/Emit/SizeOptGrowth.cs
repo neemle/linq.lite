@@ -46,7 +46,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             }
 
             var known = toValue.TryGetValue(link, out var value);
-            if (!known && op == OperatorKind.Select && !built.Next(op, true).ReadsAs(built.Next(op, false)))
+            if (!known && op == OperatorKind.Select && Differs(built.Next(op, true), built.Next(op, false)))
             {
                 return Joined(
                     new SizeOptTest([], link),
@@ -60,6 +60,14 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
         _grown++;
         return new SizeOptTree(SizeOptForm.Of(plan, idle, toValue));
     }
+
+    // Over an enumerated source the two also differ in when the kept element is selected: after the Dispose or before.
+    private bool Differs(SizeOptObject value, SizeOptObject reference) =>
+        !value.ReadsAs(reference) || SelectsLate(value) != SelectsLate(reference);
+
+    private bool SelectsLate(SizeOptObject built) => built.SelectsOverAFilter
+        && plan.Root is RootKind.Collection or RootKind.Listed
+        && plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault;
 
     private bool Rejoins(int link, SizeOptObject built)
     {
@@ -101,7 +109,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
             ? no
             : new SizeOptTree(test, yes, no);
 
-    private (bool Live, bool Asked, string Deferred, string Groups) Reading(SizeOptForm form, int[] idle)
+    private (bool Live, bool Asked, bool Late, string Deferred, string Groups) Reading(SizeOptForm form, int[] idle)
     {
         var terminal = plan.Terminal.Kind;
         var list = plan.Root is RootKind.List or RootKind.Listed;
@@ -113,6 +121,7 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
         return (
             list && form.Built.OverWindow,
             list && asked,
+            SelectsLate(form.Built),
             Defers(terminal) ? Deferred(form) : string.Empty,
             string.Join(";", groups));
     }

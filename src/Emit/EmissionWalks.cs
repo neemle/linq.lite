@@ -230,11 +230,17 @@ internal static class EmissionWalks
     {
         if (InOrder.Contains(terminal) || (!state.CheapCount && Uncounted.Contains(terminal)))
         {
-            return Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state));
+            var spanned = terminal == TerminalKind.Count && Counted(state) == WalkForm.Span;
+            return Cell(UnitRows.Sequenced[terminal], spanned ? WalkForm.Span : OpaqueRule.Walk(state));
         }
 
         return state.CheapCount && terminal == TerminalKind.Any ? Closed(state, terminal) : null;
     }
+
+    // System.Linq counts under an added element or a Concat by the count of the filter itself, over the list's span.
+    private static WalkForm Counted(UnitState state) => state.IsWrapper
+        ? Counted(state.Source!)
+        : state.Walk(TerminalKind.Count);
 
     private static UnitAnswer? Called(TerminalKind terminal) =>
         ByCall.Contains(terminal) ? Cell(TerminalEmission.WrappedCall, WalkForm.Enumerator)

@@ -42,7 +42,7 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     public bool MovesBounds => Generator is not null || Kind == SizeOptKind.RangeSelect || OverMoved;
 
-    private bool OverMoved => Kind == SizeOptKind.IListSkipTakeSelect && Source!.Generator is not null;
+    public bool OverMoved => Kind == SizeOptKind.IListSkipTakeSelect && Source!.Generator is not null;
 
     public bool CheaplyCounted => Kind is SizeOptKind.Root or SizeOptKind.IListSkipTake
         or SizeOptKind.IListSkipTakeSelect or SizeOptKind.RangeSelect;

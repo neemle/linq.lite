@@ -254,7 +254,8 @@ internal static class StageBuilder
         CsExpression chain,
         int stage,
         string argument) =>
-        shape.Counted(stage) && !shape.AsWritten ? CountState.Narrowed(shape, owner, stage, argument, chain)
+        shape.Counted(stage) && !shape.AsWritten && !shape.Narrows(stage)
+            ? CountState.Narrowed(shape, owner, stage, argument, chain)
         : shape.Counted(stage) && shape.Uniform
             ? RangeState.Narrowed(shape, owner, stage, argument, chain).Append(Store(owner, chain, stage, argument))
         : [.. shape.Holds(stage) ? [Store(owner, chain, stage, argument)] : Array.Empty<CsStatement>(),

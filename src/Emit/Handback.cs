@@ -104,6 +104,11 @@ internal static class Handback
             .. stages.Where(link => shape.IsSequence(link) && Deferred(shape, link)).Select(link => Cs.Binary(
                 CsOperator.Equal, Cs.Id(shape.Local(link)).Member("Length"), Cs.Literal(0))),
         ];
+        if (EmptiedHead(shape, stages) is { } emptied)
+        {
+            tests.Add(emptied);
+        }
+
         if (MayPassTheRange(shape))
         {
             var root = Arithmetic.Converted("long", DeadSkip.RootLength(shape));
@@ -115,6 +120,28 @@ internal static class Handback
 
         return tests;
     }
+
+    // Behind a head that is an empty array System.Linq hands the last operand on, so Last searches it from the end.
+    private static CsExpression? EmptiedHead(ChainShape shape, List<int> stages)
+    {
+        var tail = stages.FindLastIndex(stage => !shape.IsSequence(stage)) + 1;
+        var head = stages.Take(tail).ToList();
+        if (shape.Plan.Terminal.Kind is not (TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate)
+            || shape is not { Plan.Root: RootKind.Array, FirstWrapper: 0 }
+            || tail == 0 || tail == stages.Count || head.Exists(stage => !Keeps(shape, stage)))
+        {
+            return null;
+        }
+
+        return head.Where(shape.IsSequence).Aggregate(
+            (CsExpression)Cs.Binary(CsOperator.Equal, DeadSkip.RootLength(shape), Cs.Literal(0)),
+            (all, link) => Cs.Binary(CsOperator.AndAlso, all, Cs.Binary(
+                CsOperator.Equal, Cs.Id(shape.Local(link)).Member("Length"), Cs.Literal(0))));
+    }
+
+    private static bool Keeps(ChainShape shape, int stage) => shape.IsSequence(stage)
+        ? shape.Plan.Stages[stage].OperandRoot == RootKind.Array
+        : !shape.IsItem(stage);
 
     public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { } opening
         ? [Unwalked(shape, opening, [Cs.Return(StandDown.Called(shape, Opened(shape, opening)))])]
