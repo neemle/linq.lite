@@ -35,6 +35,10 @@ public static class Harness
     public static ReportRun Report(string source, IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute([source], buildProperties, withReport: true);
 
+    public static ReportRun Report(IReadOnlyList<string> sources,
+        IReadOnlyDictionary<string, string>? buildProperties) =>
+        Execute(sources, buildProperties, withReport: true);
+
     public static ReportRun ReportDiscardingOutput(string source) =>
         Execute([source], null, withReport: true, keepOutput: false);
 
@@ -63,12 +67,23 @@ public static class Harness
     public static GeneratedRun Generate(SyntaxTree tree) => Generate(Compile([tree]));
 
     // The generator's output under these properties, over trees a PDB can be written for.
-    public static GeneratedRun Generate(string source, IReadOnlyDictionary<string, string> buildProperties)
+    public static GeneratedRun Generate(string source, IReadOnlyDictionary<string, string> buildProperties) =>
+        Generate([source], buildProperties, root: "", reversed: false);
+
+    // The same of several files under one folder, handed to the generator in their order or the reverse.
+    public static GeneratedRun Generate(IReadOnlyList<string> sources,
+        IReadOnlyDictionary<string, string> buildProperties, string root, bool reversed)
     {
         var properties = Properties(buildProperties);
         var parseOptions = ParseOptions(properties);
+        var compilation = QuerySites.Encoded(Compile(sources, parseOptions, root));
+        if (reversed)
+        {
+            compilation = compilation.RemoveAllSyntaxTrees().AddSyntaxTrees(compilation.SyntaxTrees.Reverse());
+        }
+
         var driver = Driver(properties, parseOptions).RunGeneratorsAndUpdateCompilation(
-            QuerySites.Encoded(Compile([source], parseOptions)), out var output, out var diagnostics);
+            compilation, out var output, out var diagnostics);
         var trees = driver.GetRunResult().GeneratedTrees;
         return new GeneratedRun(output, diagnostics, [.. trees.Select(tree => tree.GetText().ToString())], []);
     }
@@ -255,6 +270,18 @@ public static class Harness
 
     public static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after) =>
         Rerun(before, after, withReport: false);
+
+    // Over trees a PDB can be written for, which a query clause needs for its record.
+    public static IncrementalRun Rerun(IReadOnlyList<string> before, IReadOnlyList<string> after,
+        IReadOnlyDictionary<string, string> buildProperties)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        var first = Driver(properties, parseOptions, trackSteps: true)
+            .RunGenerators(QuerySites.Encoded(Compile(before, parseOptions)));
+        var second = first.RunGenerators(QuerySites.Encoded(Compile(after, parseOptions)));
+        return new IncrementalRun(first.GetRunResult().Results[0], second.GetRunResult().Results[0]);
+    }
 
     public static IncrementalRun RerunReport(IReadOnlyList<string> before, IReadOnlyList<string> after) =>
         Rerun(before, after, withReport: true);
