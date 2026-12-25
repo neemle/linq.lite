@@ -29,7 +29,7 @@ internal static class PlanSupport
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, counted);
         }
 
-        var fold = Folded(plan);
+        var fold = Followed(plan, Folded(plan));
         if (!fold.Accepted)
         {
             return fold;
@@ -81,6 +81,11 @@ internal static class PlanSupport
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
             ?? CollectionLinks.OpenPart(plan)
             ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);
+
+    private static FoldResult Followed(ChainPlan plan, FoldResult fold) =>
+        fold.Accepted && UnitTable.LostLink(plan.Root, plan.Stages.Select(stage => stage.Operator)) is { } lost
+            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, lost)
+            : fold;
 
     private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
         && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
