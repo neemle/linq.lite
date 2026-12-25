@@ -45,6 +45,10 @@ internal static class ListBuilderNames
         .TypeReference(Cs.Generic("global::System.Buffers.ArrayPool", Item))
         .Member("Shared");
 
+    public static CsExpression HoldsReferences(CsType element) => NodeFactory
+        .Generic(CompilerServices + "RuntimeHelpers", "IsReferenceOrContainsReferences", element)
+        .Call();
+
     public static CsAttribute Inlining(string option) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImplAttribute"),
         Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));

@@ -82,7 +82,7 @@ public sealed class SegmentedToListTests
                     if (Array.BinarySearch(items, value) >= 0) found++;
                 }
                 if (found > 0) leaked.Add(chain + ": " + found + " in a buffer of " + buffer.Length);
-                if (Array.IndexOf(buffer, 0) >= 0) used++;
+                if (Array.Exists(buffer, value => value != -1)) used++;
                 Array.Fill(buffer, -1);
             }
             return used;
@@ -119,7 +119,7 @@ public sealed class SegmentedToListTests
     }
 
     [Fact]
-    public void NoValueIsReadableInThePoolAfterBufferedToListCallsThatAnswerOrThrow()
+    public void BufferedToListCallsThatAnswerOrThrowReturnTheirBuffersAndClearNoValueWithoutReferences()
     {
         var generated = AllocationConsumer.Run("#define PROBE\n" + Marker, "-p:Configuration=Release");
         var classic = Harness.Classic(Marker);
@@ -130,7 +130,7 @@ public sealed class SegmentedToListTests
         var lines = Lines(generated.Output);
         Assert.True(lines.Length == 4, "not the four probe lines:" + Environment.NewLine + generated.Output);
         Assert.Equal(Assert.Single(Lines(classic.Output)), lines[0]);
-        Assert.Equal("0", lines[1]);
+        Assert.NotEqual("0", lines[1]);
         Assert.True(
             int.TryParse(lines[2], CultureInfo.InvariantCulture, out var leastUsed) && leastUsed > 0,
             "a chain that rents used no seeded buffer:" + Environment.NewLine + generated.Output);
