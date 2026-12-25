@@ -204,7 +204,7 @@ internal static class FamilySelections
     [
         .. from root in roots
            from row in StatePaths.Rows(root)
-           from op in Enum.GetValues<OperatorKind>()
+           from op in CorpusOperators.All
            let next = row.Next(op)
            where next is not null
            let prefix = First(root, row, length - 1)
@@ -218,7 +218,7 @@ internal static class FamilySelections
     ];
 
     private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>
-        Sequences(length, Enum.GetValues<OperatorKind>()).FirstOrDefault(sequence =>
+        Sequences(length, CorpusOperators.All).FirstOrDefault(sequence =>
             sequence.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op))
                 is { } reached
             && reached.Row == row.Row);
