@@ -258,9 +258,34 @@ public static class UnitTable
     {
         var links = operators.ToList();
         var walked = Walk(Start(root), links, terminal);
-        return walked.Accepted && RefusedLinks.Of(root, links, walked.State!, terminal) is { } link
-            ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link)
-            : walked;
+        var refused = !walked.Accepted ? null
+            : RefusedLinks.Of(root, links, walked.State!, terminal)
+                ?? (AnsweredWithoutItsSkips(root, links, terminal) ? null : links.LastIndexOf(OperatorKind.Skip));
+        return refused is { } link ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link) : walked;
+    }
+
+    // A Skip that counts nothing is dropped from a body of its own, so the state without it has to answer as well.
+    private static bool AnsweredWithoutItsSkips(RootKind root, List<OperatorKind> links, TerminalKind terminal)
+    {
+        List<UnitState> states = [Start(root)];
+        foreach (var op in links)
+        {
+            states = [.. states.SelectMany(state => Reached(state, op)).Distinct()];
+        }
+
+        return states.All(state => state.Answer(terminal) is not null);
+    }
+
+    private static IEnumerable<UnitState> Reached(UnitState state, OperatorKind op)
+    {
+        if (op == OperatorKind.TakeRange)
+        {
+            return After([state], op).OfType<UnitState>();
+        }
+
+        return state.Edge(new LinkStep(op)) is not { } edge ? []
+            : op == OperatorKind.Skip && edge.SplitsAnswers ? [edge.Next, state]
+            : [edge.Next];
     }
 
     internal static FoldResult Walk(UnitState start, IEnumerable<OperatorKind> operators, TerminalKind terminal)

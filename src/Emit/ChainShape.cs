@@ -411,8 +411,15 @@ internal sealed class ChainShape
         _shares ? SkipPlace.Of(Plan, group) : [new SkipPlace(group.Position, [], true)];
 
     public ChainShape Source() => !_shares
-        ? Without(Groups[^1].Links)
+        ? Without(Groups[^1].Links).Walked()
         : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]);
+
+    // The source of a cut is walked, not asked: without its state a window under a set link would be walked whole.
+    private ChainShape Walked()
+    {
+        State ??= StateAt(Plan.Stages.Length);
+        return this;
+    }
 
     private ChainShape Behind(PartitionGroup last)
     {
