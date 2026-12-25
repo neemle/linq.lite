@@ -22,7 +22,7 @@ internal static class OrderedBuild
 
     private static CsType ListOf(CsType element) => Cs.Generic("global::System.Collections.Generic.List", element);
 
-    private static CsExpression Empty(OrderedBody body) => Listed(body)
+    public static CsExpression Empty(OrderedBody body) => Listed(body)
         ? NodeFactory.New(ListOf(body.Plan.Result))
         : EmptyArray.Of(body.Plan.Result);
 

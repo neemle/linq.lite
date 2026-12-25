@@ -31,11 +31,25 @@ internal static class OrderedTerminal
 
     public static IEnumerable<CsStatement> Statements(OrderedPlan plan, TerminalExit exit) =>
     [
+        .. NoGroups(plan, exit),
         .. Comparers(plan),
         .. plan.IsWindowed
             ? OrderedWindow.Statements(plan, exit, Whole(plan, exit), Chosen)
             : Whole(plan, exit),
     ];
+
+    // GroupBy hands an empty array on for an empty one, so System.Linq makes no lookup there.
+    private static IEnumerable<CsStatement> NoGroups(OrderedPlan plan, TerminalExit exit)
+    {
+        if (plan.Grouped < 0 || !plan.OverAnArray)
+        {
+            return [];
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, plan.RootSize, Cs.Literal(0));
+        var empty = OrderedBuild.Empty(new OrderedBody(plan, exit, false));
+        return [Cs.If(none, Cs.Body([.. exit.Answer(empty)]))];
+    }
 
     private static IEnumerable<CsStatement> Comparers(OrderedPlan plan)
     {
