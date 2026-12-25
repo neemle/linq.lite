@@ -70,10 +70,13 @@ internal static class PlanBuilder
             : RootTraits.Generated(root.Kind) && root.Location is null
                 ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, root.Kind.ToString())
             : null;
-        return refusal is null
-            ? WiderArray.Read(model.Compilation, root!, first?.TypeArguments.FirstOrDefault())
-            : null;
+        return refusal is null ? WiderArray.Read(model.Compilation, root!, Widening(first)) : null;
     }
+
+    private static ITypeSymbol? Widening(IMethodSymbol? first) =>
+        LinqCall.Bind(first)?.Operator is { } op && OperatorTraits.Orders(op)
+            ? null
+            : first?.TypeArguments.FirstOrDefault();
 
     internal static PlanAttempt? AddStage(
         SemanticModel model,
