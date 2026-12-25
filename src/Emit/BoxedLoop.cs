@@ -34,7 +34,19 @@ internal static class BoxedLoop
         [
             Cs.Var(View, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName))),
             Cs.Var(Array, segment ? view.Member("Array") : ImmutableSource.Array(view)),
-            Cs.If(none, Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("InvalidOperationException"))))),
+            Cs.If(none, Cs.Body(Refused(shape))),
+        ];
+    }
+
+    // The collection throws its own exception; the throw after it is for the compiler's null analysis.
+    private static CsStatement[] Refused(ChainShape shape)
+    {
+        var sequence = Cs.Generic("global::System.Collections.Generic.IEnumerable", shape.Element(0));
+        var boxed = NodeFactory.Cast(sequence, Cs.Id(ChainShape.ItemsName));
+        return
+        [
+            Cs.Statement(boxed.Member("GetEnumerator").Call()),
+            Cs.Throw(NodeFactory.New(Cs.Type("InvalidOperationException"))),
         ];
     }
 
