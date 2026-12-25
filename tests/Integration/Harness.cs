@@ -245,6 +245,26 @@ public static class Harness
         return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results[0];
     }
 
+    // Both generators in one driver, each planning with the step it is given; reported turns the report ids on.
+    internal static ImmutableArray<GeneratorRunResult> Both(string source,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> report, bool reported)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile([source], parseOptions);
+        if (!reported)
+        {
+            compilation = compilation.WithOptions(compilation.Options.WithSpecificDiagnosticOptions(
+                ImmutableDictionary<string, ReportDiagnostic>.Empty));
+        }
+
+        var driver = CSharpGeneratorDriver.Create(
+            [new LinqGenerator(planner).AsSourceGenerator(), new ChainReportGenerator(report).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(compilation).GetRunResult().Results;
+    }
+
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
     {
         var properties = Properties(null);
