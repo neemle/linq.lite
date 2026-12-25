@@ -58,6 +58,8 @@ internal sealed class ChainShape
 
     private bool _shares;
 
+    private bool _partMayBeEmpty;
+
     private IReadOnlyCollection<int>? _places;
 
     private int[] _dropped = [];
@@ -85,6 +87,8 @@ internal sealed class ChainShape
     }
 
     public bool Uniform { get; }
+
+    public bool RefusesEmptyArray => !_partMayBeEmpty && EmptyArray.OverArray(this);
 
     public bool IsStaged { get; private set; }
 
@@ -205,6 +209,13 @@ internal sealed class ChainShape
         return (ChainShape)MemberwiseClone();
     }
 
+    private ChainShape Part()
+    {
+        var copy = Copy();
+        copy._partMayBeEmpty = Wraps || !RefusesEmptyArray;
+        return copy;
+    }
+
     internal IReadOnlyList<ChainShape> Plans => Uniform ? [this] : RangeLinks.Aggregate(
         (IReadOnlyList<ChainShape>)[this],
         (plans, link) => [.. plans.SelectMany(plan => plan.At(link))]);
@@ -231,7 +242,7 @@ internal sealed class ChainShape
 
     internal ChainShape Before(int fed)
     {
-        var copy = Copy();
+        var copy = Part();
         copy.StageCount = fed;
         copy.Groups = [.. Groups.Where(group => group.Position < fed)];
         copy.State = UnitTable.RangedOver(StateAt(fed)!);
@@ -301,7 +312,7 @@ internal sealed class ChainShape
 
     internal ChainShape Excluding(int link)
     {
-        var copy = Copy();
+        var copy = Part();
         var kept = Enumerable.Range(0, Plan.Stages.Length).Where(stage => stage != link).ToList();
         copy.Plan = Plan with { Stages = [.. kept.Select(stage => Plan.Stages[stage])] };
         copy._named = [.. kept.Select(Named)];
@@ -368,7 +379,7 @@ internal sealed class ChainShape
 
     public ChainShape Before(int end, TerminalKind terminal, params TerminalArgument[] arguments)
     {
-        var copy = Copy();
+        var copy = Part();
         var result = TerminalForms.ResultType(terminal, ElementText(end));
         copy.Plan = Plan with
         {
@@ -564,7 +575,7 @@ internal sealed class ChainShape
         .DefaultIfEmpty(Stages)
         .First();
 
-    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Size
+    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Length
         : Plan.Root == RootKind.Array || OverGenerated || IteratesSpan ? "Length"
         : "Count";
 

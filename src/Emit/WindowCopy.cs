@@ -26,7 +26,7 @@ internal static class WindowCopy
             .. Into(shape, Cs.Id(Part)),
         ];
         var skips = shape.State!.Kind == UnitKind.ConcatN || shape.Plan.Terminal.LinqMajor >= GuardedCopyMajor;
-        return skips ? [Some(copied)] : copied;
+        return skips ? [Some(copied)] : [SomeOrOlder(copied)];
     }
 
     public static CsStatement IntoList(ChainShape shape, CsExpression list, int before)
@@ -42,8 +42,15 @@ internal static class WindowCopy
         ]);
     }
 
-    private static CsStatement Some(CsStatement[] body) =>
-        Cs.If(Cs.Binary(CsOperator.NotEqual, Cs.Id(Count), Cs.Literal(0)), Cs.Body(body));
+    private static CsStatement Some(CsStatement[] body) => Cs.If(Any(), Cs.Body(body));
+
+    private static CsStatement SomeOrOlder(CsStatement[] body)
+    {
+        var older = Cs.Binary(CsOperator.LessThan, ForeignList.RunningMajor, Cs.Literal(GuardedCopyMajor));
+        return Cs.If(Cs.Binary(CsOperator.OrElse, Any(), older), Cs.Body(body));
+    }
+
+    private static CsExpression Any() => Cs.Binary(CsOperator.NotEqual, Cs.Id(Count), Cs.Literal(0));
 
     public static IEnumerable<CsStatement> ToArray(ChainShape shape, TerminalExit exit)
     {

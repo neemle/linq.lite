@@ -76,7 +76,7 @@ public static class FormSignatures
     internal static string Sequence(RootKind root, string element) => root switch
     {
         RootKind.List => "global::System.Collections.Generic.List<" + element + ">",
-        RootKind.Array or RootKind.Listed => element + "[]",
+        RootKind.Array or RootKind.Listed => TypeSpelling.ArrayText(element),
         _ => "global::System.Collections.Generic.IEnumerable<" + element + ">",
     };
 
