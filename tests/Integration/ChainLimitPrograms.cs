@@ -103,8 +103,8 @@ internal static class ChainLimitPrograms
             .Select(calls => new ChainLimitSite(shape, calls))),
         new(new("KT", false, false, ChainLimitEnd.Terminal), Limit + 1),
         new(new("KT", true, false, ChainLimitEnd.Terminal), Far),
-        new(new("D", false, true, ChainLimitEnd.Terminal), Limit + 1),
-        new(new("D", true, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("N", false, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("N", true, true, ChainLimitEnd.Terminal), Limit + 1),
     ];
 
     public static string Matrix()
@@ -118,12 +118,12 @@ internal static class ChainLimitPrograms
             methods.Append(Method(name, index, Sites[index]));
         }
 
-        return run + Others() + "static class Chains\n{\n" + methods + "}\n\n" + Support;
+        return run + Others() + "static class Chains\n{\n" + methods + "}\n\n" + Support + Named();
     }
 
-    public static string Single(string before) =>
+    public static string Single(string before, string link = "N") =>
         "Body(new[] { 1, 2, 3 });\n" + before + "\nstatic void Body<TItem>(TItem[] data) => Console.WriteLine(data"
-            + Links("D", Limit + 1) + ".Count());\n\n" + Support;
+            + Links(link, Limit + 1) + ".Count());\n\n" + Support + Named();
 
     public static IReadOnlyList<int> LinesMarked(string program, string marker) =>
     [
@@ -143,8 +143,12 @@ internal static class ChainLimitPrograms
         'S' => ".Select(x => T.Map(" + link + ", x))",
         'K' => ".Skip(0)",
         'D' => ".Select(x => new[] { x })",
+        'N' => ".Select(x => new N" + link + "())",
         _ => ".Take(100)",
     };
+
+    private static string Named() => "\n" + string.Concat(Enumerable.Range(0, Limit + 1)
+        .Select(link => "sealed class N" + link.ToString(CultureInfo.InvariantCulture) + ";\n"));
 
     private static string Method(string name, int index, ChainLimitSite site)
     {

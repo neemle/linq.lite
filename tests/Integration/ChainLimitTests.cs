@@ -62,7 +62,7 @@ public sealed class ChainLimitTests
     [Fact]
     public void TheWarningNamesTheCallsAndTheLimitAndSaysWhereTheChainStays()
     {
-        var run = Harness.Report(Usings + ChainLimitPrograms.Single(string.Empty));
+        var run = Harness.Report(Usings + ChainLimitPrograms.Single(string.Empty, "D"));
 
         var warning = Assert.Single(run.Report, d => d.Id == ReportDescriptors.ChainTooLongId);
         Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Warning, warning.Severity);
@@ -95,7 +95,7 @@ public sealed class ChainLimitTests
     [InlineData("true", "true")]
     public void AStoodDownGeneratorDoesNotWarn(string enabled, string embedded)
     {
-        var run = Harness.Report(Usings + ChainLimitPrograms.Single(string.Empty),
+        var run = Harness.Report(Usings + ChainLimitPrograms.Single(string.Empty, "D"),
             new Dictionary<string, string> { ["LinqLiteEnabled"] = enabled, ["LinqLiteEmbedded"] = embedded });
 
         Assert.Empty(run.Report.Where(d => d.Id == ReportDescriptors.ChainTooLongId));
