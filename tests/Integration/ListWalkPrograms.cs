@@ -316,7 +316,9 @@ internal static class ListWalkPrograms
 
         var argument = Argument(kind, chain, current);
         expression.Append("." + TerminalForms.Method(kind) + "(" + argument + ")");
+        // A dictionary's key takes no null, so a generic site that keys by its element says so.
+        var constraint = generic && TerminalForms.Keys(kind) ? " where E : notnull" : "";
         return "static class S" + index + "\n{\n    public static string Run" + (generic ? "<E>" : "") + "(List<"
-            + element + "> a) =>\n        H.Show(" + expression + ");\n}\n";
+            + element + "> a)" + constraint + " =>\n        H.Show(" + expression + ");\n}\n";
     }
 }

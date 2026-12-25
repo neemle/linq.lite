@@ -371,7 +371,11 @@ public sealed class UnitFoldTests
             ];
             Assert.Equal(expected, emissions.Take(expected.Length).Select(e => e!.Value));
             Assert.All(emissions, emission => Assert.NotNull(emission));
-            Assert.Equal(emissions.Count, emissions.Distinct().Count());
+            // The overload of ToDictionary over pairs and tuples is one walk with the selecting one.
+            Assert.Equal(
+                ["ToDictionary,ToDictionaryElements"],
+                TerminalForms.Tabled.GroupBy(state.Answer).Where(shared => shared.Count() > 1)
+                    .Select(shared => string.Join(",", shared)));
         }
     }
 
