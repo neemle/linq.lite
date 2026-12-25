@@ -16,7 +16,7 @@ internal static class QueryGate
         Chain(plan) is not { } chain
             ? type
             : type.Method(Cs.Type("bool"), Method + site).Internal().Static()
-                .Attribute(Cs.Attribute(Cs.Type(SiteAttribute.GateName), Cs.Arg(Cs.Literal(chain))))
+                .Attribute(Cs.Attribute(Cs.Type(SiteAttribute.GateName), Cs.AttributeArgument(Cs.Literal(chain))))
                 .Body(Cs.Return(Cs.Literal(false))).End();
 
     public static IEnumerable<CsStatement> Before(ChainPlan plan, Location location, int site, CsStatement linq) =>

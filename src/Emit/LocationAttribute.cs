@@ -13,7 +13,7 @@ public static class LocationAttribute
 
     internal static CsTypeDeclaration Declaration() =>
         Cs.Document(Emitter.Version).Class(Name)
-            .Attribute(Cs.Attribute(Cs.Type(Framework + "AttributeUsageAttribute"), Cs.Arg(Methods())))
+            .Attribute(Cs.Attribute(Cs.Type(Framework + "AttributeUsageAttribute"), Cs.AttributeArgument(Methods())))
             .Modifier("file")
             .Sealed()
             .Base(Cs.Type(Framework + "Attribute"))
@@ -27,7 +27,7 @@ public static class LocationAttribute
     internal static CsUsing Alias() => new("global::" + Namespace + "." + Name, Name, false, false);
 
     internal static CsAttribute Usage(Location location) => location.Kind == SiteKind.Call
-        ? Cs.Attribute(Cs.Type("InterceptsLocation"), Cs.Arg(Cs.Literal(location.Version)),
-            Cs.Arg(Cs.Literal(location.Data)))
+        ? Cs.Attribute(Cs.Type("InterceptsLocation"), Cs.AttributeArgument(Cs.Literal(location.Version)),
+            Cs.AttributeArgument(Cs.Literal(location.Data)))
         : SiteAttribute.Usage(location);
 }

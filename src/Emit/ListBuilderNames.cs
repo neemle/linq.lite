@@ -51,10 +51,11 @@ internal static class ListBuilderNames
 
     public static CsAttribute Inlining(string option) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImplAttribute"),
-        Cs.Arg(NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
+        Cs.AttributeArgument(
+            NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option)));
 
     public static CsAttribute InlineArray(int length) =>
-        Cs.Attribute(Cs.Type(CompilerServices + "InlineArrayAttribute"), Cs.Arg(Cs.Literal(length)));
+        Cs.Attribute(Cs.Type(CompilerServices + "InlineArrayAttribute"), Cs.AttributeArgument(Cs.Literal(length)));
 
     // The conversion of an inline array to a span as C# 12 lowers it, written out for a consumer on C# 11.
     private static CsExpression Spanned(CsType buffer, CsType element, CsExpression held, int length)

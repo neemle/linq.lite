@@ -29,13 +29,15 @@ internal static class SiteAttribute
     ];
 
     internal static CsAttribute Usage(Location location) =>
-        Cs.Attribute(Cs.Type(Name), Cs.Arg(Cs.Literal(location.Version)), Cs.Arg(Cs.Literal(location.Data)));
+        Cs.Attribute(Cs.Type(Name), Cs.AttributeArgument(Cs.Literal(location.Version)),
+            Cs.AttributeArgument(Cs.Literal(location.Data)));
 
     private static CsTypeDeclaration Declaration(
         string name,
         Func<TypeBuilder<FileBuilder>, TypeBuilder<FileBuilder>> constructed) =>
         constructed(Cs.Document(Emitter.Version).Class(name)
-                .Attribute(Cs.Attribute(Cs.Type(Framework + "AttributeUsageAttribute"), Cs.Arg(Methods())))
+                .Attribute(Cs.Attribute(Cs.Type(Framework + "AttributeUsageAttribute"),
+                    Cs.AttributeArgument(Methods())))
                 .Modifier("file")
                 .Sealed()
                 .Base(Cs.Type(Framework + "Attribute")))

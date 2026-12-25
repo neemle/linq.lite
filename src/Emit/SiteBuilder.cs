@@ -246,7 +246,7 @@ internal static class SiteBuilder
 
     public static CsAttribute Impl(params string[] options) => Cs.Attribute(
         Cs.Type(CompilerServices + "MethodImplAttribute"),
-        Cs.Arg(options
+        Cs.AttributeArgument(options
             .Select(option => NodeFactory.TypeReference(Cs.Type(CompilerServices + "MethodImplOptions")).Member(option))
             .Aggregate((all, one) => Cs.Binary(CsOperator.BitwiseOr, all, one))));
 
