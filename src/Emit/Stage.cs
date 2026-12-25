@@ -32,4 +32,6 @@ public sealed record Stage(
     public OperatorKind? Origin { get; init; }
 
     public bool Upcast { get; init; }
+
+    public bool ErasedKey { get; init; }
 }

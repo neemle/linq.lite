@@ -91,7 +91,9 @@ internal static class PlanBuilder
             return AddConversion(model, converting, types, stages);
         }
 
-        var call = Linked(Bound(model, link, cancellationToken), types, stages);
+        var bound = Linked(Bound(model, link, cancellationToken), types, stages);
+        var erased = AnonymousKey.Erased(model.Compilation, bound);
+        var call = erased ?? bound;
         if (call?.Operator is not { } op)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -133,7 +135,8 @@ internal static class PlanBuilder
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made),
             argument.OperandLocation);
-        stages.Add(Described(stage with { OperandShape = argument.Shape }, call, types, consumed, model));
+        var shaped = stage with { OperandShape = argument.Shape, ErasedKey = erased is not null };
+        stages.Add(Described(shaped, call, types, consumed, model));
         types.Add(result);
         return null;
     }

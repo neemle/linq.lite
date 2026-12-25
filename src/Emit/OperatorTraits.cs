@@ -72,6 +72,10 @@ public static class OperatorTraits
     public static bool Joins(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
+    // The operators that pair two sequences by their keys.
+    public static bool Pairs(OperatorKind op) => op
+        is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin or OperatorKind.RightJoin;
+
     public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op) || Later(op);
 
     public static bool Cuts(OperatorKind op, OperatorKind count) => op == count

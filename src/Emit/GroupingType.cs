@@ -47,14 +47,11 @@ internal static class GroupingType
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        var joined = shape.Plan.Stages.Any(stage => Joins(stage.Operator));
+        var joined = shape.Plan.Stages.Any(stage => OperatorTraits.Pairs(stage.Operator));
         return joined || shape.Plan.Stages.Any(stage => GroupForm.Is(stage.Operator))
             ? [Grouping(), Walker(), Table(joined, shape.Plan.Optimized)]
             : [];
     }
-
-    private static bool Joins(OperatorKind op) => op
-        is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin or OperatorKind.RightJoin;
 
     private static CsType Grouped => Cs.Generic(Group, KeyType, Element);
 

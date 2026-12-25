@@ -186,6 +186,53 @@ public sealed class ReducingTerminalTests
         Parity.Intercepted(source);
     }
 
+    [Fact]
+    public void TheIntegersComparedWithTheOperatorAnswerAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var sets = new[] { new int[0], new[] { 5 }, new[] { 3, -9, 200, 7, -9, 200 }, new[] { -1, 0, 1 } };
+            foreach (var set in sets)
+            {
+                Show(() => set.Where(x => true).Select(x => (byte)x).Max());
+                Show(() => set.Where(x => true).Select(x => (sbyte)x).Min());
+                Show(() => set.Where(x => true).Select(x => (short)x).Max((IComparer<short>?)null));
+                Show(() => set.Where(x => true).Select(x => (ushort)x).Min(Comparer<ushort>.Default));
+                Show(() => (int)set.Where(x => true).Select(x => (char)x).Max());
+                Show(() => set.Where(x => true).Select(x => (uint)x).Min());
+                Show(() => set.Where(x => true).Select(x => (ulong)x).Max());
+                Show(() => set.Where(x => true).Select(x => (nint)x).Min());
+                Show(() => set.Where(x => true).Select(x => (nuint)x).Max());
+                Show(() => set.Where(x => true).Select(x => (Int128)x).Min());
+                Show(() => set.Where(x => true).Select(x => (UInt128)x).Max());
+                Show(() => set.Where(x => true).Select(x => (byte)x).Max(new Reversed()));
+            }
+
+            static void Show<T>(Func<T> answer)
+            {
+                try
+                {
+                    Console.WriteLine(answer());
+                }
+                catch (InvalidOperationException) { Console.WriteLine("empty"); }
+            }
+
+            sealed class Reversed : IComparer<byte>
+            {
+                public int Compare(byte x, byte y)
+                {
+                    Console.Write(x + "~" + y + " ");
+                    return y.CompareTo(x);
+                }
+            }
+            """;
+
+        Parity.Intercepted(source);
+    }
+
     // The first element has a loop of its own: every shape of the walk, and no MoveNext behind the one that ended it.
     [Fact]
     public void TheLoopOfTheFirstElementAnswersCallsAndEnumeratesAsSystemLinq()
