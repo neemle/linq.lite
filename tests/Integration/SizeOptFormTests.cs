@@ -265,6 +265,8 @@ public sealed class SizeOptFormTests
     [InlineData("Wv", TerminalKind.Sum, 0)]
     [InlineData("W", TerminalKind.ToList, 1)]
     [InlineData("vv", TerminalKind.Last, 1)]
+    [InlineData("Wv", TerminalKind.Last, 1)]
+    [InlineData("Ws", TerminalKind.Last, 0)]
     public void AChainOverACollectionLeavesOnlyAListToSystemLinqAndHasASecondBodyWhereItReadsOtherwise(
         string chain,
         TerminalKind terminal,

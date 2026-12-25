@@ -266,7 +266,7 @@ internal sealed class SizeOptMode
         var other = shape.In(tree.Forms.Single());
         return other.Emission == shape.Emission && other.Walk == shape.Walk
             && other.Groups.Select(Text).SequenceEqual(shape.Groups.Select(Text))
-            && SameEnds(shape, other);
+            && !other.MapsAfterTheDispose && SameEnds(shape, other);
     }
 
     private static bool SameEnds(ChainShape shape, ChainShape other) => shape.Plan.Terminal.Kind switch
