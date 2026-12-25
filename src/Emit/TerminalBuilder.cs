@@ -390,7 +390,8 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Started(ChainShape leaf) =>
         EmptyStart.Counted(leaf, TerminalExit.Of(leaf)).Concat(Whole(leaf));
 
-    private static IEnumerable<CsStatement> Whole(ChainShape leaf) => Answer(leaf, TerminalExit.Of(leaf));
+    private static IEnumerable<CsStatement> Whole(ChainShape leaf) =>
+        LoopKernel.Around(leaf, Answer(leaf, TerminalExit.Of(leaf)));
 
     private static IEnumerable<CsStatement> Bounds(ChainShape shape)
     {
