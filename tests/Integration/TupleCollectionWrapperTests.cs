@@ -27,11 +27,21 @@ public sealed class TupleCollectionWrapperTests
         Console.WriteLine(string.Join(";", list.Concat(sequence).ToList()));
         """;
 
+    // Another collection type takes one Append, Prepend or Concat, alone: a link behind it stays System.Linq's.
     [Fact]
-    public void AWrapperOverTuplesAnswersAsSystemLinq() => ContinuedTerminalRun.Intercepted(
-        Program,
-        [
-            "Append.ToList", "Prepend.ToArray", "Append.Where.Count", "Append.Select.Sum", "Concat.Contains",
-            "Where.Append.ToList", "Concat.Count", "Concat.ToList",
-        ]);
+    public void AWrapperOverTuplesAnswersAsSystemLinq()
+    {
+        var run = Harness.Report(Program);
+
+        Parity.AssertIntercepted(Harness.Classic(Program), run.Result);
+
+        Assert.Equal(
+            [
+                "Append.Select.Sum:LinkOutsideUnitTable", "Append.ToList:", "Append.Where.Count:LinkOutsideUnitTable",
+                "Concat.Contains:", "Concat.Count:", "Concat.ToList:", "Prepend.ToArray:", "Where.Append.ToList:",
+            ],
+            ReportReader.Chains(run.Report).Select(entry => entry.Chain + ":" + entry.Reason)
+                .Order(StringComparer.Ordinal));
+        ReportAgreementTests.AssertAgreement(Program, run);
+    }
 }
