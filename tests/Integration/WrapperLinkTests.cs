@@ -193,23 +193,42 @@ public sealed class WrapperLinkTests
         Assert.Equal(expected, Assert.Single(stages));
     }
 
+    // A first link that reads the root wider widens the plan's element, so its stage has no other text to carry.
     [Theory]
-    [InlineData("words.Concat(holes)", "string?[]", "string?", "string?")]
-    [InlineData("holes.Concat(words)", "string[]", "string?", null)]
-    [InlineData("words.Concat<string?>(words)", "string[]", "string?", "string?")]
+    [InlineData("words.Concat(holes)", "string?[]", "string?")]
+    [InlineData("holes.Concat(words)", "string[]", "string?")]
+    [InlineData("words.Concat<string?>(words)", "string[]", "string?")]
     public void AnOperandOrARootThatDiffersInAnnotationsIsAStageThatReadsTheElementOfTheLink(
-        string chain, string operand, string element, string? consumed)
+        string chain, string operand, string element)
     {
         var (stages, stopped) = Read(chain + ".Count()");
 
         Assert.Null(stopped);
         var expected = new Stage(
-            OperatorKind.Concat, ArgumentKind.Sequence, operand, element, Nowhere, RootKind.Array, consumed);
+            OperatorKind.Concat, ArgumentKind.Sequence, operand, element, Nowhere, RootKind.Array);
         Assert.Equal(expected, Assert.Single(stages));
-        Parity.Intercepted(Program(
-            "foreach (var x in " + chain + ".ToList()) Console.WriteLine(x ?? \"null\");\n"
-            + "Console.WriteLine(" + chain + ".Count());"));
+        Assert.Equal(element, Planned(chain + ".Count()").ElementType);
+        AssertInterceptedWithItsElements(chain);
     }
+
+    [Theory]
+    [InlineData("words.Where(x => x.Length > 0).Concat(holes)", "string?[]")]
+    [InlineData("words.Where(x => x.Length > 0).Concat<string?>(words)", "string[]")]
+    public void ALinkBehindAnotherThatReadsAWiderAnnotationCarriesTheElementItReads(string chain, string operand)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        Assert.Equal(2, stages.Length);
+        Assert.Equal(
+            (operand, "string?", "string?"),
+            (stages[1].ArgumentType, stages[1].ResultElementType, stages[1].Consumed));
+        AssertInterceptedWithItsElements(chain);
+    }
+
+    private static void AssertInterceptedWithItsElements(string chain) => Parity.Intercepted(Program(
+        "foreach (var x in " + chain + ".ToList()) Console.WriteLine(x ?? \"null\");\n"
+        + "Console.WriteLine(" + chain + ".Count());"));
 
     [Theory]
     [InlineData("a.Concat(null!)")]
@@ -232,7 +251,7 @@ public sealed class WrapperLinkTests
     [InlineData("a.Concat(b).Concat(e).Count()", "Concat.Concat.Count", "Concat")]
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
     [InlineData("a.Select(x => new { x }).Append(null!).Skip(1).Count()", "Select.Append.Skip.Count", "Append")]
-    [InlineData("a.Append(1).Contains(1, null)", "Append.Contains", "Contains")]
+    [InlineData("a.Append(1).ToLookup(x => x)", "Append.ToLookup", "ToLookup")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);
 
@@ -363,7 +382,7 @@ public sealed class WrapperLinkTests
     private static string Program(string statement) =>
         ChainPrograms.Wrap(ChainPrograms.Array(3), Locals + "\n" + statement) + Members;
 
-    private static (ImmutableArray<Stage> Stages, PlanAttempt? Stopped) Read(string chain, string header = "")
+    private static (Compilation Compilation, SemanticModel Model, ChainWalk Walk) Walked(string chain, string header)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var compilation = Harness.Compiled([header + Program("Console.WriteLine(" + chain + ");")]).Output;
@@ -371,7 +390,19 @@ public sealed class WrapperLinkTests
         var model = compilation.GetSemanticModel(tree);
         var end = tree.GetRoot(cancellation).DescendantNodes().OfType<InvocationExpressionSyntax>()
             .First(call => call.ToString().StartsWith(chain, StringComparison.Ordinal));
-        var walk = ChainWalk.Of(model, end, cancellation);
+        return (compilation, model, ChainWalk.Of(model, end, cancellation));
+    }
+
+    private static ChainPlan Planned(string chain)
+    {
+        var (_, model, walk) = Walked(chain, string.Empty);
+        return PlanBuilder.Build(model, walk, TestContext.Current.CancellationToken)!;
+    }
+
+    private static (ImmutableArray<Stage> Stages, PlanAttempt? Stopped) Read(string chain, string header = "")
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var (compilation, model, walk) = Walked(chain, header);
         var root = PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellation).Type, compilation)!;
         var types = new PlanTypes(compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();

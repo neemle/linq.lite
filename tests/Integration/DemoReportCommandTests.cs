@@ -14,25 +14,27 @@ public sealed class DemoReportCommandTests
             new("summed", () => values.Where((x, i) => x > i).Sum(x => x)),
             new("refused-order", () => values.Order().Count()),
             new("folded", () => values.Aggregate(0, (a, x) => a + x)),
+            new("generated", () => Enumerable.Range(0, 3).LongCount() + Enumerable.Repeat(1, 2).LongCount()),
         }
         """;
 
-    private const string Expected = "plain: 1\ncounted: 1\nsummed: 6\nrefused-order: 2\nfolded: 3\n";
+    private const string Expected = "plain: 1\ncounted: 1\nsummed: 6\nrefused-order: 2\nfolded: 3\ngenerated: 5\n";
 
     private static readonly (string Rule, string File, int Line)[] Seen =
     [
         ("LQL0001", "Scenarios.cs", 3), ("LQL0001", "Scenarios.cs", 5), ("LQL0001", "Scenarios.cs", 6),
         ("LQL0002", "Scenarios.cs", 7), ("LQL0002", "Scenarios.cs", 7), ("LQL0001", "Scenarios.cs", 8),
+        ("LQL0001", "Scenarios.cs", 9), ("LQL0001", "Scenarios.cs", 9),
     ];
 
     [Fact]
     public void AReportThatAgreesWithTheScenariosPasses()
     {
-        var (code, output, error) = Run(Source, Expected, Seen, [], 12);
+        var (code, output, error) = Run(Source, Expected, Seen, [], 16);
 
         Assert.Equal((0, ""), (code, error));
         Assert.Equal(
-            "demo report: 6 chains, each reported as expected; 12 interceptors generated; "
+            "demo report: 8 chains, each reported as expected; 16 interceptors generated; "
             + "every operator and terminal of the unit table has a scenario" + Environment.NewLine,
             output);
     }
@@ -48,16 +50,20 @@ public sealed class DemoReportCommandTests
                 new("after-gate", Gate.Zero,
                     () => values.Where((x, i) => x > i).Sum(x => x)),
                 new("folded", () => values.Aggregate(0, (a, x) => a + x) + values.Count(x => x > 2)),
+                new("generated", () => Enumerable.Range(0, 3).LongCount() + Enumerable.Repeat(1, 2).LongCount()),
             }
             """;
         (string, string, int)[] seen =
         [
             ("LQL0001", "Scenarios.cs", 4), ("LQL0001", "Scenarios.cs", 6), ("LQL0001", "Scenarios.cs", 7),
-            ("LQL0001", "Scenarios.cs", 7), ("CS0162", "LinqLite.g.cs", 398),
+            ("LQL0001", "Scenarios.cs", 7), ("LQL0001", "Scenarios.cs", 8), ("LQL0001", "Scenarios.cs", 8),
+            ("CS0162", "LinqLite.g.cs", 398),
         ];
 
-        // Seven calls behind the arrow, two behind the gate and one in each of the two chains of the last scenario.
-        var (code, _, error) = Run(Wrapped, "after-arrow: 1\nafter-gate: 2\nfolded: 3\n", seen, [], 11);
+        // Seven calls behind the arrow, two behind the gate, one in each of the two chains of the third scenario and
+        // two in each of the two chains of the last.
+        var (code, _, error) = Run(
+            Wrapped, "after-arrow: 1\nafter-gate: 2\nfolded: 3\ngenerated: 5\n", seen, [], 15);
 
         Assert.Equal((0, ""), (code, error));
     }
@@ -65,7 +71,7 @@ public sealed class DemoReportCommandTests
     [Fact]
     public void AnInterceptedChainOfTheGeneratorOffBuildFails()
     {
-        var (code, output, error) = Run(Source, Expected, Seen, [("LQL0001", "Scenarios.cs", 3)], 12);
+        var (code, output, error) = Run(Source, Expected, Seen, [("LQL0001", "Scenarios.cs", 3)], 16);
 
         Assert.Equal((1, ""), (code, output));
         Assert.Contains("the generator-off build reports intercepted chains", error, StringComparison.Ordinal);
@@ -74,16 +80,16 @@ public sealed class DemoReportCommandTests
     [Fact]
     public void AChainThatIsNotReportedFailsAndNamesTheScenario()
     {
-        var (code, _, error) = Run(Source, Expected, [.. Seen.Skip(1)], [], 12);
+        var (code, _, error) = Run(Source, Expected, [.. Seen.Skip(1)], [], 16);
 
         Assert.Equal(1, code);
         Assert.Contains("plain (Scenarios.cs:3): 0 intercepted, 0 refused, expected 1 and 0", error);
-        Assert.Contains("5 chains reported, the scenarios have 6", error, StringComparison.Ordinal);
+        Assert.Contains("7 chains reported, the scenarios have 8", error, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(11)]
-    [InlineData(13)]
+    [InlineData(15)]
+    [InlineData(17)]
     public void AnotherNumberOfInterceptorsFails(int made)
     {
         var (code, _, error) = Run(Source, Expected, Seen, [], made);
@@ -108,7 +114,7 @@ public sealed class DemoReportCommandTests
             ? Expected.Replace("refused-order", "order", StringComparison.Ordinal)
             : Expected;
 
-        var (code, _, error) = Run(source, expected, Seen, [], 12);
+        var (code, _, error) = Run(source, expected, Seen, [], 16);
 
         Assert.Equal(1, code);
         Assert.Contains(problem, error, StringComparison.Ordinal);

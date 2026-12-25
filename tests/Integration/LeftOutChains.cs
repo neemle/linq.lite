@@ -75,8 +75,10 @@ internal static class LeftOutChains
             "System.Linq.Expressions.Expression<Func<int[], int>> tree = v => v.Where(x => x > 1).Count(); "
             + "Console.WriteLine(tree.Compile()(a));",
             RefusalReason.ChainShapeNotSupported, string.Empty),
+        // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
         new("an element type that generated code cannot name, between two Selects",
-            "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
+            "static int Hidden<TUnwritten0>(TUnwritten0[] s) => s.Select(x => new { V = x }).Select(y => y.V).Count(); "
+            + "Console.WriteLine(Hidden(a));",
             RefusalReason.TypeNotNameable, string.Empty),
         new("generic site: a chain with a Select past the length limit",
             "static int Go<T>(T[] s) => s"
@@ -85,15 +87,9 @@ internal static class LeftOutChains
             RefusalReason.ChainTooLong, string.Empty),
     ];
 
-    private static readonly OperatorKind[] Wrappers =
-        [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
-
     // A state behind an index form with the links that do not leave it, and a state no index form leaves; [] marks a
-    // state over another one.
-    private static readonly (string State, OperatorKind[] Links)[] Cells =
-    [
-        ("IEnumerableSelect", Wrappers),
-    ];
+    // state over another one. The table has none now.
+    private static readonly (string State, OperatorKind[] Links)[] Cells = [];
 
     public static IEnumerable<(string State, OperatorKind Link)> ListedCells =>
         Cells.SelectMany(cell => cell.Links.Select(link => (cell.State, link)));

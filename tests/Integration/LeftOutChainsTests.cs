@@ -65,6 +65,18 @@ public sealed class LeftOutChainsTests
         Assert.Equal(LeftOutChains.RefusedCells.Order(), LeftOutChains.ListedCells.Order());
     }
 
+    [Theory]
+    [InlineData("a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Append(1)")]
+    [InlineData("a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Prepend(1)")]
+    [InlineData("a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Concat(new[] { 1, 3 })")]
+    [InlineData("new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Append(1)")]
+    [InlineData("new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Prepend(1)")]
+    [InlineData("new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Concat(new[] { 1, 3 })")]
+    public void AnAddedElementBehindAnEnumerableSelectIsInterceptedAndAnswersAsSystemLinq(string chain) =>
+        Parity.Intercepted(ChainPrograms.Wrap(
+            ChainPrograms.Array(5), "foreach (var v in " + chain + ".ToList()) Console.WriteLine(v);\n"
+            + "Console.WriteLine(" + chain + ".Count());"));
+
     [Fact]
     public void EveryReasonAChainIsRefusedForHasAnEntry()
     {

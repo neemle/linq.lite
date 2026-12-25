@@ -12,6 +12,10 @@ public sealed class UpstreamBuildTests : IDisposable
         Console.WriteLine(a.Where(x => x > 1).Where(x => x < 5).Count());
         Console.WriteLine(a.Where(x => x > 1).Order().Count());
         Console.WriteLine((from x in a where x > 1 select x * 2).Count());
+        // The query above is taken by the query step; a hidden line has no place it can be recorded at.
+        #line hidden
+        Console.WriteLine((from x in a where x > 2 select x).Count());
+        #line default
         """;
 
     private readonly UpstreamWorkspace workspace = new();

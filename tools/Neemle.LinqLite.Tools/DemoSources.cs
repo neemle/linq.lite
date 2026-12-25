@@ -19,7 +19,13 @@ internal sealed class DemoSources
     }
 
     public IReadOnlyList<string> Scenarios =>
-        files.SelectMany(file => file.Lines.Where(line => Regex.IsMatch(line, "^ *new\\(\""))).ToList();
+        files.SelectMany(file => file.Lines.Where(IsScenario)).ToList();
+
+    // Every scenario from its first line to the end of its chain, where the calls it covers are written.
+    public string Written => string.Join('\n', files.SelectMany(file => file.Lines
+        .Index()
+        .Where(line => IsScenario(line.Item))
+        .SelectMany(line => Body(file.Lines, line.Index))));
 
     public DemoScenario? Find(string name)
     {
@@ -47,6 +53,22 @@ internal sealed class DemoSources
         return arrow >= 0 && lines[arrow].EndsWith("=>", StringComparison.Ordinal) ? arrow + 1 : arrow;
     }
 
+    private static bool IsScenario(string line)
+    {
+        return Regex.IsMatch(line, "^ *new\\(\"");
+    }
+
+    private static IEnumerable<string> Body(string[] lines, int site)
+    {
+        var chain = Chain(lines, site);
+        return chain < 0 ? [lines[site]] : lines[site..chain].Concat(Continued(lines, chain));
+    }
+
+    private static IEnumerable<string> Continued(string[] lines, int chain)
+    {
+        return lines.Skip(chain + 1).TakeWhile(line => Regex.IsMatch(line, @"^ *\.")).Prepend(lines[chain]);
+    }
+
     private static List<string> Calls(string[] lines, int chain)
     {
         if (chain < 0)
@@ -54,8 +76,7 @@ internal sealed class DemoSources
             return [];
         }
 
-        var continued = lines.Skip(chain + 1).TakeWhile(line => Regex.IsMatch(line, @"^ *\."));
-        return continued.Prepend(lines[chain])
+        return Continued(lines, chain)
             .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)\(")
                 .Select(match => match.Groups[1].Value)))
             .Where(call => call.Length > 0)

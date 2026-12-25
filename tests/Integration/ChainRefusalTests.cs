@@ -20,9 +20,20 @@ public sealed class ChainRefusalTests
         { "Count on the root", "Console.WriteLine(a.Count());" },
         { "Sum on the root", "Console.WriteLine(a.Sum());" },
         { "Count with a predicate on the root", "Console.WriteLine(a.Count(" + P + "));" },
-        { "Append after a Select over an indexed Select",
-            "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Select(" + F + ").Append(1).Sum());" },
+        { "Append after a Take behind an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Select(" + F + ").Take(1).Append(2).Sum());" },
     };
+
+    [Theory]
+    [InlineData("a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Append(1).Sum()")]
+    [InlineData("a.Select((x, i) => T.F(x) + i).Append(1).Skip(1).Sum()")]
+    public void ChainTheTableTakesAroundAnIndexFormIsInterceptedAndAnswersAsSystemLinq(string chain)
+    {
+        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), "Console.WriteLine(" + chain + ");"));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(Parity.Links(chain), Parity.InterceptorCount(result));
+    }
 
     public static TheoryData<string, string> NotWholeChains => new()
     {
