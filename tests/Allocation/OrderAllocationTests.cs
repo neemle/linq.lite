@@ -24,6 +24,15 @@ public sealed class OrderAllocationTests
         ("select-behind-to-array", "M.Ints.Order().Select(x => x + 1).ToArray()"),
         ("where-behind-to-list", "M.Words.Order().Where(x => x.Length > 0).ToList()"),
         ("where-behind-first", "M.Ints.Order().Where(x => x > 2).First()"),
+        ("by-first", "M.Ints.OrderBy(x => x % 5).First()"),
+        ("by-last", "M.List.OrderByDescending(x => x % 5).Last()"),
+        ("by-element-at", "M.Ints.OrderBy(x => x % 5).ElementAt(3)"),
+        ("by-count", "M.Words.OrderBy(x => x.Length).Count()"),
+        ("by-to-array", "M.Ints.OrderBy(x => x % 5).ToArray()"),
+        ("by-to-list", "M.List.OrderByDescending(x => x % 5).ToList()"),
+        ("by-word-to-list", "M.Words.OrderBy(x => x).ToList()"),
+        ("by-where-to-array", "M.Ints.Where(x => x > 2).OrderBy(x => x % 5).ToArray()"),
+        ("by-select-to-list", "M.Ints.OrderBy(x => x % 5).Select(x => x + 1).ToList()"),
     ];
 
     private const string Measuring = """

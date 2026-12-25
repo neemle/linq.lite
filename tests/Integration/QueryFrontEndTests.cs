@@ -127,8 +127,6 @@ public sealed class QueryFrontEndTests
         "LinkOutsideUnitTable", "SelectMany")]
     [InlineData("(from x in a join y in b on x equals y select x).Count()",
         "a.Join(b, x => x, y => y, (x, y) => x).Count()", "LinkOutsideUnitTable", "Join")]
-    [InlineData("(from x in a orderby x select x).Count()", "a.OrderBy(x => x).Count()",
-        "LinkOutsideUnitTable", "OrderBy")]
     [InlineData("(from x in a group x by x % 2).Count()", "a.GroupBy(x => x % 2).Count()",
         "LinkOutsideUnitTable", "GroupBy")]
     [InlineData("Each(from x in a where P(x) select x)", "Each(a.Where(x => P(x)))", "NoTerminal", "")]
@@ -144,6 +142,7 @@ public sealed class QueryFrontEndTests
     [Theory]
     [InlineData("(from int x in a where P(x) select x).Count()", "Cast")]
     [InlineData("(from x in a let y = x * 2 where y > 2 select y).Count()", "Select")]
+    [InlineData("(from x in a orderby x select x).Count()", "OrderBy")]
     public void AClauseOutsideTheFirstScopeIsRefusedByItsLoweredMethod(string query, string link)
     {
         Assert.Contains(("LinkOutsideUnitTable", link), Entries("Console.WriteLine(" + query + ");", Rewriting));
