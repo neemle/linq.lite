@@ -192,7 +192,8 @@ internal static class PlanSupport
             && (IsOwn(plan) || EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
             && !UnreadBehindLater(plan)
             && !NamesAGenericPart(state, plan)
-            && !SearchesAnIterator(state, plan));
+            && !SearchesAnIterator(state, plan)
+            && !CountsBothSources(state, plan));
 
     private static bool UnreadBehindLater(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator))
@@ -212,6 +213,10 @@ internal static class PlanSupport
         state is { Kind: UnitKind.Concat2, OverACollection: true }
         && plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault
         && !Wrapping.OperandSearchable(plan);
+
+    // From the end, System.Linq asks both sources for a count at run time and indexes into them where both have one.
+    private static bool CountsBothSources(UnitState state, ChainPlan plan) =>
+        state.HasWrapper && state.OverACollection && TerminalForms.CountsFromEnd(plan.Terminal);
 
     private static bool ArgumentsUnderstood(ChainPlan plan) =>
         plan.Terminal.Arguments.All(argument => TypeText.IsUnderstood(argument.TypeText));
