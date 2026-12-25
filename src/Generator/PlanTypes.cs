@@ -42,8 +42,8 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
 
     public bool AreBound() => TypeSupport.AreBound(_types, compilation) && !HidesAParameter();
 
-    public bool AreNamed(IReadOnlyList<ITypeSymbol> types) =>
-        TypeParameterReader.Read(types).IsEmpty && types.All(type => ReferenceEquals(Written(type), type));
+    public bool AreNamed(IReadOnlyList<ITypeSymbol> types) => TypeParameterReader.Read(types).IsEmpty
+        && types.All(type => TypeSupport.IsWritten(type, compilation) && ReferenceEquals(Written(type), type));
 
     private bool HidesAParameter() =>
         Parameters().GroupBy(parameter => parameter.Name).Any(sameName => sameName.Skip(1).Any());
