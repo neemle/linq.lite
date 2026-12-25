@@ -53,7 +53,6 @@ internal sealed class ExtremeSink(TerminalKind kind) : ISink
     private static CsExpression IsNaN(CsType core, CsExpression value) =>
         NodeFactory.TypeReference(core).Member("IsNaN").Call(value);
 
-    // A nullable result starts at null; a bound of the bare number saves unwrapping the held one.
     private IEnumerable<CsStatement> Absent(CsType core)
     {
         yield return Cs.Local(Cs.Nullable(core), Extreme, Cs.Literal(null));
@@ -108,7 +107,6 @@ internal sealed class ExtremeSink(TerminalKind kind) : ISink
         return SinkSyntax.When(Cs.Binary(CsOperator.OrElse, none, beats), store);
     }
 
-    // Min leaves at the first NaN; Max keeps one only while it holds nothing but NaN.
     private CsStatement Floating(CsType core, CsExpression value, CsExpression number, bool nullable)
     {
         var held = Cs.Id(nullable ? Bound : Extreme);

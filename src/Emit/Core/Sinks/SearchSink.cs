@@ -27,7 +27,6 @@ internal sealed class SearchSink(TerminalKind kind) : ISink
         return [.. SinkSyntax.Refusals(node), Looped(node, driver), Cs.Return(Cs.Literal(every))];
     }
 
-    // Selects over an indexed source; over a collection without positions System.Linq maps the first element.
     private static bool Cheap(Capabilities capabilities) =>
         capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
 
@@ -37,7 +36,6 @@ internal sealed class SearchSink(TerminalKind kind) : ISink
     private static CsStatement Equated(ILoopDriver driver, CsExpression value, CsExpression equality) =>
         driver.Walk(body => body.Add(Leaving(equality.Member("Equals").Call(body.Current, value), true)));
 
-    // No comparer: the default one is called directly, in a loop of its own.
     private static CsStatement Chosen(SinkNode node, ILoopDriver driver)
     {
         var value = SinkSyntax.Argument(node, 0);

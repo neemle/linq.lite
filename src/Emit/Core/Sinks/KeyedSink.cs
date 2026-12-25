@@ -21,7 +21,6 @@ internal sealed class KeyedSink(TerminalKind kind) : ISink
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {
         var map = Cs.Id(Map);
-        // A list walked by its enumerator is Forward, yet System.Linq still sizes the dictionary from its count.
         var sized = driver.Capabilities.Count != CountCost.Unknown;
         var walk = driver.Walk(body => body.Add(Cs.Statement(map.Member("Add").Call(
             SinkSyntax.Argument(node, 0).Call(body.Current),

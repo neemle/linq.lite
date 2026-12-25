@@ -17,7 +17,6 @@ internal static class SinkSyntax
     public static CsExpression? Given(SinkNode node, string name) =>
         node.Arguments.Any(argument => argument.Name == name) ? Cs.Id(name) : null;
 
-    // The null arguments System.Linq refuses, in its order; no sink leaves this to the frame.
     public static IEnumerable<CsStatement> Refusals(SinkNode node) =>
         FormSignatures.Of(TerminalForms.Argument(node.Kind)).Arguments
             .Where(argument => argument.Checked && node.Arguments.Any(given => given.Name == argument.Name))

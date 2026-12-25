@@ -23,7 +23,6 @@ internal static class CorePlanner
     public static CoreRefusal? Refusal(ChainPlan plan) =>
         Site(plan) ?? Root(plan) ?? Links(plan) ?? End(plan);
 
-    // The chain cut behind every link that bars; what follows a cut reads the buffer of that barrier.
     internal static EquatableArray<PlanSegment> Segments(
         ChainPlan plan,
         SourceKind kind,
@@ -110,7 +109,6 @@ internal static class CorePlanner
     private static CoreRefusal? Link(Stage stage) =>
         stage.Location.Kind != SiteKind.Call ? CoreRefusal.QueryClause : Role(stage) ?? Form(stage);
 
-    // The segment behind a barrier needs a source over its buffer.
     private static CoreRefusal? Role(Stage stage) => CoreBarriers.Has(stage.Operator)
         ? CoreSources.Has(SourceKind.Buffer) ? null : CoreRefusal.NoSource
         : CoreStages.Has(stage.Operator) ? null : CoreRefusal.NoLinkRole;
@@ -120,7 +118,6 @@ internal static class CorePlanner
         : Argued(stage) ?? Read(stage)
             ?? (InterfaceName.Fits(stage.ResultElementType) ? null : CoreRefusal.NameTooLong);
 
-    // A barrier node holds no argument; a stage holds its one lambda.
     private static CoreRefusal? Argued(Stage stage)
     {
         var taken = CoreBarriers.Has(stage.Operator) ? ArgumentKind.None : ArgumentKind.Delegate;
@@ -146,7 +143,6 @@ internal static class CorePlanner
 
     private static string Last(ChainPlan plan) => plan.Stages[plan.Stages.Length - 1].ResultElementType;
 
-    // ToDictionary of pairs passes no key selector, and no sink reads the key out of the element.
     private static bool Paired(Terminal terminal) => TerminalForms.Keys(terminal.Kind)
         && (terminal.Arguments.Length == 0 || terminal.Arguments[0].Name == "comparer");
 

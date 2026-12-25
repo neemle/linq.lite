@@ -45,7 +45,6 @@ internal sealed class SumSink(TerminalKind kind) : ISink
         ];
     }
 
-    // The average of nothing: null where the result can be null, else the refusal.
     private static CsStatement OverNothing(SinkNode node) => SinkValues.Number(TypeText.Parse(node.ResultType)).Nullable
         ? Cs.Return(SinkSyntax.Default())
         : SinkSyntax.Raise(SinkSyntax.NoElements);
@@ -64,7 +63,6 @@ internal sealed class SumSink(TerminalKind kind) : ISink
         _ => core,
     };
 
-    // An average starts at the zero that leaves every first value, the negative one included, as it is.
     private CsExpression Start(CsType core) => Averages && core.Name is "float" or "double"
         ? NodeFactory.TypeReference(Cs.Type("double")).Member("NegativeZero")
         : Cs.Literal(0);

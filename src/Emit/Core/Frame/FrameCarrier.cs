@@ -13,7 +13,6 @@ internal static class FrameCarrier
 
     public static CsTypeDeclaration Declaration(CorePlan plan, FrameSource root)
     {
-        // A generated root returns the carrier itself, so it is a sequence of the root's element too.
         var made = plan.Stages.Select(node => node.Output);
         var outputs = (root.IsGenerated ? made.Prepend(plan.First.Source.Element) : made)
             .DistinctBy(TypeText.RunTimeType)

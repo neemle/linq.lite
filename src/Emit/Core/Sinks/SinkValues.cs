@@ -15,7 +15,6 @@ internal static class SinkValues
 
     private const string Parameter = "TValue";
 
-    // The element itself, or what the selector of the terminal makes of it.
     public static CsType Read(SinkNode node, ILoopDriver driver) => TerminalForms.Argument(node.Kind) switch
     {
         TerminalArgumentForm.Selector or TerminalArgumentForm.Projection or TerminalArgumentForm.Key
@@ -34,7 +33,6 @@ internal static class SinkValues
     public static bool NeverNull(CsType type) => type.Form == TypeForm.Tuple
         || (type.Form == TypeForm.Named && ValueTypes.Known(type.Name) == true);
 
-    // A type whose kind only the runtime knows is tested by a helper, which never boxes a struct.
     public static CsExpression IsNull(CsType type, CsExpression value) =>
         type.Form is TypeForm.Array or TypeForm.Nullable
         || (type.Form == TypeForm.Named && ValueTypes.Known(type.Name) == false)

@@ -21,7 +21,6 @@ internal sealed class CompareSink : ISink
 
     public TerminalKind Kind => TerminalKind.SequenceEqual;
 
-    // Over an empty array System.Linq asks a collection for its count before it enumerates.
     public CsStatement Empty(SinkNode node, CsType element)
     {
         var only = Cs.Id(Only);

@@ -11,7 +11,6 @@ internal static class UnitReading
         TerminalEmission.ElementAtIndexed, TerminalEmission.ElementAtOrDefaultIndexed,
     ];
 
-    // Both are link positions; a chain the table does not follow to its end reads as nothing.
     public static (int[] Window, int[] Elided) Of(ChainPlan plan)
     {
         var state = UnitTable.Start(plan.Root);
@@ -37,7 +36,6 @@ internal static class UnitReading
             }
         }
 
-        // A selector runs for no element the answer is not read from, nor for one outside a window.
         var left = state.Kind == UnitKind.IListSkipTakeSelect
             || (state.Answer(plan.Terminal.Kind) is { } emission && ByPosition.Contains(emission));
         return ([.. window], left ? [.. maps] : []);

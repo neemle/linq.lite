@@ -32,7 +32,6 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
 
     private bool Least => TerminalForms.Method(kind).StartsWith("Min", System.StringComparison.Ordinal);
 
-    // Over nothing a value that can be null answers null and any other refuses.
     public CsStatement Empty(SinkNode node, CsType element) =>
         SinkSyntax.Refusing(node, Answer(Held(node, element), null));
 
@@ -68,7 +67,6 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
         }
     }
 
-    // What is answered when no element was taken: the default of a type that has a null, else the refusal.
     private static CsStatement Answer(CsType held, CsExpression? kept)
     {
         var refusal = SinkSyntax.Raise(SinkSyntax.NoElements);
@@ -82,13 +80,11 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
         return Cs.If(absent, Cs.Body(answer), Cs.Block([refusal]));
     }
 
-    // What is answered: the element, or the result of the projection.
     private CsType Held(SinkNode node, CsType element) =>
         TerminalForms.Argument(kind) == TerminalArgumentForm.Projection
             ? TypeText.Parse(node.Arguments[0].TypeText).Arguments[1]
             : element;
 
-    // The value compared: the element, its projection, or the key kept beside the element.
     private void Visit(SinkNode node, LoopBody body, CsType read)
     {
         var element = body.Current;
@@ -130,7 +126,6 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
         }
     }
 
-    // A first element is taken whatever its key; a null key yields to the first key that is not null.
     private static CsStatement KeyedByNulls(CsType read, CsExpression beats, CsStatement[] take)
     {
         var present = SinkSyntax.Not(SinkValues.IsNull(read, Cs.Id(CandidateKey)));

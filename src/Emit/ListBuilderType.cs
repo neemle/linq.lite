@@ -70,7 +70,6 @@ internal static class ListBuilderType
 
     public static CsTypeDeclaration Lists() => Gathering(ListBuilderMembers.ToList);
 
-    // The builder a sink of the new core gathers in, with its one finish.
     private static CsTypeDeclaration Gathering(Func<Members, CsType, Members> finish)
     {
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();

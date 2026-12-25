@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A counting or deciding walk of an array or a list stands in a method of its own over a ReadOnlySpan, as System.Linq's
-// does: in the frame the JIT calls the list's Span indexer for each element and counts an array at more instructions.
+// Counting and deciding walks of arrays and lists get a ReadOnlySpan method: in the frame they cost more work.
 internal static class LoopKernel
 {
     private const string Suffix = "Loop";
@@ -28,7 +27,6 @@ internal static class LoopKernel
         return Applies(shape) && body.Any(Loops) ? Called(shape, body) : body;
     }
 
-    // Only a walk by position over the items themselves: a list walked by its enumerator keeps its check of a change.
     private static bool Applies(ChainShape shape) =>
         shape.Plan is { Root: RootKind.Array or RootKind.List, Collection: null, Opening: null }
         && shape.Upstream is null

@@ -41,7 +41,6 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     private static bool Sized(Capabilities capabilities) =>
         capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
 
-    // The empty list or set, the set with the comparer the call passed.
     private static CsExpression Made(SinkNode node)
     {
         var type = TypeText.Parse(node.ResultType);

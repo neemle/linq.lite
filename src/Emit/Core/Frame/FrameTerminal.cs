@@ -49,7 +49,6 @@ internal static class FrameTerminal
             yield return statement;
         }
 
-        // Over an empty list System.Linq's SequenceEqual walks the second sequence and never asks it for a count.
         if (root.IsList && plan.Sink.Kind != TerminalKind.SequenceEqual)
         {
             var none = Cs.Binary(CsOperator.Equal, Cs.Id(CoreNames.Items).Member("Count"), Cs.Literal(0));

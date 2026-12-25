@@ -26,7 +26,6 @@ internal static class FrameArguments
     public static IEnumerable<CsExpression> Values(SinkNode sink) =>
         sink.Arguments.Select(argument => Cs.Id(argument.Name));
 
-    // The sink of the loop reads each argument by the name its node gives, so the node carries the new one.
     public static CorePlan InTheLoop(CorePlan plan) => plan with
     {
         Sink = plan.Sink with
