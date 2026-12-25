@@ -43,10 +43,10 @@ internal static class AtEndTerminal
         }
     }
 
-    // An empty array is taken not to come here: the last element is read with no test of the length.
-    public static bool ReadsUnchecked(ChainShape shape) =>
+    // No test of the length where the call has refused the empty array: a part cut from a wrapper has not.
+    private static bool ReadsUnchecked(ChainShape shape) =>
         shape.Emission is TerminalEmission.LastAtEnd or TerminalEmission.LastOrDefaultAtEnd
-        && shape.Plan.Stages.Length > 0 && EmptyArray.OverArray(shape);
+        && shape.Plan.Stages.Length > 0 && shape.RefusesEmptyArray;
 
     private static CsStatement Read(
         ChainShape shape,

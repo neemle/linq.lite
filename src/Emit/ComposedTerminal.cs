@@ -23,7 +23,7 @@ internal static class ComposedTerminal
         System.Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> answer) =>
         shape.State!.Kind == UnitKind.ReversedSequence
             ? answer(source, Reversed(shape, exit))
-            : Prelude(shape, source).Concat(answer(source, Defaulted(shape, exit)));
+            : Prelude(shape).Concat(answer(source, Defaulted(shape, exit)));
 
     private static TerminalKind? Asked(ChainShape shape) => !shape.Compact && shape.State is { IsComposed: true } state
         ? ComposedRule.Asked(state, shape.Plan.Terminal.Kind)
@@ -93,7 +93,7 @@ internal static class ComposedTerminal
         ]),
     };
 
-    private static IEnumerable<CsStatement> Prelude(ChainShape shape, ChainShape source)
+    private static IEnumerable<CsStatement> Prelude(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
         if (kind is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault)
@@ -101,13 +101,11 @@ internal static class ComposedTerminal
             yield return Cs.Var(Wanted, Cs.Id(ElementAtTerminal.IndexName(shape)));
         }
 
-        var array = kind == TerminalKind.ToArray;
-        if (array || AtEndTerminal.ReadsUnchecked(source))
+        if (kind == TerminalKind.ToArray)
         {
             var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
             var value = DefaultIfEmptyForm.Value(shape, shape.Stages - 1);
-            var exit = TerminalExit.Of(shape);
-            yield return Cs.If(Empty(length), Cs.Body([.. array ? Single(shape, exit, value) : exit.Answer(value)]));
+            yield return Cs.If(Empty(length), Cs.Body([.. Single(shape, TerminalExit.Of(shape), value)]));
         }
     }
 
