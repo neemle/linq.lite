@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Count over maps alone: System.Linq calls the selectors and answers the length it read before the first one.
+// Count over maps calls the selectors and answers the length read before them; compact over IList<T> counts instead.
 internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
@@ -19,7 +19,6 @@ internal static class AccumulatingTerminal
         return parts.Fused(shape, Counts(shape), link => Whole(shape, link));
     }
 
-    // The compact Select over an IList<T> counts what it enumerates, not what the list holds after its selectors.
     private static bool ReadsTheLengthFirst(ChainShape shape) => shape.Plan.Root != RootKind.Collection
         && !(shape.Compact && shape.Plan.Root == RootKind.Listed);
 

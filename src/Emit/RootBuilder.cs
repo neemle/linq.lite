@@ -29,7 +29,6 @@ internal static class RootBuilder
             ])
             .End();
 
-    // System.Linq's own call over the same two arguments.
     public static CsStatement Linq(RootKind kind, CsExpression first) =>
         Cs.Return(ForeignList.Linq(kind.ToString()).Call(first, Cs.Id(Count)));
 

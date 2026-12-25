@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A list window is read as the reference's MoveNext reads it: both tests before every element, no version check.
+// A list window reads as MoveNext does: both tests per element, no version check; an empty range reads Count once.
 internal static class WindowLoop
 {
     private const string Position = "position";
@@ -42,7 +42,6 @@ internal static class WindowLoop
         return [shape.Forms.Any(form => form.Value == RangeForm.Counted) ? Held(min, loop) : loop];
     }
 
-    // A range that resolved to nothing leaves both bounds at the largest int: System.Linq read the count once.
     private static CsStatement Held(CsExpression min, CsStatement loop) =>
         Cs.If(Cs.Binary(CsOperator.NotEqual, min, Cs.Literal(int.MaxValue)), Cs.Body(loop));
 

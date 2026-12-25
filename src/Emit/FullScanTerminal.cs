@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Every element is read; behind the cut the Selects run for the kept element alone.
+// Every element is read, Selects behind the cut run for the kept one; Single() disposes before it refuses a second.
 internal static class FullScanTerminal
 {
     public const string Found = "found";
@@ -31,8 +31,6 @@ internal static class FullScanTerminal
         shape.MovesTheCut ? Moving(shape, shape.TrailingCuts, exit)
             : Statements(shape, shape.TrailingCut, exit, false);
 
-    // System.Linq's Single() disposes before it refuses a second element: the walk is jumped out of, and every
-    // using and finally around it has run at the label. Single(predicate) throws where it stands, as this does.
     private static IEnumerable<CsStatement> Statements(
         ChainShape shape,
         int cut,

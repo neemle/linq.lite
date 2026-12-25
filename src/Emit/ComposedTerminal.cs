@@ -31,7 +31,6 @@ internal static class ComposedTerminal
 
     private static TerminalExit Reversed(ChainShape shape, TerminalExit exit) => shape.Plan.Terminal.Kind switch
     {
-        // A source with a cheap count answers Any itself; without one it is asked for its last element.
         TerminalKind.Any => Asked(shape) == TerminalKind.Any ? exit : Found(exit, false),
         TerminalKind.ToArray => exit with
         {
@@ -94,7 +93,6 @@ internal static class ComposedTerminal
         ]),
     };
 
-    // The source's chain lacks DefaultIfEmpty, so it takes an empty array for one that never comes to its terminal.
     private static IEnumerable<CsStatement> Prelude(ChainShape shape, ChainShape source)
     {
         var kind = shape.Plan.Terminal.Kind;

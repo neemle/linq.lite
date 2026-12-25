@@ -2,7 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Chosen at run time, the chain over an array and over a list has to be emitted as well.
+// A run-time root also emits array and list chains; from the end System.Linq asks both sources for a count.
 internal static class PlanSupport
 {
     private const int Root = -1;
@@ -214,7 +214,6 @@ internal static class PlanSupport
         && plan.Terminal.Kind is TerminalKind.Any or TerminalKind.Last or TerminalKind.LastOrDefault
         && !Wrapping.OperandSearchable(plan);
 
-    // From the end, System.Linq asks both sources for a count at run time and indexes into them where both have one.
     private static bool CountsBothSources(UnitState state, ChainPlan plan) =>
         state.HasWrapper && state.OverACollection && TerminalForms.CountsFromEnd(plan.Terminal);
 

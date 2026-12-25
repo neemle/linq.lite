@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// The states a later operator leads to. The unit table's state walk (Next) does not see these edges.
+// Edges of later operators, unseen by the state walk (Next); a compiler iterator hides a wrapper from terminals only.
 internal static class LaterEdges
 {
     private static readonly HashSet<UnitKind> Filtered =
@@ -15,7 +15,6 @@ internal static class LaterEdges
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
         state.OverACollection || Adds(state) || state.IsComposed ? null : To(state, op);
 
-    // A compiler iterator hides a wrapper below it from the terminals, not from the walk, which stays part by part.
     private static bool Adds(UnitState state) => state.IsWrapper || (state.Source is { } source && Adds(source));
 
     private static UnitEdge Yielded(UnitState state) => new(state.Kind switch

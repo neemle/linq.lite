@@ -32,7 +32,6 @@ internal sealed record SizeOptObject(SizeOptKind Kind, SizeOptObject? Source, bo
 
     public bool IsWindow => Kind is SizeOptKind.IListSkipTake or SizeOptKind.IListSkipTakeSelect && !OverMoved;
 
-    // A Select of its own over a filtering iterator, which disposes its source at its end, ahead of the last selector.
     public bool SelectsOverAFilter => Kind == SizeOptKind.IEnumerableSelect
         && Source is { Kind: SizeOptKind.IEnumerableWhere or SizeOptKind.SizeOptIListWhere };
 

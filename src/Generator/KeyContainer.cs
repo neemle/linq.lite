@@ -3,8 +3,7 @@ using Microsoft.CodeAnalysis;
 
 namespace LinqLite.Generator;
 
-// An assembly signed with the key of a container cannot be signed again once a query is patched into it, and no
-// property of the project shows a container that a source names, so no query is taken and none is reported as taken.
+// A container key cannot re-sign a patched assembly and a source may name one: then no query is taken or reported.
 internal static class KeyContainer
 {
     private const string Named = "System.Reflection.AssemblyKeyNameAttribute";
