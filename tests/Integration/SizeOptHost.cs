@@ -1,0 +1,50 @@
+// Runs a program in a process of its own under the size-optimised System.Linq, without and with the generator.
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+internal static class SizeOptHost
+{
+    private const string Knobs = """
+        {"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.NETCore.App","version":"10.0.0"},
+        "configProperties":{"System.Linq.Enumerable.IsSizeOptimized":true}}}
+        """;
+
+    // The program prints whether the switch is on as its first line.
+    public static void AssertSame(string source)
+    {
+        var folder = Directory.CreateTempSubdirectory("linqlite-compact-").FullName;
+        try
+        {
+            var classic = Run(Path.Join(folder, "off"), Harness.Compiled([source]));
+            var generated = Harness.Generate([source]);
+
+            Assert.NotEmpty(generated.Sources);
+            Assert.StartsWith("True", classic, StringComparison.Ordinal);
+            Assert.Equal(classic, Run(Path.Join(folder, "on"), generated));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static string Run(string folder, GeneratedRun run)
+    {
+        Directory.CreateDirectory(folder);
+        var program = Path.Join(folder, "HarnessProgram.dll");
+        using (var image = File.Create(program))
+        {
+            var emitted = run.Output
+                .WithOptions(run.Output.Options.WithOutputKind(OutputKind.ConsoleApplication)).Emit(image);
+            Assert.True(emitted.Success, string.Join(Environment.NewLine, emitted.Diagnostics));
+        }
+
+        File.WriteAllText(Path.Join(folder, "HarnessProgram.runtimeconfig.json"), Knobs);
+        var (exit, output, text) = ChildProcess.Run(
+            ChildProcess.Dotnet(folder, [program]), TimeSpan.FromMinutes(2));
+        Assert.True(exit == 0, text);
+        return output;
+    }
+}

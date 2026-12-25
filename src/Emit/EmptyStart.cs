@@ -16,7 +16,18 @@ internal static class EmptyStart
         && shape.IsItem(stage)
         && EmptyArray.OverArray(shape)
         && !shape.Layered
-        && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
+        && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range)
+        && !EndsUnselected(shape, stage);
+
+    // Over nothing System.Linq counts the added items cheaply, so such a Last takes one without selecting the rest.
+    private static bool EndsUnselected(ChainShape shape, int first)
+    {
+        var after = shape.Plan.Stages.Skip(first).ToList();
+        var selected = after.FindIndex(one => one.Operator == OperatorKind.Select);
+        return shape.Plan.Terminal.Kind is TerminalKind.Last or TerminalKind.LastOrDefault
+            && selected >= 0 && after.FindLastIndex(one => one.ArgumentKind == ArgumentKind.Item) > selected
+            && after.Any(one => one.Operator == OperatorKind.Take);
+    }
 
     public static CsExpression[] Capacity(ChainShape shape)
     {
@@ -32,7 +43,9 @@ internal static class EmptyStart
         return [NodeFactory.Conditional(none, added, Cs.Literal(0))];
     }
 
+    // A Select keeps the cheap count of what was added to nothing.
     private static bool Collected(Stage stage) => stage.ArgumentKind == ArgumentKind.Item
+        || stage.Operator == OperatorKind.Select
         || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List };
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
