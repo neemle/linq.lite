@@ -65,13 +65,20 @@ public sealed class PackedSortTests
 
     [Theory]
     [InlineData("int", true)]
-    [InlineData("char", true)]
-    [InlineData("Signed", true)]
+    [InlineData("uint", true)]
+    [InlineData("Wide", true)]
+    [InlineData("bool", false)]
+    [InlineData("byte", false)]
+    [InlineData("sbyte", false)]
+    [InlineData("char", false)]
+    [InlineData("short", false)]
+    [InlineData("ushort", false)]
+    [InlineData("Signed", false)]
     [InlineData("long", false)]
     [InlineData("string", false)]
     [InlineData("double", false)]
     [InlineData("int?", false)]
-    public void OnlyAQuietKeyOfAtMostThirtyTwoBitsIsSortedPacked(string type, bool packed)
+    public void OnlyAQuietKeyOfThirtyTwoBitsIsSortedPacked(string type, bool packed)
     {
         var chain = "Of.All(3, new " + type + "[] { default }).OrderBy(x => x.Key).ToArray()";
 

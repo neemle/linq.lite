@@ -43,6 +43,9 @@ internal static class CountState
     private static bool KeepsUpper(ChainShape shape, PartitionGroup group) => ReadsUpper(shape, group)
         || group.Links.Any(link => !Skips(shape, link) && Narrows(shape, link));
 
+    public static bool DeclaresUpper(ChainShape shape, PartitionGroup group) =>
+        shape.AsWritten || ReadsUpper(shape, group);
+
     private static bool ReadsUpper(ChainShape shape, PartitionGroup group) =>
         shape.Stepped || shape.UppersRead.Contains(group.Number);
 

@@ -88,5 +88,5 @@ internal sealed class UnionForm : IStageForm
     private static CsType Held(ChainShape shape, int stage) =>
         Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments.Last()));
 
-    private static string Name(int stage) => "united" + stage;
+    public static string Name(int stage) => "united" + stage;
 }

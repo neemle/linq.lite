@@ -84,5 +84,5 @@ internal sealed class DistinctForm : IStageForm
     private static CsType Held(ChainShape shape, int stage) =>
         Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]));
 
-    private static string Name(int stage) => "seen" + stage;
+    public static string Name(int stage) => "seen" + stage;
 }

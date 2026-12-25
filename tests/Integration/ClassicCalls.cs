@@ -10,6 +10,8 @@ internal sealed class ClassicCalls : CSharpSyntaxRewriter
 {
     private const string Holder = "ClassicCallsOfTheProgram";
 
+    private const string Passing = "    internal static T Passed<T>(T value) => value;";
+
     private const string ImplicitUsings =
         "global using System;\nglobal using System.Collections.Generic;\nglobal using System.IO;\n"
         + "global using System.Linq;\nglobal using System.Threading;\nglobal using System.Threading.Tasks;\n";
@@ -48,10 +50,28 @@ internal sealed class ClassicCalls : CSharpSyntaxRewriter
             return visited;
         }
 
-        var target = method.TypeArguments.Any(Unnamed) ? Open(method.OriginalDefinition)
-            : Owner(node) is null ? Held(method, string.Empty)
-            : Pointer(method);
-        return visited.WithExpression(SyntaxFactory.ParseExpression(target).WithTriviaFrom(visited.Expression));
+        var direct = !method.TypeArguments.Any(Unnamed) && Owner(node) is not null;
+        var target = direct ? Pointer(method)
+            : method.TypeArguments.Any(Unnamed) ? Open(method.OriginalDefinition)
+            : Held(method, string.Empty);
+        var called = visited.WithExpression(SyntaxFactory.ParseExpression(target).WithTriviaFrom(visited.Expression));
+        return direct ? Named(called) : called;
+    }
+
+    // The SDK's array analyzer (CA1861) crashes on an array written as an argument of a call through a pointer.
+    private InvocationExpressionSyntax Named(InvocationExpressionSyntax call)
+    {
+        var arrays = call.ArgumentList.Arguments.Select(argument => argument.Expression)
+            .Where(value => value is ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax)
+            .ToList();
+        if (arrays.Count > 0 && !_held.Contains(Passing))
+        {
+            _held.Add(Passing);
+        }
+
+        return call.ReplaceNodes(arrays, (_, value) => SyntaxFactory.InvocationExpression(
+            SyntaxFactory.ParseExpression(Holder + ".Passed"),
+            SyntaxFactory.ArgumentList(SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(value)))));
     }
 
     public override SyntaxNode? VisitMethodDeclaration(MethodDeclarationSyntax node)

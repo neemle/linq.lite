@@ -218,7 +218,7 @@ internal static class PlanBuilder
                 Quiet = true,
                 Width = QuietTypes.Width(element, model.Compilation),
                 SortKey = SortKeys.Of(element),
-                SignedKey = SortKeys.IsNarrowSigned(element),
+                SignedKey = SortKeys.IsSignedWord(element),
             }
             : stage;
 
