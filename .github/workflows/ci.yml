@@ -98,7 +98,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        leg: ["0/2", "1/2"]
+        leg: ["0/4", "1/4", "2/4", "3/4"]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
@@ -134,7 +134,13 @@ jobs:
         # Shards 0 to 3: each root of the sharing test, the records' readers, the documents test; part builds the rest.
         shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16",
           "12/16", "13/16", "14/16", "15/16"]
-    runs-on: ubuntu-26.04
+    # The project's own runners take the heavy shards: 0 to 3 of 11.0.x, 0 and 1 of 10.0.x. A fork's job keeps
+    # a GitHub runner; a fork that edits this file is held by the approval its runs need in the repository settings.
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && contains(fromJSON('["10.0.x 0/16", "10.0.x 1/16", "11.0.x 0/16", "11.0.x 1/16", "11.0.x 2/16", "11.0.x 3/16"]'),
+      format('{0} {1}', matrix.sdk, matrix.shard))
+      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -145,8 +151,11 @@ jobs:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
       # One compilation of every oracle shape of a root takes much of the runner's 16 GB; swap is the headroom.
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
-      - run: dotnet build tests/Integration -warnaserror
+      # A container of our own cannot switch swap on; its memory limit is set where it is started.
+      - if: ${{ runner.environment == 'github-hosted' }}
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      # An optimised generator, oracle writer and suite; the build job compiles the same code unoptimised.
+      - run: dotnet build tests/Integration -c Release -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
         env:
           LINQLITE_SHARED_COMPILER: "1"
