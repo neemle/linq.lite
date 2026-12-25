@@ -5,7 +5,8 @@ namespace LinqLite.Integration.Tests;
 
 // The later operators in the shapes programs write, against System.Linq's bytes on the first call of each chain and
 // on later calls over a hundred elements, over none and over one. Both sides are one program in fresh Release
-// processes, the classic one with the generator off, and the answers of the two are compared as well.
+// processes, the classic one with the generator off, and the answers of the two are compared as well. Both builds a
+// consumer makes are measured: an unoptimised one keeps every box the generated code writes.
 public sealed class LaterOperatorAllocationTests
 {
     private static readonly (string Name, string Chain)[] Cells =
@@ -235,14 +236,16 @@ public sealed class LaterOperatorAllocationTests
         Assert.All(chains, chain => Assert.True(chain.Outcome == "Intercepted", chain.ToString()));
     }
 
-    [Fact]
-    public void ALaterOperatorAllocatesNoMoreThanSystemLinqOnItsFirstCallAndOnLaterCalls()
+    [Theory]
+    [InlineData("Release")]
+    [InlineData("Debug")]
+    public void ALaterOperatorAllocatesNoMoreThanSystemLinqOnItsFirstCallAndOnLaterCalls(string configuration)
     {
         var program = Program();
+        var built = "-p:Configuration=" + configuration;
 
-        var (linq, linqRun) = FreshRuns.Least(program, "-p:Configuration=Release", "-p:LinqLiteEnabled=false");
-        var (generated, generatedRun) =
-            FreshRuns.Least(program, "-p:Configuration=Release", "-p:LinqLiteEnabled=true");
+        var (linq, linqRun) = FreshRuns.Least(program, built, "-p:LinqLiteEnabled=false");
+        var (generated, generatedRun) = FreshRuns.Least(program, built, "-p:LinqLiteEnabled=true");
 
         Assert.Empty(linqRun.GeneratedFiles);
         Assert.Equal(
