@@ -35,6 +35,8 @@ public static class CallPatcher
         var changed = false;
         var unread = new HashSet<string>(chains.Select(chain => chain.Chain));
         var gates = SiteRecords.Gates(reader);
+        var bodies = reader.MethodDefinitions
+            .ToLookup(method => reader.GetMethodDefinition(method).RelativeVirtualAddress);
         foreach (var chain in records.GroupBy(record => record.Chain).Where(chain => !unread.Contains(chain.Key)))
         {
             var edits = new List<(int At, int Token)>();
@@ -42,7 +44,7 @@ public static class CallPatcher
             var reason = Incomplete(chain.ToList()) ?? chain
                 .Select(record => Refusal(image, reader, pdb, record, lambdas[record], calls, edits))
                 .FirstOrDefault(refusal => refusal is not null)
-                ?? Gate.Refusal(image, file.PEHeaders, reader, gates[chain.Key].ToList(), opened);
+                ?? Gate.Refusal(image, file.PEHeaders, reader, gates[chain.Key].ToList(), bodies, opened);
             chains.Add(new ChainPatch(chain.Key, reason));
             if (reason is null)
             {

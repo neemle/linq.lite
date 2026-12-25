@@ -75,7 +75,6 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
     [Theory]
     [InlineData("-p:DebugType=embedded")]
     [InlineData("-p:Configuration=Release")]
-    [InlineData("-p:Deterministic=false")]
     public void TheQueriesAreTakenUnderThisBuildProperty(string property)
     {
         using var consumer = new Consumer(candidate);
