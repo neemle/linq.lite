@@ -1,0 +1,200 @@
+# TEMPORARY, LINQ-370: the instruction figures without the test gate of ci.yml. Never merged: remove this file and the
+# diag-linq370 command before any merge. The jobs are copies from ci.yml; the branch -base holds the tree without the
+# change and is the baseline. Action pins and retention-days as in ci.yml.
+name: diag-linq370
+on:
+  push:
+    branches: [feat/linq-370, feat/linq-370-base]
+permissions:
+  contents: read
+jobs:
+  channels:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      sdks: ${{ steps.probe.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - id: probe
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- channels
+  pack:
+    needs: [channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-package artifacts/*.nupkg
+        continue-on-error: true
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts/*
+          retention-days: 7
+          if-no-files-found: error
+  demo-jit:
+    needs: [pack, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-jit
+        env:
+          DEMO_OUT: ${{ runner.temp }}/demo-jit
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-jit ${{ matrix.sdk }} "$RUNNER_TEMP/demo-jit"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: demo-jit-${{ matrix.sdk }}
+          path: |
+            ${{ runner.temp }}/demo-jit/*/bin
+            ${{ runner.temp }}/demo-jit/*/manifest.json
+          retention-days: 7
+          if-no-files-found: error
+  demo-aot:
+    name: demo-aot (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
+    needs: [pack, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }}
+        env:
+          DEMO_OUT: ${{ runner.temp }}/demo-aot
+          DEMO_LOG: ${{ runner.temp }}/demo-aot.log
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-aot-size ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
+        continue-on-error: true
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/demo-aot/*/Demo
+            ${{ runner.temp }}/demo-aot/*/manifest.json
+          retention-days: 7
+          if-no-files-found: error
+  instr-leg:
+    needs: [demo-aot, demo-jit, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+        leg: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    # Leg 0/8 also runs the diagnostic, so the job limit holds both.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: demo-jit-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/demo/demo-jit-${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        continue-on-error: true
+        with:
+          name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-leg ${{ matrix.sdk }} ${{ matrix.leg }} "$RUNNER_TEMP/instr" "$RUNNER_TEMP/demo"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: instr-${{ matrix.sdk }}-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/instr/leg-*.json
+          retention-days: 7
+          if-no-files-found: error
+      - if: ${{ !cancelled() && matrix.leg == '0/8' }}
+        timeout-minutes: 30
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- diag-linq370 ${{ matrix.sdk }} "$RUNNER_TEMP/diag" "$RUNNER_TEMP/demo"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && matrix.leg == '0/8' }}
+        with:
+          name: diag-linq370-${{ matrix.sdk }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/diag
+          retention-days: 7
+          if-no-files-found: warn
+  # The table of every row, off and on, in the job summary. It reads the legs even when a diagnostic step failed;
+  # instr-gate itself refuses a set of legs that lacks a row. A red job with a table is a row worse than off.
+  instr:
+    needs: [instr-leg, channels]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      NEEDS: '{"channels":{"result":"${{ needs.channels.result }}"}}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: instr-${{ matrix.sdk }}-x64-*
+          path: ${{ runner.temp }}/instr-legs/x64
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: instr-${{ matrix.sdk }}-arm64-*
+          path: ${{ runner.temp }}/instr-legs/arm64
+          merge-multiple: true
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/x64" x86-64
+      - if: ${{ !cancelled() }}
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/arm64" ARM64
