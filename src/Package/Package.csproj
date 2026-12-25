@@ -11,6 +11,9 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <DevelopmentDependency>true</DevelopmentDependency>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <!-- The package targets load the task assembly from tasks/ and no consumer references it, so NU5100, which
+         asks for lib/, does not apply; check-package refuses anything under lib/ and ref/. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Neemle.CSharpComposer" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
