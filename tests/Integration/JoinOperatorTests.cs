@@ -73,6 +73,85 @@ public sealed class JoinOperatorTests
 
         """;
 
+    private const string Texts = """
+        string?[] names = { "a", null, "B", "", "c", null, "a" };
+        List<string?> named = new(names);
+        string?[] others = { "b", "a", null, "A", "", "d", "a" };
+        List<string?> otherList = new(others);
+        string?[] silent = Array.Empty<string?>();
+        IEnumerable<string?> Lazy(string tag)
+        {
+            Console.Write("open-" + tag + " ");
+            try
+            {
+                foreach (var one in others)
+                {
+                    Console.Write(tag + one + " ");
+                    yield return one;
+                }
+            }
+            finally
+            {
+                Console.Write("closed-" + tag + " ");
+            }
+        }
+
+        Func<string?, string?> ok = x => { Console.Write("o" + x + " "); return x; };
+        Func<string?, string?> ik = x => { Console.Write("i" + x + " "); return x; };
+        Func<string?, bool> w = x => { Console.Write("w" + x + " "); return x != "B"; };
+        Func<string?, string?> s = x => { Console.Write("s" + x + " "); return x == "c" ? null : x; };
+        Func<string?, string?, string> pair = (x, y) =>
+        {
+            Console.Write("r ");
+            return (x ?? "-") + "|" + (y ?? "-");
+        };
+        Func<string?, IEnumerable<string?>, string> group = (x, ys) =>
+            (x ?? "-") + ":" + string.Join(";", ys.Select(y => y ?? "-")) + "#" + ys.Count();
+        IEqualityComparer<string?> loose = new Loose();
+        _ = (Func<object[]>)(() => new object[] { names, named, others, otherList, silent, ok, ik, w, s, pair,
+            group, loose, Lazy("u") });
+
+        """;
+
+    private const string Comparing = """
+
+        sealed class Loose : IEqualityComparer<string?>
+        {
+            public bool Equals(string? x, string? y)
+            {
+                Console.Write("e" + x + "," + y + " ");
+                return string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+            }
+
+            public int GetHashCode(string value)
+            {
+                Console.Write("h" + value + " ");
+                return value.Length == 0 ? 0 : char.ToLowerInvariant(value[0]);
+            }
+        }
+
+        """;
+
+    private const string Keyed = """
+        string?[] names = { "a", null, "B", "", "c", null, "a" };
+        string?[] others = { "b", "a", null, "A", "", "d", "a" };
+
+        """;
+
+    private const string Referenced = """
+
+        sealed record Named(int Value);
+
+        """;
+
+    private static readonly string[] TextTerminals =
+    [
+        ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".ElementAt(2)",
+        ".ElementAtOrDefault(99)", ".ElementAt(-1)", ".ToList()", ".ToArray()", ".Contains(\"a|a\")",
+        ".Where(x => x.Length > 2).Count()", ".Select(x => x + \"!\").ToList()",
+        ".TakeWhile(x => x.Length < 9).ToList()", ".Aggregate((x, y) => x + y)",
+    ];
+
     private static readonly string[] Terminals =
     [
         ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".ElementAt(2)",
@@ -96,6 +175,18 @@ public sealed class JoinOperatorTests
     [InlineData("a", "LeftJoin(none, ok, ik, pair, eq)")]
     [InlineData("a", "GroupJoin(fresh, ok, ik, group, eq)")]
     [InlineData("a", "GroupJoin(new List<int>(), ok, ik, group, eq)")]
+    [InlineData("a", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("l", "RightJoin(Lazy(\"j\", 6), ok, ik, pair, eq)")]
+    [InlineData("a.Where(p)", "RightJoin(many, ok, ik, pair)")]
+    [InlineData("l.Select(f)", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("none", "RightJoin(Lazy(\"j\", 3), ok, ik, pair)")]
+    [InlineData("a", "RightJoin(none, ok, ik, pair)")]
+    [InlineData("a", "RightJoin(Lazy(\"j\", 0), ok, ik, pair)")]
+    [InlineData("a.Skip(2)", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("a.Take(0)", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("l.Where(p).Take(2)", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("none.Where(p)", "RightJoin(ids, ok, ik, pair)")]
+    [InlineData("none.Skip(1)", "RightJoin(ids, ok, ik, pair)")]
     public void EveryWalkedTerminalOverTheJoinAnswersAsSystemLinqDoes(string source, string link)
     {
         var chains = Terminals.Select(terminal => source + "." + link + terminal);
@@ -138,9 +229,75 @@ public sealed class JoinOperatorTests
     }
 
     [Theory]
-    [InlineData("new[] { \"a\", null }.Join(new[] { \"a\", null }, x => x, y => y, (x, y) => x).Count()")]
-    [InlineData("a.Join(ids, x => (int?)x, y => (int?)y, pair).Count()")]
-    public void AKeyThatMayBeNullStaysSystemLinqs(string chain)
+    [InlineData("names", "Join(others, ok, ik, pair)")]
+    [InlineData("named", "Join(Lazy(\"j\"), ok, ik, pair, loose)")]
+    [InlineData("names.Where(w)", "LeftJoin(otherList, ok, ik, pair)")]
+    [InlineData("named.Select(s)", "LeftJoin(others, ok, ik, pair, loose)")]
+    [InlineData("names", "LeftJoin(silent, ok, ik, pair, loose)")]
+    [InlineData("names", "GroupJoin(others, ok, ik, group)")]
+    [InlineData("named", "GroupJoin(Lazy(\"j\"), ok, ik, group, loose)")]
+    [InlineData("names", "RightJoin(others, ok, ik, pair)")]
+    [InlineData("named", "RightJoin(Lazy(\"j\"), ok, ik, pair, loose)")]
+    [InlineData("names.Where(w).Select(s)", "RightJoin(otherList, ok, ik, pair)")]
+    [InlineData("silent", "RightJoin(others, ok, ik, pair, loose)")]
+    [InlineData("names", "RightJoin(silent, ok, ik, pair)")]
+    [InlineData("names.Take(0)", "RightJoin(Lazy(\"j\"), ok, ik, pair)")]
+    public void TheJoinsOverKeysThatMayBeNullAnswerAsSystemLinqDoes(string source, string link)
+    {
+        var chains = TextTerminals.Select(terminal => source + "." + link + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Texts) + Comparing, "Join");
+    }
+
+    [Fact]
+    public void NullableTupleAndReferenceKeysJoinAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "a.Join(ids, x => x % 2 == 0 ? (int?)null : x, y => y % 3 == 0 ? (int?)null : y, pair).ToList()",
+            "a.LeftJoin(ids, x => x % 2 == 0 ? (int?)null : x, y => y % 3 == 0 ? (int?)null : y, pair).ToList()",
+            "a.RightJoin(ids, x => x % 2 == 0 ? (int?)null : x, y => y % 3 == 0 ? (int?)null : y, pair).ToList()",
+            "a.GroupJoin(ids, x => x % 2 == 0 ? (int?)null : x, y => y % 3 == 0 ? (int?)null : y, group).ToList()",
+            "a.Join(ids, x => (x % 2, x % 3), y => (y % 2, y % 3), pair).ToArray()",
+            "a.Join(ids, x => new Named(x), y => new Named(y), pair).ToList()",
+            "a.RightJoin(ids, x => new Named(x), y => new Named(y), pair).ToList()",
+            "names.Join(others, x => x?.Length, y => y?.Length, (x, y) => x + y).ToList()",
+            "names.RightJoin(others, x => new Named(x?.Length ?? 0), y => new Named(y?.Length ?? 0), (x, y) => x + y)"
+            + ".ToList()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + Keyed) + Types + Referenced, "Join");
+    }
+
+    [Fact]
+    public void AFailingLambdaOrANullArgumentFailsTheRightJoinAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "((int[])null!).RightJoin(ids, ok, ik, pair).Count()",
+            "a.RightJoin((int[])null!, ok, ik, pair).Count()",
+            "a.RightJoin(ids, (Func<int, int>)null!, ik, pair).Count()",
+            "a.RightJoin(ids, ok, (Func<int, int>)null!, pair).Count()",
+            "a.RightJoin(ids, ok, ik, (Func<int, int, int>)null!).Count()",
+            "a.RightJoin(Lazy(\"j\", 4), x => boom(x) ? x : 0, ik, pair).Count()",
+            "a.RightJoin(Lazy(\"j\", 4), ok, x => boom(x) ? x : 0, pair).Count()",
+            "a.RightJoin(Lazy(\"j\", 4), ok, ik, (x, y) => boom(y) ? x : 0).ToList()",
+            "a.Where(x => boom(x)).RightJoin(Lazy(\"j\", 4), ok, ik, pair).ToArray()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
+    }
+
+    [Theory]
+    [InlineData("a.Distinct().RightJoin(ids, ok, ik, pair).Count()")]
+    [InlineData("a.RightJoin(ids, ok, ik, pair).Skip(1).ToList()")]
+    [InlineData("a.RightJoin(ids, ok, ik, pair).Concat(ids).ToList()")]
+    [InlineData("a.RightJoin(ids, ok, ik, pair).Distinct().ToList()")]
+    [InlineData("a.RightJoin(ids, ok, ik, pair).RightJoin(many, ok, ik, pair).ToList()")]
+    public void WhatARightJoinDoesNotRebuildStaysSystemLinqs(string chain)
     {
         var source = LaterOperatorPrograms.Wrap([chain], Locals) + Types;
 
