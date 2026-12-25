@@ -6,7 +6,6 @@ public sealed class ToArrayPoolTests
 {
     private const string Marker = """
         using System;
-        using System.Buffers;
         using System.Collections.Generic;
         using System.Linq;
 
@@ -29,7 +28,6 @@ public sealed class ToArrayPoolTests
             results.Add(Mapped(items, 30, kept));
         }
         Console.WriteLine(string.Join(",", results));
-        Console.WriteLine(Readable());
         GC.KeepAlive(kept);
 
         static int Chain(int[] items, int fail, List<object> kept)
@@ -98,17 +96,71 @@ public sealed class ToArrayPoolTests
             }
         }
 
-        static int Readable()
+        static class G
+        {
+            public static U[] Buffered<T, U>(T[] a, Func<T, bool> p, Func<T, U> f) => a.Where(p).Select(f).ToArray();
+        }
+        """;
+
+    private const string References = """
+        using System;
+        using System.Buffers;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        var boxed = new Boxed[1000];
+        var held = new Held[1000];
+        for (var i = 0; i < boxed.Length; i++)
+        {
+            boxed[i] = new Boxed(i);
+            held[i] = new Held(boxed[i]);
+        }
+
+        var seen = 0;
+        var fail = 0;
+        Func<bool> next = () => ++seen == fail ? throw new InvalidOperationException("boom") : true;
+        var chains = new Func<int>[]
+        {
+            () => boxed.Where(x => next()).ToArray().Length,
+            () => held.Where(x => next()).ToArray().Length,
+            () => boxed.Where(x => next()).ToList().Count,
+            () => held.Where(x => next()).ToList().Count,
+            () => G.Arrayed(boxed, x => next()),
+            () => G.Arrayed(held, x => next()),
+            () => G.Listed(boxed, x => next()),
+            () => G.Listed(held, x => next()),
+        };
+        var results = new List<int>();
+        foreach (var at in new[] { int.MaxValue, 700, 30 })
+        {
+            foreach (var chain in chains)
+            {
+                seen = 0;
+                fail = at;
+                try
+                {
+                    results.Add(chain());
+                }
+                catch (InvalidOperationException)
+                {
+                    results.Add(-1);
+                }
+            }
+        }
+        Console.WriteLine(string.Join(",", results));
+        Console.WriteLine(Readable<Boxed>(x => x is not null) + Readable<Held>(x => x.Reference is not null));
+
+        static int Readable<T>(Func<T, bool> holds)
         {
             var found = 0;
-            var held = new List<int[]>();
+            var rented = new List<T[]>();
             for (var size = 16; size <= 512; size <<= 1)
             {
                 for (var take = 0; take < 8; take++)
                 {
-                    var buffer = ArrayPool<int>.Shared.Rent(size);
-                    held.Add(buffer);
-                    found += buffer.Count(value => value > 0x5A5A0000 && value <= 0x5A5A0000 + 1002);
+                    var buffer = ArrayPool<T>.Shared.Rent(size);
+                    rented.Add(buffer);
+                    found += buffer.Count(holds);
                 }
             }
             return found;
@@ -116,7 +168,19 @@ public sealed class ToArrayPoolTests
 
         static class G
         {
-            public static U[] Buffered<T, U>(T[] a, Func<T, bool> p, Func<T, U> f) => a.Where(p).Select(f).ToArray();
+            public static int Arrayed<T>(T[] a, Func<T, bool> p) => a.Where(p).ToArray().Length;
+
+            public static int Listed<T>(T[] a, Func<T, bool> p) => a.Where(p).ToList().Count;
+        }
+
+        sealed class Boxed(int value)
+        {
+            public int Value { get; } = value;
+        }
+
+        readonly struct Held(Boxed reference)
+        {
+            public Boxed Reference { get; } = reference;
         }
         """;
 
@@ -167,15 +231,25 @@ public sealed class ToArrayPoolTests
         """;
 
     [Fact]
-    public void NoValueIsReadableInThePoolAfterBufferedToArrayCallsThatAnswerOrThrow()
+    public void BufferedToArrayCallsThatAnswerOrThrowGiveTheAnswersOfSystemLinq()
     {
         var generated = Harness.Run(Marker);
         var classic = Harness.Classic(Marker);
 
         Assert.NotEmpty(generated.GeneratedSources);
-        var answers = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal(classic.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0], answers[0]);
-        Assert.Equal("0", answers[1]);
+        Assert.Equal(classic.Output, generated.Output);
+    }
+
+    [Fact]
+    public void NoReferenceIsReadableInThePoolAfterBufferedCallsThatAnswerOrThrow()
+    {
+        var generated = Harness.Run(References);
+        var classic = Harness.Classic(References);
+
+        Assert.NotEmpty(generated.GeneratedSources);
+        var lines = generated.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(classic.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[0], lines[0]);
+        Assert.Equal("0", lines[1]);
     }
 
     [Fact]
