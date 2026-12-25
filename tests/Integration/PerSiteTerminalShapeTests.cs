@@ -69,6 +69,12 @@ public sealed class PerSiteTerminalShapeTests
     {
         foreach (var chain in Accepted(RootKind.Array, kind))
         {
+            if (TerminalForms.Keys(kind))
+            {
+                AssertTheWalkIsNoMethodOfTheCarrier(RootKind.Array, chain, kind);
+                continue;
+            }
+
             var terminal = InterfaceMethod(Parse(RootKind.Array, chain, kind), kind);
             var statements = terminal.Body!.Statements;
             var at = statements.IndexOf(Forwards);
@@ -105,6 +111,12 @@ public sealed class PerSiteTerminalShapeTests
     {
         foreach (var chain in Accepted(RootKind.List, kind))
         {
+            if (TerminalForms.Keys(kind))
+            {
+                AssertTheWalkIsNoMethodOfTheCarrier(RootKind.List, chain, kind);
+                continue;
+            }
+
             var terminal = InterfaceMethod(Parse(RootKind.List, chain, kind), kind);
             var sized = kind is TerminalKind.ToArray or TerminalKind.ToList && !chain.Contains('W');
             string[] fills = sized ? [kind.ToString() + chain.Length + "Fill"] : [];
@@ -228,9 +240,26 @@ public sealed class PerSiteTerminalShapeTests
     private static IEnumerable<ThrowStatementSyntax> Throws(SyntaxNode node) =>
         node.DescendantNodes().OfType<ThrowStatementSyntax>();
 
+    // A keying terminal at a generic site is walked outside the carrier, which so has no static body either.
+    private static void AssertTheWalkIsNoMethodOfTheCarrier(RootKind root, string chain, TerminalKind kind)
+    {
+        var document = Parse(root, chain, kind);
+        var carrier = Assert.Single(
+            document.DescendantNodes().OfType<ClassDeclarationSyntax>(),
+            type => type.Identifier.Text.StartsWith("Carrier", StringComparison.Ordinal));
+
+        Assert.DoesNotContain(
+            carrier.Members.OfType<MethodDeclarationSyntax>(),
+            method => method.ExplicitInterfaceSpecifier is null);
+        Assert.Contains(
+            document.DescendantNodes().OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.Text.StartsWith(kind.ToString() + chain.Length, StringComparison.Ordinal)
+                && Loops(method));
+    }
+
     private static string[] Accepted(RootKind root, TerminalKind kind)
     {
-        // A dictionary behind a Select at a generic site is stepped: the carrier has no method of its name.
+        // A keying terminal is asked about chains of Where only.
         var chains = TerminalForms.Keys(kind) ? ["W", "WW"] : Chains;
         var accepted = chains.Where(chain => Emitter.Check(Plan(root, chain, kind)).Accepted).ToArray();
         Assert.NotEmpty(accepted);

@@ -9,8 +9,9 @@ internal static class CarriedPrograms
         using System.Linq;
 
         // The load context binds System.Linq once, in managed code that allocates, at the first method compiled that
-        // names it: inside a measured row, and not the same row in the two programs. So both bind it before any row.
-        _ = typeof(Enumerable);
+        // names it: inside a measured row, and not the same row in the two programs. So both bind it before any row,
+        // by a call that keeps the name: the compiler drops a discarded typeof.
+        GC.KeepAlive(typeof(Enumerable));
 
         foreach (var n in new[] { 0, 1, 5, 5 })
         {

@@ -236,11 +236,7 @@ public sealed class SizeOptFormTests
 
     // The compact library makes the list of an Append, a Prepend or a Concat by new List<T>(source), which grows.
     [Theory]
-    [InlineData("A", RootKind.Array)]
-    [InlineData("A", RootKind.List)]
-    [InlineData("P", RootKind.List)]
     [InlineData("C", RootKind.List)]
-    [InlineData("L", RootKind.List)]
     public void AListOfOneItemOrOperandIsMadeBySystemLinqWhileTheSwitchIsOn(string chain, RootKind root)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.ToList) with { Root = root }).Render();
@@ -307,7 +303,10 @@ public sealed class SizeOptFormTests
 
     // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
     [Theory]
+    [InlineData("A", RootKind.Array, TerminalKind.ToList)]
     [InlineData("A", RootKind.List, TerminalKind.ToList)]
+    [InlineData("P", RootKind.List, TerminalKind.ToList)]
+    [InlineData("L", RootKind.List, TerminalKind.ToList)]
     [InlineData("RP", RootKind.Range, TerminalKind.ToArray)]
     [InlineData("EA", RootKind.Repeat, TerminalKind.Any)]
     public void AWrapperThatTheCompactLibraryEnumeratesHasASecondBodyAndNeverCallsSystemLinqUnderTheSwitch(
@@ -318,6 +317,11 @@ public sealed class SizeOptFormTests
         var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
 
         Assert.Single(Named(text, terminal + "1Compact"));
+        Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal) + "<",
+            text,
+            StringComparison.Ordinal);
     }
 
     private static CollectionRoot Set() => new(

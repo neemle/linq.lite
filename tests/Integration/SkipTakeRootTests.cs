@@ -1,4 +1,6 @@
 using LinqLite.Emit;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -73,11 +75,28 @@ public sealed class SkipTakeRootTests
     [InlineData("RK", "_skip0")]
     [InlineData("RT", "_take0")]
     [InlineData("RSK", "_skip1")]
-    [InlineData("ESSST", "_take3")]
     public void ALinkThatNarrowsHoldsNoCount(string chain, string field)
     {
         var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.Sum)).Render();
 
         Assert.DoesNotContain(field, text, StringComparison.Ordinal);
+    }
+
+    // The size-optimised body needs the count: the carrier holds it, its link stores it and no other body reads it.
+    [Fact]
+    public void ACountOfTheSizeOptimisedBodyIsHeldAndNoOtherBodyReadsIt()
+    {
+        var text = Emitter.Emit(EmitterPlans.Build("ESSST", TerminalKind.Sum)).Render();
+
+        var cancel = TestContext.Current.CancellationToken;
+        var parsed = CSharpSyntaxTree.ParseText(
+            text, new CSharpParseOptions(LanguageVersion.Latest), cancellationToken: cancel);
+        var nodes = parsed.GetRoot(cancel).DescendantNodes().ToList();
+        Assert.Single(
+            nodes.OfType<FieldDeclarationSyntax>().SelectMany(field => field.Declaration.Variables),
+            variable => variable.Identifier.Text == "_take3");
+        var users = nodes.OfType<IdentifierNameSyntax>().Where(name => name.Identifier.Text == "_take3")
+            .Select(name => name.Ancestors().OfType<MethodDeclarationSyntax>().First().Identifier.Text);
+        Assert.Equal(["Sum4Compact", "Take3"], users.Distinct().Order(StringComparer.Ordinal));
     }
 }
