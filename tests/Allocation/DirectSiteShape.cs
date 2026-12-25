@@ -114,7 +114,6 @@ internal sealed record DirectSiteShape(
     {
         'K' or 'T' => "int",
         'A' or 'P' => element,
-        'C' => element + "[]",
         'W' => "Func<" + element + ", bool>",
         'X' => "Func<" + element + ", int, bool>",
         'Y' => "Func<" + element + ", int, " + element + ">",
@@ -144,15 +143,12 @@ internal sealed record DirectSiteShape(
         'T' => "Take",
         'A' => "Append",
         'P' => "Prepend",
-        'C' => "Concat",
         _ => throw new NotSupportedException("No rows for " + link + "."),
     };
 
-    private string Items => Element == "int" ? "1, 2, 3" : "\"a\", \"b\", \"c\"";
-
     private string Make(int further)
     {
-        var items = Items;
+        var items = Element == "int" ? "1, 2, 3" : "\"a\", \"b\", \"c\"";
         if (Layout.Contains('K'))
         {
             items = (Element == "int" ? "0, " : "\"z\", ") + items;
@@ -183,7 +179,6 @@ internal sealed record DirectSiteShape(
             'K' => "1",
             'T' => "3",
             'A' or 'P' => Element == "int" ? "4" : "\"d\"",
-            'C' => "new " + Element + "[] { " + (Outcome.Empty ? string.Empty : Items) + " }",
             _ => StageLambda(at),
         };
     }
