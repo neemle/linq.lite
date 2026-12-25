@@ -10,6 +10,7 @@ namespace LinqLite.Emit;
 internal static class SizedFill
 {
     private const string Suffix = "Fill";
+    private const string ListedSuffix = "FillListed";
     private const string Index = "index";
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape) =>
@@ -116,5 +117,7 @@ internal static class SizedFill
 
     public static bool InTheInterceptors(ChainShape shape) => shape.NamesItsCarrier && !shape.ThroughInterface;
 
-    private static string Name(ChainShape shape) => shape.TerminalMethod + Suffix;
+    // Before C# 14 an array converts to a ReadOnlySpan<T> and to an IList<T> alike, so the two are not overloads.
+    private static string Name(ChainShape shape) =>
+        shape.TerminalMethod + (shape.Plan.Root == RootKind.Listed ? ListedSuffix : Suffix);
 }

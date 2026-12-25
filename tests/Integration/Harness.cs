@@ -126,6 +126,30 @@ public static class Harness
         ];
     }
 
+    // What the compiler says of a consumer and its generated code at one language version; no nullable before 8.
+    public static (ImmutableArray<Diagnostic> Errors, ImmutableArray<string> Generated) AtVersion(string source,
+        LanguageVersion version)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties).WithLanguageVersion(version);
+        var compilation = Compile([source], parseOptions);
+        if (version < LanguageVersion.CSharp8)
+        {
+            compilation = compilation.WithOptions(
+                compilation.Options.WithNullableContextOptions(NullableContextOptions.Disable));
+        }
+
+        var driver = Driver(properties, parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        using var image = new MemoryStream();
+        ImmutableArray<Diagnostic> errors =
+        [
+            .. diagnostics.Concat(output.Emit(image).Diagnostics)
+                .Where(d => d.Severity == DiagnosticSeverity.Error),
+        ];
+        return (errors, [.. driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString())]);
+    }
+
     // A referenced library of the consumer, as metadata.
     public static MetadataReference Library(string source)
     {
