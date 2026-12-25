@@ -129,6 +129,10 @@ static class LaterChains
         new("join-tolist", Gate.NoMore, Items: () => users
             .Join(orders, u => u.Id, o => o.User, (u, o) => u.Id * 1000 + o.Id)
             .ToList(), Capacity: false),
+        new("join-take-tolist", Gate.NoMore, Items: () => users
+            .Join(orders, u => u.Id, o => o.User, (u, o) => u.Id * 1000 + o.Id)
+            .Take(5)
+            .ToList(), Capacity: false),
         new("join-empty-count", Gate.NoMore, () =>
             users.Join(none, u => u.Id, o => o.User, (u, o) => u.Id).Count()),
         new("left-join-toarray", Gate.NoMore, Elements: () => users

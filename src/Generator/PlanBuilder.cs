@@ -93,8 +93,7 @@ internal static class PlanBuilder
         }
 
         var bound = Linked(Bound(model, link, cancellationToken), types, stages);
-        var erased = AnonymousKey.Erased(model.Compilation, bound);
-        var call = erased ?? bound;
+        var call = AnonymousKey.Erased(model.Compilation, bound);
         if (call?.Operator is not { } op)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -136,7 +135,7 @@ internal static class PlanBuilder
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made),
             argument.OperandLocation);
-        var shaped = stage with { OperandShape = argument.Shape, ErasedKey = erased is not null };
+        var shaped = stage with { OperandShape = argument.Shape, ErasedKey = call != bound };
         stages.Add(Described(shaped, call, types, consumed, model));
         types.Add(result);
         return null;

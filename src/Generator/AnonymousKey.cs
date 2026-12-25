@@ -17,7 +17,7 @@ internal static class AnonymousKey
             || call.Parameters.Length != Uncompared
             || call.Method.TypeArguments[Key] is not INamedTypeSymbol { IsAnonymousType: true })
         {
-            return null;
+            return call;
         }
 
         var method = call.Method;
