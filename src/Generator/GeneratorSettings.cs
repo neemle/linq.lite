@@ -13,13 +13,16 @@ internal readonly record struct GeneratorSettings(
     bool Embedded,
     string? UnsupportedTarget,
     bool QueryRewrite = false,
-    bool Imported = true)
+    bool Imported = true,
+    bool Core = false)
 {
     public const string EnabledProperty = "build_property.LinqLiteEnabled";
 
     public const string EmbeddedProperty = "build_property.LinqLiteEmbedded";
 
     public const string QueryRewriteProperty = "build_property.LinqLiteQueryRewrite";
+
+    public const string CoreProperty = "build_property.LinqLiteCore";
 
     public const string TargetIdentifierProperty = "build_property.TargetFrameworkIdentifier";
 
@@ -53,12 +56,14 @@ internal readonly record struct GeneratorSettings(
         provider.GlobalOptions.TryGetValue(TargetIdentifierProperty, out var identifier);
         provider.GlobalOptions.TryGetValue(TargetVersionProperty, out var version);
         provider.GlobalOptions.TryGetValue(QueryRewriteProperty, out var rewrite);
+        provider.GlobalOptions.TryGetValue(CoreProperty, out var core);
         return new GeneratorSettings(
             enabled is null || IsTrue(enabled),
             embedded is not null && IsTrue(embedded),
             Unsupported(identifier, version),
             rewrite is not null && IsTrue(rewrite),
-            enabled is not null);
+            enabled is not null,
+            core is not null && IsTrue(core));
     }
 
     private static bool IsTrue(string value) => string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);

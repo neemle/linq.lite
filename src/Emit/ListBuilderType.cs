@@ -66,6 +66,16 @@ internal static class ListBuilderType
         yield return Builder(container, Finished(shape), shape.Segmented, gathers).End().Build().Types[0];
     }
 
+    public static CsTypeDeclaration Arrays()
+    {
+        var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
+        var item = ListBuilderNames.Item;
+        container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
+        container = InlineStruct(
+            container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, Cs.Array(item, 1));
+        return Builder(container, [ListBuilderMembers.ToArray], false).End().Build().Types[0];
+    }
+
     // Behind Reverse the builder is filled by the source's own terminal.
     private static ChainShape Filling(ChainShape shape) =>
         shape.State?.Kind == UnitKind.ReversedSequence ? ComposedTerminal.Source(shape) ?? shape : shape;
