@@ -17,9 +17,9 @@ internal static class SortKeys
             _ => Word(type.SpecialType),
         };
 
-    public static bool IsNarrowSigned(ITypeSymbol type) =>
+    public static bool IsSignedWord(ITypeSymbol type) =>
         (type is INamedTypeSymbol { EnumUnderlyingType: { } under } ? under : type).SpecialType
-            is SpecialType.System_SByte or SpecialType.System_Int16 or SpecialType.System_Int32;
+            == SpecialType.System_Int32;
 
     private static SortKey Word(SpecialType type) => type switch
     {

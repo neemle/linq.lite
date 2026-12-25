@@ -203,8 +203,7 @@ public sealed class ChainPlanEqualityTests
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
-        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,"
-        + "Origin")]
+        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,Origin")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display,Kind")]
