@@ -71,6 +71,12 @@ public sealed class WrapperLinkTests
 
     public static TheoryData<string> RefusedOperands => new(
     [
+        "new List<string>(words).Concat((IEnumerable<object>)objects)",
+        "new List<string>(words).Concat(new HashSet<object>(objects))",
+    ]);
+
+    public static TheoryData<string> OtherOperands => new(
+    [
         "a.Concat(e)",
         "a.Concat((ICollection<int>)b)",
         "a.Concat((IList<int>)b)",
@@ -81,10 +87,6 @@ public sealed class WrapperLinkTests
         "a.Concat((null)!)",
         "a.Concat(default!)",
         "a.Concat([1])",
-        "objects.Concat(words)",
-        "words.Concat(holes)",
-        "holes.Concat(words)",
-        "words.Concat(objects)",
     ]);
 
     [Theory]
@@ -112,37 +114,70 @@ public sealed class WrapperLinkTests
 
     [Theory]
     [MemberData(nameof(Operands))]
-    public void AChainWithAnAcceptedOperandIsRefusedAtTheConcatLinkByTheTableAndRunsOnSystemLinq(
-        string operand, string type, RootKind kind)
+    public void AChainWithAnAcceptedOperandIsIntercepted(string operand, string type, RootKind kind)
     {
         Assert.NotEmpty(type + kind);
+        var source = Program("Console.WriteLine(a.Concat(" + operand + ").Count());");
 
-        AssertRefused("a.Concat(" + operand + ").Count()", "Concat.Count", "Concat");
+        var chains = ReportReader.Chains(Harness.Report(source).Report);
+
+        var entry = Assert.Single(chains, one => one.Chain == "Concat.Count");
+        Assert.Equal(string.Empty, entry.Reason);
     }
 
     [Fact]
     public void AChainInsideAnOperandIsStillInterceptedOnItsOwn()
     {
-        var source = Program("Console.WriteLine(a.Concat(b.Where(x => x > 0).ToArray()).Count());");
+        var source = Program("Console.WriteLine(a.Append(1).Concat(b.Where(x => x > 0).ToArray()).Count());");
 
         var result = Parity.Intercepted(source);
         var chains = ReportReader.Chains(Harness.Report(source).Report);
 
-        Assert.Equal(2, Parity.InterceptorCount(result));
+        Assert.Equal(5, Parity.InterceptorCount(result));
         Assert.Equal(
-            ["Concat.Count:LinkOutsideUnitTable", "Where.ToArray:"],
+            ["Append.Concat.Count:", "Where.ToArray:"],
             chains.Select(chain => chain.Chain + ":" + chain.Reason).Order(StringComparer.Ordinal));
     }
 
     [Theory]
     [MemberData(nameof(RefusedOperands))]
-    public void AnOperandThatIsNotExactlyAnArrayOrAListOfTheElementIsNoStage(string chain)
+    public void AnOperandThatChangesTheElementIsNoStage(string chain)
     {
         var (stages, stopped) = Read(chain + ".Count()");
 
         Assert.Empty(stages);
         Assert.Equal((RefusalReason.LinkOutsideUnitTable, "Concat"), (stopped!.Reason, stopped.Link));
         AssertRefused(chain + ".Count()", "Concat.Count", "Concat");
+    }
+
+    [Theory]
+    [MemberData(nameof(OtherOperands))]
+    public void AnOperandOfAnyOtherTypeIsTakenAsASequence(string chain)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        var expected = new Stage(
+            OperatorKind.Concat,
+            ArgumentKind.Sequence,
+            "global::System.Collections.Generic.IEnumerable<int>",
+            "int",
+            Nowhere,
+            RootKind.Collection,
+            OperandShape: chain.Contains("(new ", StringComparison.Ordinal) ? OperandShape.Closed : OperandShape.Open);
+        Assert.Equal(expected, Assert.Single(stages));
+    }
+
+    [Theory]
+    [InlineData("objects.Concat(new List<string>(words))", "object")]
+    public void AnOperandOfAnotherElementSpellingIsASequenceOfTheChainsElement(string chain, string element)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        Assert.Equal(
+            ("global::System.Collections.Generic.IEnumerable<" + element + ">", element),
+            (Assert.Single(stages).ArgumentType, stages[0].ResultElementType));
     }
 
     [Theory]
@@ -158,6 +193,43 @@ public sealed class WrapperLinkTests
         Assert.Equal(expected, Assert.Single(stages));
     }
 
+    // A first link that reads the root wider widens the plan's element, so its stage has no other text to carry.
+    [Theory]
+    [InlineData("words.Concat(holes)", "string?[]", "string?")]
+    [InlineData("holes.Concat(words)", "string[]", "string?")]
+    [InlineData("words.Concat<string?>(words)", "string[]", "string?")]
+    public void AnOperandOrARootThatDiffersInAnnotationsIsAStageThatReadsTheElementOfTheLink(
+        string chain, string operand, string element)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        var expected = new Stage(
+            OperatorKind.Concat, ArgumentKind.Sequence, operand, element, Nowhere, RootKind.Array);
+        Assert.Equal(expected, Assert.Single(stages));
+        Assert.Equal(element, Planned(chain + ".Count()").ElementType);
+        AssertInterceptedWithItsElements(chain);
+    }
+
+    [Theory]
+    [InlineData("words.Where(x => x.Length > 0).Concat(holes)", "string?[]")]
+    [InlineData("words.Where(x => x.Length > 0).Concat<string?>(words)", "string[]")]
+    public void ALinkBehindAnotherThatReadsAWiderAnnotationCarriesTheElementItReads(string chain, string operand)
+    {
+        var (stages, stopped) = Read(chain + ".Count()");
+
+        Assert.Null(stopped);
+        Assert.Equal(2, stages.Length);
+        Assert.Equal(
+            (operand, "string?", "string?"),
+            (stages[1].ArgumentType, stages[1].ResultElementType, stages[1].Consumed));
+        AssertInterceptedWithItsElements(chain);
+    }
+
+    private static void AssertInterceptedWithItsElements(string chain) => Parity.Intercepted(Program(
+        "foreach (var x in " + chain + ".ToList()) Console.WriteLine(x ?? \"null\");\n"
+        + "Console.WriteLine(" + chain + ".Count());"));
+
     [Theory]
     [InlineData("a.Concat(null!)")]
     [InlineData("a.Concat((int[])null!)")]
@@ -167,28 +239,24 @@ public sealed class WrapperLinkTests
         var statement = "try { Console.WriteLine(" + chain + ".Count()); }\n"
             + "catch (ArgumentNullException x) { Console.WriteLine(\"ANE \" + x.ParamName); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal("ANE second" + Environment.NewLine, result.Output);
     }
 
     [Theory]
-    [InlineData("a.Append(9).Count()", "Append.Count", "Append")]
-    [InlineData("a.Where(x => T.P(x)).Prepend(1).Select(x => T.F(x)).Sum()", "Where.Prepend.Select.Sum", "Prepend")]
-    [InlineData("a.Select(x => T.F(x)).Concat(b).ToList().Count", "Select.Concat.ToList", "Concat")]
-    [InlineData("a.Concat(b).Where(x => T.P(x)).Append(1).Count()", "Concat.Where.Append.Count", "Concat")]
-    [InlineData("a.Where(x => T.P(x)).Where(x => T.Q(x)).Concat(l).Count()", "Where.Where.Concat.Count", "Concat")]
+    [InlineData("a.Concat(b).Where(x => T.P(x)).Skip(1).Append(1).Count()", "Concat.Where.Skip.Append.Count", "Append")]
+    [InlineData("a.Append(1).Take(1..3).Count()", "Append.Take.Count", "Take")]
     [InlineData("a.Append(1).Concat(e).Count()", "Append.Concat.Count", "Concat")]
     [InlineData("a.Concat(b).Concat(e).Count()", "Concat.Concat.Count", "Concat")]
     [InlineData("a.Concat(e).Append(1).Count()", "Concat.Append.Count", "Concat")]
-    [InlineData("holes.Where(x => x != null).Append(null).Count()", "Where.Append.Count", "Append")]
-    [InlineData("a.Select(x => new { x }).Append(null!).Count()", "Select.Append.Count", "Append")]
-    [InlineData("a.Append(1).Contains(1)", "Append.Contains", "Append")]
+    [InlineData("a.Select(x => new { x }).Append(null!).Skip(1).Count()", "Select.Append.Skip.Count", "Skip")]
+    [InlineData("a.Append(1).ToLookup(x => x)", "Append.ToLookup", "ToLookup")]
     public void AReportNamesEveryLinkOfTheChainAndTheFailingOne(string chain, string text, string link) =>
         AssertRefused(chain, text, link);
 
     [Fact]
-    public void AGenericSiteIsRefusedAtTheNewLink()
+    public void AGenericSiteIsRefusedAtTheLinkBehindTheNewOne()
     {
         const string Generic = "\nstatic class G\n{\n"
             + "    public static int Run<T>(T[] items, T item) => items.Append(item).Concat(items).Count();\n}\n";
@@ -196,20 +264,20 @@ public sealed class WrapperLinkTests
 
         var entry = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
 
-        Assert.Equal(("LinkOutsideUnitTable", "Append"), (entry.Reason, entry.Link));
+        Assert.Equal(("LinkOutsideUnitTable", "Concat"), (entry.Reason, entry.Link));
         Parity.Untouched(source);
     }
 
     [Theory]
     [InlineData("foreach (var v in a.Append(1)) Console.WriteLine(v);", "Append:NoTerminal:")]
     [InlineData("Console.WriteLine(e.Append(1).Count());", "Append.Count:RootTypeNotSupported:")]
-    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count:RootTypeNotSupported:")]
+    [InlineData("Console.WriteLine(Enumerable.Concat(a, b).Count());", "Concat.Count::")]
     [InlineData(
-        "Console.WriteLine(a.Concat(b).Distinct().Count());",
-        "Concat.Distinct:LinkOutsideUnitTable:Distinct|Count:RootTypeNotSupported:")]
+        "Console.WriteLine(a.Concat(b).Order().Count());",
+        "Concat.Order:LinkOutsideUnitTable:Order|Count:RootTypeNotSupported:")]
     [InlineData(
         "Console.WriteLine(a.Append(1).ToArray().Where(x => x > 1).Count());",
-        "Append.ToArray:LinkOutsideUnitTable:Append|Where.Count::")]
+        "Append.ToArray::|Where.Count::")]
     public void EntriesThatChangeWithTheNewLinksAreTheseAndNothingElse(string statement, string entries)
     {
         var chains = ReportReader.Chains(Harness.Report(Program(statement)).Report);
@@ -287,15 +355,19 @@ public sealed class WrapperLinkTests
     [Fact]
     public void AnEditOfAnItemOrAnOperandLeavesTheOutputOfThePipelineAsItWas()
     {
-        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Count());");
+        var before = Program("Console.WriteLine(a.Append(1).Concat(b).Order().Count());");
         var after = before.Replace("Append(1).Concat(b)", "Append(2).Concat(maybe!)", StringComparison.Ordinal);
 
-        var run = Harness.Rerun([before], [after]);
+        // A run with no document to render tracks no step, so a chain of another file is intercepted.
+        var run = Harness.Rerun([before, Intercepted], [after, Intercepted]);
 
         Assert.All(
             run.Reasons(TrackingNames.Collected),
             reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged));
     }
+
+    private const string Intercepted = "using System.Linq;\n\n"
+        + "static class Kept { public static int Run(int[] a) => a.Where(x => x > 1).Count(); }\n";
 
     private static void AssertRefused(string chain, string text, string link)
     {
@@ -310,7 +382,7 @@ public sealed class WrapperLinkTests
     private static string Program(string statement) =>
         ChainPrograms.Wrap(ChainPrograms.Array(3), Locals + "\n" + statement) + Members;
 
-    private static (ImmutableArray<Stage> Stages, PlanAttempt? Stopped) Read(string chain, string header = "")
+    private static (Compilation Compilation, SemanticModel Model, ChainWalk Walk) Walked(string chain, string header)
     {
         var cancellation = TestContext.Current.CancellationToken;
         var compilation = Harness.Compiled([header + Program("Console.WriteLine(" + chain + ");")]).Output;
@@ -318,9 +390,21 @@ public sealed class WrapperLinkTests
         var model = compilation.GetSemanticModel(tree);
         var end = tree.GetRoot(cancellation).DescendantNodes().OfType<InvocationExpressionSyntax>()
             .First(call => call.ToString().StartsWith(chain, StringComparison.Ordinal));
-        var walk = ChainWalk.Of(model, end, cancellation);
+        return (compilation, model, ChainWalk.Of(model, end, cancellation));
+    }
+
+    private static ChainPlan Planned(string chain)
+    {
+        var (_, model, walk) = Walked(chain, string.Empty);
+        return PlanBuilder.Build(model, walk, TestContext.Current.CancellationToken)!;
+    }
+
+    private static (ImmutableArray<Stage> Stages, PlanAttempt? Stopped) Read(string chain, string header = "")
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var (compilation, model, walk) = Walked(chain, header);
         var root = PlanRoot.Of(model.GetTypeInfo(walk.Root, cancellation).Type, compilation)!;
-        var types = new List<ITypeSymbol> { root.Element };
+        var types = new PlanTypes(compilation, root.Element);
         var stages = ImmutableArray.CreateBuilder<Stage>();
         PlanAttempt? stopped = null;
         for (var index = 0; stopped is null && index < walk.Links.Length - 1; index++)

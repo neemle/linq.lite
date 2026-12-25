@@ -16,6 +16,7 @@ internal static class InstrBinaries
     {
         ["DOTNET_TieredCompilation"] = "0",
         ["DOTNET_TieredPGO"] = "0",
+        ["DOTNET_ReadyToRun"] = "0",
     };
 
     public static IReadOnlyList<InstrBinary> FromArtifacts(string directory, string channel, string commit)

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Neemle.LinqLite.Tools;
 using Xunit;
 
@@ -122,6 +123,17 @@ public sealed class ParallelOrderedTests
             4,
             (_, index) => index == 5 ? throw new InvalidOperationException("boom") : index));
     }
+
+    [Fact]
+    public void AFailureKeepsTheStackOfTheWorkThatRaisedIt()
+    {
+        var error = Assert.Throws<ToolFailure>(() => ParallelOrdered.Map<string, int>(["a"], 1, (_, _) => Failing()));
+
+        Assert.Contains(nameof(Failing), error.StackTrace, StringComparison.Ordinal);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Failing() => throw new ToolFailure("failed");
 
     [Fact]
     public void LessThanOneWorkerIsRefused()

@@ -22,7 +22,7 @@ internal static class ManifestFiles
     public static string Write<T>(string directory, string fileName, T manifest)
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, fileName);
+        var path = Path.IsPathRooted(fileName) ? fileName : Path.Join(directory, fileName);
         File.WriteAllText(path, JsonSerializer.Serialize(manifest, Options));
         return path;
     }

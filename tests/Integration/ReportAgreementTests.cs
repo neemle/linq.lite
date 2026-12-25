@@ -23,8 +23,8 @@ public sealed partial class ReportAgreementTests
         "var kept = a.Where(" + P + ").ToArray(); Console.WriteLine(kept.Length);",
         "Console.WriteLine((a.Where(" + P + ")).Count());",
         "Console.WriteLine((a).Where(" + P + ").Count());",
-        "Console.WriteLine(a.Where(" + P + ").Distinct().Count());",
-        "Console.WriteLine(a.Distinct().Where(" + P + ").Count());",
+        "Console.WriteLine(a.Where(" + P + ").Order().Count());",
+        "Console.WriteLine(a.Order().Where(" + P + ").Count());",
         "foreach (var v in a.Where(" + P + ").Select(" + F + ")) Console.WriteLine(v);",
         "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());",
         "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());",
@@ -33,9 +33,17 @@ public sealed partial class ReportAgreementTests
         "Console.WriteLine(a.Where(" + P + ").ToList().Select(" + F + ").Count());",
         "Console.WriteLine(a.Where(" + P + ").Count().ToString());",
         "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
+        "Console.WriteLine(a.Where(" + P + ")?.Select(" + F + ")?.Count());",
+        "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());",
         "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());",
         "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());",
         "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());",
+        "Console.WriteLine(Enumerable.Range(1, 4).Where(" + P + ").Count());",
+        "Console.WriteLine((Enumerable.Range(1, 4)).Sum());",
+        "Console.WriteLine(Enumerable.Range(1, 4).Distinct().Where(" + P + ").Count());",
+        "Console.WriteLine(Enumerable.Count(a.Where(" + P + ")));",
+        "Console.WriteLine(Enumerable.Sum(source: Enumerable.Select(selector: " + F + ", source: a)));",
+        "Console.WriteLine(Enumerable.Count(H.Keep(a.Where(" + P + "))));",
     ];
 
     public static TheoryData<string> Statements => [.. Corpus];
@@ -70,9 +78,11 @@ public sealed partial class ReportAgreementTests
             chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 
-    internal static void AssertAgreement(string source)
+    internal static void AssertAgreement(string source) => AssertAgreement(source, Harness.Report(source));
+
+    // For a caller that already holds the report run of this source: there is no second report run.
+    internal static void AssertAgreement(string source, ReportRun run)
     {
-        var run = Harness.Report(source);
         var interceptors = Interceptors(run.Result.GeneratedSources);
         var sites = Harness.CallSites(source);
         var entries = run.Report.Where(d => d.Id != ReportDescriptors.SummaryId).ToList();
@@ -87,7 +97,9 @@ public sealed partial class ReportAgreementTests
 
         var links = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId)
             .Sum(entry => entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
-        Assert.Equal(links, interceptors.Count);
+        var roots = sites.Where(site => interceptors.Contains(site.Data))
+            .Count(site => RootPattern().IsMatch(source.Substring(site.Span.Start, site.Span.Length)));
+        Assert.Equal(links + roots, interceptors.Count);
     }
 
     private static ImmutableHashSet<string> Interceptors(ImmutableArray<string> generated) =>
@@ -95,4 +107,7 @@ public sealed partial class ReportAgreementTests
 
     [GeneratedRegex("InterceptsLocation\\(\\d+, \"([^\"]+)\"\\)")]
     private static partial Regex DataPattern();
+
+    [GeneratedRegex("^Enumerable\\.(Range|Repeat)\\([^()]*\\)$")]
+    private static partial Regex RootPattern();
 }

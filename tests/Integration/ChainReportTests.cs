@@ -19,7 +19,7 @@ public sealed class ChainReportTests
         Console.WriteLine(a.Where(x => T.P(x)).Where(x => T.Q(x)).Count());
         IEnumerable<int> e = a;
         Console.WriteLine(e.Where(x => T.P(x)).Count());
-        Console.WriteLine(a.Where(x => T.P(x)).Distinct().Count());
+        Console.WriteLine(a.Where(x => T.P(x)).Order().Count());
         foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);
         Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());
         """;
@@ -35,35 +35,23 @@ public sealed class ChainReportTests
             "" },
         { "query syntax in a chain", "Console.WriteLine((from x in a select T.F(x)).Where(" + Q + ").Count());",
             "QuerySyntax", "" },
-        { "indexed Where", "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Count());", "LinkOutsideUnitTable",
-            "Where" },
-        { "indexed Select", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Sum());", "LinkOutsideUnitTable",
-            "Select" },
+        { "Append after a Take behind an indexed Where",
+            "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Select(" + F + ").Take(1).Append(2).Sum());",
+            "LinkOutsideUnitTable", "Append" },
+        { "Skip after an Append over an index form behind an Append",
+            "Console.WriteLine(a.Append(1).Select((x, i) => T.F(x) + i).Append(2).Skip(1).Sum());",
+            "LinkOutsideUnitTable", "Skip" },
         { "Count on the root", "Console.WriteLine(a.Count());", "LinkOutsideUnitTable", "Count" },
-        { "FirstOrDefault with a default value", "Console.WriteLine(a.Where(" + P + ").FirstOrDefault(-1));",
-            "LinkOutsideUnitTable", "FirstOrDefault" },
         { "predicate Count on the root", "Console.WriteLine(a.Count(" + Q + "));", "LinkOutsideUnitTable", "Count" },
-        { "Sum over long", "Console.WriteLine(a.Select(x => (long)T.F(x)).Sum());", "LinkOutsideUnitTable", "Sum" },
-        { "static call form", "Console.WriteLine(Enumerable.Where(a, " + P + ").Count());", "RootTypeNotSupported",
-            "" },
-        { "conditional access", "int[]? n = a; Console.WriteLine(n?.Where(" + P + ").Count());",
-            "ChainShapeNotSupported", "" },
-        { "anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Count());", "TypeNotNameable", "" },
-        { "tuple element", "(int, string)[] t = { (1, \"a\") }; Console.WriteLine(t.Where(e => e.Item1 > 0).Count());",
-            "RootElementNotSupported", "" },
-        { "Skip", "Console.WriteLine(a.Skip(1).Count());", "LinkOutsideUnitTable", "Skip" },
-        { "Take", "Console.WriteLine(a.Take(1).Count());", "LinkOutsideUnitTable", "Take" },
-        { "Skip in the middle", "Console.WriteLine(a.Where(" + P + ").Skip(1).Select(" + F + ").Sum());",
-            "LinkOutsideUnitTable", "Skip" },
-        { "Take after Select", "Console.WriteLine(a.Select(" + F + ").Take(2).ToList().Count);",
-            "LinkOutsideUnitTable", "Take" },
-        { "Skip before Take", "Console.WriteLine(new List<int>(a).Skip(1).Take(2).ToArray().Length);",
-            "LinkOutsideUnitTable", "Skip" },
-        { "Take over a range", "Console.WriteLine(a.Take(1..3).Count());", "LinkOutsideUnitTable", "Take" },
-        { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).Average());",
-            "LinkOutsideUnitTable", "Average" },
-        { "indexed Where behind Skip", "Console.WriteLine(a.Skip(1).Where((x, i) => i >= 0).Count());",
-            "LinkOutsideUnitTable", "Where" },
+        { "parenthesized conditional access",
+            "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());", "RootTypeNotSupported", "" },
+        { "pointer element",
+            "unsafe { var p = new int*[1][]; Console.WriteLine(p.Where(x => x != null).Count()); }",
+            "TypeNotNameable", "" },
+        { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).ToLookup(x => x).Count);",
+            "LinkOutsideUnitTable", "ToLookup" },
+        { "Distinct behind Append", "Console.WriteLine(a.Append(1).Distinct().Count());",
+            "LinkOutsideUnitTable", "Distinct" },
         { "Skip without terminal", "foreach (var v in a.Where(" + P + ").Skip(1)) Console.WriteLine(v);",
             "NoTerminal", "" },
         { "Skip over an IEnumerable root", "IEnumerable<int> e = a; Console.WriteLine(e.Skip(1).Count());",
@@ -94,7 +82,10 @@ public sealed class ChainReportTests
         Assert.NotEmpty(name);
 
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement));
-        var refused = Assert.Single(ReportReader.Chains(run.Report));
+        // The conditional call is read as a chain of its own, which has no terminal.
+        var refused = Assert.Single(
+            ReportReader.Chains(run.Report),
+            entry => !name.Contains("conditional", StringComparison.Ordinal) || entry.Reason != "NoTerminal");
 
         Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
         Assert.Equal("Refused", refused.Outcome);
@@ -115,7 +106,7 @@ public sealed class ChainReportTests
             chains.Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
         var statements = Fixture.Split('\n').Count(line => line.Contains("Console.WriteLine(")
             || line.Contains("foreach"));
-        var splits = Fixture.Split("Distinct()").Length - 1;
+        var splits = Fixture.Split("Order()").Length - 1;
         Assert.Equal(statements + splits, chains.Length);
         Assert.Equal(chains.Length, chains.Select(chain => (chain.Start, chain.Chain)).Distinct().Count());
     }
@@ -141,17 +132,17 @@ public sealed class ChainReportTests
     }
 
     [Theory]
-    [InlineData("a.Where(" + P + ").Distinct().Count()", "Where.Distinct", "Count")]
-    [InlineData("a.Distinct().Where(" + P + ").Count()", "Distinct", "Where.Count")]
+    [InlineData("a.Where(" + P + ").Order().Count()", "Where.Order", "Count")]
+    [InlineData("a.Order().Where(" + P + ").Count()", "Order", "Where.Count")]
     public void ChainThatContainsAnotherLinqCallIsSplitThereAndEachPartIsItsOwnEntry(string expression,
-        string distinctChain, string rootChain)
+        string outsideChain, string rootChain)
     {
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), "Console.WriteLine(" + expression + ");"));
         var chains = ReportReader.Chains(run.Report);
 
         Assert.Equal(2, chains.Length);
-        var distinct = Assert.Single(chains, chain => chain.Chain == distinctChain);
-        Assert.Equal(("LinkOutsideUnitTable", "Distinct"), (distinct.Reason, distinct.Link));
+        var outside = Assert.Single(chains, chain => chain.Chain == outsideChain);
+        Assert.Equal(("LinkOutsideUnitTable", "Order"), (outside.Reason, outside.Link));
         var count = Assert.Single(chains, chain => chain.Chain == rootChain);
         Assert.Equal(("RootTypeNotSupported", string.Empty), (count.Reason, count.Link));
     }
@@ -186,7 +177,7 @@ public sealed class ChainReportTests
         var run = Harness.Report(ChainPrograms.Wrap(ChainPrograms.Array(3), statement + generics));
 
         Assert.Equal(
-            ["Intercepted", "Intercepted", "LinkOutsideUnitTable"],
+            ["Intercepted", "Intercepted", "Intercepted"],
             ReportReader.Chains(run.Report).Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
     }
 
