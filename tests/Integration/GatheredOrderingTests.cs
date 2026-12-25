@@ -155,6 +155,17 @@ public sealed class GatheredOrderingTests
     [InlineData("orders.GroupBy(by).Select(sum).Distinct().OrderBy(x => x).ToList()")]
     [InlineData("orders.Skip(1).GroupBy(by).OrderBy(key).ToList()")]
     [InlineData("orders.GroupBy(by).OrderBy(key).Select((g, at) => at).ToList()")]
+    [InlineData("orders.Select((o, at) => o).GroupBy(by).OrderBy(key).ToList()")]
+    [InlineData("orders.GroupBy(by).Select((g, at) => g).OrderBy(key).ToList()")]
+    [InlineData("orders.Join(orders, o => o.Id, p => p.Id, (o, p) => o).GroupBy(by).OrderBy(key).ToList()")]
+    [InlineData("orders.GroupBy(by).Select(sum).Join(orders, x => x, o => o.Id, (x, o) => x).OrderBy(x => x).ToList()")]
+    [InlineData("orders.GroupBy(by).OrderBy(key).Join(orders, g => g.Key, o => o.Id, (g, o) => o.Id).ToList()")]
+    [InlineData("orders.Chunk(2).Select(c => c[0]).GroupBy(by).OrderBy(key).ToList()")]
+    [InlineData("orders.GroupBy(by).Select(sum).Chunk(2).Select(c => c[0]).OrderBy(x => x).ToList()")]
+    [InlineData("orders.GroupBy(by).OrderBy(key).Chunk(2).ToList()")]
+    [InlineData("orders.Zip(orders, (o, p) => o).GroupBy(by).OrderBy(key).ToList()")]
+    [InlineData("orders.GroupBy(by).Select(sum).Zip(orders, (x, o) => x).OrderBy(x => x).ToList()")]
+    [InlineData("orders.GroupBy(by).OrderBy(key).Zip(orders, (g, o) => o.Id).ToList()")]
     public void AShapeOutsideTheFirstStepStaysSystemLinqs(string chain)
     {
         var source = LaterOperatorPrograms.Wrap([chain], Shop) + Records;

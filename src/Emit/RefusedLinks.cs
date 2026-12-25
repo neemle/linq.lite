@@ -91,11 +91,13 @@ internal static class RefusedLinks
     }
 
     // The walk that collects the elements of an ordering declares no locals of the links ahead of it, so only
-    // the links that keep none may stand there.
+    // the links that keep none may stand there, and GroupBy, whose lookup the gathering walk declares.
     private static int? OrderedBehindWalked(List<OperatorKind> links)
     {
         var ordered = links.FindIndex(OperatorTraits.Orders);
-        return ordered > 0 && !links.Take(ordered).All(LocalFree.Contains) ? ordered : null;
+        return ordered > 0 && !links.Take(ordered).All(op => LocalFree.Contains(op) || GroupForm.Is(op))
+            ? ordered
+            : null;
     }
 
     private static int? Compared(List<OperatorKind> links, TerminalKind terminal)
