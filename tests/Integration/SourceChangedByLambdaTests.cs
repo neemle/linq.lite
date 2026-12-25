@@ -34,6 +34,11 @@ public sealed class SourceChangedByLambdaTests
         "T.Array.GroupJoin(T.Other, x => x % 4, y => T.S(y) % 4, (x, g) => x * 100 + T.Count(g)).First()",
     ];
 
+    private static readonly string[] Wrapped =
+    [
+        "new ArraySegment<int>(T.Array)", "new Collection<int>(T.Array)", "new ReadOnlyCollection<int>(T.Array)",
+    ];
+
     [Fact]
     public void AnIndexFromTheEndSeesAChangeToAFilteredList() => Check(FromTheEnd, "add");
 
@@ -53,21 +58,44 @@ public sealed class SourceChangedByLambdaTests
     [Fact]
     public void AJoinOverABareArrayReadsItsFirstElementBehindTheInnerSide() => Check(Joins, "set");
 
-    private static void Check(IReadOnlyList<string> chains, params string[] changes)
+    [Fact]
+    public void AWrapperOverAnArrayIsReadWhereSystemLinqReadsIt()
     {
-        var program = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n");
+        var linked = Wrapped.SelectMany(source => new[]
+        {
+            source + ".Where(x => x > 0).SequenceEqual(T.Other.Select(y => T.S(y)))",
+            source + ".Select(x => x).SequenceEqual(T.Other.Select(y => T.S(y)))",
+            source + ".Take(4).SequenceEqual(T.Other.Select(y => T.S(y)))",
+        });
+        var bare = Wrapped.SelectMany(source => new[]
+        {
+            source + ".SequenceEqual(T.Other.Select(y => T.S(y)))",
+            source + ".Join(T.Other, x => x % 4, y => T.S(y) % 4, (x, y) => x * 100 + y).ToArray()",
+        });
+
+        Check([.. linked], [.. bare], "set");
+    }
+
+    private static void Check(IReadOnlyList<string> chains, params string[] changes) => Check(chains, [], changes);
+
+    private static void Check(IReadOnlyList<string> taken, IReadOnlyList<string> left, params string[] changes)
+    {
+        var program = new StringBuilder("using System;\nusing System.Collections.Generic;\n"
+            + "using System.Collections.ObjectModel;\nusing System.Linq;\n\n");
         foreach (var change in changes)
         {
-            foreach (var chain in chains)
+            foreach (var chain in taken.Concat(left))
             {
                 program.Append(Site(chain, change));
             }
         }
 
-        var result = Parity.Intercepted(program.Append('\n').Append(Helpers).ToString());
+        var source = program.Append('\n').Append(Helpers).ToString();
+        var run = Harness.Report(source);
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
 
         Assert.Null(result.Failure);
-        Assert.True(Parity.InterceptorCount(result) >= chains.Count, "A chain was not intercepted.");
+        Parity.AssertTaken(run, taken.Count * changes.Length, left.Count * changes.Length);
     }
 
     private static string Site(string chain, string change)

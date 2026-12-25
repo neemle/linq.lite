@@ -56,13 +56,14 @@ public sealed class EnumDescendingOrderTests
     public void ADownwardSortOfAnEnumAnswersAsSystemLinqAndAllocatesNoMore()
     {
         var classic = Harness.Classic(Program);
-        var generated = Harness.Run(Program);
+        var run = Harness.Report(Program);
+        var generated = run.Result;
 
         Assert.Empty(classic.Diagnostics);
         Assert.Empty(generated.Diagnostics);
         Assert.Null(classic.Failure);
         Assert.Null(generated.Failure);
-        Assert.True(Parity.InterceptorCount(generated) >= 8, "A chain was not intercepted.");
+        Parity.AssertTaken(run, 8);
         var expected = Rows(classic.Output);
         var actual = Rows(generated.Output);
         Assert.Equal(expected.Select(row => row.Answer), actual.Select(row => row.Answer));

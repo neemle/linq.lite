@@ -12,6 +12,8 @@ public sealed class RandomChainTests(ITestOutputHelper output)
 
     private const int PullRequestSeeds = 32;
 
+    private const int TakenPerPullRequestSeed = 19;
+
     public static TheoryData<int> Seeds
     {
         get
@@ -46,8 +48,9 @@ public sealed class RandomChainTests(ITestOutputHelper output)
         Assert.True(outcome.Failures.Count == 0,
             RandomChainShrinker.Report(seed, chains, input, outcome.Failures));
         // A seed whose chains the generator all leaves alone would compare System.Linq with itself.
-        Assert.True(outcome.Intercepted >= ChainsPerSeed / 8,
-            $"seed {seed}: the generator took {outcome.Intercepted} of {ChainsPerSeed} chains");
+        var least = seed <= PullRequestSeeds ? TakenPerPullRequestSeed : ChainsPerSeed / 8;
+        Assert.True(outcome.Intercepted >= least,
+            $"seed {seed}: the generator took {outcome.Intercepted} of {ChainsPerSeed} chains, at least {least}");
     }
 
     private static int Setting(string name, int fallback) =>

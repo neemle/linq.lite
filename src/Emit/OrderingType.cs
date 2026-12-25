@@ -41,6 +41,12 @@ internal static class OrderingType
 
     private const string Backwards = "Backwards";
 
+    private static readonly HashSet<string> NeverEnums =
+    [
+        "bool", "char", "sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong", "nint", "nuint",
+        "float", "double", "decimal", "string",
+    ];
+
     private const string HeldBackwards = "s_backwards";
 
     private const string Compare = "Compare";
@@ -85,6 +91,9 @@ internal static class OrderingType
         ? Cs.Generic(Name, Cs.TypeParameter(name))
         : Cs.Type(Name);
 
+    public static bool Compares(OrderedPlan plan) => plan.Levels is [{ Identity: true, Descending: true }]
+        && !NeverEnums.Contains(plan.Shape.ElementText(plan.First));
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
         OrderedPlan.Of(shape) is { } plan ? [Build(plan)] : [];
 
@@ -94,7 +103,7 @@ internal static class OrderingType
         type = plan.Unnamed is { } unnamed ? type.Generic(unnamed) : type;
         type = Fields(type, plan);
         type = plan.Levels.Count == 1 && plan.Levels[0].Identity ? Plainness(type, plan.Element) : type;
-        type = plan.Levels is [{ Identity: true, Descending: true }] ? Downwards(type, plan.Element) : type;
+        type = Compares(plan) ? Downwards(type, plan.Element) : type;
         type = Returning(Rooming(Taking(type, Self(plan))), plan);
         type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
