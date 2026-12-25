@@ -29,8 +29,6 @@ internal static class RootShapes
             .DistinctBy(shape => shape.Key),
     ];
 
-    // Every wrapper over every state of the table with every terminal; over the bare root also each pair of wrappers
-    // and a lambda link on either side, which is where the order of the segments shows.
     private static IEnumerable<Shape> Wrapped(RootKind root)
     {
         var paths = StatePaths.From(UnitTable.Start(root));
@@ -52,8 +50,6 @@ internal static class RootShapes
             .Where(shape => shape.Accepted);
     }
 
-    // A Range or Repeat call as the operand: after every kind of root with every terminal, and beside each link that
-    // may stand next to it, an operand of each kind after it.
     private static IEnumerable<Shape> Concatenated()
     {
         RootKind[] roots = [.. CorpusRoots.All, .. RootTraits.Generators];
@@ -85,7 +81,6 @@ internal static class RootShapes
         where shape.Accepted
         select shape;
 
-    // A wrapper is not crossed with the sequences: Wrapped writes it beside every state.
     private static OperatorKind[] Operators(int length) =>
     [
         .. Enum.GetValues<OperatorKind>().Where(op => !WrapperShapes.Adds(op)

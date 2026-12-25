@@ -26,7 +26,6 @@ internal static class FoldShapes
             : ArgumentSweep.Name + ", " + func + ", " + Selector(shape, prefix, options);
     }
 
-    // SequenceEqual's second sequence: a short array of the element's domain, or none.
     public static string Second(Shape shape, ExpressionOptions options)
     {
         var element = Element(shape);
@@ -36,7 +35,6 @@ internal static class FoldShapes
         return Wrap(type, items, options.NullTerminal, flag, options.Reenter);
     }
 
-    // ToDictionary's selectors: the key of an element and, for its second overload, another value of its domain.
     public static string Keys(Shape shape, string prefix, ExpressionOptions options)
     {
         var element = Element(shape);

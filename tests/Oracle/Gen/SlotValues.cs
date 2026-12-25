@@ -28,13 +28,11 @@ internal static class SlotValues
 
     public static readonly IReadOnlyList<int> Items = [0, AbsentItem, 2];
 
-    // A generated operand takes its count, one of them rejected; an array or a list takes a place in its arrays.
     public static IReadOnlyList<int> Operands(RootKind root, RootKind operand) =>
         RootTraits.Generated(operand) ? [-1, 0, 1, 3]
         : root == operand ? [0, 1, SeveralOperand, 3, 4]
         : [0, 1, SeveralOperand, 3];
 
-    // A range is one number: a hundred times its start plus its end, fifty more for an index from the end.
     public static IReadOnlyList<int> Ranges(int length) =>
     [
         .. new (int Start, int End)[]
@@ -63,7 +61,6 @@ internal static class SlotValues
         var operand => Name(Stem(operand), shape, shape.At(link)) + "[" + index + "]!",
     };
 
-    // A Select before a link changes the element, so each element type has its own arrays of values.
     public static string Declarations(Shape shape)
     {
         var links = shape.Operators.Select((op, link) => (Op: op, Domain: shape.At(link), Link: link)).ToList();
@@ -81,7 +78,6 @@ internal static class SlotValues
 
     private static string Held(Shape shape, Domain domain)
     {
-        // The source of a generated root is the two arguments of its call, no element of the chain.
         var first = domain == shape.At(0) && !RootTraits.Generated(shape.Root)
             ? "Trace.Held<" + domain.Type + ">(source)"
             : domain.Make("5");
