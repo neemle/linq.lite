@@ -14,7 +14,7 @@ internal static class HeldWalk
 
     public static IEnumerable<CsStatement> Around(ChainShape shape, IEnumerable<CsStatement> body)
     {
-        if (!Holds(shape.Plan))
+        if (!shape.Segmented && !Holds(shape.Plan))
         {
             return body;
         }
@@ -31,11 +31,14 @@ internal static class HeldWalk
 
     public static IEnumerable<CsStatement> Walked(CsExpression enumerator, IEnumerable<CsStatement> walk) =>
     [
-        Cs.Statement(Cs.Assign(Cs.Id(Walking), enumerator)),
+        Kept(enumerator),
         .. walk,
         Cs.Statement(Cs.Assign(Cs.Id(Walking), Cs.Literal(null))),
         Cs.Statement(enumerator.Member("Dispose").Call()),
     ];
+
+    public static CsStatement Kept(CsExpression enumerator) =>
+        Cs.Statement(Cs.Assign(Cs.Id(Walking), enumerator));
 
     private static bool Holds(ChainPlan plan) =>
         plan.Collection is { Walk: CollectionWalk.Interface }

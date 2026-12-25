@@ -121,6 +121,19 @@ public sealed class CurrentReadTests
         Parity.AssertIntercepted(Harness.Classic(program), run.Result);
     }
 
+    [Fact]
+    public void ACountBehindATakeThatCannotJoinItsSkipReadsAsSystemLinqDoes() => Parity.Intercepted(Program.Replace(
+        "var c = new Four();",
+        """
+        var c = new Four();
+        T.Write(() => c.Skip(2).Take(int.MaxValue).Count());
+        T.Write(() => c.Skip(1).Take(int.MaxValue).Count());
+        T.Write(() => c.Skip(1).Skip(1).Take(int.MaxValue).Count());
+        T.Write(() => c.Skip(9).Take(int.MaxValue).Count());
+        T.Write(() => c.Skip(2).Take(1).Count());
+        """,
+        StringComparison.Ordinal));
+
     // The trace shows where an exception is raised: Single() disposes first, Single(predicate) after it.
     // The programs run in this process, so only what their own thread raises is written.
     [Fact]

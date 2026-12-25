@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -41,7 +42,7 @@ internal static class WrappedWalk
 
         if (!Direct(plan))
         {
-            return Each(shape, Wrapping.Root(shape), body);
+            return Walked(shape, Wrapping.Root(shape), body);
         }
 
         var walked = Each(shape, items, body);
@@ -63,7 +64,24 @@ internal static class WrappedWalk
         var source = Wrapping.OperandCollected(shape.Plan) ? Wrapping.Other(shape)
             : Wrapping.IsText(shape.Plan) ? Wrapping.Text(shape)
             : Wrapping.Operand(shape);
-        return Each(shape, source, body);
+        return Wrapping.OperandCollected(shape.Plan) || Wrapping.IsText(shape.Plan)
+            ? Each(shape, source, body)
+            : Walked(shape, source, body);
+    }
+
+    private static CsStatement Walked(ChainShape shape, CsExpression source, List<CsStatement> body)
+    {
+        if (!HeldWalk.Releases(shape))
+        {
+            return Each(shape, source, body);
+        }
+
+        var enumerator = Cs.Id(FusedLoop.Enumerator);
+        return Cs.Block(
+        [
+            Cs.Local(Wrapping.Of("IEnumerator", shape), FusedLoop.Enumerator, source.Member("GetEnumerator").Call()),
+            .. HeldWalk.Walked(enumerator, [Read(shape, enumerator, body)]),
+        ]);
     }
 
     private static CsStatement Each(ChainShape shape, CsExpression source, List<CsStatement> body) =>
@@ -83,12 +101,25 @@ internal static class WrappedWalk
         var first = Wrapping.Root(shape).Member("GetEnumerator").Call();
         var second = Wrapping.Operand(shape).Member("GetEnumerator").Call();
         yield return Cs.Local(Wrapping.Of("IEnumerator", shape), FusedLoop.Enumerator, first);
-        var walked = Cs.Body(
+        CsStatement[] walk =
+        [
             Read(shape, enumerator, body),
             dispose,
             Cs.Statement(Cs.Assign(enumerator, second)),
-            Read(shape, enumerator, body));
+        ];
+        if (HeldWalk.Releases(shape))
+        {
+            yield return HeldWalk.Kept(enumerator);
+            foreach (var statement in walk.Concat(HeldWalk.Walked(enumerator, [Read(shape, enumerator, body)])))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         var held = Cs.Binary(CsOperator.NotEqual, enumerator, Cs.Literal(null));
+        var walked = Cs.Body([.. walk, Read(shape, enumerator, body)]);
         yield return Cs.Try(walked, null, Cs.Body(Cs.If(held, Cs.Body(dispose))));
     }
 
