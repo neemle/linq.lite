@@ -13,6 +13,12 @@ internal static class OrderedSort
 
     private const string Position = "position";
 
+    private const string Packed = "packed";
+
+    private const string Key = "key";
+
+    private const string High = "high";
+
     public static CsExpression Room(string field, CsExpression length) => Cs.Id(OrderingType.Name)
         .Member(OrderingType.Room).Call(NodeFactory.Ref(Cs.Id(Sorter).Member(field)), length);
 
@@ -79,6 +85,16 @@ internal static class OrderedSort
             yield break;
         }
 
+        if (body.Plan.Packed)
+        {
+            foreach (var statement in Packing(body))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         foreach (var statement in Prepared(body))
         {
             yield return statement;
@@ -107,7 +123,43 @@ internal static class OrderedSort
 
     // The element of a rank once the buffer is in order.
     public static CsExpression At(OrderedBody body, CsExpression rank) => NodeFactory.Index(
-        Cs.Id(OrderedSource.Buffer), body.Stable ? rank : NodeFactory.Index(Cs.Id(Map), rank));
+        Cs.Id(OrderedSource.Buffer),
+        body.Stable ? rank
+        : body.Plan.Packed ? NodeFactory.Unchecked(
+            NodeFactory.Cast(Cs.Type("int"), NodeFactory.Index(Cs.Id(Packed), rank)))
+        : NodeFactory.Index(Cs.Id(Map), rank));
+
+    // The keys in source order, each as the high half of a number whose low half is its index: the default sort of
+    // those numbers is the order of System.Linq's comparison, and calls no delegate.
+    private static IEnumerable<CsStatement> Packing(OrderedBody body)
+    {
+        var level = body.Plan.Levels[0];
+        var total = Cs.Id(OrderedSource.Count);
+        var position = Cs.Id(Position);
+        var key = Cs.Id(Key);
+        var word = Cs.Type(level.Bits == 8 ? "byte" : level.Bits == 16 ? "ushort" : "uint");
+        var bits = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
+            .Member("As") with
+        { TypeArguments = new Values<CsType>([level.Type, word]) };
+        var mask = Cs.Id(OrderingType.Name).Member(OrderingType.Mask);
+        var high = NodeFactory.Cast(
+            Cs.Type("ulong"), Cs.Binary(CsOperator.ExclusiveOr, bits.Call(NodeFactory.Ref(key)), mask));
+        var packed = Cs.Binary(
+            CsOperator.BitwiseOr,
+            Cs.Binary(CsOperator.LeftShift, Cs.Id(High), Cs.Literal(32)),
+            NodeFactory.Unsigned(position));
+        yield return Cs.Var(Packed, Room(OrderingType.Packed, total));
+        yield return OrderedSource.Counted(
+            Position,
+            total,
+            [
+                Cs.Var(Key, body.Key(level, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), position))),
+                Cs.Var(High, high),
+                Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Packed), position), packed)),
+            ]);
+        yield return Cs.Statement(Spans("Sort", NodeFactory.New(
+            Cs.Generic("global::System.Span", Cs.Type("ulong")), Cs.Id(Packed), Cs.Literal(0), total)));
+    }
 
     private static IEnumerable<CsStatement> Keyed(OrderedBody body, int at)
     {

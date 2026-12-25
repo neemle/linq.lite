@@ -147,7 +147,13 @@ internal static class PlanBuilder
         PlanTypes types,
         ITypeSymbol consumed,
         SemanticModel model) =>
-        OperatorTraits.Later(stage.Operator) ? Quieted(Named(stage, call, types), consumed, model) : stage;
+        OperatorTraits.Later(stage.Operator)
+            ? Quieted(Named(stage, call, types), Told(stage.Operator, call, consumed), model)
+            : stage;
+
+    // What a link compares: an ordering its key, the last type argument of its call, any other link its element.
+    private static ITypeSymbol Told(OperatorKind op, LinqCall call, ITypeSymbol consumed) =>
+        OperatorTraits.Orders(op) ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1] : consumed;
 
     private static PlanAttempt? AddFromEnd(
         Compilation compilation,

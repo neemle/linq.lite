@@ -17,6 +17,10 @@ internal static class OrderingType
 
     public const string Plain = "Plain";
 
+    public const string Packed = "packed";
+
+    public const string Mask = "Mask";
+
     public const string Take = "Take";
 
     public const string Room = "Room";
@@ -65,6 +69,7 @@ internal static class OrderingType
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Sealed();
         type = Fields(type, plan);
         type = Returning(Rooming(Taking(Plainness(type, plan.Element))), plan);
+        type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
         type = Selecting(Ties(type));
         return type.End().Build().Types[0];
@@ -79,6 +84,9 @@ internal static class OrderingType
             .Field(Cs.Nullable(Comparison), "general").Private().End();
         type = plan.Levels.Count == 1
             ? type.Field(Cs.Nullable(Comparison), "primitive").Private().End()
+            : type;
+        type = plan.Packed
+            ? type.Field(Cs.Nullable(Cs.Array(Cs.Type("ulong"))), Packed).Internal().End()
             : type;
         for (var at = 0; at < plan.Levels.Count; at++)
         {
@@ -122,6 +130,36 @@ internal static class OrderingType
             .Initialize(NodeFactory.GenericName("IsPlain", [element]).Call()).End();
     }
 
+    // What a key's bits are turned over by, so that they order as the key does: the sign bit of a signed key, and
+    // every bit for a descending order.
+    private static TypeBuilder<FileBuilder> Masked(TypeBuilder<FileBuilder> type, OrderedLevel level)
+    {
+        var word = Cs.Type("uint");
+        var code = Cs.Id("code");
+        var typeCode = NodeFactory.TypeReference(Cs.Type("global::System.TypeCode"));
+        var signed = new[] { "SByte", "Int16", "Int32" }
+            .Select(name => (CsExpression)Cs.Binary(CsOperator.Equal, code, typeCode.Member(name)))
+            .Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
+        var sign = NodeFactory.Conditional(
+            signed,
+            Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(level.Bits - 1)),
+            NodeFactory.Cast(word, Cs.Literal(0)));
+        CsExpression turned = level.Descending
+            ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), Cs.Id("sign"))
+            : Cs.Id("sign");
+        return type.Method(word, "MaskOf").Private().Static().Generic("TElement")
+            .Body(
+                Cs.Var(
+                    "code",
+                    NodeFactory.TypeReference(Cs.Type("global::System.Type")).Member("GetTypeCode")
+                        .Call(NodeFactory.TypeOf(Element))),
+                Cs.Var("sign", sign),
+                Cs.Return(turned))
+            .End()
+            .Property(word, Mask).Internal().Static().Get()
+            .Initialize(NodeFactory.GenericName("MaskOf", [level.Type]).Call()).End();
+    }
+
     private static TypeBuilder<FileBuilder> Taking(TypeBuilder<FileBuilder> type)
     {
         var spare = Cs.Id("spare");
@@ -160,6 +198,10 @@ internal static class OrderingType
     {
         var sorter = Cs.Id(Sorter);
         var released = new List<CsStatement> { Dropped(sorter.Member(Items)), Dropped(sorter.Member(Map)) };
+        if (plan.Packed)
+        {
+            released.Add(Dropped(sorter.Member(Packed)));
+        }
         for (var at = 0; at < plan.Levels.Count; at++)
         {
             var keys = sorter.Member(Keys(at));

@@ -34,11 +34,22 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public int Past => First + Levels.Count;
 
+    // One quiet key of at most 32 bits: nobody sees it compared, and its order with the index is one number's.
+    public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;
+
     public bool OverAnArray => Shape.Plan.Root == RootKind.Array;
 
     public CsExpression RootSize => Cs.Id(ChainShape.ItemsName).Member(OverAnArray ? "Length" : "Count");
 
     private IEnumerable<int> Behind => Enumerable.Range(Past, Shape.Stages - Past);
+
+    private static int Bits(QuietWidth width) => width switch
+    {
+        QuietWidth.Bits8 => 8,
+        QuietWidth.Bits16 => 16,
+        QuietWidth.Bits32 => 32,
+        _ => 0,
+    };
 
     private bool Filtering(int stage) => OperatorTraits.Filters(Shape.Plan.Stages[stage].Operator);
 
@@ -47,6 +58,7 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
         var identity = stage.Operator is OperatorKind.Order or OperatorKind.OrderDescending;
         var descending = stage.Operator
             is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
-        return new OrderedLevel(at, descending, identity, identity ? element : stage.TypeArguments[1]);
+        var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
+        return new OrderedLevel(at, descending, identity, identity ? element : stage.TypeArguments[1], bits);
     }
 }
