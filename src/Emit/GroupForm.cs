@@ -44,7 +44,6 @@ internal sealed class GroupForm : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    // Per element the key selector, then the lookup, then the element selector, as Lookup.Create calls them.
     public static void Collect(ChainShape shape, int stage, string current, bool kept, List<CsStatement> body)
     {
         var link = shape.Plan.Stages[stage];
@@ -68,7 +67,6 @@ internal sealed class GroupForm : IStageForm
         }
     }
 
-    // Each step moves to the next group first, so a later continue or break leaves the walk in order.
     public static List<CsStatement> Walked(ChainShape shape, int stage, IReadOnlyList<CsStatement> body)
     {
         var table = Cs.Id(Table(stage));
@@ -84,7 +82,6 @@ internal sealed class GroupForm : IStageForm
         return [Cs.Var("walked" + stage, table.Member(GroupingType.Last)), loop];
     }
 
-    // A result selector is handed the group's own array, cut to its length as Grouping.Trim cuts it.
     public static CsStatement Taken(ChainShape shape, int stage, string value)
     {
         var link = shape.Plan.Stages[stage];

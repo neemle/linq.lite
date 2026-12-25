@@ -82,7 +82,6 @@ internal static class GroupingType
         ])
         .End();
 
-    // The empty array grows to one element at the first Add, which is the array System.Linq's constructor makes.
     private static TypeBuilder<FileBuilder> Filled(TypeBuilder<FileBuilder> type)
     {
         var count = Cs.Id(Size);

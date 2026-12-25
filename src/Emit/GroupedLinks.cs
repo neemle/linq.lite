@@ -15,7 +15,6 @@ internal static class GroupedLinks
         OperatorKind.SelectManyResult, OperatorKind.SelectManyResultIndexed,
     ];
 
-    // Skip, Take, a range and the links that add have their own classes over the grouping iterators.
     private static readonly HashSet<OperatorKind> Behind =
     [
         OperatorKind.Where, OperatorKind.Select, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed,
@@ -24,7 +23,6 @@ internal static class GroupedLinks
         OperatorKind.SelectManyIndexed, OperatorKind.SelectManyResult, OperatorKind.SelectManyResultIndexed,
     ];
 
-    // A read as a wider type goes by another walk of the table, which knows no grouping.
     public static int? Widened(ChainPlan plan)
     {
         var grouped = plan.Stages.ToList().FindIndex(stage => GroupForm.Is(stage.Operator));

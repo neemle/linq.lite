@@ -40,7 +40,6 @@ internal static class GroupedTerminal
         }
     }
 
-    // The lookup is a collection: its groups fill an array of their count, the empty one where there is none.
     private static IEnumerable<CsStatement> Arrayed(
         ChainShape shape,
         int last,
