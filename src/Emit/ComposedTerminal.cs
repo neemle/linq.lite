@@ -31,7 +31,8 @@ internal static class ComposedTerminal
 
     private static TerminalExit Reversed(ChainShape shape, TerminalExit exit) => shape.Plan.Terminal.Kind switch
     {
-        TerminalKind.Any => Found(exit, false),
+        // A source with a cheap count answers Any itself; without one it is asked for its last element.
+        TerminalKind.Any => Asked(shape) == TerminalKind.Any ? exit : Found(exit, false),
         TerminalKind.ToArray => exit with
         {
             Answer = array => Held(array, produced =>
