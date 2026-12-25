@@ -11,6 +11,7 @@ internal sealed class OracleGenerator(
     public string[] Run(string? shard, string work)
     {
         List<string> arguments = ["run", "--project", Path.Join(root, "tests", "Oracle", "Gen"), "-c", "Release", "--"];
+        arguments.AddRange(["--chains", Path.Join(work, AllocGateCommand.ChainTable)]);
         if (shard is not null)
         {
             arguments.AddRange(["--shard", shard]);

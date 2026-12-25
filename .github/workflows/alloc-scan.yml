@@ -1,0 +1,116 @@
+# TEMPORARY, branch ci/linq-326 only: one full allocation scan on a plain push, to collect the case list of LINQ-326.
+# Delete this file before the gate is merged; the gate itself is the oracle-leg step of ci.yml and the test class.
+# It is apart from ci.yml because there the oracle legs wait for the tests, which the undecided gate turns red.
+name: Allocation scan
+on:
+  push:
+    branches: [ci/linq-326]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  channels:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      sdks: ${{ steps.probe.outputs.sdks }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - id: probe
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- channels
+  pack:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts/*
+          retention-days: 7
+          if-no-files-found: error
+  scan-closed:
+    needs: [pack, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        shard: ["0/10", "1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle ${{ matrix.shard }}
+        env:
+          ORACLE_OUT: ${{ runner.temp }}/oracle
+      # The scan needs only the image, so a failure of a later oracle step still leaves it to read.
+      - if: ${{ !cancelled() }}
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- alloc-gate "$RUNNER_TEMP/oracle"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: alloc-closed-${{ matrix.sdk }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/oracle/alloc-findings.txt
+            ${{ runner.temp }}/oracle/alloc-gate.json
+          retention-days: 7
+          if-no-files-found: warn
+  scan-generic:
+    needs: channels
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      - run: dotnet build tests/Integration -warnaserror
+      - run: >
+          dotnet run --project tests/Integration --no-build -- -class LinqLite.Integration.Tests.AllocationGateTests
+          -result-trx "$RUNNER_TEMP/alloc-generic.trx"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: alloc-generic-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/alloc-generic.trx
+          retention-days: 7
+          if-no-files-found: warn

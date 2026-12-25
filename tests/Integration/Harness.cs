@@ -89,6 +89,22 @@ public static class Harness
             [.. trees.Select(tree => Path.GetFileName(tree.FilePath))]);
     }
 
+    public static (ImmutableArray<byte> Bytes, ImmutableArray<Diagnostic> Diagnostics,
+        ImmutableArray<Diagnostic> Report, Compilation Output) Image(IReadOnlyList<string> sources)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var written = Compile(sources, parseOptions);
+        var compilation = written.WithOptions(written.Options.WithOptimizationLevel(OptimizationLevel.Release));
+        Driver(properties, parseOptions, withReport: true)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var driverDiagnostics);
+        using var image = new MemoryStream();
+        var emit = output.Emit(image);
+        var diagnostics = driverDiagnostics.Where(d => !IsReport(d)).Concat(emit.Diagnostics)
+            .Where(d => d.Severity != DiagnosticSeverity.Hidden);
+        return ([.. image.ToArray()], [.. diagnostics], [.. driverDiagnostics.Where(IsReport)], output);
+    }
+
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 

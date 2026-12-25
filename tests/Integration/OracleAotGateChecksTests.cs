@@ -53,6 +53,7 @@ public sealed class OracleAotGateChecksTests : IDisposable
 
     [Theory]
     [InlineData(OracleArtifactFixture.JitOn, "report.sarif")]
+    [InlineData(OracleArtifactFixture.JitOn, "alloc-gate.json")]
     [InlineData(OracleArtifactFixture.AotOff, "aot.log")]
     [InlineData(OracleArtifactFixture.AotOn, "gen.txt")]
     [InlineData(OracleArtifactFixture.AotOn, "output.txt")]

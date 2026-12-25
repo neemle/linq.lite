@@ -39,6 +39,11 @@ public static class Cli
             Save(ids, program.Ids.Select(id => id + "\n"));
         }
 
+        if (arguments.Chains is { } chains)
+        {
+            Save(chains, program.Listed.Select(chain => chain.Line + "\n"));
+        }
+
         if (arguments.Shard is { } shard)
         {
             output.WriteLine(OracleShardLine.Of(shard));

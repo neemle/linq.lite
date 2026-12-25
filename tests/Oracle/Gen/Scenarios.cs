@@ -15,6 +15,8 @@ internal static class Scenarios
         "        outcomes.Add(first is null ? \"-\" : Trace.Show(first));\n"
         + "        Trace.Keep(() => first is null ? \"-\" : Trace.Show(first));\n";
 
+    public static string HelperName(string method) => "H" + method[1..];
+
     public static string Plain(string name, ChainSpec chain)
     {
         var id = Quote(chain);
@@ -48,7 +50,7 @@ internal static class Scenarios
     public static string Nested(string name, ChainSpec chain)
     {
         var inner = chain.Shape.Inner!;
-        var helper = "H" + name[1..];
+        var helper = HelperName(name);
         var innerSource = ChainText.RootType(inner.Root, Domain.Int) + " source = " + InnerSource(inner.Root) + ";\n";
         var innerExpression = ChainText.Expression(inner, null, "source", "N", ExpressionOptions.None);
         var innerBody = "    private static " + ResultType(inner) + " " + helper + "(int x)\n    {\n"
@@ -63,13 +65,13 @@ internal static class Scenarios
 
     private static ExpressionOptions Options(string name, bool gate)
     {
-        var condition = Reenter.Replace("H(", "H" + name[1..] + "(row, ", StringComparison.Ordinal);
+        var condition = Reenter.Replace("H(", HelperName(name) + "(row, ", StringComparison.Ordinal);
         return gate ? new ExpressionOptions(condition, null, true) : new ExpressionOptions(null, condition, true);
     }
 
     private static string Recursion(string name, ChainSpec chain, ExpressionOptions options)
     {
-        var helper = "H" + name[1..];
+        var helper = HelperName(name);
         var expression = ChainText.Expression(chain.Shape, null, "source", string.Empty, options);
         var rowType = "Row<" + ChainText.RootType(chain) + ">";
         var signature = "    private static " + ResultType(chain.Shape) + " " + helper;

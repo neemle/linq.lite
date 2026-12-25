@@ -15,6 +15,8 @@ public sealed record OracleProgram(
     int Records,
     IReadOnlyList<string> Ids)
 {
+    internal IReadOnlyList<ListedChain> Listed { get; private init; } = [];
+
     public static OracleProgram Build() => Build(OracleSet.Default);
 
     internal static OracleProgram Build(OracleSet set) => Build(set, OracleShardLine.Whole);
@@ -39,7 +41,10 @@ public sealed record OracleProgram(
             ModeLines(set),
             RefusalLines(sites),
             chains.Count,
-            chains.Select(chain => chain.Id).ToList());
+            chains.Select(chain => chain.Id).ToList())
+        {
+            Listed = ChainListing.Of(chains),
+        };
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)

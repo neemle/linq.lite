@@ -11,6 +11,11 @@ internal static class OracleJitGate
 
     public static void Run(OracleGateInput input, Action<string> publish)
     {
+        Run(input, publish, AllocationExceptions.All);
+    }
+
+    public static void Run(OracleGateInput input, Action<string> publish, ExceptionList exceptions)
+    {
         OracleNeeds.Require(input.Needs, NeededJobs);
         var found = LoadedArtifact.ReadAll(input.Directory);
         var (placed, placement) = OraclePlacement.Place(found, input, OracleArtifacts.JitSlots);
@@ -22,6 +27,7 @@ internal static class OracleJitGate
         OracleGateChecks.Require(Prefixed(shards, OracleGateChecks.OffEqualsOn));
         OracleShardSums.Require(input.WholeGen, shards);
         OracleShardCoverage.Require(shards, OracleRecordIds.Whole(input));
+        OracleGateChecks.Require(AllocationLegs.Problems(shards, exceptions));
         publish(Summary(input.Channel, shards));
     }
 

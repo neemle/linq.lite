@@ -22,6 +22,7 @@ internal static class Commands
         new UnitsClassesCommand(),
         new OracleGateCommand(),
         new OraclePackCommand(),
+        new AllocGateCommand(),
         new OracleAotGateCommand(),
         new CodeScanSourcesCommand(),
         new ComplexityCommand(),

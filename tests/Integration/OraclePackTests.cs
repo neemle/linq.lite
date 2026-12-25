@@ -18,7 +18,9 @@ public sealed class OraclePackTests : IDisposable
         var manifest = work.Pack("oracle-jit", "on");
 
         string[] expected =
-            ["gen-index.json", "gen.txt", "gen.zip", "output-off.txt", "output.txt", "report.sarif"];
+        [
+            "alloc-gate.json", "gen-index.json", "gen.txt", "gen.zip", "output-off.txt", "output.txt", "report.sarif",
+        ];
         var names = manifest.Files.Select(f => f.Path).Order(StringComparer.Ordinal);
         Assert.True(names.SequenceEqual(expected), "the file names");
         foreach (var file in manifest.Files)

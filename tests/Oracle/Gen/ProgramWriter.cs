@@ -6,6 +6,8 @@ namespace LinqLite.Oracle;
 
 internal static class ProgramWriter
 {
+    private const string Space = "Oracle";
+
     public static string Write(IReadOnlyList<ChainSpec> chains) => string.Concat(Chunks(chains));
 
     public static IEnumerable<string> Chunks(IReadOnlyList<ChainSpec> chains)
@@ -13,7 +15,7 @@ internal static class ProgramWriter
         var groups = ChainGroups.From(chains).GroupBy(group => group.Class).ToList();
         yield return
             "#nullable enable\nusing System;\nusing System.Collections.Generic;\nusing System.Linq;\n\nnamespace "
-                + "Oracle;\n\n";
+                + Space + ";\n\n";
         yield return EntryClass(groups.Select(group => ClassName(group.Key))) + "\n";
         yield return Support.Source + "\n";
         foreach (var chunk in groups.SelectMany(group => StateClass(group.Key, group.ToList())))
@@ -64,6 +66,8 @@ internal static class ProgramWriter
 
     internal static string Methods(string name, ChainGroup group) =>
         group.Rowed ? RowText.Rows(name, group) + "\n" + Method(name, group.First) : Method(name, group.First);
+
+    internal static string TypeName(string group) => Space + "." + ClassName(group);
 
     internal static string MethodName(int index) => "C" + index.ToString("0000", CultureInfo.InvariantCulture);
 

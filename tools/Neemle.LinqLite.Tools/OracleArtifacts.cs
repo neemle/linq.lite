@@ -20,6 +20,7 @@ internal static class OracleArtifacts
     public const string OffOutput = "output-off.txt";
     public const string Gen = "gen.txt";
     public const string Report = "report.sarif";
+    public const string Alloc = "alloc-gate.json";
     public const string Log = "aot.log";
     public const string TreeZip = "gen.zip";
     public const string TreeIndex = "gen-index.json";
@@ -38,6 +39,6 @@ internal static class OracleArtifacts
 
     public static IReadOnlyList<string> Required(string kind)
     {
-        return kind == Jit ? [Output, OffOutput, Gen, Report] : [Output, Gen, Log];
+        return kind == Jit ? [Output, OffOutput, Gen, Report, Alloc] : [Output, Gen, Log];
     }
 }

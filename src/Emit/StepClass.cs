@@ -139,12 +139,12 @@ internal static class StepClass
 
         foreach (var op in held)
         {
-            type = Unsupported(type, op.ToString(), HeldType(op), Predicate);
+            type = Uncalled(type, op.ToString(), HeldType(op), Predicate);
         }
 
         foreach (var stage in Counts(shape))
         {
-            type = Unsupported(type, shape.Method(stage), shape.Delegate(stage), Count);
+            type = Uncalled(type, shape.Method(stage), shape.Delegate(stage), Count);
         }
 
         type = type.Add(CarrierBuilder.Enumerator(Cs.Generic("IEnumerator", item), Cs.Generic("IEnumerable", item)));
@@ -159,14 +159,14 @@ internal static class StepClass
         _ => TypeText.Parse(FormSignatures.Link(op, "T", "bool")),
     };
 
-    private static TypeBuilder<FileBuilder> Unsupported(
+    private static TypeBuilder<FileBuilder> Uncalled(
         TypeBuilder<FileBuilder> type,
         string method,
         CsType argument,
         string name) =>
         type.Method(Cs.Generic("IEnumerable", Cs.TypeParameter("T")), method).Public().Virtual()
             .Parameter(argument, name)
-            .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
+            .Body(Unreached()).End();
 
     private static TypeBuilder<FileBuilder> AddCount(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
@@ -181,6 +181,8 @@ internal static class StepClass
             ])
             .End();
     }
+
+    private static CsStatement Unreached() => Cs.Return(NodeFactory.NullForgiving(Cs.Literal(null)));
 
     private static TypeBuilder<FileBuilder> AddHeld(
         TypeBuilder<FileBuilder> type,
@@ -222,7 +224,7 @@ internal static class StepClass
         var function = TypeText.Parse("global::System.Func<" + shape.SignatureText(shape.LevelStage + 1) + ", U>");
         return type.Method(Cs.Generic("IEnumerable", Cs.TypeParameter("U")), Next).Public().Override().Generic("U")
             .Parameter(function, Selector)
-            .Body(Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException")))).End();
+            .Body(Unreached()).End();
     }
 
     private static TypeBuilder<FileBuilder> AddNext(TypeBuilder<FileBuilder> type, ChainShape shape, ChainShape next)

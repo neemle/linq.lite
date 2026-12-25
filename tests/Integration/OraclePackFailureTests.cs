@@ -41,6 +41,17 @@ public sealed class OraclePackFailureTests : IDisposable
     }
 
     [Fact]
+    public void ALegWhoseImageTheAllocationGateDidNotReadIsRefusedByName()
+    {
+        work.Prepared("on");
+        File.Delete(Path.Join(work.Work, OracleArtifacts.Alloc));
+
+        var failure = Assert.Throws<ToolFailure>(() => work.Pack("oracle-jit", "on"));
+
+        GateAssert.Names(failure.Message, "alloc-gate.json is missing");
+    }
+
+    [Fact]
     public void AGeneratorOutputWithoutTheLineOfCountsIsRefused()
     {
         work.Prepared("on");
