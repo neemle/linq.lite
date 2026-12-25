@@ -275,14 +275,16 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes and instructions than off.
-  # The instr gate needs it, so its failure turns a required check red.
+  # Built and measured on each architecture. The instr gate needs it, so its failure turns a required check red.
   demo-compact:
+    name: demo-compact (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
     needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

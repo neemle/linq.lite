@@ -25,6 +25,10 @@ public sealed class CheckWorkflowCommandTests
             strategy:
               matrix:
                 arch: [x64, arm64]
+          demo-compact:
+            strategy:
+              matrix:
+                arch: [x64, arm64]
           measure-leg:
             needs: [test, demo-aot, demo-jit, channels]
             if: ${{ !cancelled() && needs.test.result == 'success' }}
@@ -54,7 +58,7 @@ public sealed class CheckWorkflowCommandTests
             continue-on-error: true
           history:
             needs: [instr-leg, measure, measure-leg, oracle,
-        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot]";
+        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot, demo-compact]";
 
     private const string Gate = "does not fail unless every job it needs succeeded";
 
@@ -115,6 +119,7 @@ public sealed class CheckWorkflowCommandTests
 
     [Theory]
     [InlineData("demo-aot")]
+    [InlineData("demo-compact")]
     [InlineData("measure-leg")]
     [InlineData("instr-leg")]
     [InlineData("stack")]
