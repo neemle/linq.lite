@@ -112,9 +112,10 @@ public sealed class QueryDifferentialTests
 
     private static string Calling(string query)
     {
+        var chain = query.StartsWith("from ", StringComparison.Ordinal) ? "(" + query + ")" : query;
         var calls = from source in Sources
                     from terminal in Terminals
-                    select "        Try(() => (" + query.Replace("SOURCE", source, StringComparison.Ordinal) + ")."
+                    select "        Try(() => " + chain.Replace("SOURCE", source, StringComparison.Ordinal) + "."
                         + terminal + ");";
         return Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
     }

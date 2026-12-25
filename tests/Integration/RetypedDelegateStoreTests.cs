@@ -69,16 +69,36 @@ public sealed class RetypedDelegateStoreTests
         Assert.Equal(Harness.Classic(program).Output, generated.Output);
     }
 
+    // At a generic site an added value stands behind a Select only with an index link between them.
+    [Theory]
+    [InlineData("Append", "_append")]
+    [InlineData("Prepend", "_prepend")]
+    public void AnAppendedValueIsNotReadThroughUnsafeAs(string added, string field)
+    {
+        var program = $$"""
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(Added(new[] { 1, 2, 3 }, x => x * 2));
+            Console.WriteLine(Added(new[] { "a", "bb" }, x => x.Length));
+
+            static int Added<T>(T[] source, Func<T, int> selector) =>
+                source.Select(selector).Where((x, i) => i >= 0).{{added}}(5).Sum();
+            """;
+
+        var generated = Parity.Intercepted(program);
+
+        Assert.Contains(generated.GeneratedSources, text => text.Contains(field, StringComparison.Ordinal));
+        var rereads = generated.GeneratedSources.SelectMany(Parsed).OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().StartsWith(Reread + "<", StringComparison.Ordinal));
+        Assert.DoesNotContain(rereads, call => call.Expression.ToString() == Reread + "<int>");
+    }
+
     [Theory]
     [InlineData("WSA")]
     [InlineData("WSP")]
-    public void AnAppendedValueIsNotReadThroughUnsafeAs(string chain)
-    {
-        var rereads = Nodes(EmitterPlans.Generic(chain, TerminalKind.Sum)).OfType<InvocationExpressionSyntax>()
-            .Where(call => call.Expression.ToString().StartsWith(Reread + "<", StringComparison.Ordinal));
-
-        Assert.DoesNotContain(rereads, call => call.Expression.ToString() == Reread + "<int>");
-    }
+    public void AValueAddedRightBehindASelectAtAGenericSiteStaysSystemLinqs(string chain) =>
+        Assert.False(Emitter.Check(EmitterPlans.Generic(chain, TerminalKind.Sum)).Accepted);
 
     [Fact]
     public void AValueAppendedAtAGenericSiteCompilesAndAnswersAsSystemLinq() => Parity.Intercepted("""
@@ -89,16 +109,22 @@ public sealed class RetypedDelegateStoreTests
         Console.WriteLine(Appended(numbers, x => x * 2));
         Console.WriteLine(Appended(new[] { "a", "bb" }, x => x.Length));
         Console.WriteLine(Prepended(numbers, x => x * 2));
+        Console.WriteLine(Indexed(numbers, x => x * 2));
+        Console.WriteLine(Indexed(new[] { "a", "bb" }, x => x.Length));
 
         static int Appended<T>(T[] source, Func<T, int> selector) => source.Select(selector).Append(5).Sum();
 
         static int Prepended<T>(T[] source, Func<T, int> selector) => source.Select(selector).Prepend(5).Max();
+
+        static int Indexed<T>(T[] source, Func<T, int> selector) =>
+            source.Select(selector).Where((x, i) => i >= 0).Append(5).Sum();
         """);
 
-    private static List<Microsoft.CodeAnalysis.SyntaxNode> Nodes(ChainPlan plan) =>
+    private static List<Microsoft.CodeAnalysis.SyntaxNode> Nodes(ChainPlan plan) => Parsed(Emitter.Emit(plan).Render());
+
+    private static List<Microsoft.CodeAnalysis.SyntaxNode> Parsed(string text) =>
     [
-        .. CSharpSyntaxTree
-            .ParseText(Emitter.Emit(plan).Render(), new CSharpParseOptions(LanguageVersion.Latest))
+        .. CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest))
             .GetRoot().DescendantNodes(),
     ];
 

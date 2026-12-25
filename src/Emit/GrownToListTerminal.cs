@@ -12,7 +12,7 @@ internal static class GrownToListTerminal
     {
         var list = Cs.Id(shape.Accumulator);
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
-        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type));
+        yield return Cs.Local(type, shape.Accumulator, NodeFactory.New(type, EmptyStart.Capacity(shape)));
         var walked = shape.Compact && shape.Wraps
             ? SegmentWalk.Over(
                 shape, shape.Stages, false, item => [Cs.Statement(list.Member("Add").Call(Cs.Id(item)))])

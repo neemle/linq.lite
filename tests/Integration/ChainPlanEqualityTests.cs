@@ -49,6 +49,8 @@ public sealed class ChainPlanEqualityTests
         "Stage.Location.Version",
         "Stage.Location.Data",
         "Stage.Location.Display",
+        "Stage.Location.Kind",
+        "Stage.OperandShape",
         "Stage.OperandRoot",
         "Stage.ParamName",
         "Stage.SourceName",
@@ -66,6 +68,7 @@ public sealed class ChainPlanEqualityTests
         "Terminal.Location.Version",
         "Terminal.Location.Data",
         "Terminal.Location.Display",
+        "Terminal.Location.Kind",
         "Terminal.Arguments.Count",
         "Terminal.SourceElement",
         "Terminal.LinqMajor",
@@ -77,6 +80,7 @@ public sealed class ChainPlanEqualityTests
         "Optimized",
         "TypeParameter.Carried",
         "RootLocation",
+        "ThroughSequence",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -93,6 +97,7 @@ public sealed class ChainPlanEqualityTests
         ["RootLocation"] = plan => plan with { RootLocation = plan.Terminal.Location },
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["Optimized"] = plan => plan with { Optimized = false },
+        ["ThroughSequence"] = plan => plan with { ThroughSequence = true },
         ["Language"] = plan => plan with { Language = plan.Language == default ? (LanguageForm)1 : default },
         ["Collection"] = plan => plan with
         {
@@ -123,6 +128,7 @@ public sealed class ChainPlanEqualityTests
         ["Stage.OperandLocation"] = plan => WithStage(plan, s => s with { OperandLocation = s.Location }),
         ["Stage.Consumed"] = plan => WithStage(plan, stage => stage with { Consumed = "object" }),
         ["Stage.Viewed"] = plan => WithStage(plan, stage => stage with { Viewed = true }),
+        ["Stage.OperandShape"] = plan => WithStage(plan, s => s with { OperandShape = OperandShape.Text }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> LocationVariations => new()
@@ -130,9 +136,11 @@ public sealed class ChainPlanEqualityTests
         ["Stage.Location.Version"] = plan => WithStage(plan, s => s with { Location = Newer(s.Location) }),
         ["Stage.Location.Data"] = plan => WithStage(plan, s => s with { Location = Other(s.Location) }),
         ["Stage.Location.Display"] = plan => WithStage(plan, s => s with { Location = Moved(s.Location) }),
+        ["Stage.Location.Kind"] = plan => WithStage(plan, s => s with { Location = Clause(s.Location) }),
         ["Terminal.Location.Version"] = plan => WithTerminal(plan, t => t with { Location = Newer(t.Location) }),
         ["Terminal.Location.Data"] = plan => WithTerminal(plan, t => t with { Location = Other(t.Location) }),
         ["Terminal.Location.Display"] = plan => WithTerminal(plan, t => t with { Location = Moved(t.Location) }),
+        ["Terminal.Location.Kind"] = plan => WithTerminal(plan, t => t with { Location = Clause(t.Location) }),
     };
 
     private static Dictionary<string, Func<ChainPlan, ChainPlan>> TerminalVariations => new()
@@ -161,6 +169,8 @@ public sealed class ChainPlanEqualityTests
 
     private static Location Moved(Location location) => location with { Display = "Other.cs(1,1)" };
 
+    private static Location Clause(Location location) => location with { Kind = SiteKind.QueryClause };
+
     private static ChainPlan WithStage(ChainPlan plan, Func<Stage, Stage> change) =>
         plan with { Stages = [change(plan.Stages[0]), plan.Stages[1]] };
 
@@ -184,14 +194,15 @@ public sealed class ChainPlanEqualityTests
     [Theory]
     [InlineData(
         typeof(ChainPlan),
-        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language,Views")]
+        "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language,"
+        + "ThroughSequence")]
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
-        + "ParamName,SourceName,TypeArguments,Rest,Quiet,Width,Origin")]
+        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,Origin")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
-    [InlineData(typeof(Location), "Version,Data,Display")]
+    [InlineData(typeof(Location), "Version,Data,Display,Kind")]
     [InlineData(typeof(TypeParameter), "Name,Carried")]
     public void PlanTypesHaveExactlyTheFieldsTheVariationsCover(Type type, string fields)
     {
