@@ -201,12 +201,9 @@ public sealed class CarriedTypeTests
         Assert.DoesNotContain("nonymous", Assert.Single(result.GeneratedSources), StringComparison.Ordinal);
     }
 
-    // A generic site takes one item or operand on its root, under Count, Sum and ToList: the rest stays System.Linq's.
-    private static bool OneOnTheRoot(CarriedRow row) =>
-        (row.Chain.EndsWith(".Count()", StringComparison.Ordinal)
-            || row.Chain.EndsWith(".ToList()", StringComparison.Ordinal))
-        && new[] { "Append(", "Prepend(", "Concat(" }
-            .Sum(link => row.Chain.Split(link).Length - 1) == 1;
+    // A generic site takes one item or operand on its root: a second one stays System.Linq's.
+    private static bool OneOnTheRoot(CarriedRow row) => new[] { "Append(", "Prepend(", "Concat(" }
+        .Sum(link => row.Chain.Split(link).Length - 1) == 1;
 
     private static IEnumerable<CarriedRow> Mapped =>
         from root in CorpusRoots.All

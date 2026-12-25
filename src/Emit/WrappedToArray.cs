@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -42,15 +43,27 @@ internal static class WrappedToArray
             return WrappedToList.Buffered(shape, exit);
         }
 
+        var segments = Segment.Of(shape.Plan).Where(segment => segment.Link != shape.TerminalIndex - 1);
+        return OperandLast(
+            shape,
+            exit,
+            builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)));
+    }
+
+    // The reference counts its second source first, gathers the first one and then copies the second behind it.
+    public static IEnumerable<CsStatement> OperandLast(
+        ChainShape shape,
+        TerminalExit exit,
+        Func<CsExpression, IEnumerable<CsStatement>> walked)
+    {
         var last = shape.TerminalIndex - 1;
         var operand = Cs.Id(shape.Local(last));
         var rest = Cs.Id(Rest);
         var array = Cs.Id(shape.Accumulator);
-        var segments = Segment.Of(shape.Plan).Where(segment => segment.Link != last);
         var at = Arithmetic.Difference(array.Member("Length"), rest);
         return BufferedCollection.Over(
                 shape,
-                builder => segments.SelectMany(segment => WrappedToList.Buffered(shape, segment, builder)),
+                walked,
                 builder =>
                 [
                     Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),

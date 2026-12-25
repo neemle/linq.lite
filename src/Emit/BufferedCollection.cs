@@ -13,18 +13,37 @@ internal static class BufferedCollection
     private const string Builder = "builder";
     private const string Read = "read";
 
-    public static bool Needed(ChainShape shape) => shape.Compact || shape.SkipsAWrapper || (shape.AsksParts
+    public static bool Needed(ChainShape shape) => shape.Compact || shape.SkipsAWrapper || WalksToArray(shape)
+        || (shape.AsksParts
         ? shape.Emission is TerminalEmission.WrappedToListBuffered or TerminalEmission.WrappedToArrayBuffered
             && !GrownList.Applies(shape)
         : shape.Cut > 0 || shape.LeavesIndexedLists || (!shape.WalksItsRoot && !shape.SizedByCells));
 
+    // An opened wrapper has no length of its own: its array is gathered as System.Linq gathers it.
+    private static bool WalksToArray(ChainShape shape) =>
+        shape is { Opened: true, State: { IsWrapper: true, CheapCount: false } }
+        && shape.Plan.Terminal.Kind == TerminalKind.ToArray;
+
+    public static bool CopiesItsOperand(ChainShape shape) =>
+        WalksToArray(shape) && shape.State!.Kind == UnitKind.Concat2;
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Set(shape) is { } set
+        CopiesItsOperand(shape) ? WrappedToArray.OperandLast(shape, exit, builder => Gathered(shape, builder))
+        : Set(shape) is { } set
             ? Walked(shape, _ => []).Concat(exit.Answer(Copied(shape, set)))
             : Over(
                 shape,
                 builder => Walked(shape, current => Stored(shape, builder, current)),
                 builder => exit.Answer(Collected(shape, builder)));
+
+    // Every part but the operand, which is copied behind them.
+    private static IEnumerable<CsStatement> Gathered(ChainShape shape, CsExpression builder)
+    {
+        var body = new List<CsStatement>();
+        var last = FusedLoop.Stages(shape, false, body);
+        body.AddRange(Stored(shape, builder, last));
+        return FusedLoop.Over(shape, body, _ => Cs.Block([]));
+    }
 
     private static string? Set(ChainShape shape)
     {

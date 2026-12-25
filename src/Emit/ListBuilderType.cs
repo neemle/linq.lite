@@ -57,7 +57,8 @@ internal static class ListBuilderType
         }
 
         var kind = shape.Plan.Terminal.Kind;
-        var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
+        var behind = BufferedCollection.CopiesItsOperand(shape)
+            || (shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0));
         Func<Members, CsType, Members>[] finishes =
             shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
             : !behind ? [Finishes[kind]]
