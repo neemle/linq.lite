@@ -102,7 +102,7 @@ internal static class StepClass
         var source = Cs.Id(shape.SourceName(stage));
         if (shape.TakesReturned)
         {
-            foreach (var statement in ForeignList.Carried(source, type, Up, StandDown.Returned(shape, stage)))
+            foreach (var statement in ForeignList.Carried(source, type, Up, StandDown.Handed(shape, stage)))
             {
                 yield return statement;
             }

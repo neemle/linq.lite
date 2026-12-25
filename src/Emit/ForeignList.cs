@@ -59,9 +59,9 @@ internal static class ForeignList
             Cs.Body([.. OperandBuilder.Unwrapped(shape, stage, argument), Cs.Return(handed)]));
     }
 
-    public static CsStatement Later(ChainShape shape, int stage) => Counts(shape)
-        ? Cs.Return(Cs.Id(shape.SourceName(stage)))
-        : StandDown.Returned(shape, stage);
+    public static CsStatement[] Later(ChainShape shape, int stage) => Counts(shape)
+        ? [Cs.Return(Cs.Id(shape.SourceName(stage)))]
+        : StandDown.Handed(shape, stage);
 
     private static IEnumerable<CsExpression> EmptyOperands(
         ChainShape shape,
@@ -144,6 +144,7 @@ internal static class ForeignList
 
         return
         [
+            .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
             Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
                 ? StandDown.Called(shape, held)
                 : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held)),

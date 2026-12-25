@@ -68,7 +68,7 @@ internal static class EmptyArray
 
     public static CsStatement[] Uncarried(ChainShape shape) => RaisesHere(shape)
         ? [.. Raised(shape), StandDown.Returned(shape)]
-        : [StandDown.Returned(shape)];
+        : StandDown.Handed(shape);
 
     private static bool RaisesHere(ChainShape shape) => Applies(shape)
         && Failures.Throws(shape.Plan.Terminal.Kind)
