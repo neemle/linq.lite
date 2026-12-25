@@ -83,7 +83,7 @@ internal static class RootShapes
 
     private static OperatorKind[] Operators(int length) =>
     [
-        .. Enum.GetValues<OperatorKind>().Where(op => !WrapperShapes.Adds(op)
+        .. CorpusOperators.All.Where(op => !WrapperShapes.Adds(op)
             && (length <= LongestCounted || !ArgumentSlots.Holds(op))),
     ];
 
