@@ -11,14 +11,11 @@ internal sealed class WalkedIteratorRule : IUnitRule
     private static readonly HashSet<TerminalKind> Asked =
         [TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault];
 
-    private static readonly HashSet<TerminalKind> Sized =
-        [TerminalKind.Count, TerminalKind.ToArray, TerminalKind.ToList, TerminalKind.Contains];
-
     private static readonly Dictionary<UnitKind, HashSet<TerminalKind>> Left = new()
     {
         { UnitKind.DistinctSequence, Indexed },
         { UnitKind.DistinctSelect, Asked },
-        { UnitKind.SelectManySequence, Sized },
+        { UnitKind.SelectManySequence, [] },
         { UnitKind.SelectManySelect, Asked },
         { UnitKind.GroupedSequence, [] },
         { UnitKind.TakenSequence, Indexed },

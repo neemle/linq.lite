@@ -63,6 +63,7 @@ public sealed class ChainPlanEqualityTests
         "Stage.Origin",
         "Stage.Upcast",
         "Stage.ErasedKey",
+        "Stage.OverArray",
         "Stage.OperandLocation",
         "Stage.Consumed",
         "Stage.Viewed",
@@ -131,6 +132,7 @@ public sealed class ChainPlanEqualityTests
         ["Stage.Origin"] = plan => WithStage(plan, stage => stage with { Origin = OperatorKind.TakeLast }),
         ["Stage.Upcast"] = plan => WithStage(plan, stage => stage with { Upcast = true }),
         ["Stage.ErasedKey"] = plan => WithStage(plan, stage => stage with { ErasedKey = true }),
+        ["Stage.OverArray"] = plan => WithStage(plan, stage => stage with { OverArray = true }),
         ["Stage.SourceName"] = plan => WithStage(plan, stage => stage with { SourceName = "other" }),
         ["Stage.TypeArguments"] = plan => WithStage(plan, stage => stage with { TypeArguments = ["long"] }),
         ["Stage.Rest"] = plan => WithStage(
@@ -210,7 +212,7 @@ public sealed class ChainPlanEqualityTests
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
         + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,Origin,"
-        + "Upcast,ErasedKey")]
+        + "Upcast,ErasedKey,OverArray")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display,Kind")]

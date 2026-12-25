@@ -727,6 +727,7 @@ internal sealed class ChainShape
     public CsType Taken(int stage) => OperatorTraits.Refines(Plan.Stages[stage].Operator)
         ? OrderedSequence(ConsumedText(stage))
         : OperatorTraits.Converts(Plan.Stages[stage].Operator) ? Cs.Type("global::System.Collections.IEnumerable")
+        : Plan.Stages[stage].OverArray ? TypeSpelling.ArrayOf(TypeText.Parse(ConsumedText(stage)))
         : ConsumedSequence(stage);
 
     public IEnumerable<string> OrderedTexts => Enumerable.Range(FirstStage, Stages - FirstStage)

@@ -194,7 +194,8 @@ internal static class PlanSupport
             && !UnreadBehindLater(plan)
             && !UnwalkedParts(state, plan)
             && !SearchesAnIterator(state, plan)
-            && !CountsBothSources(state, plan));
+            && !CountsBothSources(state, plan)
+            && !MisreadsBackward(state, plan));
 
     private static bool UnreadBehindLater(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator))
@@ -203,6 +204,11 @@ internal static class PlanSupport
 
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
+
+    // Behind Reverse the walk is written for the types of the plain walk, whichever cell the source answers with.
+    private static bool MisreadsBackward(UnitState state, ChainPlan plan) =>
+        state.Kind == UnitKind.ReversedSequence && BackwardWalk.Walks(plan.Terminal.Kind)
+        && !EmissionRequirements.Met(UnitRows.Enumerated[plan.Terminal.Kind], plan);
 
     // A generic site with a link ahead of its added values walks them, and holds only what that walk answers.
     private static bool UnwalkedParts(UnitState state, ChainPlan plan) =>
