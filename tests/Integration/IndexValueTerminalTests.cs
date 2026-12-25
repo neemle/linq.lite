@@ -71,7 +71,8 @@ public sealed class IndexValueTerminalTests
 
         Assert.Empty(generated.Diagnostics);
         Parity.AssertSame(classic, generated);
-        Assert.DoesNotContain(generated.GeneratedSources, text => text.Contains("queue = null", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            generated.GeneratedSources, text => text.Contains("queue = null", StringComparison.Ordinal));
     }
 
     [Fact]
