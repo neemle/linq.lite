@@ -80,11 +80,7 @@ internal static class PlanSupport
         ? GroupedLinks.Widened(plan) ?? CollectionLinks.OpenOperand(plan)
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
             ?? CollectionLinks.OpenPart(plan)
-            ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);
-
-    private static bool EndsOpen(ChainPlan plan) => plan.Stages.Length > 1
-        && plan.Stages[^1].ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
-        && !EmissionWalks.Answered(plan.Terminal.Kind);
+            ?? (plan.Terminal.Viewed ? plan.Stages.Length : null);
 
     private static int? OpenFromEnd(ChainPlan plan)
     {
@@ -191,7 +187,7 @@ internal static class PlanSupport
         || (state.Answer(plan.Terminal.Kind) is { } emission
             && (IsOwn(plan) || EmissionRequirements.Met(emission, plan) || Reversing(state, plan.Terminal.Kind))
             && !UnreadBehindLater(plan)
-            && !NamesAGenericPart(state, plan)
+            && !UnwalkedParts(state, plan)
             && !SearchesAnIterator(state, plan)
             && !CountsBothSources(state, plan));
 
@@ -203,9 +199,10 @@ internal static class PlanSupport
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
 
-    private static bool NamesAGenericPart(UnitState state, ChainPlan plan) =>
-        state.IsWrapper && !state.OverACollection && plan.TypeParameters.Length > 0
-        && !EmissionWalks.Answered(plan.Terminal.Kind);
+    // A generic site with a link ahead of its added values walks them, and holds only what that walk answers.
+    private static bool UnwalkedParts(UnitState state, ChainPlan plan) =>
+        state.IsWrapper && !state.OverACollection && plan.TypeParameters.Length > 0 && plan.Stages.Length > 1
+        && EmissionWalks.Opened(state, plan.Terminal.Kind) is null;
 
     private static bool IsOwn(ChainPlan plan) => plan.Stages.Length == 0 && OwnTerminal.Answers(plan);
 

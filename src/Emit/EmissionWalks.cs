@@ -38,6 +38,44 @@ internal static class EmissionWalks
         { TerminalKind.Contains, TerminalEmission.WrappedContains },
     };
 
+    // Every part is enumerated in its order, or as far as the answer, whatever the wrapper is over.
+    private static readonly HashSet<TerminalKind> InOrder =
+    [
+        TerminalKind.Count,
+        TerminalKind.Sum,
+        TerminalKind.ToList,
+        TerminalKind.ToArray,
+        TerminalKind.ToHashSet,
+        TerminalKind.First,
+        TerminalKind.FirstOrDefault,
+        TerminalKind.FirstPredicate,
+        TerminalKind.FirstOrDefaultPredicate,
+        TerminalKind.LastPredicate,
+        TerminalKind.LastOrDefaultPredicate,
+        TerminalKind.Single,
+        TerminalKind.SingleOrDefault,
+        TerminalKind.SinglePredicate,
+        TerminalKind.SingleOrDefaultPredicate,
+        TerminalKind.CountPredicate,
+        TerminalKind.AnyPredicate,
+        TerminalKind.AllPredicate,
+        TerminalKind.Min,
+        TerminalKind.Max,
+        TerminalKind.Aggregate,
+        TerminalKind.AggregateSeed,
+        TerminalKind.AggregateSelector,
+    ];
+
+    // The same only where the source has no cheap count: System.Linq asks a counted source for it instead.
+    private static readonly HashSet<TerminalKind> Uncounted =
+    [
+        TerminalKind.Any,
+        TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+        TerminalKind.ToDictionary,
+        TerminalKind.ToDictionaryElements,
+    ];
+
     private static readonly HashSet<TerminalKind> ByCall =
     [
         TerminalKind.Count,
@@ -181,14 +219,22 @@ internal static class EmissionWalks
             : Enumerated(state, terminal);
     }
 
-    public static bool Answered(TerminalKind terminal) =>
-        terminal is TerminalKind.Count or TerminalKind.Sum or TerminalKind.ToList;
-
     public static UnitAnswer? Wrapped(UnitState state, TerminalKind terminal) =>
         state.OverACollection ? Called(terminal)
-        : !state.IsOpen ? Closed(state, terminal)
-        : Answered(terminal) ? Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state))
-        : null;
+        : state.IsOpen ? Opened(state, terminal)
+        : Closed(state, terminal);
+
+    // An opened wrapper is walked part by part, where that walk is what System.Linq does. Over a source it counts
+    // cheaply System.Linq answers Any from that count, as at a closed site.
+    public static UnitAnswer? Opened(UnitState state, TerminalKind terminal)
+    {
+        if (InOrder.Contains(terminal) || (!state.CheapCount && Uncounted.Contains(terminal)))
+        {
+            return Cell(UnitRows.Sequenced[terminal], OpaqueRule.Walk(state));
+        }
+
+        return state.CheapCount && terminal == TerminalKind.Any ? Closed(state, terminal) : null;
+    }
 
     private static UnitAnswer? Called(TerminalKind terminal) =>
         ByCall.Contains(terminal) ? Cell(TerminalEmission.WrappedCall, WalkForm.Enumerator)
