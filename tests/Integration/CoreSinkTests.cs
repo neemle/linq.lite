@@ -192,15 +192,11 @@ public sealed class CoreSinkTests
         """;
 
     [Fact]
-    public void EveryTerminalKindHasASinkOrANamedRefusal()
+    public void EveryTerminalKindHasASink()
     {
         var kinds = Enum.GetValues<TerminalKind>();
 
-        Assert.All(kinds, kind => Assert.NotEqual(CoreSinks.Has(kind), CoreSinks.Refusal(kind) is not null));
-        Assert.All(kinds.Where(CoreSinks.Has), kind => Assert.Equal(kind, CoreSinks.Of(kind).Kind));
-        Assert.Equal(
-            [TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault],
-            kinds.Where(kind => CoreSinks.Refusal(kind) is not null).Order());
+        Assert.All(kinds, kind => Assert.Equal(kind, CoreSinks.Of(kind).Kind));
     }
 
     [Fact]
@@ -224,8 +220,9 @@ public sealed class CoreSinkTests
         };
 
         Assert.Null(ModelCheck.Fault(document));
+        // Last and ElementAt need the plan's own reading, so PlanRendererTests compiles them from planned sites.
         Assert.Equal(
-            Enum.GetValues<TerminalKind>().Where(CoreSinks.Has),
+            Enum.GetValues<TerminalKind>().Except(PlanPosition.Kinds),
             cases.Select(one => one.Kind).Distinct().Order());
 
         var run = Harness.Classic(document.Render() + "\n" + Support + "\n" + Program(cases));

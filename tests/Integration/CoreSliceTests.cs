@@ -108,7 +108,7 @@ public sealed class CoreSliceTests
                     Run("no-empty-later", () => none.Where(x => Odd(x)).Select((Func<int, int>)null!).ToArray());
                 }
 
-                Run("left-to-the-old-emitter", () => numbers.Where(x => Odd(x)).Last());
+                Run("left-to-the-old-emitter", () => numbers.Where(x => Odd(x)).Reverse().ToArray());
             }
         }
         """;

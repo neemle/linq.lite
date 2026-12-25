@@ -13,7 +13,7 @@ internal static class FrameCarrier
 
     public static CsTypeDeclaration Declaration(CorePlan plan, FrameSource root)
     {
-        var made = plan.Stages.Select(node => node.Output);
+        var made = plan.Links.Select(node => node.Output);
         var outputs = (root.IsGenerated ? made.Prepend(plan.First.Source.Element) : made)
             .DistinctBy(TypeText.RunTimeType)
             .ToList();
@@ -24,9 +24,9 @@ internal static class FrameCarrier
             type = type.Field(value.Declared, value.Field).Internal().End();
         }
 
-        foreach (var node in plan.Stages)
+        foreach (var node in plan.Links.Where(node => node.Taken is not null))
         {
-            var held = Cs.Nullable(TypeText.Parse(node.Lambda.DelegateType));
+            var held = Cs.Nullable(TypeText.Parse(node.Taken!.DelegateType));
             type = type.Field(held, FrameNames.Field(node)).Internal().End();
         }
 

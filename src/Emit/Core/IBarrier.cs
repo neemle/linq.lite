@@ -8,6 +8,9 @@ internal interface IBarrier
 {
     OperatorKind Operator { get; }
 
+    // The terminal whose walk of the root System.Linq's gathering makes: the frame asks the unit table for its view.
+    TerminalKind Reads { get; }
+
     Capabilities After(Capabilities before);
 
     IEnumerable<CsStatement> Collect(BarrierNode node, ILoopDriver driver);

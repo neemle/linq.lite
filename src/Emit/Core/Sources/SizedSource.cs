@@ -12,5 +12,5 @@ internal abstract class SizedSource : ReadSource
     public override CsExpression Length(CsExpression items) => Cs.Id(Size);
 
     public override CsStatement Each(SourceNode node, CsExpression items, IReadOnlyList<CsStatement> body) =>
-        Indexed(node, items, Length(items), body);
+        Indexed(node, items, new LoopBounds(null, Length(items), false), body);
 }

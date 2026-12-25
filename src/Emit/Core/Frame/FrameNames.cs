@@ -18,7 +18,7 @@ internal static class FrameNames
 
     public static CsType Sequence(string element) => Cs.Generic("IEnumerable", TypeText.Parse(element));
 
-    public static string Field(StageNode node) => "_" + node.Local;
+    public static string Field(LinkNode node) => "_" + node.Local;
 
     public static CsExpression Held(string field) => Cs.Id(Chain).Member(field);
 }

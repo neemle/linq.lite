@@ -7,7 +7,7 @@ internal sealed record CorePlan(EquatableArray<PlanSegment> Segments, SinkNode S
 {
     public PlanSegment First => Segments[0];
 
-    public StageNode[] Stages => [.. Segments.SelectMany(segment => segment.Stages)];
+    public LinkNode[] Links => [.. Segments.SelectMany(segment => segment.Links)];
 
     public string Element => Segments[Segments.Length - 1].Element;
 }

@@ -101,7 +101,7 @@ internal static class PlanDifferential
         return new PlanSituation(size, verdicts, absent, throwAt, random.Next(4) == 0)
         {
             Source = source,
-            Second = random.Next(3),
+            Second = random.Next(4),
         };
     }
 
@@ -128,11 +128,12 @@ internal static class PlanDifferential
         }
     }
 
-    // Every answer of the filters, a predicate of the terminal among them, and every second sequence.
+    // Every answer of the filters, a predicate of the terminal among them, every second sequence and index.
     private static IEnumerable<PlanSituation> Calm(string links, TerminalKind sink, PlanSituation bare)
     {
         var filters = links.Count(letter => letter == 'W') + (TerminalForms.TakesPredicate(sink) ? 1 : 0);
-        var seconds = sink == TerminalKind.SequenceEqual ? 3 : 1;
+        var seconds = sink == TerminalKind.SequenceEqual ? 3
+            : TerminalForms.Argument(sink) == TerminalArgumentForm.Index ? 4 : 1;
         for (var verdicts = 0UL; verdicts < 1UL << (bare.Size * filters); verdicts++)
         {
             for (var second = 0; second < seconds; second++)

@@ -176,6 +176,8 @@ internal static class CoreJoinPrograms
         ".First()", ".FirstOrDefault()", ".First(x => Tested(x))", ".FirstOrDefault(x => Tested(x))",
         ".FirstOrDefault(-7)", ".FirstOrDefault(x => Tested(x), -7)",
         ".Last(x => Tested(x))", ".LastOrDefault(x => Tested(x))", ".LastOrDefault(x => Tested(x), -7)",
+        ".Last()", ".LastOrDefault()", ".LastOrDefault(-7)",
+        ".ElementAt(0)", ".ElementAt(2)", ".ElementAt(-1)", ".ElementAtOrDefault(1)", ".ElementAtOrDefault(9)",
         ".Single()", ".SingleOrDefault()", ".Single(x => Tested(x))", ".SingleOrDefault(x => Tested(x))",
         ".SingleOrDefault(-7)",
         ".Min()", ".Max()", ".Select(x => (long)x).Min()", ".Select(x => (double?)x).Max()",

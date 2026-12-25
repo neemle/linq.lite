@@ -12,7 +12,7 @@ internal static class FrameTerminal
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, CorePlan plan, FrameSource root)
     {
         var result = TypeText.Parse(plan.Sink.ResultType);
-        var terminal = type.Method(result, plan.Sink.Kind.ToString() + plan.Stages.Length)
+        var terminal = type.Method(result, plan.Sink.Kind.ToString() + plan.Links.Length)
             .Public().Static()
             .Attribute(LocationAttribute.Usage(plan.Sink.Location))
             .Parameter(FrameNames.Sequence(plan.Element), FrameNames.Source, "this");
@@ -68,22 +68,26 @@ internal static class FrameTerminal
     private static CsStatement Empty(CorePlan plan) =>
         CoreSinks.Of(plan.Sink.Kind).Empty(plan.Sink, TypeText.Parse(plan.Element));
 
+    private static IEnumerable<LinkNode> Argued(CorePlan plan) => plan.Links.Where(node => node.Taken is not null);
+
+    private static CsType Lambda(LinkNode node) => TypeText.Parse(node.Taken!.DelegateType);
+
     private static IEnumerable<(CsType Type, string Name, string Field)> Taken(CorePlan plan, FrameSource root) =>
     [
         .. root.Held.Select(value => (value.Type, value.Local, value.Field)),
-        .. plan.Stages.Select(node => (TypeText.Parse(node.Lambda.DelegateType), node.Local, FrameNames.Field(node))),
+        .. Argued(plan).Select(node => (Lambda(node), node.Local, FrameNames.Field(node))),
     ];
 
     private static IEnumerable<string> Cleared(CorePlan plan, FrameSource root) =>
     [
         .. root.Held.Where(value => value.Cleared).Select(value => value.Field),
-        .. plan.Stages.Select(FrameNames.Field),
+        .. Argued(plan).Select(FrameNames.Field),
     ];
 
     private static IEnumerable<CsExpression> Arguments(CorePlan plan, FrameSource root) =>
     [
         .. root.Passed.Select(passed => passed.Value),
-        .. plan.Stages.Select(node => Cs.Id(node.Local)),
+        .. Argued(plan).Select(node => Cs.Id(node.Local)),
         .. FrameArguments.Values(plan.Sink),
     ];
 
@@ -93,11 +97,10 @@ internal static class FrameTerminal
         var method = type.Method(TypeText.Parse(plan.Sink.ResultType), CoreNames.Kernel)
             .Private().Static()
             .Attribute(SiteBuilder.Impl("NoInlining"));
-        CsType[] lambdas = [.. plan.Stages.Select(node => TypeText.Parse(node.Lambda.DelegateType))];
         (CsType Type, string Name)[] parameters =
         [
             .. root.Passed.Select(passed => (passed.Type, passed.Name)),
-            .. plan.Stages.Select((node, at) => (lambdas[at], node.Local)),
+            .. Argued(plan).Select(node => (Lambda(node), node.Local)),
             .. FrameArguments.Declared(loop.Sink),
         ];
         foreach (var (taken, name) in parameters)

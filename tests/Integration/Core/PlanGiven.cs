@@ -44,8 +44,13 @@ internal static class PlanGiven
             return total.Length;
         }),
         "value" => Sample<T>(2)!,
+        "index" => Position(world.Situation),
         _ => Second<T>(world),
     };
+
+    // Before the start, the first two, and one past what the source holds.
+    private static int Position(PlanSituation situation) =>
+        situation.Second == 3 ? situation.Size : situation.Second - 1;
 
     private static PlanSecond<T> Second<T>(PlanWorld world)
     {

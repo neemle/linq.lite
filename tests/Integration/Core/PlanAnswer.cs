@@ -13,9 +13,9 @@ internal static class PlanAnswer
         {
             answer = Shown(query());
         }
-        catch (ArgumentNullException error)
+        catch (ArgumentException error)
         {
-            answer = "ArgumentNullException " + error.ParamName;
+            answer = error.GetType().Name + " " + error.ParamName;
         }
         catch (Exception error)
         {

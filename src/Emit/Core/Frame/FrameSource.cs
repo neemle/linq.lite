@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -73,7 +74,7 @@ internal sealed record FrameSource(
 
     private static FrameSource Listed(CorePlan plan, FrameValue list)
     {
-        var view = View(plan);
+        var view = View(plan, kind => CoreBarriers.Of(kind).Reads);
         var items = Cs.Id(CoreNames.Items);
         var span = Cs.Generic("global::System.ReadOnlySpan", TypeText.Parse(plan.First.Source.Element));
         IReadOnlyList<(CsType, string, CsExpression)> passed = view switch
@@ -86,14 +87,21 @@ internal sealed record FrameSource(
         return new(SourceKind.List, Viewed(plan, view), [list], passed);
     }
 
-    private static SourceKind View(CorePlan plan) => plan.Stages
-        .Aggregate(UnitTable.Start(RootKind.List), (state, node) => state.Next(node.Operator)!)
-        .Walk(plan.Sink.Kind) switch
+    // The first segment alone reads the root: walked as System.Linq walks it for what ends that segment.
+    internal static SourceKind View(CorePlan plan, Func<OperatorKind, TerminalKind> gathered)
     {
-        WalkForm.Enumerator => SourceKind.List,
-        WalkForm.Index => SourceKind.ListLike,
-        _ => SourceKind.Array,
-    };
+        var first = plan.First;
+        var reader = first.Barrier is { } barrier ? gathered(barrier.Operator) : plan.Sink.Kind;
+        var state = first.Stages.Aggregate(
+            UnitTable.Start(RootKind.List),
+            (before, node) => before.Next(node.Operator)!);
+        return state.Walk(reader) switch
+        {
+            WalkForm.Enumerator => SourceKind.List,
+            WalkForm.Index => SourceKind.ListLike,
+            _ => SourceKind.Array,
+        };
+    }
 
     private static CorePlan Viewed(CorePlan plan, SourceKind view) => plan with
     {

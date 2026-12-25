@@ -92,9 +92,8 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     private static CsStatement Filled(ILoopDriver driver)
     {
         var span = Cs.Id(Span);
-        var index = Cs.Id(CoreNames.Index);
-        return driver.Fill(span.Member("Length"), body => body.Add(
-            SinkSyntax.Set(NodeFactory.Index(span, index), body.Current)));
+        return driver.Fill(null, span.Member("Length"), (body, slot) => body.Add(
+            SinkSyntax.Set(NodeFactory.Index(span, slot), body.Current)));
     }
 
     private IEnumerable<CsStatement> Gathered(ILoopDriver driver)

@@ -8,6 +8,4 @@ internal sealed record StageNode(
     string Output,
     LambdaBinding Lambda,
     Location Location)
-{
-    public string Local => char.ToLowerInvariant(Operator.ToString()[0]) + Operator.ToString()[1..] + Link;
-}
+    : LinkNode(Link, Operator, Input, Output, Location, Lambda);
