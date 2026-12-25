@@ -137,7 +137,9 @@ internal static class WrapperTerminalPrograms
     private static IEnumerable<(string Chain, bool Generic, IReadOnlyList<string> Terminals)> Shapes()
     {
         string[] walked = [.. Terminals.Where(one => !Unwalked(one))];
-        return Opened.Select(chain => (chain, false, (IReadOnlyList<string>)[.. Terminals.Where(one => !Ended(one))]))
+        string[] reducing = ["Sum()", "Sum(@K)", "Average()", "Max(@K)", "MinBy(@K)", "LongCount()"];
+        return Opened.Select(chain => (chain, false, (IReadOnlyList<string>)
+                [.. Terminals.Where(one => !Ended(one)), .. reducing]))
             .Concat(Held.Select(chain => (chain, false, (IReadOnlyList<string>)Terminals)))
             .Concat(OnTheRoot.Select(chain => (chain, true, (IReadOnlyList<string>)Terminals)))
             .Concat(Walked.Select(chain => (chain, true, (IReadOnlyList<string>)[.. walked.Where(one =>

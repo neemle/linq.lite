@@ -133,7 +133,8 @@ internal sealed class ChainShape
     }
 
     private UnitAnswer? Answer => _form is { } form ? form.Answer(Plan.Root, Plan.Terminal.Kind)
-        : Opened && State is { IsWrapper: true } ? EmissionWalks.Opened(State, Plan.Terminal.Kind)
+        : Opened && State is { IsWrapper: true } && !TerminalForms.Reduces(Plan.Terminal.Kind)
+            ? EmissionWalks.Opened(State, Plan.Terminal.Kind)
         : State?.Cell(Plan.Terminal.Kind);
 
     public TerminalEmission? Emission => Answer?.Emission;
