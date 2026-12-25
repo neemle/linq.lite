@@ -2,7 +2,8 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// SequenceEqual reads the element of the first source before it moves the second one (LINQ-611).
+// SequenceEqual reads the element of the first source where System.Linq does: behind a link before it moves the
+// second one, from a bare source after (LINQ-611, LINQ-658).
 public sealed class SequenceEqualReadOrderTests
 {
     private const string Program = """
@@ -16,8 +17,19 @@ public sealed class SequenceEqualReadOrderTests
         Row(() => rows.Take(2).SequenceEqual(Seq(1, 9)));
         var array = new[] { 1, 2, 3 };
         Row(() => array.Skip(1).SequenceEqual(Writing(array)));
+        var bare = new[] { 1, 2, 3 };
+        Row(() => bare.SequenceEqual(Overwriting(bare)));
+        IEnumerable<int> traced = new Traced();
+        Row(() => traced.SequenceEqual(Seq(1, 2)));
 
         static void Row(Func<bool> run) => Console.WriteLine(" " + run());
+        static IEnumerable<int> Overwriting(int[] array)
+        {
+            array[0] = 9;
+            yield return 9;
+            yield return 2;
+            yield return 3;
+        }
         static IEnumerable<int> Seq(params int[] items)
         {
             foreach (var item in items) { Console.Write("m" + item + " "); yield return item; }
@@ -46,8 +58,24 @@ public sealed class SequenceEqualReadOrderTests
             public bool Remove(int item) => false;
             public void RemoveAt(int index) => throw new NotSupportedException();
         }
+
+        sealed class Traced : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator() => new Walk();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            private sealed class Walk : IEnumerator<int>
+            {
+                private int _at;
+                public int Current { get { Console.Write("c" + _at + " "); return _at; } }
+                object IEnumerator.Current => Current;
+                public bool MoveNext() => ++_at <= 2;
+                public void Reset() { }
+                public void Dispose() { }
+            }
+        }
         """;
 
     [Fact]
-    public void TheElementIsReadBeforeTheSecondIsMoved() => Parity.Intercepted(Program);
+    public void TheElementIsReadWhereSystemLinqReadsIt() => Parity.Intercepted(Program);
 }
