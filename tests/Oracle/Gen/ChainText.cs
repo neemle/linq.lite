@@ -29,13 +29,17 @@ internal static class ChainText
         Func<OperatorKind, bool>? nulled,
         string source,
         string prefix,
+        ExpressionOptions options) => shape.Calls is { } calls
+            ? source + string.Concat(calls)
+            : Walked(shape, nulled, source, prefix, options);
+
+    private static string Walked(
+        Shape shape,
+        Func<OperatorKind, bool>? nulled,
+        string source,
+        string prefix,
         ExpressionOptions options)
     {
-        if (shape.Calls is { } calls)
-        {
-            return source + string.Concat(calls);
-        }
-
         var called = RootTraits.Generated(shape.Root);
         var text = new StringBuilder(called ? RootCorpus.Call(shape.Root, shape.At(0), source) : source);
         var seen = new Dictionary<OperatorKind, int>();

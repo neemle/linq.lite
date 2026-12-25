@@ -1,18 +1,4 @@
 // The rows the grouping, joining and sorting chains read. Built without a query, so no chain of a scenario is added.
-sealed class LaterUser(int id)
-{
-    public int Id { get; } = id;
-}
-
-sealed class LaterOrder(int id, int user, int total)
-{
-    public int Id { get; } = id;
-
-    public int User { get; } = user;
-
-    public int Total { get; } = total;
-}
-
 static class LaterData
 {
     public static List<LaterUser> Users(int count)
