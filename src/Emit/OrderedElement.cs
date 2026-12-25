@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The terminals that ask for one element, or for none: the source iterator's answers, Selects applied to the found.
+// The terminals that ask for one element, or for none: the source iterator's answers, Selects applied to it.
 internal static class OrderedElement
 {
     private const string Counted = "counted";
@@ -73,7 +73,6 @@ internal static class OrderedElement
         .. body.Exit.Missing,
     ];
 
-    // TryGetElementAt of the ordered iterator: the first by a scan, a later one by a quick-select of the buffer.
     public static IEnumerable<CsStatement> Indexed(
         OrderedBody body,
         CsExpression index,
@@ -104,7 +103,6 @@ internal static class OrderedElement
         ];
     }
 
-    // Contains of the ordered iterator is its source's.
     public static IEnumerable<CsStatement> Contains(OrderedBody body)
     {
         var plan = body.Plan;

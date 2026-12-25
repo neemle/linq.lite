@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The sort over a collected buffer, in the order System.Linq does it: comparers, keys level by level, map, sort.
+// The sort over a collected buffer, in the order System.Linq does it: comparers, keys level by level, map.
 internal static class OrderedSort
 {
     public const string Sorter = "sorting";
@@ -25,7 +25,6 @@ internal static class OrderedSort
     public static CsExpression Room(string field, CsExpression length) => Cs.Id(OrderingType.Name)
         .Member(OrderingType.Room).Call(NodeFactory.Ref(Cs.Id(Sorter).Member(field)), length);
 
-    // A block around a sorter, which goes back to be kept on every way out.
     public static CsStatement Sorting(IEnumerable<CsStatement> inside)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -41,7 +40,6 @@ internal static class OrderedSort
     public static IEnumerable<CsStatement> Collected(OrderedPlan plan) =>
         OrderedSource.Collected(plan, length => Room(OrderingType.Items, length));
 
-    // For text System.Linq's sorter puts the current culture in the place of the default comparer.
     private static CsExpression Sorting(OrderedLevel level, int at)
     {
         var culture = NodeFactory.TypeReference(Cs.Type("global::System.StringComparer")).Member("CurrentCulture");
@@ -88,7 +86,6 @@ internal static class OrderedSort
             Position, total, [Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Map), position), position))]);
     }
 
-    // The whole buffer in order: a stable element type in place, any other through the map.
     public static IEnumerable<CsStatement> Whole(OrderedBody body)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -127,7 +124,6 @@ internal static class OrderedSort
         yield return Cs.Statement(Spans("Sort", map, Cs.Id(Sorter).Member(OrderingType.Sorting).Call()));
     }
 
-    // Equal values of such an element type are alike: the order by value, turned round for descending, is the order.
     public static IEnumerable<CsStatement> Alike(CsExpression span, bool descending)
     {
         yield return Cs.Statement(Spans("Sort", span));
@@ -137,13 +133,11 @@ internal static class OrderedSort
         }
     }
 
-    // Extension methods by their class, so no method of a consumer's can take their place.
     private static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
         .TypeReference(Cs.Type("global::System.MemoryExtensions"))
         .Member(method)
         .Call(arguments);
 
-    // The ranks of the buffer the body asks, sorted as the walk of System.Linq's iterator sorts them, and each in turn.
     public static CsStatement Sorted(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> each)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -161,7 +155,6 @@ internal static class OrderedSort
             Cs.Body([OrderedWindow.Last(total), .. Ranging(body), range]));
     }
 
-    // One rank by Min or a quick-select, more of them by the partial quicksort of System.Linq's sorter.
     public static IEnumerable<CsStatement> Ranging(OrderedBody body)
     {
         foreach (var statement in Prepared(body))
@@ -180,7 +173,6 @@ internal static class OrderedSort
             Cs.Block([Cs.Statement(partial)]));
     }
 
-    // The map entry of one rank: Min for the first, else QuickSelect.
     public static CsExpression Single(CsExpression rank)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -191,7 +183,6 @@ internal static class OrderedSort
             sorter.Member(OrderingType.Selected).Call(Arithmetic.Difference(total, Cs.Literal(1)), rank));
     }
 
-    // The element of a rank once the buffer is in order.
     public static CsExpression At(OrderedBody body, CsExpression rank) => NodeFactory.Index(
         Cs.Id(OrderedSource.Buffer),
         body.Stable ? rank
@@ -199,8 +190,6 @@ internal static class OrderedSort
             NodeFactory.Cast(Cs.Type("int"), NodeFactory.Index(Cs.Id(Packed), rank)))
         : NodeFactory.Index(Cs.Id(Map), rank));
 
-    // The keys in source order, each as the high half of a number whose low half is its index: the default sort of
-    // those numbers is the order of System.Linq's comparison, and calls no delegate.
     private static IEnumerable<CsStatement> Packing(OrderedBody body)
     {
         var level = body.Plan.Levels[0];

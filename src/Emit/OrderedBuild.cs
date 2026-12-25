@@ -31,7 +31,6 @@ internal static class OrderedBuild
     private static CsStatement Counting(CsExpression list, CsExpression length) =>
         Cs.Statement(ToListNames.Marshal("SetCount").Call(list, length));
 
-    // Where equal elements are alike the result itself is sorted: no map and no second array.
     private static IEnumerable<CsStatement> Alike(OrderedBody body)
     {
         var plan = body.Plan;
@@ -73,7 +72,6 @@ internal static class OrderedBuild
         ];
     }
 
-    // ToArray and ToList of OrderedIterator: nothing is sorted and no key is taken for one element or none.
     private static IEnumerable<CsStatement> Mapped(OrderedBody body)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -138,7 +136,6 @@ internal static class OrderedBuild
             [Cs.Statement(Cs.Assign(NodeFactory.Index(into, rank), OrderedSort.At(body, rank)))]);
     }
 
-    // IteratorSelectIterator: a source without a count of one is answered without a walk, else the walk fills.
     private static IEnumerable<CsStatement> Selected(OrderedBody body)
     {
         var plan = body.Plan;

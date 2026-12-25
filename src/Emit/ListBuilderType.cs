@@ -69,7 +69,6 @@ internal static class ListBuilderType
     private static bool Declared(ChainShape shape, OrderedPlan? ordered) =>
         Uses(shape) || UsedCompact(shape) || ordered is { FiltersBefore: true } or { FiltersBehind: true };
 
-    // An ordered chain fills its buffer as an array, and builds its result where a Where stands behind the sort.
     private static Func<Members, CsType, Members>[] Ordered(OrderedPlan plan) =>
         plan.Shape.Plan.Terminal.Kind == TerminalKind.ToList
             ? [ListBuilderMembers.ToList, ListBuilderMembers.ToArray]

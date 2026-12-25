@@ -130,8 +130,6 @@ internal static class PlanBuilder
         return null;
     }
 
-    // A Skip or a Take behind an ordering is a link of the ordered iterator (LINQ-544). A sort or its window of another
-    // element type than it reads is System.Linq's.
     private static LinqCall? Linked(LinqCall? call, PlanTypes types, ImmutableArray<Stage>.Builder stages)
     {
         if (call?.Operator is not { } bound)
@@ -167,7 +165,6 @@ internal static class PlanBuilder
             ? Quieted(Named(stage, call, types), Told(stage.Operator, call, consumed), model)
             : stage;
 
-    // What a link compares: an ordering its key, the last type argument of its call, any other link its element.
     private static ITypeSymbol Told(OperatorKind op, LinqCall call, ITypeSymbol consumed) =>
         OperatorTraits.Orders(op) ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1] : consumed;
 

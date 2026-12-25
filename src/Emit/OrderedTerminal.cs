@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The terminal of an ordered chain: which of the ordered iterator's answers, or of a walk over it, it takes.
+// The terminal of an ordered chain: which answer of the ordered iterator, or of a walk over it, it takes.
 internal static class OrderedTerminal
 {
     private static readonly Dictionary<TerminalKind, Func<OrderedBody, IEnumerable<CsStatement>>> Answers = new()
@@ -50,7 +50,6 @@ internal static class OrderedTerminal
         }
     }
 
-    // The ordered iterator itself, with no window over it.
     private static IEnumerable<CsStatement> Whole(OrderedPlan plan, TerminalExit exit)
     {
         var keyed = new OrderedBody(plan, exit, false);
@@ -62,7 +61,6 @@ internal static class OrderedTerminal
         CsExpression plain = Cs.Id(OrderingType.Name).Member(OrderingType.Plain);
         if (plan.Levels[0].Given is not null)
         {
-            // Under another comparer than the default an ordering of such a type is one by a key, the element.
             var usual = NodeFactory.TypeReference(Cs.Type("object")).Member("ReferenceEquals")
                 .Call(Cs.Id(OrderingType.By(0)), OrderingType.Default(plan.Levels[0].Type));
             plain = Cs.Binary(CsOperator.AndAlso, plain, usual);

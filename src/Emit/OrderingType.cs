@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// What a sort keeps between the calls of a chain: the arrays, its delegates and the methods of System.Linq's sorter.
+// What a sort keeps between the calls of a chain: its arrays and delegates, and the sorter of System.Linq.
 internal static class OrderingType
 {
     public const string Name = "Ordering";
@@ -61,7 +61,6 @@ internal static class OrderingType
 
     public static bool Holds(OrderedLevel level) => level.IsText || level.Given is not null;
 
-    // The local of the comparer a level reads with: the one given, or the default where null was given.
     public static string By(int level) => "by" + level;
 
     public static CsType ComparerOf(CsType key) => Cs.Generic("global::System.Collections.Generic.IComparer", key);
@@ -125,7 +124,6 @@ internal static class OrderingType
             .Select(name => Cs.Binary(
                 CsOperator.Equal, NodeFactory.TypeOf(Element), NodeFactory.TypeOf(Cs.Type(name))))
             .Aggregate(integral, (any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        // A type argument may carry the '?' of a reference, which typeof of the type itself does not take.
         return type.Method(Cs.Type("bool"), "IsPlain").Private().Static().Generic("TElement")
             .Body(
                 Cs.Var(
@@ -138,8 +136,6 @@ internal static class OrderingType
             .Initialize(NodeFactory.GenericName("IsPlain", [element]).Call()).End();
     }
 
-    // What a key's bits are turned over by, so that they order as the key does: the sign bit of a signed key, and
-    // every bit for a descending order.
     private static TypeBuilder<FileBuilder> Masked(TypeBuilder<FileBuilder> type, OrderedLevel level)
     {
         var word = Cs.Type("uint");
@@ -261,7 +257,6 @@ internal static class OrderingType
             .End();
     }
 
-    // CompareAnyKeys of the sorter chain: the first key that tells, else the earlier element first.
     private static TypeBuilder<FileBuilder> Comparing(TypeBuilder<FileBuilder> type, OrderedPlan plan)
     {
         var order = Cs.Id("order");
@@ -283,7 +278,6 @@ internal static class OrderingType
         return plan.Levels.Count == 1 ? Pair(type, CompareDefault, [.. ByDefault(plan.Levels[0])]) : type;
     }
 
-    // For a value key under the default comparer System.Linq's sort compares the other way round when descending.
     private static IEnumerable<CsStatement> ByDefault(OrderedLevel level)
     {
         var order = Cs.Id("order");
@@ -320,7 +314,6 @@ internal static class OrderingType
         {
             var level = plan.Levels[0];
             CsExpression value = NodeFactory.GenericName("IsValue", [level.Type]).Call();
-            // System.Linq compares the other way round only for the default comparer itself.
             value = level.Given is null ? value : Cs.Binary(CsOperator.AndAlso, value, IsDefault(level));
             body.Add(Cs.If(value, Cs.Body([.. Made("primitive", CompareDefault)])));
             type = type.Method(Cs.Type("bool"), "IsValue").Private().Static().Generic("TElement")
@@ -336,7 +329,6 @@ internal static class OrderingType
         .Member("ReferenceEquals")
         .Call(NodeFactory.This().Member(Comparer(0)), Default(level.Type));
 
-    // The delegate of a comparison, made once for a sorter.
     private static IEnumerable<CsStatement> Made(string field, string method)
     {
         var held = NodeFactory.This().Member(field);
@@ -345,7 +337,6 @@ internal static class OrderingType
         yield return Cs.Return(held);
     }
 
-    // CompareKeys of System.Linq's sorter and, below, its QuickSelect, comparison for comparison.
     private static TypeBuilder<FileBuilder> Ties(TypeBuilder<FileBuilder> type)
     {
         var first = Cs.Id("first");

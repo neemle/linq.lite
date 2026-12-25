@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// First or last of the ordered elements by one walk of the source, as the overrides of System.Linq's iterators do.
+// First or last of the ordered elements by one walk of the source, as the overrides of System.Linq's iterators.
 internal static class OrderedScan
 {
     private const string Seen = "seen";
@@ -19,7 +19,6 @@ internal static class OrderedScan
 
     private const string Order = "told";
 
-    // Cached is the form of CachingComparer, which a second key and a predicate are read with.
     public static IEnumerable<CsStatement> Over(
         OrderedBody body,
         bool last,
@@ -40,7 +39,6 @@ internal static class OrderedScan
         return [.. Declared(body), walk, Cs.If(Cs.Id(Seen), Cs.Body([.. found(Cs.Id(Best))]))];
     }
 
-    // The last element of a whole buffer, read with the caching comparer.
     public static IEnumerable<CsStatement> OfBuffer(
         OrderedBody body,
         Func<CsExpression, IEnumerable<CsStatement>> found)
@@ -84,7 +82,6 @@ internal static class OrderedScan
         Enumerable.Range(from, body.Plan.Levels.Count - from).Select(at => Cs.Statement(
             Cs.Assign(Cs.Id(Kept + at), body.Key(body.Plan.Levels[at], current))));
 
-    // The override for one key: the new key stands first in the comparison in both directions.
     private static CsStatement[] Single(OrderedBody body, bool last, CsExpression current)
     {
         var level = body.Plan.Levels[0];
@@ -109,7 +106,6 @@ internal static class OrderedScan
         ];
     }
 
-    // CachingComparerWithChild: a tie asks the next key, and a taken element renews the keys below the one that told.
     private static CsStatement[] Level(OrderedBody body, bool last, int at, CsExpression current)
     {
         var level = body.Plan.Levels[at];
@@ -148,7 +144,6 @@ internal static class OrderedScan
         return comparer.Member("Compare").Call(left, right);
     }
 
-    // Over a bare array or list System.Linq asks Min or Max for an element type whose equal values are alike.
     private static IEnumerable<CsStatement> Extreme(
         OrderedBody body,
         bool last,

@@ -55,7 +55,6 @@ internal sealed class OrderRule : IUnitRule
 
     private static int KeysOf(UnitState state) => state.Parameters[1].Value;
 
-    // A further key refines an ordering nothing was read from yet; the scans of its levels grow with their number.
     private static UnitEdge? Refined(UnitState state) =>
         state.Kind == UnitKind.Ordered && PhaseOf(state) == Sorted && KeysOf(state) < MostKeys
             ? new UnitEdge(UnitTable.OrderedOver(state.Source!, Sorted, KeysOf(state) + 1))

@@ -37,7 +37,6 @@ internal static class OrderedWalk
     public static IEnumerable<CsStatement> Statements(OrderedBody body) =>
         Read.TryGetValue(body.Kind, out var read) ? read(body) : Leaving(body);
 
-    // The sorted walk, each element behind the Selects and Wheres of the chain handed to `action`.
     private static CsStatement Walked(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> action)
     {
         var loop = OrderedSort.Sorted(body, rank =>
@@ -66,7 +65,6 @@ internal static class OrderedWalk
         }
     }
 
-    // Any, All, First and Contains leave at the element that decides.
     private static IEnumerable<CsStatement> Leaving(OrderedBody body) =>
         [Walked(body, value => Decided(body, value)), .. body.Exit.Missing];
 
@@ -116,7 +114,6 @@ internal static class OrderedWalk
         }
     }
 
-    // A negative index asks the source for nothing.
     private static IEnumerable<CsStatement> At(OrderedBody body)
     {
         var left = Cs.Id(Left);

@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The links of an ordered chain: those before the ordering make its buffer, those behind it read the sorted elements.
+// The links of an ordered chain: before the ordering they make its buffer, behind it they read the sorted ones.
 internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<OrderedLevel> Levels)
 {
     public static OrderedPlan? Of(ChainShape shape)
@@ -25,7 +25,6 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
         return new OrderedPlan(shape, first, keys) { Windows = windows };
     }
 
-    // The Skip and Take links that follow the keys.
     public int Windows { get; init; }
 
     public bool IsWindowed => Windows > 0;
@@ -44,7 +43,6 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public int Past => First + Levels.Count + Windows;
 
-    // One quiet key of at most 32 bits: nobody sees it compared, and its order with the index is one number's.
     public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;
 
     public bool OverAnArray => Shape.Plan.Root == RootKind.Array;

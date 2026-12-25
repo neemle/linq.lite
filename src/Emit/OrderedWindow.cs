@@ -5,8 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Skip and Take after an ordering: the bounds SkipTakeOrderedIterator of System.Linq keeps, and what it answers
-// with them. An upper bound below zero is the empty array System.Linq gives where nothing is left.
+// Skip and Take after an ordering: SkipTakeOrderedIterator's bounds; an upper one below zero is emptiness.
 internal static class OrderedWindow
 {
     public const string Lower = "lower";
@@ -54,7 +53,6 @@ internal static class OrderedWindow
         yield return Cs.If(full, Cs.Body([.. whole]), Cs.Block([.. chosen(body)]));
     }
 
-    // Math.Min(max, count - 1) of System.Linq's walk.
     public static CsStatement Last(CsExpression total)
     {
         var upper = Cs.Id(Upper);
@@ -74,7 +72,6 @@ internal static class OrderedWindow
 
     private static CsExpression Greatest => NodeFactory.TypeReference(Cs.Type("int")).Member("MaxValue");
 
-    // Skip and Take of the window as System.Linq combines them: sums that wrap, compared unsigned.
     private static CsStatement Narrowed(ChainShape shape, int stage)
     {
         var count = Cs.Id(shape.Local(stage));
@@ -104,7 +101,6 @@ internal static class OrderedWindow
                 Cs.If(sooner, Cs.Body(Cs.Statement(Cs.Assign(upper, edge)))))));
     }
 
-    // Over the empty array nothing of the chain before it runs, the source included.
     private static IEnumerable<CsStatement> Emptied(OrderedBody body) => body.Kind switch
     {
         TerminalKind.Count or TerminalKind.CountPredicate => body.Exit.Answer(Cs.Literal(0)),
@@ -121,7 +117,6 @@ internal static class OrderedWindow
         ? NodeFactory.New(ListOf(body))
         : EmptyArray.Of(body.Plan.Result);
 
-    // GetCount of the window over the count of the elements it reads.
     private static IEnumerable<CsStatement> Count(OrderedBody body)
     {
         var answer = body.Exit.Answer;
@@ -179,7 +174,6 @@ internal static class OrderedWindow
         ];
     }
 
-    // TryGetLast of the window: the element of its upper bound, or the last of the buffer where that ends sooner.
     private static IEnumerable<CsStatement> Final(OrderedBody body)
     {
         var total = Cs.Id(OrderedSource.Count);
@@ -206,7 +200,6 @@ internal static class OrderedWindow
         ];
     }
 
-    // ToArray and ToList of the window, and of a Select over it, which asks a cheap count before it walks.
     private static IEnumerable<CsStatement> Built(OrderedBody body)
     {
         var plan = body.Plan;
@@ -262,7 +255,6 @@ internal static class OrderedWindow
         }
     }
 
-    // The window's own ToList grows an empty list unless it holds one element; a Select's list is made to size.
     private static IEnumerable<CsStatement> Sized(OrderedBody body, CsExpression ranks)
     {
         if (!Listed(body))

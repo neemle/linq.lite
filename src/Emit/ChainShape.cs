@@ -692,12 +692,10 @@ internal sealed class ChainShape
     public CsType SignatureSequence(int position) =>
         Cs.Generic("IEnumerable", TypeText.Parse(SignatureText(position)));
 
-    // What a link gives back: an ordering gives the ordered interface of System.Linq.
     public CsType Yield(int stage) => OperatorTraits.Orders(Plan.Stages[stage].Operator)
         ? OrderedSequence(SignatureText(stage + 1))
         : SignatureSequence(stage + 1);
 
-    // What a link takes: a further key takes the ordered interface.
     public CsType Taken(int stage) => OperatorTraits.Refines(Plan.Stages[stage].Operator)
         ? OrderedSequence(ConsumedText(stage))
         : ConsumedSequence(stage);

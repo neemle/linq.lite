@@ -55,14 +55,12 @@ public static class OperatorTraits
 
     public static bool Later(OperatorKind op) => op > OperatorKind.TakeRange;
 
-    // A link that sorts the elements it is given, and the ThenBy that adds a key to that sort.
     public static bool Orders(OperatorKind op) => Refines(op) || op
         is OperatorKind.Order or OperatorKind.OrderDescending or OperatorKind.OrderBy
         or OperatorKind.OrderByDescending;
 
     public static bool Refines(OperatorKind op) => op is OperatorKind.ThenBy or OperatorKind.ThenByDescending;
 
-    // A Skip or a Take of the ordered iterator, which narrows the ranks the sort has to give.
     public static bool Windows(OperatorKind op) => op is OperatorKind.OrderedSkip or OperatorKind.OrderedTake;
 
     public static bool ReadsASecond(OperatorKind op) => op

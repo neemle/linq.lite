@@ -38,7 +38,6 @@ internal static class CarrierBuilder
         return type.End().Build().Types[0];
     }
 
-    // A further key is a link of the chain, which the interceptor takes: nothing calls the interface itself.
     private static TypeBuilder<FileBuilder> Refusing(TypeBuilder<FileBuilder> type, string text)
     {
         var key = Cs.TypeParameter("TKey");

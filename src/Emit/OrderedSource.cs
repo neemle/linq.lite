@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The elements before an ordering, walked as the iterator of System.Linq walks them, and the buffer they make.
+// The elements before an ordering, walked as System.Linq's iterator walks them, and the buffer they make.
 internal static class OrderedSource
 {
     public const string Buffer = "taken";
@@ -24,7 +24,6 @@ internal static class OrderedSource
 
     private const string Builder = "builder";
 
-    // The walk of the source iterator for one terminal of it, each element handed to `each`.
     public static CsStatement Walk(
         OrderedPlan plan,
         TerminalKind asked,
@@ -32,7 +31,6 @@ internal static class OrderedSource
         Func<string, IEnumerable<CsStatement>> each) =>
         Loop(plan, plan.Shape.StateAt(plan.First)!.Walk(asked), Body(plan, discard, each));
 
-    // The walk of the enumerator of the source iterator, which checks a list for a change.
     public static CsStatement Enumerated(OrderedPlan plan, Func<string, IEnumerable<CsStatement>> each) =>
         Loop(plan, plan.OverAnArray ? WalkForm.Array : WalkForm.Enumerator, Body(plan, false, each));
 
@@ -67,7 +65,6 @@ internal static class OrderedSource
         return Cs.For(NodeFactory.Counter(name, start), more, step, Cs.Body([.. body]));
     }
 
-    // Declares the buffer and sets the count: an exact new array, or the one `allocate` gives for a known length.
     public static IEnumerable<CsStatement> Collected(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
     {
         if (plan.FiltersBefore)
@@ -132,7 +129,6 @@ internal static class OrderedSource
         yield return Counted(Position, root.Member("Length"), [read, .. body]);
     }
 
-    // The builder System.Linq fills from a source without a count, finished as `finish` names.
     public static IEnumerable<CsStatement> Built(
         OrderedPlan plan,
         CsType type,
