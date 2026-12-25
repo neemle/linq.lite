@@ -31,6 +31,10 @@ internal static class OrderingType
 
     public const string Selected = "Selected";
 
+    public const string Smallest = "Smallest";
+
+    public const string Partial = "Partial";
+
     private const string Compare = "Compare";
 
     private const string CompareDefault = "CompareDefault";
@@ -72,6 +76,7 @@ internal static class OrderingType
         type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
         type = Selecting(Ties(type));
+        type = plan.IsWindowed ? Partially(Least(type)) : type;
         return type.End().Build().Types[0];
     }
 
@@ -376,6 +381,64 @@ internal static class OrderingType
                 NodeFactory.Int("left", Cs.Literal(0)),
                 Cs.DoWhile(Cs.Body(pass), Less(left, right)),
                 Cs.Return(NodeFactory.Index(Cs.Id(Map), index)))
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Least(TypeBuilder<FileBuilder> type)
+    {
+        var map = Cs.Id(Map);
+        var at = Cs.Id("at");
+        var least = Cs.Id("least");
+        var smaller = Cs.Binary(
+            CsOperator.LessThan,
+            Cs.Id("Against").Call(NodeFactory.Index(map, at), NodeFactory.Index(map, least)),
+            Cs.Literal(0));
+        return type.Method(Int, Smallest).Internal().Parameter(Int, "count")
+            .Body(
+                Cs.Var(Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
+                Cs.Var("least", Cs.Literal(0)),
+                OrderedSource.Ranged(
+                    "at",
+                    Cs.Literal(1),
+                    Cs.Id("count"),
+                    [Cs.If(smaller, Cs.Body(Cs.Statement(Cs.Assign(least, at))))]),
+                Cs.Return(NodeFactory.Index(map, least)))
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Partially(TypeBuilder<FileBuilder> type)
+    {
+        var left = Cs.Id("left");
+        var right = Cs.Id("right");
+        var low = Cs.Id("low");
+        var high = Cs.Id("high");
+        var i = Cs.Id("i");
+        var j = Cs.Id("j");
+        CsStatement Sorted(CsExpression from, CsExpression to) =>
+            Cs.Statement(Cs.Id(Partial).Call(from, to, low, high, Cs.Id("length")));
+        var outside = Cs.If(
+            Cs.Binary(CsOperator.GreaterThanOrEqual, low, i),
+            Cs.Body(Cs.Statement(Cs.Assign(left, Arithmetic.Sum(i, Cs.Literal(1))))),
+            Cs.If(
+                Cs.Binary(CsOperator.LessThanOrEqual, high, j),
+                Cs.Body(Cs.Statement(Cs.Assign(right, Arithmetic.Difference(j, Cs.Literal(1)))))));
+        var narrowed = Cs.If(
+            Lower(left, right, i, j),
+            Cs.Body(
+                Cs.If(Less(left, j), Cs.Body(Sorted(left, j))),
+                Cs.Statement(Cs.Assign(left, i))),
+            Cs.Block(
+            [
+                Cs.If(Less(i, right), Cs.Body(Sorted(i, right))),
+                Cs.Statement(Cs.Assign(right, j)),
+            ]));
+        CsStatement[] pass = [.. Partitioned(), outside, narrowed];
+        return type.Method(Cs.Type("void"), Partial).Internal()
+            .Parameter(Int, "left").Parameter(Int, "right").Parameter(Int, "low").Parameter(Int, "high")
+            .Parameter(Int, "length")
+            .Body(
+                Cs.Var(Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
+                Cs.DoWhile(Cs.Body(pass), Less(left, right)))
             .End();
     }
 

@@ -7,6 +7,9 @@ namespace LinqLite.Emit;
 // One terminal body of an ordered chain; Stable is the sort System.Linq runs where equal elements are alike.
 internal sealed record OrderedBody(OrderedPlan Plan, TerminalExit Exit, bool Stable)
 {
+    // The body of a window that leaves ranks out: only those between its bounds are asked of the sort.
+    public bool Windowed { get; init; }
+
     public ChainShape Shape => Plan.Shape;
 
     public TerminalKind Kind => Shape.Plan.Terminal.Kind;

@@ -8,8 +8,6 @@ namespace LinqLite.Emit;
 // The terminals System.Linq answers by enumerating the ordered iterator: sort, then element by element.
 internal static class OrderedWalk
 {
-    private const string Rank = "rank";
-
     private const string Made = "made";
 
     private const string Builder = "builder";
@@ -40,25 +38,15 @@ internal static class OrderedWalk
         Read.TryGetValue(body.Kind, out var read) ? read(body) : Leaving(body);
 
     // The sorted walk, each element behind the Selects and Wheres of the chain handed to `action`.
-    private static CsStatement Walked(
-        OrderedBody body,
-        Func<CsStatement, CsStatement> wrapped,
-        Func<CsExpression, IEnumerable<CsStatement>> action)
+    private static CsStatement Walked(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> action)
     {
-        var total = Cs.Id(OrderedSource.Count);
-        var rank = Cs.Id(Rank);
-        var read = Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank));
-        var loop = OrderedSource.Counted(Rank, total, [read, .. body.Selected(FusedLoop.Item, action)]);
-        CsStatement[] sorted = [.. OrderedSort.Whole(body), wrapped(loop)];
-        return OrderedSort.Sorting(
+        var loop = OrderedSort.Sorted(body, rank =>
         [
-            .. OrderedSort.Collected(body.Plan),
-            Cs.If(Cs.Binary(CsOperator.GreaterThan, total, Cs.Literal(0)), Cs.Body(sorted)),
+            Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank)),
+            .. body.Selected(FusedLoop.Item, action),
         ]);
+        return OrderedSort.Sorting([.. OrderedSort.Collected(body.Plan), loop]);
     }
-
-    private static CsStatement Walked(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> action) =>
-        Walked(body, loop => loop, action);
 
     private static IEnumerable<CsStatement> Guarded(CsExpression? predicate, CsExpression value) => predicate is null
         ? []
@@ -153,14 +141,12 @@ internal static class OrderedWalk
             ? Cs.Generic("global::System.Collections.Generic.List", body.Plan.Result)
             : Cs.Array(body.Plan.Result);
         var builder = Cs.Id(Builder);
-        var total = Cs.Id(OrderedSource.Count);
-        var rank = Cs.Id(Rank);
-        var read = Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank));
-        var added = body.Selected(FusedLoop.Item, value =>
-            [Cs.Local(body.Plan.Result, "added", value), BuilderCalls.Add(builder, Cs.Id("added"))]);
-        var loop = OrderedSource.Counted(Rank, total, [read, .. added]);
-        var sorted = Cs.If(
-            Cs.Binary(CsOperator.GreaterThan, total, Cs.Literal(0)), Cs.Body([.. OrderedSort.Whole(body), loop]));
+        var sorted = OrderedSort.Sorted(body, rank =>
+        [
+            Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank)),
+            .. body.Selected(FusedLoop.Item, value =>
+                [Cs.Local(body.Plan.Result, "added", value), BuilderCalls.Add(builder, Cs.Id("added"))]),
+        ]);
         yield return Cs.Local(type, Made, NodeFactory.NullForgiving(Cs.Literal(null)));
         yield return OrderedSort.Sorting(
         [

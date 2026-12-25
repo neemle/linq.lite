@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -16,6 +17,8 @@ internal static class OrderedSort
     private const string Packed = "packed";
 
     private const string Key = "key";
+
+    private const string Rank = "rank";
 
     private const string High = "high";
 
@@ -121,11 +124,59 @@ internal static class OrderedSort
         .Member(method)
         .Call(arguments);
 
+    // The ranks of the buffer the body asks, sorted as the walk of System.Linq's iterator sorts them, and each in turn.
+    public static CsStatement Sorted(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> each)
+    {
+        var total = Cs.Id(OrderedSource.Count);
+        if (!body.Windowed)
+        {
+            var whole = OrderedSource.Counted(Rank, total, each(Cs.Id(Rank)));
+            return Cs.If(Cs.Binary(CsOperator.GreaterThan, total, Cs.Literal(0)), Cs.Body([.. Whole(body), whole]));
+        }
+
+        var lower = Cs.Id(OrderedWindow.Lower);
+        var past = Arithmetic.Sum(Cs.Id(OrderedWindow.Top), Cs.Literal(1));
+        var range = OrderedSource.Ranged(Rank, lower, past, each(Cs.Id(Rank)));
+        return Cs.If(
+            Cs.Binary(CsOperator.GreaterThan, total, lower),
+            Cs.Body([OrderedWindow.Last(total), .. Ranging(body), range]));
+    }
+
+    // One rank by Min or a quick-select, more of them by the partial quicksort of System.Linq's sorter.
+    public static IEnumerable<CsStatement> Ranging(OrderedBody body)
+    {
+        foreach (var statement in Prepared(body))
+        {
+            yield return statement;
+        }
+
+        var total = Cs.Id(OrderedSource.Count);
+        var lower = Cs.Id(OrderedWindow.Lower);
+        var top = Cs.Id(OrderedWindow.Top);
+        var last = Arithmetic.Difference(total, Cs.Literal(1));
+        var partial = Cs.Id(Sorter).Member(OrderingType.Partial).Call(Cs.Literal(0), last, lower, top, total);
+        yield return Cs.If(
+            Cs.Binary(CsOperator.Equal, lower, top),
+            Cs.Body(Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Map), lower), Single(lower)))),
+            Cs.Block([Cs.Statement(partial)]));
+    }
+
+    // The map entry of one rank: Min for the first, else QuickSelect.
+    public static CsExpression Single(CsExpression rank)
+    {
+        var total = Cs.Id(OrderedSource.Count);
+        var sorter = Cs.Id(Sorter);
+        return NodeFactory.Conditional(
+            Cs.Binary(CsOperator.Equal, rank, Cs.Literal(0)),
+            sorter.Member(OrderingType.Smallest).Call(total),
+            sorter.Member(OrderingType.Selected).Call(Arithmetic.Difference(total, Cs.Literal(1)), rank));
+    }
+
     // The element of a rank once the buffer is in order.
     public static CsExpression At(OrderedBody body, CsExpression rank) => NodeFactory.Index(
         Cs.Id(OrderedSource.Buffer),
         body.Stable ? rank
-        : body.Plan.Packed ? NodeFactory.Unchecked(
+        : body.Plan.Packed && !body.Windowed ? NodeFactory.Unchecked(
             NodeFactory.Cast(Cs.Type("int"), NodeFactory.Index(Cs.Id(Packed), rank)))
         : NodeFactory.Index(Cs.Id(Map), rank));
 

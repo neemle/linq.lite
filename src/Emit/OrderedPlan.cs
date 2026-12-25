@@ -19,8 +19,18 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
         var levels = stages.Skip(first).TakeWhile(stage => OperatorTraits.Orders(stage.Operator))
             .Select((stage, at) => Level(stage, first + at, shape.ElementText(first)));
-        return new OrderedPlan(shape, first, [.. levels]);
+        List<OrderedLevel> keys = [.. levels];
+        var windows = stages.Skip(first + keys.Count).TakeWhile(stage => OperatorTraits.Windows(stage.Operator))
+            .Count();
+        return new OrderedPlan(shape, first, keys) { Windows = windows };
     }
+
+    // The Skip and Take links that follow the keys.
+    public int Windows { get; init; }
+
+    public bool IsWindowed => Windows > 0;
+
+    public IEnumerable<int> Narrowing => Enumerable.Range(First + Levels.Count, Windows);
 
     public CsType Element => Shape.Element(First);
 
@@ -32,7 +42,7 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public bool FiltersBehind => Behind.Any(Filtering);
 
-    public int Past => First + Levels.Count;
+    public int Past => First + Levels.Count + Windows;
 
     // One quiet key of at most 32 bits: nobody sees it compared, and its order with the index is one number's.
     public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;

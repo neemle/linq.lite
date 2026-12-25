@@ -83,8 +83,8 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
-        var call = Bound(model, link, cancellationToken);
-        if (call?.Operator is not { } op || IsLeftSort(call, op, types))
+        var call = Linked(Bound(model, link, cancellationToken), types, stages);
+        if (call?.Operator is not { } op)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
@@ -130,11 +130,30 @@ internal static class PlanBuilder
         return null;
     }
 
-    // An ordering under a comparer the caller gives is System.Linq's (LINQ-545). A sort hands on a new sequence of its
-    // element type, so one spelled otherwise than what it reads is left as well.
-    private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types) => OperatorTraits.Orders(op)
-        && (call.Argument == ArgumentKind.Comparer || call.Parameters.Length > 1
-            || types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last));
+    // A Skip or a Take behind an ordering is a link of the ordered iterator (LINQ-544). An ordering under a comparer
+    // the caller gives is System.Linq's (LINQ-545), as is a sort or its window of another element type than it reads.
+    private static LinqCall? Linked(LinqCall? call, PlanTypes types, ImmutableArray<Stage>.Builder stages)
+    {
+        if (call?.Operator is not { } bound)
+        {
+            return null;
+        }
+
+        var op = Ordered(bound, stages);
+        return IsLeftSort(call, op, types) ? null : call with { Operator = op };
+    }
+
+    private static OperatorKind Ordered(OperatorKind op, ImmutableArray<Stage>.Builder stages) =>
+        op is OperatorKind.Skip or OperatorKind.Take && stages.Any(stage => OperatorTraits.Orders(stage.Operator))
+            ? op == OperatorKind.Skip ? OperatorKind.OrderedSkip : OperatorKind.OrderedTake
+            : op;
+
+    private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types)
+    {
+        var compared = call.Argument == ArgumentKind.Comparer || call.Parameters.Length > 1;
+        return (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))
+            && (compared || types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last));
+    }
 
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
         HasNullableKeys(op, method) ? null

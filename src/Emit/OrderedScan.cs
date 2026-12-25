@@ -40,6 +40,19 @@ internal static class OrderedScan
         return [.. Declared(body), walk, Cs.If(Cs.Id(Seen), Cs.Body([.. found(Cs.Id(Best))]))];
     }
 
+    // The last element of a whole buffer, read with the caching comparer.
+    public static IEnumerable<CsStatement> OfBuffer(
+        OrderedBody body,
+        Func<CsExpression, IEnumerable<CsStatement>> found)
+    {
+        var at = Cs.Id("at");
+        var read = Cs.Local(
+            body.Plan.Element, FusedLoop.Item, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), at));
+        var loop = OrderedSource.Counted(
+            "at", Cs.Id(OrderedSource.Count), [read, Step(body, true, true, Cs.Id(FusedLoop.Item))]);
+        return [.. Declared(body), loop, .. found(Cs.Id(Best))];
+    }
+
     private static IEnumerable<CsStatement> Passed(CsExpression? predicate, string current) => predicate is null
         ? []
         : [Cs.If(Cs.Unary(CsOperator.Not, predicate.Call(Cs.Id(current))), Cs.Body(Cs.Continue()))];

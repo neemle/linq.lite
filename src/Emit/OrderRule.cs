@@ -7,6 +7,8 @@ internal sealed class OrderRule : IUnitRule
 {
     public const int Sorted = 0;
 
+    public const int Windowed = 1;
+
     public const int Selected = 2;
 
     public const int Filtered = 3;
@@ -40,6 +42,7 @@ internal sealed class OrderRule : IUnitRule
 
     public static UnitEdge? Opened(UnitState state, OperatorKind op) =>
         OperatorTraits.Refines(op) ? Refined(state)
+        : OperatorTraits.Windows(op) ? Narrowed(state)
         : OperatorTraits.Orders(op) && (Arrays.Contains(state.Kind) || Lists.Contains(state.Kind))
             ? new UnitEdge(UnitTable.OrderedOver(state, Sorted, 1))
             : null;
@@ -58,8 +61,14 @@ internal sealed class OrderRule : IUnitRule
             ? new UnitEdge(UnitTable.OrderedOver(state.Source!, Sorted, KeysOf(state) + 1))
             : null;
 
+    private static UnitEdge? Narrowed(UnitState state) =>
+        state.Kind == UnitKind.Ordered && PhaseOf(state) is Sorted or Windowed
+            ? new UnitEdge(UnitTable.OrderedOver(state.Source!, Windowed, KeysOf(state)))
+            : null;
+
     public string? ReferenceClass(UnitState state) => PhaseOf(state) switch
     {
+        Windowed => "SkipTakeOrderedIterator",
         Selected => "IteratorSelectIterator",
         Filtered => "IEnumerableWhereIterator",
         _ => "OrderedIterator",

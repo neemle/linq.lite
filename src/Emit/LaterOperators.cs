@@ -18,6 +18,7 @@ public static class LaterOperators
         OperatorKind.Union, OperatorKind.UnionBy, OperatorKind.DistinctComparer,
         OperatorKind.Order, OperatorKind.OrderDescending, OperatorKind.OrderBy, OperatorKind.OrderByDescending,
         OperatorKind.ThenBy, OperatorKind.ThenByDescending,
+        OperatorKind.OrderedSkip, OperatorKind.OrderedTake,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);
