@@ -55,6 +55,7 @@ internal sealed class DiagInlineCommand : ICommand
         var table = string.Concat(rows.Select(row => Table(folder, row)));
         File.WriteAllText(Path.Join(folder, "table." + parts[0] + ".md"), table);
         StepSummary.Publish(table);
+        DiagFrameProfile.Run(folder, rows);
         return 0;
     }
 

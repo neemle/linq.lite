@@ -1,9 +1,9 @@
-# TEMPORARY, spike: instruction counts of inlined lambdas. Never merged: remove this file, samples/InlineSpike and the
+# TEMPORARY, diag: the frame fix measured by the inlined lambda spike. Never merged: remove this file, samples/InlineSpike and the
 # diag-inline command before any merge. Runs only on the spike's own branch; ci.yml does not run on a push of it.
 name: diag-inline
 on:
   push:
-    branches: [spike/inline-lambdas]
+    branches: [diag/frame-fix]
 permissions:
   contents: read
 jobs:
