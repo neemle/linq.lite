@@ -94,9 +94,11 @@ public sealed class OrderAllocationTests
     public void ASortByAKeyOfOneOrTwoBytesAllocatesNoMoreThanSystemLinq(bool sizeOptimised)
     {
         var library = "-p:UseSizeOptimizedLinq=" + sizeOptimised;
+        // A background collection charges some calls a few kilobytes more, on either side.
+        const string Collection = "-p:ConcurrentGarbageCollection=false";
 
-        var classic = ConsumerBuild.Run(Narrow, library, "-p:LinqLiteEnabled=false");
-        var generated = ConsumerBuild.Run(Narrow, library, "-p:LinqLiteEnabled=true");
+        var classic = ConsumerBuild.Run(Narrow, library, Collection, "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(Narrow, library, Collection, "-p:LinqLiteEnabled=true");
 
         Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
         Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
