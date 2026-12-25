@@ -50,16 +50,29 @@ internal static class OrderedExtreme
         var extreme = Cs.Id(Extreme);
         var found = Cs.Id(Found);
         var none = Cs.Unary(CsOperator.Not, found);
+        CsStatement[] Present(CsExpression value, params CsStatement[] body) => Reductions.NeverNull(text)
+            ? body
+            : [Cs.If(Cs.Unary(CsOperator.Not, Failures.IsNull(type, value)), Cs.Body(body))];
+        CsStatement[] Keep(CsExpression value) =>
+            [ReducingTerminal.Set(extreme, value), ReducingTerminal.Set(found, Cs.Literal(true))];
         CsStatement[] Use(CsExpression candidate)
         {
             var value = NodeFactory.NullForgiving(candidate);
             var replaces = Cs.Binary(CsOperator.OrElse, none, Beats(shape, type, given, value, extreme));
-            var keep = Cs.If(replaces, Cs.Body(
-                ReducingTerminal.Set(extreme, value),
-                ReducingTerminal.Set(found, Cs.Literal(true))));
-            return Reductions.NeverNull(text)
-                ? [keep]
-                : [Cs.If(Cs.Unary(CsOperator.Not, Failures.IsNull(type, value)), Cs.Body(keep))];
+            return Present(value, Cs.If(replaces, Cs.Body(Keep(value))));
+        }
+
+        CsStatement[] First(CsExpression candidate)
+        {
+            var value = NodeFactory.NullForgiving(candidate);
+            return Present(value, [.. Keep(value), Cs.Break()]);
+        }
+
+        CsStatement[] Rest(CsExpression candidate)
+        {
+            var value = NodeFactory.NullForgiving(candidate);
+            var beats = Beats(shape, type, given, value, extreme);
+            return Present(value, Cs.If(beats, Cs.Body(ReducingTerminal.Set(extreme, value))));
         }
 
         CsStatement[] before =
@@ -68,7 +81,8 @@ internal static class OrderedExtreme
             Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false)),
             Cs.Local(type, Extreme, ReducingTerminal.Default()),
         ];
-        return ReducingTerminal.Over(shape, before, Use, Answered(shape, exit, text, extreme));
+        var parts = ReducingTerminal.Over(shape, before, Use, Answered(shape, exit, text, extreme));
+        return ReducingTerminal.Opened(shape, parts, First, found, Rest);
     }
 
     private static TerminalParts Key(ChainShape shape, TerminalExit exit, bool given)
@@ -84,18 +98,54 @@ internal static class OrderedExtreme
             Cs.Local(type, ChosenKey, ReducingTerminal.Default()),
         ];
         var selector = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
-        return new TerminalParts(
+        Func<string, CsStatement[]> Keyed(Func<CsExpression, CsStatement[]> use) => current =>
+        {
+            var element = NodeFactory.NullForgiving(Cs.Id(current));
+            return [Cs.Block([Cs.Var(CandidateKey, selector.Call(element)), .. use(element)])];
+        };
+        var parts = new TerminalParts(
             before,
-            current =>
-            [
-                Cs.Block(
-                [
-                    Cs.Var(CandidateKey, selector.Call(NodeFactory.NullForgiving(Cs.Id(current)))),
-                    .. Keyed(shape, keyText, given, NodeFactory.NullForgiving(Cs.Id(current))),
-                ]),
-            ],
+            Keyed(element => Compared(shape, keyText, given, element)),
             Answered(shape, exit, text, Cs.Id(Chosen)));
+        return parts with { Phases = [.. Phased(shape, keyText, given, Keyed)] };
     }
+
+    // The first element; then, while its key is null, the first key that is not; then only comparisons.
+    private static IEnumerable<ElementPhase> Phased(
+        ChainShape shape,
+        string keyText,
+        bool given,
+        Func<Func<CsExpression, CsStatement[]>, Func<string, CsStatement[]>> keyed)
+    {
+        var type = TypeText.Parse(keyText);
+        var found = Cs.Id(Found);
+        var held = Cs.Id(ChosenKey);
+        var beats = Beats(shape, type, given, Cs.Id(CandidateKey), held);
+        CsStatement[] First(CsExpression element) =>
+            [.. Kept(element), ReducingTerminal.Set(found, Cs.Literal(true)), Cs.Break()];
+        yield return new ElementPhase(null, keyed(First));
+        if (Reductions.NeverNull(keyText))
+        {
+            yield return new ElementPhase(found, keyed(element => [Cs.If(beats, Cs.Body(Kept(element)))]));
+            yield break;
+        }
+
+        var present = Cs.Unary(CsOperator.Not, Failures.IsNull(type, Cs.Id(CandidateKey)));
+        var keyless = Cs.Binary(CsOperator.AndAlso, found, Failures.IsNull(type, held));
+        yield return new ElementPhase(
+            keyless,
+            keyed(element => [Cs.If(present, Cs.Body([.. Kept(element), Cs.Break()]))]));
+        var later = Cs.Binary(CsOperator.AndAlso, present, beats);
+        yield return new ElementPhase(
+            Cs.Unary(CsOperator.Not, Failures.IsNull(type, held)),
+            keyed(element => [Cs.If(later, Cs.Body(Kept(element)))]));
+    }
+
+    private static CsStatement[] Kept(CsExpression element) =>
+    [
+        ReducingTerminal.Set(Cs.Id(Chosen), element),
+        ReducingTerminal.Set(Cs.Id(ChosenKey), Cs.Id(CandidateKey)),
+    ];
 
     public static IEnumerable<CsStatement> OverNothing(ChainShape shape, string text)
     {
@@ -112,19 +162,14 @@ internal static class OrderedExtreme
         ];
     }
 
-    private static IEnumerable<CsStatement> Keyed(ChainShape shape, string keyText, bool given, CsExpression current)
+    private static CsStatement[] Compared(ChainShape shape, string keyText, bool given, CsExpression element)
     {
         var type = TypeText.Parse(keyText);
         var found = Cs.Id(Found);
         var none = Cs.Unary(CsOperator.Not, found);
         var key = Cs.Id(CandidateKey);
         var held = Cs.Id(ChosenKey);
-        CsStatement[] take =
-        [
-            ReducingTerminal.Set(Cs.Id(Chosen), current),
-            ReducingTerminal.Set(held, key),
-            ReducingTerminal.Set(found, Cs.Literal(true)),
-        ];
+        CsStatement[] take = [.. Kept(element), ReducingTerminal.Set(found, Cs.Literal(true))];
         var beats = Beats(shape, type, given, key, held);
         if (Reductions.NeverNull(keyText))
         {

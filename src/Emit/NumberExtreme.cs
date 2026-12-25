@@ -35,26 +35,10 @@ internal static class NumberExtreme
 
     private static TerminalParts OverIntegers(ChainShape shape, TerminalExit exit, string core)
     {
-        var found = Cs.Id(Found);
         var extreme = Cs.Id(Extreme);
         CsStatement[] Use(CsExpression candidate) =>
-        [
-            Cs.If(
-                Cs.Binary(Reaching(shape), candidate, extreme),
-                Cs.Body(
-                    ReducingTerminal.Set(extreme, candidate),
-                    ReducingTerminal.Set(found, Cs.Literal(true)))),
-        ];
-        var none = Cs.Unary(CsOperator.Not, found);
-        CsStatement[] after = [Cs.If(none, Cs.Body(Failures.Missing(shape))), .. exit.Answer(extreme)];
-        return ReducingTerminal.Over(
-            shape,
-            [
-                Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false)),
-                Cs.Local(Cs.Type(core), Extreme, Farthest(shape, core)),
-            ],
-            Use,
-            after);
+            [Cs.If(Cs.Binary(Reaching(shape), candidate, extreme), Cs.Body(Kept(candidate)))];
+        return Strictly(shape, Flagged(shape, exit, core, Farthest(shape, core), Use));
     }
 
     private static TerminalParts OverNullableIntegers(ChainShape shape, TerminalExit exit, string core)
@@ -102,7 +86,20 @@ internal static class NumberExtreme
             return [Cs.If(replaces, Cs.Body(Kept(candidate)))];
         }
 
-        return Flagged(shape, exit, core, Cs.Literal(0), Use);
+        return Strictly(shape, Flagged(shape, exit, core, Cs.Literal(0), Use));
+    }
+
+    // Behind the first element only a strictly better one replaces, and nothing else is stored.
+    private static TerminalParts Strictly(ChainShape shape, TerminalParts parts)
+    {
+        var extreme = Cs.Id(Extreme);
+        return ReducingTerminal.Opened(
+            shape,
+            parts,
+            candidate => [.. Kept(candidate), Cs.Break()],
+            Cs.Id(Found),
+            candidate =>
+                [Cs.If(Beats(shape, candidate, extreme), Cs.Body(ReducingTerminal.Set(extreme, candidate)))]);
     }
 
     private static TerminalParts OverNullable(ChainShape shape, TerminalExit exit, string core)
@@ -118,24 +115,42 @@ internal static class NumberExtreme
             return [Cs.If(candidate.Member("HasValue"), Cs.Body(body))];
         }
 
-        return ReducingTerminal.Over(
+        var parts = ReducingTerminal.Over(
             shape,
             [Cs.Local(Cs.Nullable(Cs.Type(core)), Extreme, Cs.Literal(null))],
             Use,
             [.. exit.Answer(extreme)]);
+        return ReducingTerminal.Opened(
+            shape,
+            parts,
+            candidate =>
+            [
+                Cs.If(candidate.Member("HasValue"), Cs.Body(
+                    ReducingTerminal.Set(extreme, candidate),
+                    Cs.Break())),
+            ],
+            extreme.Member("HasValue"),
+            candidate =>
+            {
+                var beats = Beats(shape, candidate.Member("GetValueOrDefault").Call(), held);
+                var body = Cs.If(beats, Cs.Body(ReducingTerminal.Set(extreme, candidate)));
+                return [Cs.If(candidate.Member("HasValue"), Cs.Body(body))];
+            });
     }
 
     private static TerminalParts OverFloating(ChainShape shape, TerminalExit exit, string core)
     {
         var extreme = Cs.Id(Extreme);
-        CsStatement[] Use(CsExpression candidate) =>
-        [
-            Cs.If(
-                Passes(shape, candidate, extreme),
-                Cs.Body(Taken(shape, (core, candidate, extreme), exit.Answer(candidate), Kept(candidate)))),
-        ];
-
-        return Flagged(shape, exit, core, NotANumber(core), Use);
+        CsStatement Passed(CsExpression candidate, CsStatement[] keep) => Cs.If(
+            Passes(shape, candidate, extreme),
+            Cs.Body(Taken(shape, (core, candidate, extreme), exit.Answer(candidate), keep)));
+        CsStatement[] Use(CsExpression candidate) => [Passed(candidate, Kept(candidate))];
+        return ReducingTerminal.Opened(
+            shape,
+            Flagged(shape, exit, core, NotANumber(core), Use),
+            candidate => [.. Use(candidate), Cs.Break()],
+            Cs.Id(Found),
+            candidate => [Passed(candidate, [ReducingTerminal.Set(extreme, candidate)])]);
     }
 
     private static TerminalParts OverNullableFloating(ChainShape shape, TerminalExit exit, string core)

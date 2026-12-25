@@ -14,8 +14,10 @@ internal static class ReducingTerminal
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        var parts = Parts(shape, exit);
-        return Defaulted(shape, exit) is { } direct ? Split(shape, parts, direct) : parts.Fused(shape);
+        var parts = FirstElement.Taken(shape, Parts(shape, exit));
+        return Defaulted(shape, exit) is { } direct
+            ? Split(shape, parts, (direct.Test, FirstElement.Taken(shape, direct.Parts)))
+            : parts.Fused(shape);
     }
 
     private static readonly Dictionary<TerminalKind, Func<ChainShape, TerminalExit, TerminalParts>> Loops = new()
@@ -63,11 +65,25 @@ internal static class ReducingTerminal
         ChainShape shape,
         CsStatement[] before,
         Func<CsExpression, CsStatement[]> use,
-        CsStatement[] after)
+        CsStatement[] after) => new TerminalParts(before, Selected(shape, use), after);
+
+    // The first loop takes an element and breaks; the second, over what is left, is entered only when it did.
+    public static TerminalParts Opened(
+        ChainShape shape,
+        TerminalParts parts,
+        Func<CsExpression, CsStatement[]> first,
+        CsExpression held,
+        Func<CsExpression, CsStatement[]> rest)
+    {
+        ElementPhase[] phases = [new(null, Selected(shape, first)), new(held, Selected(shape, rest))];
+        return parts with { Phases = phases };
+    }
+
+    private static Func<string, CsStatement[]> Selected(ChainShape shape, Func<CsExpression, CsStatement[]> use)
     {
         var selects = TerminalForms.Argument(shape.Plan.Terminal.Kind) is TerminalArgumentForm.Selector
             or TerminalArgumentForm.Projection;
-        return new TerminalParts(before, current => [Cs.Block([.. Read(shape, selects, current, use)])], after);
+        return current => [Cs.Block([.. Read(shape, selects, current, use)])];
     }
 
     public static string ReadText(ChainShape shape) =>

@@ -57,7 +57,7 @@ internal static class SummingTerminal
         CsStatement[] answered = core == "float"
             ? [Cs.Var(Quotient, quotient), .. exit.Answer(NodeFactory.Cast(Cs.Type(core), Cs.Id(Quotient)))]
             : [.. exit.Answer(quotient)];
-        return ReducingTerminal.Over(
+        var parts = ReducingTerminal.Over(
             shape,
             [
                 Cs.Local(Cs.Type(wide), Total, start),
@@ -65,6 +65,27 @@ internal static class SummingTerminal
             ],
             candidate => nullable ? [Present(candidate, Add(Value(candidate)))] : Add(candidate),
             [empty, .. answered]);
+        return core == "decimal" ? Seeded(shape, parts, nullable) : parts;
+    }
+
+    // The reference seeds the decimal sum with the first number, so no later one asks whether it is the first.
+    private static TerminalParts Seeded(ChainShape shape, TerminalParts parts, bool nullable)
+    {
+        var total = Cs.Id(Total);
+        var tally = Cs.Id(Tally);
+        var counted = ReducingTerminal.Set(tally, Cs.Binary(CsOperator.Add, tally, Cs.Literal(1)));
+        CsStatement[] First(CsExpression number) => [ReducingTerminal.Set(total, number), counted, Cs.Break()];
+        CsStatement[] Next(CsExpression number) =>
+        [
+            ReducingTerminal.Set(total, NodeFactory.Checked(Cs.Binary(CsOperator.Add, total, number))),
+            counted,
+        ];
+        return ReducingTerminal.Opened(
+            shape,
+            parts,
+            candidate => nullable ? [Present(candidate, First(Value(candidate)))] : First(candidate),
+            Cs.Binary(CsOperator.NotEqual, tally, Cs.Literal(0)),
+            candidate => nullable ? [Present(candidate, Next(Value(candidate)))] : Next(candidate));
     }
 
     private static CsStatement Present(CsExpression candidate, params CsStatement[] body) =>

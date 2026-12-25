@@ -12,6 +12,8 @@ internal sealed record TerminalParts(
     CsStatement[] After,
     Func<string, CsStatement[]>? Straight = null)
 {
+    public IReadOnlyList<ElementPhase> Phases { get; init; } = [];
+
     public IEnumerable<CsStatement> Fused(
         ChainShape shape,
         bool discardLast = false,

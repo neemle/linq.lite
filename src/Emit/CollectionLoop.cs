@@ -114,6 +114,12 @@ internal static class CollectionLoop
         var position = Cs.Id(Position);
         var inside = Cs.Binary(CsOperator.LessThan, position, items.Member(shape.Plan.Collection!.Size));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
+        var taken = NodeFactory.Index(items, Arithmetic.Taken(position));
+        if (FirstElement.Loops(more, body, walk => [.. Read(shape, taken), .. walk]) is { } phases)
+        {
+            return Cs.Block([NodeFactory.Int(Position, Cs.Literal(0)), .. phases]);
+        }
+
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         CsStatement[] read = [.. Read(shape, NodeFactory.Index(items, position))];
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([.. read, .. body]));
