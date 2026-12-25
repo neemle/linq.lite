@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// One span copy or search where the source is exactly T[] or List<T>, element reads otherwise, as the reference.
+// A span copy over exactly T[] or List<T>, else element reads; the compact library asks Count again in CopyTo.
 internal static class WindowCopy
 {
     private const string Count = "count";
@@ -12,6 +12,9 @@ internal static class WindowCopy
     private const string Position = "position";
     private const string Span = "span";
     private const string Value = "value";
+    private const string Asked = "asked";
+    private const string Again = "again";
+    private const string Room = "room";
     private const int GuardedCopyMajor = 11;
 
     public static bool Wrapped(ChainShape shape, Segment segment) =>
@@ -19,7 +22,7 @@ internal static class WindowCopy
 
     public static IEnumerable<CsStatement> IntoArray(ChainShape shape, CsExpression array, CsExpression at)
     {
-        var span = Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
+        var span = SpanOf(shape);
         CsStatement[] copied =
         [
             Cs.Var(Part, NodeFactory.New(span, array, at, Cs.Id(Count))),
@@ -65,7 +68,8 @@ internal static class WindowCopy
         yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Count), Cs.Literal(0)), Cs.Body([.. exit.Answer(empty)]));
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         yield return Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(element, Cs.Id(Count)));
-        foreach (var statement in Into(shape, array))
+        var whole = NodeFactory.New(SpanOf(shape), array, Cs.Literal(0), Cs.Id(Again));
+        foreach (var statement in Filled(shape, array, whole))
         {
             yield return statement;
         }
@@ -91,7 +95,7 @@ internal static class WindowCopy
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
             Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list)),
-            .. Into(shape, Cs.Id(Span)),
+            .. Filled(shape, Cs.Id(Span), Cs.Id(Span).Member("Slice").Call(Cs.Literal(0), Cs.Id(Again))),
         ];
         yield return Cs.If(Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0)), Cs.Body(filled));
         foreach (var statement in exit.Answer(list))
@@ -166,10 +170,30 @@ internal static class WindowCopy
         yield return Cs.If(Exact(shape), Cs.Body(Cs.Statement(copied)), Cs.Block(loop));
     }
 
-    private static CsStatement Loop(CsStatement[] body)
+    private static IEnumerable<CsStatement> Filled(ChainShape shape, CsExpression whole, CsExpression sliced)
+    {
+        if (!WindowTerminal.AsksAgain(shape))
+        {
+            return Into(shape, whole);
+        }
+
+        var at = WindowTerminal.Offset(Cs.Id(Position));
+        var read = Cs.Assign(NodeFactory.Index(Cs.Id(Room), Cs.Id(Position)), WindowTerminal.Element(at));
+        return
+        [
+            .. WindowTerminal.Counting(shape, Asked, Again),
+            Cs.Var(Room, sliced),
+            Loop([Cs.Statement(read)], Again),
+        ];
+    }
+
+    private static CsType SpanOf(ChainShape shape) =>
+        Cs.Generic("global::System.Span", shape.Element(shape.TerminalIndex));
+
+    private static CsStatement Loop(CsStatement[] body, string bound = Count)
     {
         var position = Cs.Id(Position);
-        var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Count));
+        var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(bound));
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
