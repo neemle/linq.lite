@@ -2,6 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
+// Length3 holds every link beside every wrapper; these sets add only what three links cannot show.
 internal static class WrapperShapes
 {
     private static readonly WrapperLink[] Wrappers =
@@ -14,46 +15,67 @@ internal static class WrapperShapes
 
     private static readonly WrapperLink[] Plain = [new(OperatorKind.Where), new(OperatorKind.Select)];
 
-    private static readonly TerminalKind[] TypedTerminals = [TerminalKind.ToList, TerminalKind.Contains];
+    private static readonly OperatorKind[] LongMix =
+    [
+        OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Prepend,
+    ];
+
+    private static readonly OperatorKind[][] Concatenated =
+    [
+        [OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat, OperatorKind.Concat],
+        [OperatorKind.Concat, OperatorKind.Append, OperatorKind.Concat, OperatorKind.Prepend],
+        [OperatorKind.Prepend, OperatorKind.Concat, OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat],
+    ];
 
     public static bool Adds(OperatorKind op) => Wrappers.Any(wrapper => wrapper.Op == op);
 
-    public static List<Shape> Refused() =>
+    public static bool Builds(UnitKind kind) =>
+        kind is UnitKind.AppendPrepend1 or UnitKind.AppendPrependN or UnitKind.Concat2
+            or UnitKind.ConcatN;
+
+    public static bool Holds(Shape shape) => shape.Operators.Any(Adds);
+
+    public static bool IsTyped(Shape shape) => !Holds(shape) || shape.Operators.Count == 1;
+
+    public static bool IsCycled(Shape shape, Domain start) =>
+        !Holds(shape) || (start == Domain.Int && shape.Operators.Count <= 2);
+
+    public static List<Shape> Orders() =>
     [
-        .. Alone().Concat(Placed()).Concat(Paired()).Concat(Typed()).Where(shape => !shape.Fold.Accepted),
+        .. from root in CorpusRoots.All
+           from operators in ItemOrders(4)
+           select new Shape(root, operators, TerminalKind.ToList),
+        .. from root in CorpusRoots.All
+           from terminal in TerminalForms.Tabled
+           let shape = new Shape(root, LongMix, terminal)
+           where shape.Fold.Accepted
+           select shape,
+        .. from root in CorpusRoots.All
+           from operators in Concatenated
+           from terminal in TerminalForms.Tabled
+           from shape in new Shape(root, operators, terminal).Alternating()
+           where shape.Fold.Accepted
+           select shape,
     ];
 
-    private static IEnumerable<Shape> Alone() =>
-        from root in Enum.GetValues<RootKind>()
-        from wrapper in Wrappers
-        from terminal in Enum.GetValues<TerminalKind>()
-        select Of(root, terminal, wrapper);
+    private static IEnumerable<OperatorKind[]> ItemOrders(int length) =>
+        from bits in Enumerable.Range(0, 1 << length)
+        select Enumerable.Range(0, length)
+            .Select(link => (bits >> link & 1) == 0 ? OperatorKind.Append : OperatorKind.Prepend)
+            .ToArray();
 
-    private static IEnumerable<Shape> Placed() =>
-        from root in Enum.GetValues<RootKind>()
+    public static List<Shape> Refused() =>
+    [
+        .. Cut().Where(shape => !shape.Fold.Accepted),
+    ];
+
+    private static IEnumerable<Shape> Cut() =>
+        from root in CorpusRoots.All
         from wrapper in Wrappers
-        from first in Plain
-        from second in Plain
-        from links in new WrapperLink[][]
-        {
-            [wrapper, first, second],
-            [first, wrapper, second],
-            [first, second, wrapper],
-        }
+        from count in new WrapperLink[] { new(OperatorKind.Skip), new(OperatorKind.Take) }
+        from after in new WrapperLink[] { new(OperatorKind.Append) }
+        from links in Plain.Select(link => new[] { wrapper, link, count, after }).Prepend([wrapper, count, after])
         select Of(root, TerminalKind.ToList, links);
-
-    private static IEnumerable<Shape> Paired() =>
-        from root in Enum.GetValues<RootKind>()
-        from first in Wrappers
-        from second in Wrappers
-        select Of(root, TerminalKind.ToList, first, second);
-
-    private static IEnumerable<Shape> Typed() =>
-        from domain in Domain.Others
-        from root in Enum.GetValues<RootKind>()
-        from wrapper in Wrappers
-        from terminal in TypedTerminals
-        select Of(root, terminal, wrapper) with { Path = [domain, domain] };
 
     private static Shape Of(RootKind root, TerminalKind terminal, params WrapperLink[] links) => new(
         root,

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
@@ -9,6 +10,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
+// A link is an invocation, or, when queries are walked, a clause of a query.
 internal sealed class ChainWalk
 {
     private static readonly Dictionary<string, ArgumentKind> Operators = new(StringComparer.Ordinal)
@@ -22,7 +24,7 @@ internal sealed class ChainWalk
         { nameof(OperatorKind.Concat), ArgumentKind.Sequence },
     };
 
-    private ChainWalk(ExpressionSyntax root, ImmutableArray<InvocationExpressionSyntax> links, bool isWhole)
+    private ChainWalk(ExpressionSyntax root, ImmutableArray<SyntaxNode> links, bool isWhole)
     {
         Root = root;
         Links = links;
@@ -31,78 +33,106 @@ internal sealed class ChainWalk
 
     public ExpressionSyntax Root { get; }
 
-    public ImmutableArray<InvocationExpressionSyntax> Links { get; }
+    public ImmutableArray<SyntaxNode> Links { get; }
 
     public bool IsWhole { get; }
 
-    public static ChainWalk Of(SemanticModel model, InvocationExpressionSyntax end, CancellationToken cancellationToken)
+    public bool HasClauses => Links.Any(link => link is not InvocationExpressionSyntax);
+
+    public static ChainWalk Of(
+        SemanticModel model,
+        InvocationExpressionSyntax end,
+        CancellationToken cancellationToken,
+        bool queries = false)
     {
-        var links = ImmutableArray.CreateBuilder<InvocationExpressionSyntax>();
-        links.Add(end);
-        var current = end;
-        while (true)
+        var links = new List<SyntaxNode> { end };
+        var source = LinkSource.Of(model, end, cancellationToken);
+        return Walked(model, links, source, end.Expression, queries, cancellationToken);
+    }
+
+    public static ChainWalk Of(
+        SemanticModel model,
+        QueryExpressionSyntax end,
+        IReadOnlyList<SyntaxNode> clauses,
+        CancellationToken cancellationToken)
+    {
+        var links = clauses.Reverse().ToList();
+        return Walked(model, links, end.FromClause.Expression, end, true, cancellationToken);
+    }
+
+    internal static ExpressionSyntax Through(
+        SemanticModel model,
+        ExpressionSyntax source,
+        CancellationToken cancellationToken)
+    {
+        var current = source;
+        while (current is InvocationExpressionSyntax call
+            && ProvenSource.Passed(model, call, cancellationToken) is { } passed
+            && SymbolEqualityComparer.Default.Equals(
+                model.GetTypeInfo(call, cancellationToken).Type,
+                model.GetTypeInfo(passed, cancellationToken).Type))
         {
-            if (Receiver(current) is not { } receiver)
-            {
-                links.Reverse();
-                return new ChainWalk(current.Expression, links.ToImmutable(), false);
-            }
-
-            if (receiver is InvocationExpressionSyntax next && IsOperatorCall(model, next, cancellationToken))
-            {
-                links.Add(next);
-                current = next;
-                continue;
-            }
-
-            links.Reverse();
-            return new ChainWalk(receiver, links.ToImmutable(), !IsConditionallyBound(receiver));
+            current = ReportSyntax.Unparenthesized(passed);
         }
+
+        return current;
     }
 
     public static bool IsOperatorCall(
         SemanticModel model,
         InvocationExpressionSyntax call,
         CancellationToken cancellationToken) =>
-        call.Expression is MemberBindingExpressionSyntax
+        call.Expression is MemberBindingExpressionSyntax or SimpleNameSyntax
             or MemberAccessExpressionSyntax { RawKind: (int)SyntaxKind.SimpleMemberAccessExpression }
-        && Operators.TryGetValue(LinkName.Of(call), out var argument)
-        && (argument == ArgumentKind.Delegate || ReportSyntax.IsEnumerableCall(model, call, cancellationToken));
+        && (Operators.TryGetValue(LinkName.Of(call), out var argument)
+            ? (argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
+                || ReportSyntax.IsEnumerableCall(model, call, cancellationToken)
+            : (LaterCalls.Named(LinkName.Of(call)) && IsLaterCall(model, call, cancellationToken))
+                || ConvertingLink.Of(model, call, cancellationToken) is not null);
 
-    public static InvocationExpressionSyntax? ConsumerOf(ExpressionSyntax expression) =>
-        expression.Parent is MemberAccessExpressionSyntax member
-        && member.Parent is InvocationExpressionSyntax outer
-        && outer.Expression == member
-        && Receiver(outer) == expression
-            ? outer
-            : null;
+    private static bool IsLaterCall(
+        SemanticModel model,
+        InvocationExpressionSyntax call,
+        CancellationToken cancellationToken) =>
+        LinqCall.Bind(model.GetSymbolInfo(call, cancellationToken).Symbol as IMethodSymbol) is { Operator: { } op }
+        && OperatorTraits.Later(op);
 
-    private static ExpressionSyntax? Receiver(InvocationExpressionSyntax call) =>
-        call.Expression is MemberAccessExpressionSyntax member && member.IsKind(SyntaxKind.SimpleMemberAccessExpression)
-            ? member.Expression
-            : null;
-
-    private static bool IsConditionallyBound(ExpressionSyntax expression)
+    private static ChainWalk Walked(
+        SemanticModel model,
+        List<SyntaxNode> links,
+        ExpressionSyntax? source,
+        ExpressionSyntax last,
+        bool queries,
+        CancellationToken cancellationToken)
     {
-        var current = expression;
-        while (true)
+        while (source is not null)
         {
-            switch (current)
+            if (Through(model, source, cancellationToken) is InvocationExpressionSyntax next
+                && IsOperatorCall(model, next, cancellationToken))
             {
-                case MemberBindingExpressionSyntax or ElementBindingExpressionSyntax:
-                    return true;
-                case InvocationExpressionSyntax invocation:
-                    current = invocation.Expression;
-                    break;
-                case MemberAccessExpressionSyntax member:
-                    current = member.Expression;
-                    break;
-                case ElementAccessExpressionSyntax element:
-                    current = element.Expression;
-                    break;
-                default:
-                    return false;
+                links.Add(next);
+                last = next.Expression;
+                source = LinkSource.Of(model, next, cancellationToken);
+            }
+            else if (queries && ReportSyntax.Unparenthesized(source) is QueryExpressionSyntax query
+                && QueryLinks.Of(model, query, cancellationToken) is { } clauses)
+            {
+                links.AddRange(clauses.Reverse());
+                last = query;
+                source = query.FromClause.Expression;
+            }
+            else
+            {
+                return new ChainWalk(source, Ordered(links), true);
             }
         }
+
+        return new ChainWalk(last, Ordered(links), false);
+    }
+
+    private static ImmutableArray<SyntaxNode> Ordered(List<SyntaxNode> links)
+    {
+        links.Reverse();
+        return [.. links];
     }
 }

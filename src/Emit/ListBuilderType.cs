@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -8,6 +9,7 @@ using Members = Neemle.CSharpComposer.Builders.TypeBuilder<
 
 namespace LinqLite.Emit;
 
+// Over a wrapper the Skips of nothing may leave more behind the buffer; a second body buffers the whole result.
 internal static class ListBuilderType
 {
     private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> Finishes = new()
@@ -16,21 +18,62 @@ internal static class ListBuilderType
         { TerminalKind.ToArray, ListBuilderMembers.ToArray },
     };
 
-    public static bool Uses(ChainShape shape) =>
-        Finishes.ContainsKey(shape.Plan.Terminal.Kind) && BufferedCollection.Needed(shape);
+    private static readonly Dictionary<TerminalKind, Func<Members, CsType, Members>> WithRoom = new()
+    {
+        { TerminalKind.ToList, ListBuilderMembers.ToListWithRoom },
+        { TerminalKind.ToArray, ListBuilderMembers.ToArrayWithRoom },
+    };
+
+    public static bool Uses(ChainShape shape) => shape.Segmented
+        ? Wrapping.Buffers(shape)
+        : Finishes.ContainsKey(shape.Plan.Terminal.Kind)
+            && (shape.Uniform || Bodies(shape).SelectMany(EmptyOperand.Arms).Any(plan =>
+                BufferedCollection.Needed(plan) && plan.Emission != TerminalEmission.GrownToList));
+
+    private static IEnumerable<ChainShape> Bodies(ChainShape shape) => shape.SortsAtRunTime
+        ? [.. shape.Plans, shape.Sorted(RootKind.Array), shape.Sorted(RootKind.List)]
+        : shape.Plans;
+
+    private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
+        && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!Uses(shape))
+        var ordered = OrderedPlan.Of(shape);
+        if (!Declared(shape, ordered))
         {
             yield break;
         }
 
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
-        container = InlineStruct(container, ListBuilderNames.Scratch, 8, ListBuilderNames.Item);
-        container = InlineStruct(container, ListBuilderNames.Segments, 27, Cs.Array(ListBuilderNames.Item, 1));
-        yield return Builder(container, Finishes[shape.Plan.Terminal.Kind]).End().Build().Types[0];
+        var item = ListBuilderNames.Item;
+        var segment = Cs.Array(item, 1);
+        container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
+        container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
+        if (ordered is not null)
+        {
+            yield return Builder(container, Ordered(ordered), false).End().Build().Types[0];
+            yield break;
+        }
+
+        var kind = shape.Plan.Terminal.Kind;
+        var behind = BufferedCollection.CopiesItsOperand(shape)
+            || (shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0));
+        Func<Members, CsType, Members>[] finishes =
+            shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
+            : !behind ? [Finishes[kind]]
+            : UsedCompact(shape) || !shape.Uniform ? [Finishes[kind], WithRoom[kind]]
+            : [WithRoom[kind]];
+        yield return Builder(container, finishes, shape.Segmented).End().Build().Types[0];
     }
+
+    private static bool Declared(ChainShape shape, OrderedPlan? ordered) =>
+        Uses(shape) || UsedCompact(shape) || ordered is { FiltersBefore: true } or { FiltersBehind: true };
+
+    private static Func<Members, CsType, Members>[] Ordered(OrderedPlan plan) =>
+        plan.Shape.Plan.Terminal.Kind == TerminalKind.ToList
+            ? [ListBuilderMembers.ToList, ListBuilderMembers.ToArray]
+            : [ListBuilderMembers.ToArray];
 
     private static TypeBuilder<FileBuilder> InlineStruct(
         TypeBuilder<FileBuilder> container,
@@ -44,23 +87,27 @@ internal static class ListBuilderType
 
     private static TypeBuilder<FileBuilder> Builder(
         TypeBuilder<FileBuilder> container,
-        Func<Members, CsType, Members> finish)
+        Func<Members, CsType, Members>[] finishes,
+        bool parted)
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
+        var spans = ListBuilderNames.SpanOf(Cs.Array(item, 1));
         var type = container.Struct(ListBuilderNames.Builder).Public().Ref()
             .Generic(ListBuilderNames.Element)
             .Field(span, ListBuilderNames.First).Private().End()
             .Field(span, ListBuilderNames.Current).Private().End()
-            .Field(Cs.Generic(ListBuilderNames.Segments, item), ListBuilderNames.Held).Private().End()
+            .Field(spans, ListBuilderNames.Held).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Used).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Full).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Count).Private().End();
-        type = ListBuilderMembers.Create(type, item, span);
+        type = ListBuilderMembers.Constructor(type, span, spans);
+        type = ListBuilderMembers.Rented(type, Cs.Generic(ListBuilderNames.Segments, item), spans);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
-        type = finish(type, item);
-        type = ListBuilderMembers.CopyTo(type, item);
-        return ListBuilderMembers.Dispose(type, item).End();
+        type = finishes.Aggregate(type, (members, finish) => finish(members, item));
+        type = ListBuilderMembers.CopyTo(type, item, parted);
+        type = parted ? ListBuilderMembers.Size(type) : type;
+        return ListBuilderMembers.Dispose(type).End();
     }
 }
