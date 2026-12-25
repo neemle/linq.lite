@@ -66,14 +66,19 @@ internal static class ListBuilderType
         yield return Builder(container, Finished(shape), shape.Segmented, gathers).End().Build().Types[0];
     }
 
-    public static CsTypeDeclaration Arrays()
+    public static CsTypeDeclaration Arrays() => Gathering(ListBuilderMembers.ToArray);
+
+    public static CsTypeDeclaration Lists() => Gathering(ListBuilderMembers.ToList);
+
+    // The builder a sink of the new core gathers in, with its one finish.
+    private static CsTypeDeclaration Gathering(Func<Members, CsType, Members> finish)
     {
         var container = Cs.Document(Emitter.Version).Class(ListBuilderNames.Container).Modifier("file").Static();
         var item = ListBuilderNames.Item;
         container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
         container = InlineStruct(
             container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, Cs.Array(item, 1));
-        return Builder(container, [ListBuilderMembers.ToArray], false).End().Build().Types[0];
+        return Builder(container, [finish], false).End().Build().Types[0];
     }
 
     private static ChainShape Filling(ChainShape shape) =>
