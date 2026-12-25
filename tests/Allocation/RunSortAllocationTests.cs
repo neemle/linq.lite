@@ -22,14 +22,6 @@ public sealed class RunSortAllocationTests(ITestOutputHelper output)
 
     private static readonly int[] Sizes = [2, 17, 100000];
 
-    // The first two ordered chains of a program take some three hundred bytes over System.Linq whatever sorts them:
-    // two that keep System.Linq's sort, over element types not measured here, run first and are not compared.
-    private const string Warming = """
-        _ = new[] { 2, 1 }.OrderBy(x => x).ThenBy(x => x).ToArray();
-        _ = new[] { 2U, 1U }.OrderBy(x => x).ThenBy(x => x).ToArray();
-
-        """;
-
     private const string Measuring = """
         static class M
         {
@@ -80,7 +72,7 @@ public sealed class RunSortAllocationTests(ITestOutputHelper output)
 
     private static string Program()
     {
-        var text = new StringBuilder("using System;\nusing System.Linq;\n\n" + Warming);
+        var text = new StringBuilder("using System;\nusing System.Linq;\n\n");
         var makers = new StringBuilder("static class K\n{\n");
         foreach (var (name, type, key) in Keys)
         {

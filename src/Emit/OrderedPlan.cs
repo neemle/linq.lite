@@ -78,6 +78,10 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
         var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
         var key = identity ? element : stage.TypeArguments[1];
         var order = identity ? SortKey.None : stage.SortKey;
-        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at)) { Order = order };
+        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at))
+        {
+            Order = order,
+            Signed = stage.SignedKey,
+        };
     }
 }

@@ -64,6 +64,40 @@ public sealed class RunSortTests
         ("decimal", "0m, -0.0m, 1.0m, 1.00m, -1m, decimal.MaxValue, decimal.MinValue, 0.0000000000000000000000000001m"),
     ];
 
+    [Fact]
+    public void OrderOfEveryKindOfElementAnswersAsSystemLinqDoes()
+    {
+        var chains = new[]
+        {
+            "new int[] { 2, -1, 2, int.MinValue }.Order().ToArray()",
+            "new Signed[] { Signed.High, Signed.Low, Signed.None }.OrderDescending().ToArray()",
+            "new bool[] { true, false, true }.Order().ToArray()",
+            "new nint[] { 3, -3, 0 }.Order().ToArray()",
+            "new Int128[] { 3, -3, 0 }.OrderDescending().ToList()",
+            "new double[] { 0.0, -0.0, double.NaN, -1, 0.0, -0.0 }.Order().ToArray()",
+            "new decimal[] { 1.00m, 1.0m, -1m, 1.000m }.OrderDescending().ToArray()",
+        };
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains) + Types, "Order");
+    }
+
+    // A thread's first thread static and Type.GetTypeCode each take bytes System.Linq does not take.
+    [Theory]
+    [InlineData("new int[] { 1 }.Order()")]
+    [InlineData("new int[] { 1 }.OrderByDescending(x => x)")]
+    [InlineData("new long[] { 1 }.OrderBy(x => x)")]
+    public void TheSortingTypeKeepsNoThreadStaticAndAsksForNoTypeCode(string chain)
+    {
+        var result = Harness.Run(LaterOperatorPrograms.Wrap([chain + ".ToArray()"]) + Types);
+
+        Assert.Empty(result.Diagnostics);
+        var text = string.Concat(result.GeneratedSources);
+        Assert.Contains("class Ordering", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ThreadStatic", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetTypeCode", text, StringComparison.Ordinal);
+    }
+
     public static TheoryData<string, string> Keys()
     {
         var data = new TheoryData<string, string>();

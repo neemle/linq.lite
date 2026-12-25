@@ -78,7 +78,8 @@ internal static class OrderingType
     {
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Sealed();
         type = Fields(type, plan);
-        type = Returning(Rooming(Taking(Plainness(type, plan.Element))), plan);
+        type = plan.Levels.Count == 1 && plan.Levels[0].Identity ? Plainness(type, plan.Element) : type;
+        type = Returning(Rooming(Taking(type)), plan);
         type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
         type = Selecting(Ties(type));
@@ -88,8 +89,7 @@ internal static class OrderingType
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, OrderedPlan plan)
     {
-        type = type.Field(Cs.Nullable(Cs.Type(Name)), Spare).Private().Static()
-            .Attribute(Cs.Attribute(Cs.Type("global::System.ThreadStaticAttribute"))).End()
+        type = type.Field(Cs.Nullable(Cs.Type(Name)), Spare).Private().Static().End()
             .Field(Cs.Nullable(TypeSpelling.ArrayOf(plan.Element)), Items).Internal().End()
             .Field(Cs.Nullable(Cs.Array(Int)), Map).Internal().End()
             .Field(Cs.Nullable(Comparison), "general").Private().End();
@@ -116,26 +116,23 @@ internal static class OrderingType
 
     private static CsType Comparison => Cs.Generic("global::System.Comparison", Int);
 
+    // Types are told apart by typeof alone: Type.GetTypeCode makes a runtime type object on the first call.
     private static TypeBuilder<FileBuilder> Plainness(TypeBuilder<FileBuilder> type, CsType element)
     {
-        var code = Cs.Id("code");
-        var typeCode = NodeFactory.TypeReference(Cs.Type("global::System.TypeCode"));
-        var integral = Cs.Binary(
-            CsOperator.AndAlso,
-            Cs.Binary(CsOperator.GreaterThanOrEqual, code, typeCode.Member("Boolean")),
-            Cs.Binary(CsOperator.LessThanOrEqual, code, typeCode.Member("UInt64")));
-        var plain = new[] { "Int128", "UInt128", "IntPtr", "UIntPtr" }
-            .Select(name => "global::System." + name)
+        var plain = new[]
+            {
+                "Boolean", "Char", "SByte", "Byte", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Int128",
+                "UInt128", "IntPtr", "UIntPtr",
+            }
             .Select(name => Cs.Binary(
-                CsOperator.Equal, NodeFactory.TypeOf(Element), NodeFactory.TypeOf(Cs.Type(name))))
-            .Aggregate(integral, (any, one) => Cs.Binary(CsOperator.OrElse, any, one));
+                CsOperator.Equal,
+                NodeFactory.TypeOf(Element),
+                NodeFactory.TypeOf(Cs.Type("global::System." + name))))
+            .Aggregate(
+                NodeFactory.TypeOf(Element).Member("IsEnum"),
+                (any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         return type.Method(Cs.Type("bool"), "IsPlain").Private().Static().Generic("TElement")
-            .Body(
-                Cs.Var(
-                    "code",
-                    NodeFactory.TypeReference(Cs.Type("global::System.Type")).Member("GetTypeCode")
-                        .Call(NodeFactory.TypeOf(Element))),
-                Cs.Return(plain))
+            .Body(Cs.Return(plain))
             .End()
             .Property(Cs.Type("bool"), Plain).Internal().Static().Get()
             .Initialize(NodeFactory.GenericName("IsPlain", [element]).Call()).End();
@@ -144,39 +141,21 @@ internal static class OrderingType
     private static TypeBuilder<FileBuilder> Masked(TypeBuilder<FileBuilder> type, OrderedLevel level)
     {
         var word = Cs.Type("uint");
-        var code = Cs.Id("code");
-        var typeCode = NodeFactory.TypeReference(Cs.Type("global::System.TypeCode"));
-        var signed = new[] { "SByte", "Int16", "Int32" }
-            .Select(name => (CsExpression)Cs.Binary(CsOperator.Equal, code, typeCode.Member(name)))
-            .Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        var sign = NodeFactory.Conditional(
-            signed,
-            Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(level.Bits - 1)),
-            NodeFactory.Cast(word, Cs.Literal(0)));
+        var sign = level.Signed
+            ? Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(level.Bits - 1))
+            : NodeFactory.Cast(word, Cs.Literal(0));
         CsExpression turned = level.Descending
-            ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), Cs.Id("sign"))
-            : Cs.Id("sign");
-        return type.Method(word, "MaskOf").Private().Static().Generic("TElement")
-            .Body(
-                Cs.Var(
-                    "code",
-                    NodeFactory.TypeReference(Cs.Type("global::System.Type")).Member("GetTypeCode")
-                        .Call(NodeFactory.TypeOf(Element))),
-                Cs.Var("sign", sign),
-                Cs.Return(turned))
-            .End()
-            .Property(word, Mask).Internal().Static().Get()
-            .Initialize(NodeFactory.GenericName("MaskOf", [level.Type]).Call()).End();
+            ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), sign)
+            : sign;
+        return type.Property(word, Mask).Internal().Static().Get().Initialize(turned).End();
     }
 
     private static TypeBuilder<FileBuilder> Taking(TypeBuilder<FileBuilder> type)
     {
-        var spare = Cs.Id("spare");
+        var spare = NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member("Exchange")
+            .Call(NodeFactory.Ref(Cs.Id(Spare)), Cs.Literal(null));
         return type.Method(Cs.Type(Name), Take).Internal().Static()
-            .Body(
-                Cs.Var("spare", Cs.Id(Spare)),
-                Cs.Statement(Cs.Assign(Cs.Id(Spare), Cs.Literal(null))),
-                Cs.Return(Cs.Binary(CsOperator.Coalesce, spare, NodeFactory.New(Cs.Type(Name)))))
+            .Body(Cs.Return(Cs.Binary(CsOperator.Coalesce, spare, NodeFactory.New(Cs.Type(Name)))))
             .End();
     }
 
@@ -229,7 +208,8 @@ internal static class OrderingType
             }
         }
 
-        released.Add(Cs.Statement(Cs.Assign(Cs.Id(Spare), sorter)));
+        released.Add(Cs.Statement(NodeFactory.TypeReference(Cs.Type("global::System.Threading.Volatile"))
+            .Member("Write").Call(NodeFactory.Ref(Cs.Id(Spare)), sorter)));
         return Dropping(type).Method(Cs.Type("void"), Return).Internal().Static()
             .Parameter(Cs.Type(Name), Sorter).Parameter(Int, Used)
             .Body([.. released])

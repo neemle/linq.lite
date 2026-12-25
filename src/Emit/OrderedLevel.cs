@@ -7,6 +7,8 @@ internal sealed record OrderedLevel(int Stage, bool Descending, bool Identity, s
 {
     public SortKey Order { get; init; }
 
+    public bool Signed { get; init; }
+
     public CsType Type => TypeText.Parse(Key);
 
     public bool IsText => Key.TrimEnd('?') is "string" or "global::System.String";

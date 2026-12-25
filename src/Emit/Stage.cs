@@ -27,5 +27,7 @@ public sealed record Stage(
 
     public SortKey SortKey { get; init; }
 
+    public bool SignedKey { get; init; }
+
     public OperatorKind? Origin { get; init; }
 }
