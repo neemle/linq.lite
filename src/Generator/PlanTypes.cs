@@ -40,6 +40,14 @@ internal sealed class PlanTypes(Compilation compilation, ITypeSymbol root)
         return [.. open, .. carried];
     }
 
+    // The placeholder of the one class no name of the generated file reaches, in a chain with no other such type.
+    public string? Unwritten() => Parameters() is [{ Carried: true }] && _carried[0].Type is INamedTypeSymbol
+    {
+        TypeKind: TypeKind.Class,
+    } only && TypeSupport.IsLost(only, compilation)
+        ? Prefix + 0
+        : null;
+
     public bool AreBound() => TypeSupport.AreBound(_types, compilation) && !HidesAParameter();
 
     public bool AreNamed(IReadOnlyList<ITypeSymbol> types) => TypeParameterReader.Read(types).IsEmpty

@@ -71,6 +71,8 @@ internal sealed class ChainShape
 
     private IReadOnlyList<string>? _signatures;
 
+    private IReadOnlyList<string>? _implemented;
+
     private IReadOnlyList<string>? _positions;
 
     public ChainShape(ChainPlan plan, PlanFold fold, ChainShape? upstream = null)
@@ -607,7 +609,11 @@ internal sealed class ChainShape
 
     public bool NamesItsCarrier => Arguments is not null || _terminal is not null;
 
-    public IReadOnlyList<string>? Implemented { get; init; }
+    public IReadOnlyList<string>? Implemented
+    {
+        get => _implemented;
+        init => _implemented = value;
+    }
 
     public IReadOnlyList<string>? Signatures
     {
@@ -749,11 +755,33 @@ internal sealed class ChainShape
         Signatures is not null && !Counted(stage) && ElementText(stage + 1) != SignatureText(stage + 1);
 
     public IEnumerable<string> StageParameters(int stage) =>
-        IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct() : [];
-
-    public IEnumerable<string> TerminalParameters => IsGeneric && !TerminalForms.OverNumber(Plan.Terminal.Kind)
-        ? [SignatureText(TerminalIndex), .. TerminalSignature.TypeParameters]
+        IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct()
+        : Names(ElementText(stage + 1)) ? [Plan.Unwritten!]
         : [];
+
+    public IEnumerable<string> TerminalParameters => Plan.Unwritten is { } unwritten ? [unwritten]
+        : IsGeneric && !TerminalForms.OverNumber(Plan.Terminal.Kind)
+            ? [SignatureText(TerminalIndex), .. TerminalSignature.TypeParameters]
+            : [];
+
+    public bool Names(string text) =>
+        Plan.Unwritten is { } unwritten && text.Contains(unwritten, StringComparison.Ordinal);
+
+    // The same chain as the carrier holds it: its class is not generic, so the unnamed type is object there.
+    public ChainShape Held()
+    {
+        if (Plan.Unwritten is not { } unwritten)
+        {
+            return this;
+        }
+
+        _ = SizeOptimised;
+        var copy = Copy();
+        copy.Plan = Erasure.Of(Plan, unwritten);
+        copy._implemented = _implemented?.Select(text => Erasure.Erased(text, unwritten))
+            .DistinctBy(TypeText.RunTimeType).ToList();
+        return copy;
+    }
 
     public bool IteratesSpan => Walk == WalkForm.Span;
 

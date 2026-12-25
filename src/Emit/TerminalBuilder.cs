@@ -208,7 +208,7 @@ internal static class TerminalBuilder
 
         if (!arrays)
         {
-            return Statements(shape, NodeFactory.Cast(shape.Carrier, NodeFactory.NullForgiving(source)), slot);
+            return Statements(shape, NodeFactory.Cast(shape.Carrier, Cast(shape, source)), slot);
         }
 
         return
@@ -218,6 +218,11 @@ internal static class TerminalBuilder
             .. Statements(shape, link, slot),
         ];
     }
+
+    // A sequence of a type parameter converts to the carrier only by way of object, which costs nothing.
+    private static CsExpression Cast(ChainShape shape, CsExpression source) => shape.Plan.Unwritten is null
+        ? NodeFactory.NullForgiving(source)
+        : NodeFactory.Cast(Cs.Type("object"), NodeFactory.NullForgiving(source));
 
     public static bool TakesCarrier(ChainShape shape) =>
         !shape.PerSite && (EmptyArray.Applies(shape) || shape.LeavesAtTheLink);
@@ -426,20 +431,29 @@ internal static class TerminalBuilder
             foreach (var argument in shape.Plan.Stages[stage].Rest)
             {
                 var kept = Holder(shape, shape.HolderLevel(stage)).Member(shape.RestField(stage, at));
+                var type = TypeText.Parse(argument.Type);
                 yield return Cs.Local(
-                    TypeText.Parse(argument.Type), shape.RestLocal(stage, at++), NodeFactory.NullForgiving(kept));
+                    type, shape.RestLocal(stage, at++),
+                    Typed(shape, argument.Type, type, NodeFactory.NullForgiving(kept)));
             }
         }
 
         foreach (var stage in shape.LoadedStages)
         {
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
+            var type = shape.HeldType(stage);
             yield return Cs.Local(
-                shape.HeldType(stage),
+                type,
                 shape.Local(stage),
-                shape.IsReference(stage) ? NodeFactory.NullForgiving(held) : held);
+                shape.IsReference(stage)
+                    ? Typed(shape, shape.Plan.Stages[stage].ArgumentType, type, NodeFactory.NullForgiving(held))
+                    : held);
         }
     }
+
+    // The carrier holds a lambda of the unnamed type over object; it is read back as what it is.
+    private static CsExpression Typed(ChainShape shape, string text, CsType type, CsExpression held) =>
+        shape.Names(text) ? StageBuilder.Reinterpreted(type, held) : held;
 
     private static CsStatement Pulling(ChainShape shape) => Cs.Try(
         Cs.Body([.. Answered(shape)]),

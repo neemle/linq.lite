@@ -354,6 +354,41 @@ public sealed class JoinOperatorTests
             LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
     }
 
+    private static readonly string[] Takings =
+    [
+        ".Take(2).ToArray()", ".Take(2).ToList()", ".Take(5).ToList()", ".Take(99).ToArray()", ".Take(0).ToList()",
+        ".Take(-1).Count()", ".Take(3).Count()", ".Take(1).Any()", ".Take(2).First()", ".Take(3).Last()",
+        ".Take(2).Sum()", ".Take(2).Where(p).ToList()", ".Where(p).Take(2).ToList()", ".Take(2).Select(f).ToArray()",
+        ".Take(3).Take(2).ToList()", ".Take(4).TakeWhile(x => x < 300).ToList()",
+        ".TakeWhile(x => x < 300).Take(2).ToList()", ".Take(3).Join(many, ok, ik, pair).Take(2).ToList()",
+    ];
+
+    [Theory]
+    [InlineData("a", "Join(ids, ok, ik, pair)")]
+    [InlineData("a.Where(p)", "Join(Lazy(\"j\", 6), ok, ik, pair)")]
+    [InlineData("l", "LeftJoin(many, ok, ik, pair, eq)")]
+    [InlineData("a.Select(f)", "LeftJoin(Lazy(\"j\", 5), ok, ik, pair)")]
+    [InlineData("none", "Join(Lazy(\"j\", 3), ok, ik, pair)")]
+    [InlineData("a", "Join(none, ok, ik, pair)")]
+    public void ATakeBehindAJoinReadsAndCallsWhatSystemLinqDoes(string source, string link)
+    {
+        var chains = Takings.Select(terminal => source + "." + link + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
+    }
+
+    [Theory]
+    [InlineData("a.Join(ids, ok, ik, pair).Take(2).ElementAt(1)")]
+    [InlineData("a.Join(ids, ok, ik, pair).Take(2).ElementAtOrDefault(5)")]
+    [InlineData("a.Join(ids, ok, ik, pair).Skip(1).ToList()")]
+    public void WhatATakeBehindAJoinDoesNotRebuildStaysSystemLinqs(string chain)
+    {
+        var source = LaterOperatorPrograms.Wrap([chain], Locals) + Types;
+
+        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
+    }
+
     [Theory]
     [InlineData("a.Distinct().RightJoin(ids, ok, ik, pair).Count()")]
     [InlineData("a.RightJoin(ids, ok, ik, pair).Skip(1).ToList()")]

@@ -12,4 +12,5 @@ public enum ArgumentKind
     Comparer,
     Size,
     Fallback,
+    Limit,
 }

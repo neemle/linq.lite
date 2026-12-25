@@ -57,4 +57,5 @@ public enum OperatorKind
     RightJoin,
     OrderedSkip,
     OrderedTake,
+    FannedTake,
 }

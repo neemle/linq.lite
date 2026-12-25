@@ -20,7 +20,7 @@ public static class LaterOperators
         OperatorKind.ThenBy, OperatorKind.ThenByDescending,
         OperatorKind.OrderedSkip, OperatorKind.OrderedTake,
         OperatorKind.GroupBy, OperatorKind.GroupByElement, OperatorKind.GroupByResult,
-        OperatorKind.GroupByElementResult,
+        OperatorKind.GroupByElementResult, OperatorKind.FannedTake,
     ];
 
     public static bool First(OperatorKind op) => !OperatorTraits.Later(op);

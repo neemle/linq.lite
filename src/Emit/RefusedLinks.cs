@@ -39,7 +39,7 @@ internal static class RefusedLinks
         op is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
 
     private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
-        or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange;
+        or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange or OperatorKind.FannedTake;
 
     private static int? Trailing(List<OperatorKind> links)
     {
@@ -196,6 +196,6 @@ internal static class RefusedLinks
     }
 
     private static bool MayHandOnAnEmptyArray(OperatorKind op, int at) =>
-        op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast
+        op is OperatorKind.Take or OperatorKind.TakeRange or OperatorKind.TakeLast or OperatorKind.FannedTake
         || (at > 0 && op is OperatorKind.Skip or OperatorKind.SkipLast);
 }

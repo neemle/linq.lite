@@ -8,7 +8,7 @@ namespace LinqLite.Emit;
 // The form of each link; leaving the walk is a break, with a flag where an inner loop stands around it.
 internal static class StageForms
 {
-    private const string Left = "walkLeft";
+    public const string Left = "walkLeft";
 
     private static readonly Dictionary<OperatorKind, IStageForm> Rows = new()
     {
@@ -65,6 +65,7 @@ internal static class StageForms
         { OperatorKind.GroupByElement, GroupForm.Instance },
         { OperatorKind.GroupByResult, GroupForm.Instance },
         { OperatorKind.GroupByElementResult, GroupForm.Instance },
+        { OperatorKind.FannedTake, TakeForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];
@@ -97,7 +98,8 @@ internal static class StageForms
 
     private static bool Leaves(OperatorKind op) =>
         op is OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed
-        or OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3 or OperatorKind.Join;
+        or OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3 or OperatorKind.Join
+        or OperatorKind.FannedTake;
 
     public static bool FansOut(ChainShape shape, int stage) => Enumerable.Range(0, stage)
         .Any(link => Of(shape.Plan.Stages[link].Operator).Kind == StageKind.FanOut);
