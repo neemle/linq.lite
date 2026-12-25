@@ -48,7 +48,7 @@ internal static class OrderedScan
             body.Plan.Element, FusedLoop.Item, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), at));
         var loop = OrderedSource.Counted(
             "at", Cs.Id(OrderedSource.Count), [read, Step(body, true, true, Cs.Id(FusedLoop.Item))]);
-        return [.. Declared(body), loop, .. found(Cs.Id(Best))];
+        return [.. Declared(body), loop, Cs.Block([.. found(Cs.Id(Best))])];
     }
 
     private static IEnumerable<CsStatement> Passed(CsExpression? predicate, string current) => predicate is null
