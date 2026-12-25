@@ -160,7 +160,7 @@ public sealed class ListChainTests
     }
 
     [Fact]
-    public void ARootThatDerivesFromListStaysOnSystemLinqAndIsReportedAsARootTypeRefusal()
+    public void ARootThatDerivesFromListIsAListToALinkAndAnIListToAWrapper()
     {
         var source = """
             using System;
@@ -169,23 +169,19 @@ public sealed class ListChainTests
 
             var a = new Mine { 1, 2, 3, 4 };
             Console.WriteLine(a.Where(x => x > 1).Count());
+            Console.WriteLine(a.Append(5).Count());
 
             sealed class Mine : List<int>
             {
             }
             """;
 
-        Parity.Untouched(source);
-        var refused = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-
-        Assert.Equal("RootTypeNotSupported", refused.Reason);
+        Assert.Equal(4, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
     [Theory]
     [InlineData("IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());")]
-    [InlineData("Console.WriteLine(a.AsEnumerable().Where(x => T.P(x)).Count());")]
     [InlineData("Console.WriteLine(a.Count());")]
-    [InlineData("Console.WriteLine(a.Where(x => T.P(x)).Distinct().Count());")]
     public void ShapesOutsideTheListUnitsStayOnSystemLinq(string statement)
     {
         Parity.Untouched(ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3 };", statement));
@@ -202,8 +198,8 @@ public sealed class ListChainTests
         Assert.Equal(["Where.ToList", "Select.Count"], ReportReader.Chains(run.Report).Select(chain => chain.Chain));
         Assert.Equal(["Intercepted", "Intercepted"], ReportReader.Chains(run.Report).Select(chain => chain.Outcome));
         Assert.Equal(4, Parity.InterceptorCount(run.Result));
-        Parity.Intercepted(source);
-        ReportAgreementTests.AssertAgreement(source);
+        Parity.AssertIntercepted(Harness.Classic(source), run.Result);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Theory]

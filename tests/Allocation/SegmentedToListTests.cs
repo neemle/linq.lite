@@ -82,7 +82,7 @@ public sealed class SegmentedToListTests
                     if (Array.BinarySearch(items, value) >= 0) found++;
                 }
                 if (found > 0) leaked.Add(chain + ": " + found + " in a buffer of " + buffer.Length);
-                if (Array.IndexOf(buffer, 0) >= 0) used++;
+                if (Array.Exists(buffer, value => value != -1)) used++;
                 Array.Fill(buffer, -1);
             }
             return used;
@@ -105,7 +105,7 @@ public sealed class SegmentedToListTests
     [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     public void TheFirstCallOfABufferedToListAllocatesNoMoreThanTheSameSystemLinqCall(params string[] properties)
     {
-        var (source, rows) = Source();
+        var (source, rows) = Source(shortest: 1, "none", "few", "half", "all");
 
         var runs = Run(source, properties, rows);
 
@@ -118,8 +118,26 @@ public sealed class SegmentedToListTests
         Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
     }
 
+    // The first call of a process that rents pays for the pool's own objects, whichever side makes it. A row's primer
+    // is the next row, so rows that all rent (a length of 1 never does) are primed by one that rents, and they are held
+    // to the owner's allowance.
+    [Theory]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    public void AFirstBufferedToListInAProcessThatHasRentedStaysWithinTheFirstCallAllowance(params string[] properties)
+    {
+        const long Allowance = 48;
+        var (source, rows) = Source(shortest: 100, "half", "all");
+
+        var least = Run(source, properties, rows).GroupBy(run => run.Name).Select(Least).ToArray();
+
+        Assert.Equal(rows, least.Length);
+        var over = least.Where(line => line[1] > line[2] + Allowance || line[3] > line[4]).Select(Show);
+        Assert.True(!over.Any(), string.Join(Environment.NewLine, over));
+    }
+
     [Fact]
-    public void NoValueIsReadableInThePoolAfterBufferedToListCallsThatAnswerOrThrow()
+    public void BufferedToListCallsThatAnswerOrThrowReturnTheirBuffersAndClearNoValueWithoutReferences()
     {
         var generated = AllocationConsumer.Run("#define PROBE\n" + Marker, "-p:Configuration=Release");
         var classic = Harness.Classic(Marker);
@@ -130,7 +148,7 @@ public sealed class SegmentedToListTests
         var lines = Lines(generated.Output);
         Assert.True(lines.Length == 4, "not the four probe lines:" + Environment.NewLine + generated.Output);
         Assert.Equal(Assert.Single(Lines(classic.Output)), lines[0]);
-        Assert.Equal("0", lines[1]);
+        Assert.NotEqual("0", lines[1]);
         Assert.True(
             int.TryParse(lines[2], CultureInfo.InvariantCulture, out var leastUsed) && leastUsed > 0,
             "a chain that rents used no seeded buffer:" + Environment.NewLine + generated.Output);
@@ -169,7 +187,7 @@ public sealed class SegmentedToListTests
         public long this[int column] => Values[column - 1];
     }
 
-    private static (string Source, int Rows) Source()
+    private static (string Source, int Rows) Source(int shortest, params string[] kinds)
     {
         var names = new List<string>();
         var rows = new List<string>();
@@ -178,8 +196,8 @@ public sealed class SegmentedToListTests
             from list in new[] { false, true }
             from generic in new[] { false, true }
             from length in new[] { 1, 100, 100_000, 2_000_000 }
-            where length < 2_000_000 || (!reference && !list)
-            from kept in new[] { "none", "few", "half", "all" }
+            where length >= shortest && (length < 2_000_000 || (!reference && !list))
+            from kept in kinds
             select (reference, list, generic, length, kept);
         var index = 0;
         foreach (var (reference, list, generic, length, kept) in shapes)
@@ -195,7 +213,7 @@ public sealed class SegmentedToListTests
             rows.Add(Row(index++, reference, (list, generic, length), kept));
         }
 
-        return (SegmentedRowProcesses.Program(names, rows), index);
+        return (SegmentedRowProcesses.Program(names, rows, pooled: true), index);
     }
 
     private static string Row(int index, bool reference, (bool List, bool Generic, int Length) shape, string kept)

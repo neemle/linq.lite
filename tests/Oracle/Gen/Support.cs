@@ -99,6 +99,30 @@ internal static class Support
                 return x == selectorThrowsOn ? throw new InvalidOperationException() : answer;
             }
 
+            public static bool PredI(string tag, int x, int i, bool answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({x})"));
+                return x == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
+            }
+
+            public static int MapI(string tag, int x, int i, int answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({x})"));
+                return x == selectorThrowsOn ? throw new InvalidOperationException() : answer;
+            }
+
+            public static bool PredKI(string tag, string shown, int key, int i, bool answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({shown})"));
+                return key == predicateThrowsOn ? throw new InvalidOperationException() : whereAccepts || answer;
+            }
+
+            public static TOut MapKI<TOut>(string tag, string shown, int key, int i, TOut answer)
+            {
+                Calls.Add(FormattableString.Invariant($"{tag}@{i}({shown})"));
+                return key == selectorThrowsOn ? throw new InvalidOperationException() : answer;
+            }
+
             public static bool PredK(string tag, string shown, int key, bool answer)
             {
                 Calls.Add(tag + "(" + shown + ")");
@@ -110,6 +134,10 @@ internal static class Support
                 Calls.Add(tag + "(" + shown + ")");
                 return key == selectorThrowsOn ? throw new InvalidOperationException() : answer;
             }
+
+            public static Range Cut(int code) => End(code / 100)..End(code % 100);
+
+            private static Index End(int part) => new(part % 50 == 49 ? int.MaxValue : part % 50, part >= 50);
 
             public static int Touch<T>(T value) => 0;
 
@@ -135,7 +163,31 @@ internal static class Support
 
             public static string Show(int[] value) => "[" + string.Join(",", Array.ConvertAll(value, Show)) + "]";
 
+            public static string Show(HashSet<int> value) => Show(new List<int>(value));
+
+            public static string Show(Dictionary<int, int> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
             public static int Key(int value) => value;
+
+            public static int Total(IEnumerable<int> values)
+            {
+                var total = 0;
+                foreach (var value in values)
+                {
+                    total = total * 7 + value;
+                }
+
+                return total;
+            }
 
             public static string Snapshot<T>(IEnumerable<T>? source) =>
                 source is null ? string.Empty : string.Join(",", source);
@@ -158,6 +210,58 @@ internal static class Support
 
             public static int Key(string value) =>
                 value is null ? 0 : int.Parse(value.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture);
+
+            public static string Show(HashSet<string> value) => Show(new List<string>(value));
+
+            public static string Show(HashSet<Box> value) => Show(new List<Box>(value));
+
+            public static string Show(HashSet<int?> value) => Show(new List<int?>(value));
+
+            public static string Show(HashSet<Tracked> value) => Show(new List<Tracked>(value));
+
+            public static string Show(Dictionary<int, string> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, Box> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, int?> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
+
+            public static string Show(Dictionary<int, Tracked> value)
+            {
+                var shown = new List<string>();
+                foreach (var pair in value)
+                {
+                    shown.Add(Show(pair.Key) + ":" + Show(pair.Value));
+                }
+
+                return "{" + string.Join(",", shown) + "}";
+            }
 
             public static string MakeString(int number) =>
                 number == 0 ? null! : "s" + FormattableString.Invariant($"{number}");
@@ -224,23 +328,48 @@ internal static class Support
                     counts);
 
             public static Row<TSource> Row<TSource>(
-                ReadOnlySpan<byte> id,
+                string shape,
+                string entry,
                 TSource source,
                 int? predicateThrowsOn = null,
                 int? selectorThrowsOn = null,
                 NullArg nulls = NullArg.None,
                 int? terminalThrowsAt = null,
                 int? terminalDecidesAt = null,
-                bool whereAccepts = false) =>
+                bool whereAccepts = false,
+                int[][]? counts = null) =>
                 Row(
-                    System.Text.Encoding.UTF8.GetString(id),
+                    shape + "." + entry,
                     source,
                     predicateThrowsOn,
                     selectorThrowsOn,
                     nulls,
                     terminalThrowsAt,
                     terminalDecidesAt,
-                    whereAccepts);
+                    whereAccepts,
+                    counts);
+
+            public static int[][] Product(params int[][] slots)
+            {
+                var total = 1;
+                foreach (var values in slots)
+                {
+                    total *= values.Length;
+                }
+
+                var tuples = new int[total][];
+                for (var row = 0; row < total; row++)
+                {
+                    var tuple = tuples[row] = new int[slots.Length];
+                    for (int slot = slots.Length - 1, rest = row; slot >= 0; slot--)
+                    {
+                        tuple[slot] = slots[slot][rest % slots[slot].Length];
+                        rest /= slots[slot].Length;
+                    }
+                }
+
+                return tuples;
+            }
 
             public static TDelegate Nulled<TDelegate>(bool isNull, TDelegate lambda)
                 where TDelegate : class => isNull ? null! : lambda;
