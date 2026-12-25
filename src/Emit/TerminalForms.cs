@@ -260,7 +260,7 @@ public static class TerminalForms
     private static string BuiltType(TerminalKind kind, string last) => Row(kind).Result switch
     {
         ResultForm.List => "global::System.Collections.Generic.List<" + last + ">",
-        ResultForm.Array => last + "[]",
+        ResultForm.Array => TypeSpelling.ArrayText(last),
         ResultForm.Set => "global::System.Collections.Generic.HashSet<" + last + ">",
         ResultForm.Dictionary => "global::System.Collections.Generic.Dictionary<" + FormSignatures.Accumulated + ", "
             + (Argument(kind) == Keyed ? last : FormSignatures.Selected) + ">",

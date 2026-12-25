@@ -111,7 +111,7 @@ internal static class StoredTerminal
     {
         CsStatement[] both =
         [
-            Span(shape, element, second, Cs.Array(element), Itself),
+            Span(shape, element, second, TypeSpelling.ArrayOf(element), Itself),
             Span(shape, element, second, Cs.Generic(Generics + "List", element), AsSpan),
         ];
         if (OverList(shape))
@@ -120,7 +120,7 @@ internal static class StoredTerminal
         }
 
         var exact = Cs.Binary(
-            CsOperator.Equal, Items.Member("GetType").Call(), NodeFactory.TypeOf(Cs.Array(element)));
+            CsOperator.Equal, Items.Member("GetType").Call(), NodeFactory.TypeOf(TypeSpelling.ArrayOf(element)));
         return [Cs.If(exact, Cs.Body(both))];
     }
 
