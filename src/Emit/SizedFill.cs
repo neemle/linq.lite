@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Under JIT a sized select fills in a static kernel of System.Linq's Fill shape; NativeAOT keeps the loop in the body.
+// A sized select fills in a static kernel of System.Linq's Fill shape, in every host: in the body the loop spills.
 internal static class SizedFill
 {
     private const string Suffix = "Fill";
@@ -57,24 +57,7 @@ internal static class SizedFill
             destination,
             .. SpanFill.Selectors(shape).Select(selector => Cs.Id(selector.Name)),
         ];
-        if (shape.Plan.Root == RootKind.Listed)
-        {
-            return [Cs.Statement(kernel.Call(passed)), .. answered];
-        }
-
-        var index = Cs.Id(Index);
-        var body = new List<CsStatement>();
-        var last = FusedLoop.Stages(shape, false, body);
-        body.Add(SpanFill.Write(index, Cs.Id(last)));
-        body.Add(Cs.Statement(Arithmetic.Next(index)));
-        return
-        [
-            Cs.If(NodeFactory.DynamicCode(), Cs.Body([Cs.Statement(kernel.Call(passed)), .. answered])),
-            Cs.Local(ListBuilderNames.SpanOf(shape.Element(shape.TerminalIndex)), SpanFill.Span, destination),
-            Cs.Var(Index, Cs.Literal(0)),
-            .. FusedLoop.Over(shape, body),
-            .. answered,
-        ];
+        return [Cs.Statement(kernel.Call(passed)), .. answered];
     }
 
     private static CsStatement Kernel(ChainShape shape)

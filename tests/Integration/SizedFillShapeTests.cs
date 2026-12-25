@@ -100,7 +100,7 @@ public sealed class SizedFillShapeTests
 
     [Theory]
     [MemberData(nameof(Closed))]
-    public void AClosedSizedBodyFillsInAStaticKernelUnderJit(
+    public void AClosedSizedBodyFillsInAStaticKernelInEveryHost(
         RootKind root,
         string chain,
         TerminalKind kind,
@@ -111,7 +111,7 @@ public sealed class SizedFillShapeTests
     [InlineData(RootKind.Array, "SS", TerminalKind.ToList)]
     [InlineData(RootKind.List, "S", TerminalKind.ToList)]
     [InlineData(RootKind.List, "SS", TerminalKind.ToArray)]
-    public void APerSiteSizedBodyFillsInAStaticKernelUnderJit(RootKind root, string chain, TerminalKind kind) =>
+    public void APerSiteSizedBodyFillsInAStaticKernelInEveryHost(RootKind root, string chain, TerminalKind kind) =>
         AssertKernel(Rooted(root, EmitterPlans.Generic(chain, kind)), chain.Length);
 
     [Theory]
@@ -192,7 +192,7 @@ public sealed class SizedFillShapeTests
         Assert.IsType<ForStatementSyntax>(Assert.Single(kernel.Body!.Statements));
         AssertNamesOnlyItsOwn(kernel);
 
-        var bodies = methods.Where(method => Tests(method).Any(test => Fills(test, name))).ToList();
+        var bodies = methods.Where(method => Calls(method, name)).ToList();
         Assert.NotEmpty(bodies);
         Assert.All(bodies, body => AssertBody(body, name));
     }
@@ -200,18 +200,17 @@ public sealed class SizedFillShapeTests
     private static void AssertBody(MethodDeclarationSyntax body, string name)
     {
         var statements = body.Body!.Statements;
-        var test = Assert.Single(Tests(body), one => Fills(one, name));
-        var taken = Assert.IsType<BlockSyntax>(test.Statement).Statements;
-        var at = statements.IndexOf(test);
+        var fill = Assert.IsType<ExpressionStatementSyntax>(statements[^2]);
 
-        Assert.Equal(2, taken.Count);
-        Assert.Equal(taken[1].ToString(), statements[^1].ToString());
-        Assert.IsType<ReturnStatementSyntax>(taken[1]);
+        Assert.StartsWith(name + "Fill(", fill.ToString(), Ordinal);
+        Assert.IsType<ReturnStatementSyntax>(statements[^1]);
         Assert.Contains(
-            statements.Take(at).OfType<LocalDeclarationStatementSyntax>(),
+            statements.OfType<LocalDeclarationStatementSyntax>(),
             local => local.ToString().Contains("= new ", Ordinal));
-        Assert.Single(statements.Skip(at + 1), one => one is ForStatementSyntax or WhileStatementSyntax);
-        Assert.DoesNotContain(statements.Take(at), one => one is CommonForEachStatementSyntax or ForStatementSyntax);
+        Assert.DoesNotContain(
+            body.DescendantNodes(),
+            node => node is CommonForEachStatementSyntax or ForStatementSyntax or WhileStatementSyntax);
+        Assert.DoesNotContain(Tests(body), test => test.Statement.ToString().Contains(name + "Fill(", Ordinal));
     }
 
     private static void AssertNamesOnlyItsOwn(MethodDeclarationSyntax kernel)
@@ -231,8 +230,9 @@ public sealed class SizedFillShapeTests
     private static IEnumerable<IfStatementSyntax> Tests(MethodDeclarationSyntax method) =>
         method.Body?.Statements.OfType<IfStatementSyntax>().Where(test => test.Condition.ToString() == Jit) ?? [];
 
-    private static bool Fills(IfStatementSyntax test, string name) =>
-        test.Statement.ToString().Contains(name + "Fill(", Ordinal);
+    private static bool Calls(MethodDeclarationSyntax method, string name) =>
+        method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Any(call => call.Expression.ToString() == name + "Fill");
 
     private static ChainPlan Rooted(RootKind root, ChainPlan plan) => plan with { Root = root };
 
