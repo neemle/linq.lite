@@ -87,14 +87,33 @@ public sealed class ReleaseInvariantTests
         }
 
         var seen = fault == "again" ? "warm" : fault;
-        var nothing = seen == "empty" || seen.StartsWith("Reject", StringComparison.Ordinal);
-        if ((shape.Empties || shape.Seeds) && nothing)
+        if ((shape.Empties || shape.Seeds) && Nothing(seen))
         {
-            return shape.Empties ? " threw" : " ok";
+            return shape.Empties && Left(shape, seen) == 0 ? " threw" : " ok";
         }
 
         return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
     }
+
+    private static bool Nothing(string fault) =>
+        fault == "empty" || fault.StartsWith("Reject", StringComparison.Ordinal);
+
+    // An added element outlasts an empty root and the filters ahead of it, so the elements left are counted here.
+    private static int Left(ReleaseShape shape, string fault) => Enumerable.Range(0, shape.Links).Aggregate(
+        Enumerable.Range(1, fault == "empty" ? 0 : 8),
+        (items, link) => Linked(items, shape.Operators[link], fault == "Reject@" + link)).Count();
+
+    private static IEnumerable<int> Linked(IEnumerable<int> items, char letter, bool rejects) => letter switch
+    {
+        'W' => items.Where(x => !rejects && x % 5 != 0),
+        'X' => items.Where((x, at) => !rejects && (x + at) % 7 != 0),
+        'S' => items.Select(x => x + 1),
+        'Y' => items.Select((x, at) => x + at + 2),
+        'K' => items.Skip(1),
+        'T' => items.Take(6),
+        'P' => items.Prepend(6),
+        _ => items.Append(6),
+    };
 
     // A changed list and a count that cuts or keeps the window have the outcome System.Linq has, whatever it is.
     private static bool OnlyCompared(string fault) =>
@@ -102,18 +121,22 @@ public sealed class ReleaseInvariantTests
 
     private static string StopperOutcome(ReleaseShape shape, string fault)
     {
-        if (fault == "warm" && shape.Method.StartsWith("Single", StringComparison.Ordinal))
+        if (fault == "warm")
         {
-            return " threw";
+            return Single(shape) ? " threw" : " ok";
         }
 
-        if (fault == "warm" || fault == "empty" || fault.StartsWith("Reject", StringComparison.Ordinal))
+        if (Nothing(fault))
         {
-            return fault == "warm" || !NoElementThrowers.Contains(shape.Terminal) ? " ok" : " threw";
+            var left = Left(shape, fault);
+            var missed = left == 0 ? NoElementThrowers.Contains(shape.Terminal) : left > 1 && Single(shape);
+            return missed ? " threw" : " ok";
         }
 
         return fault == "null-root" || fault.StartsWith("Null", StringComparison.Ordinal) ? " threw" : string.Empty;
     }
+
+    private static bool Single(ReleaseShape shape) => shape.Method.StartsWith("Single", StringComparison.Ordinal);
 
     private static bool Survives(string fault) =>
         fault == "warm" || fault.StartsWith("Early", StringComparison.Ordinal);
