@@ -8,6 +8,12 @@ public static class OperatorTraits
 
     private static readonly HashSet<OperatorKind> Mapping = [OperatorKind.Select, OperatorKind.SelectIndexed];
 
+    // Behind a partition these hand on each element they are given; its own Skip and Take are in its counter.
+    private static readonly HashSet<OperatorKind> Counted =
+    [
+        OperatorKind.Skip, OperatorKind.Take, OperatorKind.Select, OperatorKind.SelectIndexed, OperatorKind.Index,
+    ];
+
     private static readonly HashSet<OperatorKind> Indexing = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 
     private static readonly HashSet<OperatorKind> Positioned =
@@ -38,6 +44,8 @@ public static class OperatorTraits
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);
 
     public static bool Maps(OperatorKind op) => Mapping.Contains(op);
+
+    public static bool KeepsTheCount(OperatorKind op) => Counted.Contains(op);
 
     public static bool Indexed(OperatorKind op) => Indexing.Contains(op);
 
