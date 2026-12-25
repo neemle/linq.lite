@@ -30,16 +30,21 @@ public sealed class QueryConsumerTests(Candidate candidate)
         }
         """;
 
-    [Fact]
-    public void AStrictBuildTakesTheQueriesAndTheProgramAnswersAsWithTheGeneratorOff()
+    // A Release build sets DebugSymbols=false and still writes its PDB, so the step has to run there too.
+    [Theory]
+    [InlineData("-p:Configuration=Debug")]
+    [InlineData("-p:Configuration=Release")]
+    public void AStrictBuildTakesTheQueriesAndTheProgramAnswersAsWithTheGeneratorOff(string configuration)
     {
         using var on = new Consumer(candidate);
         QueryProgram.Write(on, QueryProgram.Strict);
-        on.Build(Consumer.App);
+        on.Build(Consumer.App, configuration);
         var written = on.Run(Consumer.App);
         var off = OffAndOn.Once(
-            candidate, consumer => QueryProgram.Write(consumer, QueryProgram.Strict), Consumer.App, OffAndOn.Off);
+            candidate, consumer => QueryProgram.Write(consumer, QueryProgram.Strict), Consumer.App, configuration,
+            OffAndOn.Off);
 
+        Assert.Single(Stamps(on));
         Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
         Assert.Equal("zero True True", QueryProgram.Zero(written));
         var image = File.ReadAllBytes(Directory
@@ -82,6 +87,8 @@ public sealed class QueryConsumerTests(Candidate candidate)
     [InlineData("-p:LinqLiteEnabled=false")]
     [InlineData("-p:DebugType=none")]
     [InlineData("-p:Deterministic=false")]
+    [InlineData("-p:Configuration=Release;Deterministic=false")]
+    [InlineData("-p:Configuration=Release;DebugType=none")]
     public void WhereTheStepCannotWorkNothingIsGeneratedForAQueryAndTheStepDoesNotRun(string property)
     {
         using var consumer = new Consumer(candidate);
@@ -96,7 +103,11 @@ public sealed class QueryConsumerTests(Candidate candidate)
             file => File.ReadAllText(file).Contains("[QuerySiteAttribute(", StringComparison.Ordinal));
         var off = OffAndOn.Once(
             candidate, other => QueryProgram.Write(other, QueryProgram.Strict), Consumer.App, OffAndOn.Off);
-        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
+        Assert.Equal(QueryProgram.Values(off.Output), QueryProgram.Values(written));
+        // With the generator on, the twins are generated and the queries are left to System.Linq.
+        var against = property == OffAndOn.Off ? "True True" : "False False";
+        Assert.Equal(against, QueryProgram.AgainstTwins(written));
+        Assert.Equal("zero False False", QueryProgram.Zero(written));
     }
 
     [Fact]
@@ -108,7 +119,9 @@ public sealed class QueryConsumerTests(Candidate candidate)
         var left = lenient.Run(Consumer.App);
         var off = OffAndOn.Once(
             candidate, consumer => QueryProgram.Write(consumer, string.Empty), Consumer.App, OffAndOn.Off);
-        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(left));
+        Assert.Equal(QueryProgram.Values(off.Output), QueryProgram.Values(left));
+        // The twins are generated and the left queries are System.Linq's, so each query costs more than its twin.
+        Assert.Equal("False False", QueryProgram.AgainstTwins(left));
         Assert.Equal("zero False False", QueryProgram.Zero(left));
 
         using var strict = new Consumer(candidate);

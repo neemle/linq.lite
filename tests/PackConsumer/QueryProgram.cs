@@ -72,6 +72,12 @@ internal static class QueryProgram
 
     public static string Zero(string output) => Lines(output)[^1];
 
+    // The values and the exceptions, without the lines on cost.
+    public static string Values(string output) => string.Join('\n', Lines(output)[..^2]);
+
+    // Whether each query allocates at most what its twin in method syntax does.
+    public static string AgainstTwins(string output) => Lines(output)[^2];
+
     private static string[] Lines(string output) =>
         output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }

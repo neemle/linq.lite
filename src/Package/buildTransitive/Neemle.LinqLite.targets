@@ -6,11 +6,11 @@
   <!-- A query is taken only where the step after the compiler can do its work: a portable PDB to find the clause
        lambdas, a key file it can read (no .pfx) to sign a fully strong-named assembly again, a deterministic build (any
        other may give identical small methods one body, so opening a gate would change the consumer's own), and a real
-       build. -->
+       build. DebugType alone says whether a PDB is written: a Release build sets DebugSymbols=false and writes one. -->
   <PropertyGroup Condition="'$(LinqLiteQueryRewrite)' == ''">
     <LinqLiteQueryRewrite>false</LinqLiteQueryRewrite>
     <LinqLiteQueryRewrite
-        Condition="'$(LinqLiteEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true' And '$(DebugSymbols)' != 'false'
+        Condition="'$(LinqLiteEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true'
                    And '$(Deterministic)' != 'false'
                    And ('$(DebugType)' == 'portable' Or '$(DebugType)' == 'embedded')
                    And ('$(SignAssembly)' != 'true' Or '$(PublicSign)' == 'true' Or '$(DelaySign)' == 'true'

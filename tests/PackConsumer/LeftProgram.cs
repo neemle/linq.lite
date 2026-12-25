@@ -27,7 +27,7 @@ internal static class LeftProgram
             Try(() => (from x in items where P(x) select F(x)).Sum());
             Try(() => (from x in items where P(x) select x).First());
             Try(() => (from x in items select F(x)).ToArray().Length);
-            Try(() => (from x in items where P(x) select x).Any());
+            Try(() => (from x in items where P(x) select x).Any() ? 1 : 0);
             Try(() => (from x in items.Where(y => P(y)) where x > 1 select x).Count());
             Try(() => (from x in items.Skip(1) select F(x)).Sum());
             Try(() => (from x in items where P(x) select x).Select(y => F(y)).Sum());
