@@ -19,26 +19,48 @@ internal static class BufferedCollection
         : shape.Cut > 0 || shape.LeavesIndexedLists || (!shape.WalksItsRoot && !shape.SizedByCells));
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
-        Over(shape, builder => Walked(shape, builder), builder => exit.Answer(Collected(shape, builder)));
+        Set(shape) is { } set
+            ? Walked(shape, _ => []).Concat(exit.Answer(Copied(shape, set)))
+            : Over(
+                shape,
+                builder => Walked(shape, current => Stored(shape, builder, current)),
+                builder => exit.Answer(Collected(shape, builder)));
+
+    // DistinctIterator and UnionIterator copy their set, so where one of them is last no item goes to a builder too.
+    private static string? Set(ChainShape shape)
+    {
+        var last = shape.Plan.Stages.Length - 1;
+        if (last < 0 || shape.AsksParts || shape.SkipsAWrapper || ReadsWider(shape.Plan))
+        {
+            return null;
+        }
+
+        return shape.Plan.Stages[last].Operator switch
+        {
+            OperatorKind.Distinct or OperatorKind.DistinctComparer => DistinctForm.Name(last),
+            OperatorKind.Union => UnionForm.Name(last),
+            _ => null,
+        };
+    }
+
+    private static CsExpression Copied(ChainShape shape, string set) =>
+        shape.Plan.Terminal.Kind == TerminalKind.ToList
+            ? NodeFactory.New(TypeText.Parse(shape.Plan.Terminal.ResultType), Cs.Id(set))
+            : ForeignList.Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(Cs.Id(set));
 
     private static CsExpression Collected(ChainShape shape, CsExpression builder) =>
         builder.Member(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call();
 
-    private static IEnumerable<CsStatement> Walked(ChainShape shape, CsExpression builder)
+    private static IEnumerable<CsStatement> Walked(ChainShape shape, Func<string, IEnumerable<CsStatement>> stored)
     {
-        if (shape.SkipsAWrapper)
+        if (shape.SkipsAWrapper || (shape.Compact && shape.Wraps))
         {
-            return SegmentWalk.Over(shape, shape.Stages, false, current => Stored(shape, builder, current));
-        }
-
-        if (shape.Compact && shape.Wraps)
-        {
-            return SegmentWalk.Over(shape, shape.Stages, false, last => Stored(shape, builder, last));
+            return SegmentWalk.Over(shape, shape.Stages, false, stored);
         }
 
         var body = new List<CsStatement>();
         var last = FusedLoop.Stages(shape, false, body);
-        body.AddRange(Stored(shape, builder, last));
+        body.AddRange(stored(last));
         return FusedLoop.Over(shape, body);
     }
 
