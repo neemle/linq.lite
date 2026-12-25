@@ -107,6 +107,10 @@ The compiler cannot redirect a query clause, so a build step of the package chan
 
 The step runs when the generator is on, the build writes a portable or embedded PDB, the build is deterministic, and a signed assembly has a readable key file. `LinqLiteQueryRewrite=false` switches it off. `LinqLiteQueryRewriteStrict=true` makes a query that the step leaves on System.Linq an error (LQL0101).
 
+### Hot Reload and Edit and Continue
+
+The build step runs only in a build. A method you edit while the program runs, under `dotnet watch` or a debugger, is compiled without it, so the query expressions in that method run on System.Linq until the next build. Edit and Continue in a debugger has not been tested.
+
 ## See what was rewritten
 
 The report messages are off by default. Turn them on in `.editorconfig`:

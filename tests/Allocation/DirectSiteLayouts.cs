@@ -3,12 +3,17 @@ using LinqLite.Emit;
 namespace LinqLite.Integration.Tests;
 
 // One chain (W Where, X index form, S Select, K Skip) per state of the unit table with a flagged kind, long and short.
+// Added holds other direct links: T Take, A Append, P Prepend, X and Y the index forms. Concat is not among them:
+// over two empty arrays its terminal calls System.Linq from the interceptor, one frame and at some catch depths more
+// bytes than System.Linq's own call (LINQ-353).
 internal static class DirectSiteLayouts
 {
     private const int Long = 4;
 
     // Behind a Select at a generic site: one stage, a Where or an index form before it, counts, several levels.
     public static readonly string[] BehindSelect = ["S", "WS", "XS", "SK", "KS", "SWK", "SWSW"];
+
+    public static readonly string[] Added = ["T", "A", "P", "WT", "SA", "WP", "X", "Y"];
 
     private static readonly OperatorKind[] Written = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip];
 

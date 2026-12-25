@@ -25,10 +25,12 @@ internal sealed record DirectSiteShape(
     private bool KeepsAFrame => Outcome.Throws == DirectSiteOutcome.Selector && Element != "int"
         && !ClosedAccumulator;
 
+    // A chain that adds an item is never empty, so its terminal has nothing to raise for.
     private bool Fits => (!Outcome.NoneKept || Layout.Any(Filters))
-        && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0));
+        && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0))
+        && !(Outcome.Name.StartsWith("raises", StringComparison.Ordinal) && Layout.IndexOfAny(['A', 'P']) >= 0);
 
-    private int FirstLambda => Layout.IndexOfAny(['W', 'X', 'S']);
+    private int FirstLambda => Layout.IndexOfAny(['W', 'X', 'S', 'Y']);
 
     private static bool Filters(char link) => link is 'W' or 'X';
 
@@ -44,6 +46,18 @@ internal sealed record DirectSiteShape(
         from generic in new[] { false, true }
         where !generic || !layout.Contains('S') || NamesItsAccumulator(kind)
         from element in DirectSiteLayouts.IsLong(layout) ? new[] { "int" } : ["int", "string"]
+        select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
+        where shape.Fits
+        select shape;
+
+    // Closed sites, and the generic site of an index form of Where, which is a direct site too.
+    public static IEnumerable<DirectSiteShape> Added() =>
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
+        from outcome in DirectSiteOutcome.Of(kind)
+        from list in new[] { false, true }
+        from layout in DirectSiteLayouts.Added
+        from generic in layout == "X" ? new[] { false, true } : [false]
+        from element in new[] { "int", "string" }
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
         where shape.Fits
         select shape;
@@ -98,9 +112,11 @@ internal sealed record DirectSiteShape(
 
     private string StageType(int at, string element) => Layout[at] switch
     {
-        'K' => "int",
+        'K' or 'T' => "int",
+        'A' or 'P' => element,
         'W' => "Func<" + element + ", bool>",
         'X' => "Func<" + element + ", int, bool>",
+        'Y' => "Func<" + element + ", int, " + element + ">",
         _ => "Func<" + element + ", " + element + ">",
     };
 
@@ -109,9 +125,7 @@ internal sealed record DirectSiteShape(
         var open = Generic ? "<T>" : string.Empty;
         var declared = open + "(" + string.Join(", ", Parameters().Select(item => item.Type + " " + item.Name)) + ")";
         var given = string.Join(", ", Arguments(Type).Select(item => item.Name));
-        var stages = Layout
-            .Select((link, at) => (Name: Filters(link) ? "Where" : link == 'S' ? "Select" : "Skip", Lambda: "d" + at))
-            .ToList();
+        var stages = Layout.Select((link, at) => (Name: Operator(link), Lambda: "d" + at)).ToList();
         var fluent = "a" + string.Concat(stages.Select(stage => "." + stage.Name + "(" + stage.Lambda + ")"));
         var classic = stages.Aggregate(
             "a", (input, stage) => "Enumerable." + stage.Name + "(" + input + ", " + stage.Lambda + ")");
@@ -120,6 +134,17 @@ internal sealed record DirectSiteShape(
             + "    static void Linq" + declared + " => _ = Enumerable." + method + "(" + classic + ", " + given
             + ");\n";
     }
+
+    private static string Operator(char link) => link switch
+    {
+        'W' or 'X' => "Where",
+        'S' or 'Y' => "Select",
+        'K' => "Skip",
+        'T' => "Take",
+        'A' => "Append",
+        'P' => "Prepend",
+        _ => throw new NotSupportedException("No rows for " + link + "."),
+    };
 
     private string Make(int further)
     {
@@ -149,13 +174,19 @@ internal sealed record DirectSiteShape(
 
     private string Stage(int at)
     {
-        if (Layout[at] == 'K')
+        return Layout[at] switch
         {
-            return "1";
-        }
+            'K' => "1",
+            'T' => "3",
+            'A' or 'P' => Element == "int" ? "4" : "\"d\"",
+            _ => StageLambda(at),
+        };
+    }
 
+    private string StageLambda(int at)
+    {
         var value = !Filters(Layout[at]) ? "x" : Outcome.NoneKept ? "false" : "true";
-        return Lambda(at == FirstLambda ? 0 : at, Layout[at] == 'X' ? "(x, i)" : "x", value, 2);
+        return Lambda(at == FirstLambda ? 0 : at, Layout[at] is 'X' or 'Y' ? "(x, i)" : "x", value, 2);
     }
 
     private string Argument(string name) => name switch
