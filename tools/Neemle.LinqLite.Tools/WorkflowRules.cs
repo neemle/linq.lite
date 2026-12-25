@@ -26,7 +26,8 @@ internal static class WorkflowRules
             .Concat(Gate(file, jobs, "oracle-aot", ["oracle", "oracle-aot-leg"]))
             .Concat(Gate(file, jobs, "measure", ["measure-leg"]))
             .Concat(Results(file, jobs, "measure"))
-            .Concat(new[] { "demo-aot", "demo-compact", "measure-leg", "instr-leg", "stack" }.SelectMany(job => Both(file, jobs, job)))
+            .Concat(new[] { "demo-aot", "demo-compact", "measure-leg", "instr-leg", "stack" }
+                .SelectMany(job => Both(file, jobs, job)))
             .Concat(Consumer(file, jobs, "measure-leg"))
             .Concat(Consumer(file, jobs, "instr-leg"))
             .Concat(Window(file, lines))
