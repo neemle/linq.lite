@@ -204,6 +204,20 @@ public sealed class GroupByOperatorTests
         Assert(chains);
     }
 
+    [Fact]
+    public void AWalkLeftEarlyBeforeTheGroupsLeavesNoGroupUnread()
+    {
+        const string Doubled = "a.SelectMany(x => new[] { 2 * x, 2 * x + 1 }).TakeWhile(x => x < 8)";
+        string[] chains =
+        [
+            Doubled + ".GroupBy(x => x % 2).SelectMany(g => g).Sum()",
+            Doubled + ".GroupBy(x => x % 2).SelectMany(g => g).TakeWhile(x => x < 6).Sum()",
+            Doubled + ".GroupBy(x => x % 2).TakeWhile(g => g.Key < 9).SelectMany(g => g).Sum()",
+        ];
+
+        Assert(chains);
+    }
+
     [Theory]
     [InlineData("a.GroupBy(x => x % 3).Skip(1).Count()")]
     [InlineData("a.GroupBy(x => x % 3).Take(2).ToList()")]

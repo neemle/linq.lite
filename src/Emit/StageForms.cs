@@ -81,6 +81,10 @@ internal static class StageForms
             : locals;
     }
 
+    // A walk that follows the first one, over groups or the last chunk, has not been left.
+    public static IEnumerable<CsStatement> Rewalk(ChainShape shape) =>
+        Flagged(shape) ? [Cs.Statement(Cs.Assign(Cs.Id(Left), Cs.Literal(false)))] : [];
+
     public static CsStatement OutOfTheInnerLoop() => Cs.If(Cs.Id(Left), Cs.Body(Cs.Break()));
 
     private static bool ReadsASecond(ChainShape shape, int stage) =>
