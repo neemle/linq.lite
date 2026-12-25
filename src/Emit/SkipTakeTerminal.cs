@@ -91,7 +91,11 @@ internal static class SkipTakeTerminal
             ? exit with { Answer = _ => exit.Answer(Cs.Literal(true)) }
             : exit;
         var lower = Lower(shape);
-        return Guarded(shape, Reachable(shape, lower), lower, found);
+        var held = Cs.Binary(CsOperator.LessThanOrEqual, lower, Upper(shape));
+        var guard = Reachable(shape, lower) is { } reachable
+            ? Cs.Binary(CsOperator.AndAlso, held, reachable)
+            : held;
+        return Guarded(shape, guard, lower, found);
     }
 
     private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
@@ -120,7 +124,7 @@ internal static class SkipTakeTerminal
 
     private static IEnumerable<CsStatement> Guarded(
         ChainShape shape,
-        CsExpression? guard,
+        CsExpression guard,
         CsExpression position,
         TerminalExit exit)
     {
@@ -130,8 +134,8 @@ internal static class SkipTakeTerminal
             ? KeptScan(shape, exit)
             : ElementAtTerminal.Scan(shape.Source(), Cs.Id(name), exit.Answer);
         CsStatement[] scan = [target, .. found];
-        CsStatement[] guarded = guard is null ? scan : [Cs.If(guard, Cs.Body(scan))];
-        foreach (var statement in guarded.Concat(exit.Missing))
+        yield return Cs.If(guard, Cs.Body(scan));
+        foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
