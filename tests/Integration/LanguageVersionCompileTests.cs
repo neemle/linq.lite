@@ -7,7 +7,8 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // The generator's output compiles at the language versions of the older SDKs: chains over the roots a program
-// writes, in the syntax of C# 7.3, compiled and not run (LINQ-650, LINQ-651).
+// writes, in the syntax of C# 7.3, compiled and not run (LINQ-650, LINQ-651). A chain the generator fails on
+// counts as an error: it would stay on System.Linq and compile all the same (LINQ-654).
 public sealed class LanguageVersionCompileTests
 {
     private const string Head = """
@@ -117,7 +118,10 @@ public sealed class LanguageVersionCompileTests
 
     [Theory]
     [InlineData(LanguageVersion.CSharp7_3)]
+    [InlineData(LanguageVersion.CSharp8)]
+    [InlineData(LanguageVersion.CSharp9)]
     [InlineData(LanguageVersion.CSharp10)]
+    [InlineData(LanguageVersion.CSharp11)]
     [InlineData(LanguageVersion.CSharp12)]
     [InlineData(LanguageVersion.CSharp13)]
     public void EveryGeneratedChainCompiles(LanguageVersion version)

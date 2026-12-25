@@ -3,8 +3,9 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// A consumer before C# 14 or 11 builds the two shapes that broke its build and answers as System.Linq: a mapped
-// list or array of an interface-typed source (LINQ-650) and Min and Max of a nullable number (LINQ-651).
+// A consumer before C# 14 or 11 builds the shapes that broke its build and answers as System.Linq: a mapped
+// list or array of an interface-typed source (LINQ-650), Min and Max of a nullable number (LINQ-651) and the
+// chains that fill the growing buffer (LINQ-654).
 public sealed class LanguageVersionConsumerTests
 {
     private const string Program = """
@@ -45,7 +46,23 @@ public sealed class LanguageVersionConsumerTests
                 }
 
                 Run(null);
+
+                var many = new int[60];
+                for (var i = 0; i < many.Length; i++)
+                {
+                    many[i] = i;
+                }
+
+                Show(() => string.Join(",", many.Where(x => x % 7 != 0).ToArray()));
+                Show(() => string.Join(",", many.Where(x => x % 7 != 0).ToList()));
+                Show(() => string.Join(",", many.Concat(many).Skip(3).ToArray()));
+                Show(() => string.Join(",", many.Concat(many).Take(70).ToList()));
+                Show(() => string.Join(",", Kept(many, x => x % 2 == 0)));
             }
+
+            private static List<T> Kept<T>(T[] items, Func<T, bool> kept) => items.Where(kept).ToList();
+
+            private static string Ids(IEnumerable<Item> items) => string.Join(",", items.Select(x => x.Id));
 
             private static void Run(Item[] array)
             {
@@ -72,6 +89,8 @@ public sealed class LanguageVersionConsumerTests
                 Show(() => list.Where(x => x.Id > 0).Min(x => x.Stock));
                 Show(() => array.Where(x => x.Id > 0).Max(x => x.Price));
                 Show(() => array.Max(x => x.Id > 1 ? (int?)x.Id : null));
+                Show(() => Ids(array.Where(x => x.Id > 0).ToArray()));
+                Show(() => Ids(list.Where(x => x.Id > 0).ToList()));
             }
 
             private static IEnumerable<int> ReadOnly(IReadOnlyList<Item> a) =>
@@ -109,17 +128,17 @@ public sealed class LanguageVersionConsumerTests
 
     private static readonly string Intercepted = "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\"";
 
-    // The 18 extremes are intercepted at every version; the 8 mapped lists and arrays from C# 11 on, before which
-    // they stay on System.Linq.
+    // The 18 extremes and the 7 buffered chains are intercepted at every version; the 8 mapped lists and arrays from
+    // C# 11 on, before which they stay on System.Linq.
     [Theory]
-    [InlineData("7.3", 18)]
-    [InlineData("8", 18)]
-    [InlineData("9", 18)]
-    [InlineData("10", 18)]
-    [InlineData("11", 26)]
-    [InlineData("12", 26)]
-    [InlineData("13", 26)]
-    [InlineData("14", 26)]
+    [InlineData("7.3", 25)]
+    [InlineData("8", 25)]
+    [InlineData("9", 25)]
+    [InlineData("10", 25)]
+    [InlineData("11", 33)]
+    [InlineData("12", 33)]
+    [InlineData("13", 33)]
+    [InlineData("14", 33)]
     public void TheChainsBuildAndAnswerAsSystemLinq(string version, int intercepted)
     {
         var result = OffAndOn.Run(
