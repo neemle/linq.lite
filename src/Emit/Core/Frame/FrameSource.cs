@@ -16,8 +16,8 @@ internal sealed record FrameSource(
 
     public bool IsGenerated => Kind is SourceKind.Range or SourceKind.Repeat;
 
-    // Only an array is the core's own under either System.Linq; the other roots are handed back where it differs.
-    public bool StandsDown => Kind != SourceKind.Array;
+    // An empty array is handed on and answered here; any other root without a carrier is System.Linq's.
+    private bool HandsOnEmpty => Kind == SourceKind.Array;
 
     public static FrameSource Of(CorePlan plan)
     {
@@ -33,25 +33,24 @@ internal sealed record FrameSource(
         };
     }
 
-    // Under System.Linq's size switch, and for a class derived from List<T>, the chain is System.Linq's own.
-    public CsExpression Declines(CsExpression items) => IsList
-        ? Cs.Binary(
-            CsOperator.OrElse,
-            StandDown.On,
-            Cs.Binary(CsOperator.NotEqual, items.Member("GetType").Call(), NodeFactory.TypeOf(Held[0].Type)))
-        : Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0));
+    // Under System.Linq's size switch the chain is System.Linq's own, as for a class derived from List<T>.
+    public CsExpression Declines(CsExpression items) => Cs.Binary(
+        CsOperator.OrElse,
+        StandDown.On,
+        IsList
+            ? Cs.Binary(CsOperator.NotEqual, items.Member("GetType").Call(), NodeFactory.TypeOf(Held[0].Type))
+            : Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0)));
+
+    // What a link or terminal does without a carrier: System.Linq's call, or the answer over the empty array.
+    public IEnumerable<CsStatement> Uncarried(CsStatement linq, params CsStatement[] answer) =>
+        HandsOnEmpty ? [Cs.If(StandDown.On, Cs.Body(linq)), .. answer] : [linq];
 
     // What a call returns when the chain is System.Linq's: the same call, made from generated code.
     public static CsStatement Linq(string method, params CsExpression[] arguments) =>
         Cs.Return(ForeignList.Linq(method).Call(arguments));
 
-    public IEnumerable<CsTypeDeclaration> Declarations()
+    public static IEnumerable<CsTypeDeclaration> Declarations()
     {
-        if (!StandsDown)
-        {
-            return [];
-        }
-
         var type = Cs.Document(Emitter.Version).Class("Mode").Modifier("file").Static()
             .Property(Cs.Bool, "IsSizeOptimized")
             .Attribute(Cs.Attribute(

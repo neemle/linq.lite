@@ -17,7 +17,7 @@ internal static class ClosedFrame
         [
             LocationAttribute.Alias(),
             .. KernelWriter.Helpers(root.Loop),
-            .. root.Declarations(),
+            .. FrameSource.Declarations(),
             FrameCarrier.Declaration(plan, root),
             .. FarStripes.Declarations(),
             Interceptors(plan, root),

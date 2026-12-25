@@ -63,7 +63,7 @@ internal sealed class ElementSink(TerminalKind kind) : ISink
         var found = Cs.Id(Found);
         if (TerminalForms.Only(kind))
         {
-            var second = Tests ? "match" : "element";
+            var second = Tests ? "matching element" : "element";
             body.Add(SinkSyntax.When(found, SinkSyntax.Raise("Sequence contains more than one " + second)));
         }
 

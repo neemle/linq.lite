@@ -21,7 +21,7 @@ internal static class CorePlanner
     }
 
     public static CoreRefusal? Refusal(ChainPlan plan) =>
-        Site(plan) ?? Root(plan) ?? Links(plan) ?? End(plan.Terminal);
+        Site(plan) ?? Root(plan) ?? Links(plan) ?? End(plan);
 
     // The chain cut behind every link that bars; what follows a cut reads the buffer of that barrier.
     internal static EquatableArray<PlanSegment> Segments(
@@ -135,13 +135,20 @@ internal static class CorePlanner
         _ => null,
     };
 
-    private static CoreRefusal? End(Terminal terminal) => terminal switch
+    private static CoreRefusal? End(ChainPlan plan) => plan.Terminal switch
     {
         { Location.Kind: not SiteKind.Call } => CoreRefusal.QueryClause,
         { Viewed: true } => CoreRefusal.WiderRead,
-        { SourceElement: not null } => CoreRefusal.SourceElement,
-        _ => CoreSinks.Has(terminal.Kind) ? null : CoreRefusal.NoSink,
+        { SourceElement: { } read } when read != Last(plan) => CoreRefusal.SourceElement,
+        var terminal when Paired(terminal) => CoreRefusal.PairSource,
+        var terminal => CoreSinks.Has(terminal.Kind) ? null : CoreRefusal.NoSink,
     };
+
+    private static string Last(ChainPlan plan) => plan.Stages[plan.Stages.Length - 1].ResultElementType;
+
+    // ToDictionary of pairs passes no key selector, and no sink reads the key out of the element.
+    private static bool Paired(Terminal terminal) => TerminalForms.Keys(terminal.Kind)
+        && (terminal.Arguments.Length == 0 || terminal.Arguments[0].Name == "comparer");
 
     private static string Named(OperatorKind kind) => OperatorTraits.Filters(kind) ? "predicate" : "selector";
 }

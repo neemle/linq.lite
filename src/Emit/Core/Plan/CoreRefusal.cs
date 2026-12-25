@@ -21,5 +21,6 @@ internal enum CoreRefusal
     ErasedKey,
     NameTooLong,
     SourceElement,
+    PairSource,
     NoSink,
 }

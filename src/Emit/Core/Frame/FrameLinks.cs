@@ -29,7 +29,7 @@ internal static class FrameLinks
             ArgumentChecks.Rejected(FrameNames.Source),
             ArgumentChecks.Rejected(node.Lambda.ParamName),
             Cs.Local(held, CoreNames.Items, NodeFactory.Cast(held, Cs.Id(FrameNames.Source))),
-            Cs.If(root.Declines(items), Cs.Body(Uncarried(node, root))),
+            Cs.If(root.Declines(items), Cs.Body([.. Uncarried(node, root)])),
             Rented(),
             Set(FrameCarrier.SourceField, items),
             Set(FrameNames.Field(node), Cs.Id(node.Lambda.ParamName)),
@@ -58,14 +58,14 @@ internal static class FrameLinks
             Cs.If(carried, Cs.Body(
                 Set(FrameNames.Field(node), Cs.Id(node.Lambda.ParamName)),
                 Cs.Return(Cs.Id(FrameNames.Chain)))),
-            Uncarried(node, root),
+            .. Uncarried(node, root),
         ];
     }
 
-    private static CsStatement Uncarried(StageNode node, FrameSource root) => root.StandsDown
-        ? FrameSource.Linq(
+    private static IEnumerable<CsStatement> Uncarried(StageNode node, FrameSource root) => root.Uncarried(
+        FrameSource.Linq(
             OperatorTraits.Method(node.Operator),
             Cs.Id(FrameNames.Source),
-            Cs.Id(node.Lambda.ParamName))
-        : Cs.Return(EmptyArray.Of(TypeText.Parse(node.Output)));
+            Cs.Id(node.Lambda.ParamName)),
+        Cs.Return(EmptyArray.Of(TypeText.Parse(node.Output))));
 }

@@ -3,16 +3,23 @@ using LinqLite.Emit.Core;
 
 namespace LinqLite.Integration.Tests;
 
-// Runs a CorePlan as its renderer must: links check, an empty array is handed on, one loop runs, the sink answers.
+// Runs a CorePlan as its renderer must: links check, the terminal checks, one loop runs, the sink answers.
 internal sealed class PlanInterpreter(PlanLaws laws)
 {
-    public static readonly SourceKind[] Sources = [SourceKind.Array];
+    public static readonly SourceKind[] Sources =
+        [SourceKind.Array, SourceKind.List, SourceKind.Range, SourceKind.Repeat];
 
     public static readonly OperatorKind[] Stages = [OperatorKind.Where, OperatorKind.Select];
 
-    public static readonly TerminalKind[] Sinks = [TerminalKind.Count, TerminalKind.ToArray];
+    public static readonly TerminalKind[] Sinks = [.. PlanSinkLaws<int>.All.Keys.Order()];
 
-    public object Run(CorePlan plan, PlanWorld world)
+    // The terminal arguments System.Linq refuses when they are null.
+    private static readonly HashSet<string> Refused =
+        ["predicate", "selector", "func", "resultSelector", "keySelector", "elementSelector", "second"];
+
+    public static bool MayBeNull(string argument) => argument == "comparer" || Refused.Contains(argument);
+
+    public object? Run(CorePlan plan, PlanWorld world)
     {
         var segment = plan.Segments.Single();
         if (!Sources.Contains(segment.Source.Kind) || segment.Barrier is not null)
@@ -21,29 +28,29 @@ internal sealed class PlanInterpreter(PlanLaws laws)
         }
 
         var source = world.Source();
-        var lambdas = Linked(segment, source, world);
-        var element = Element(plan.Element);
-        if (source!.Length == 0)
+        var absent = new List<string>();
+        var lambdas = Linked(segment, source, world, absent);
+        var given = Given(plan.Sink, world, absent);
+        var walked = laws.View(plan);
+        var items = walked.Stages.Aggregate(
+            Read(walked.Source.Kind, source!, world.Situation.Size),
+            (before, node) => Between(Stage(node, lambdas, before)));
+        return plan.Element switch
         {
-            return Emptied(plan.Sink.Kind, element);
-        }
-
-        var items = segment.Stages.Aggregate(Read(source), (before, node) => Between(Stage(node, lambdas, before)));
-        var capabilities = laws.Capabilities(segment);
-        return plan.Sink.Kind switch
-        {
-            TerminalKind.Count => Counted(capabilities, source.Length, items),
-            TerminalKind.ToArray when Sized(capabilities) => Filled(element, source.Length, items),
-            TerminalKind.ToArray => Gathered(element, items),
-            _ => throw new NotSupportedException("No law for the sink " + plan.Sink.Kind),
+            "int" => Ended<int>(plan, items, given, world),
+            "string" => Ended<string>(plan, items, given, world),
+            _ => Ended<long?>(plan, items, given, world),
         };
     }
 
     // Each link checks its source and lambda before the next argument is evaluated.
-    private Dictionary<int, Delegate> Linked(PlanSegment segment, int[]? source, PlanWorld world)
+    private Dictionary<int, Delegate> Linked(
+        PlanSegment segment,
+        IEnumerable<int>? source,
+        PlanWorld world,
+        List<string> absent)
     {
         var lambdas = new Dictionary<int, Delegate>();
-        var absent = new List<string>();
         if (source is null)
         {
             absent.Add("source");
@@ -68,9 +75,18 @@ internal sealed class PlanInterpreter(PlanLaws laws)
             world.Made(node.Link);
         }
 
-        world.Terminal();
-        Rejected(absent);
         return lambdas;
+    }
+
+    // Every argument is evaluated before the terminal refuses the first null one in its order.
+    private static object?[] Given(SinkNode sink, PlanWorld world, List<string> links)
+    {
+        object?[] given = [.. sink.Arguments.Select((argument, at) => world.Given(at, argument.Name))];
+        world.Terminal();
+        Rejected([.. links, .. sink.Arguments
+            .Where((argument, at) => given[at] is null && Refused.Contains(argument.Name))
+            .Select(argument => argument.Name)]);
+        return given;
     }
 
     private static void Rejected(List<string> absent)
@@ -81,7 +97,33 @@ internal sealed class PlanInterpreter(PlanLaws laws)
         }
     }
 
-    private static IEnumerable<object> Read(int[] source)
+    // An empty source is answered without a loop; only a list still walks a second sequence for SequenceEqual.
+    private object? Ended<T>(CorePlan plan, IEnumerable<object?> items, object?[] given, PlanWorld world)
+    {
+        var size = world.Situation.Size;
+        var walked = laws.View(plan);
+        var unknown = new Capabilities(CountCost.Unknown, AccessKind.Forward, ElementOrder.Source);
+        var list = plan.First.Source.Kind == SourceKind.List && !laws.TakesAnEmptyListForAnEmptyArray;
+        var stream = new PlanStream<T>(items.Cast<T>(), given)
+        {
+            Length = size,
+            Capabilities = size == 0 ? unknown : laws.Capabilities(walked),
+            Laws = laws,
+            Handed = size == 0 && !list,
+        };
+        return PlanSinkLaws<T>.All[plan.Sink.Kind](stream);
+    }
+
+    // An array is read as it stands, a list by its enumerator or by position up to the count taken first.
+    private static IEnumerable<object?> Read(SourceKind view, IEnumerable<int> source, int size) => source switch
+    {
+        _ when view == SourceKind.Range => Counted(size, at => at + 1),
+        _ when view == SourceKind.Repeat => Counted(size, _ => 1),
+        List<int> list when view != SourceKind.List => Counted(list.Count, at => list[at]),
+        _ => Walked(source),
+    };
+
+    private static IEnumerable<object?> Walked(IEnumerable<int> source)
     {
         foreach (var item in source)
         {
@@ -89,117 +131,51 @@ internal sealed class PlanInterpreter(PlanLaws laws)
         }
     }
 
-    private static IEnumerable<object> Stage(
+    private static IEnumerable<object?> Counted(int size, Func<int, int> read)
+    {
+        for (var at = 0; at < size; at++)
+        {
+            yield return read(at);
+        }
+    }
+
+    private static IEnumerable<object?> Stage(
         StageNode node,
         Dictionary<int, Delegate> lambdas,
-        IEnumerable<object> items)
+        IEnumerable<object?> items)
     {
+        if (!Stages.Contains(node.Operator))
+        {
+            throw new NotSupportedException("No law for the stage " + node.Operator);
+        }
+
         foreach (var item in items)
         {
-            switch (node.Operator)
+            var applied = Applied(lambdas[node.Link], item);
+            if (node.Operator == OperatorKind.Select)
             {
-                case OperatorKind.Where:
-                    if ((bool)Applied(lambdas[node.Link], item))
-                    {
-                        yield return item;
-                    }
-
-                    break;
-                case OperatorKind.Select:
-                    yield return Applied(lambdas[node.Link], item);
-                    break;
-                default:
-                    throw new NotSupportedException("No law for the stage " + node.Operator);
+                yield return applied;
+            }
+            else if ((bool)applied!)
+            {
+                yield return item;
             }
         }
     }
 
-    private static object Applied(Delegate lambda, object item) => lambda switch
+    private static object? Applied(Delegate lambda, object? item) => lambda switch
     {
-        Func<int, bool> test => test((int)item),
-        Func<string, bool> test => test((string)item),
-        Func<int, string> map => map((int)item),
-        Func<string, int> map => map((string)item),
+        Func<int, bool> test => test((int)item!),
+        Func<string, bool> test => test((string)item!),
+        Func<long?, bool> test => test((long?)item),
+        Func<int, string> map => map((int)item!),
+        Func<string, int> map => map((string)item!),
+        Func<int, int> map => map((int)item!),
+        Func<int, long?> map => map((int)item!),
+        Func<long?, long?> map => map((long?)item),
         _ => throw new NotSupportedException("No way to apply " + lambda.GetType()),
     };
 
-    private IEnumerable<object> Between(IEnumerable<object> items) =>
+    private IEnumerable<object?> Between(IEnumerable<object?> items) =>
         laws.ElementByElement ? items : items.ToList();
-
-    private static Type Element(string name) => name switch
-    {
-        "int" => typeof(int),
-        "string" => typeof(string),
-        _ => throw new NotSupportedException("No element type " + name),
-    };
-
-    private object Emptied(TerminalKind sink, Type element) => sink switch
-    {
-        TerminalKind.Count => 0,
-        TerminalKind.ToArray => Empty(element),
-        _ => throw new NotSupportedException("No empty answer for the sink " + sink),
-    };
-
-    private Array Empty(Type element)
-    {
-        if (!laws.SharesTheEmptyArray)
-        {
-            return Array.CreateInstance(element, 0);
-        }
-
-        return element == typeof(int) ? Array.Empty<int>() : Array.Empty<string>();
-    }
-
-    // A free count is the length; a walk runs the lambdas first; an unknown count is counted.
-    private object Counted(Capabilities capabilities, int length, IEnumerable<object> items)
-    {
-        if (capabilities.Count == CountCost.Unknown)
-        {
-            return Walked(items);
-        }
-
-        if (capabilities.Count == CountCost.Walk && laws.WalksAKnownCount)
-        {
-            Walked(items);
-        }
-
-        return length;
-    }
-
-    private static int Walked(IEnumerable<object> items)
-    {
-        var count = 0;
-        foreach (var _ in items)
-        {
-            count++;
-        }
-
-        return count;
-    }
-
-    private static bool Sized(Capabilities capabilities) =>
-        capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
-
-    private static Array Filled(Type element, int length, IEnumerable<object> items)
-    {
-        var made = Array.CreateInstance(element, length);
-        var at = 0;
-        foreach (var item in items)
-        {
-            made.SetValue(item, at++);
-        }
-
-        return made;
-    }
-
-    private Array Gathered(Type element, IEnumerable<object> items)
-    {
-        var held = new List<object>();
-        foreach (var item in items)
-        {
-            held.Add(item);
-        }
-
-        return held.Count == 0 ? Empty(element) : Filled(element, held.Count, held);
-    }
 }

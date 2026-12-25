@@ -21,6 +21,10 @@ public sealed class PlanMutantTests
         ["a null lambda is found by the terminal"] = PlanLaws.Honest with { ChecksAtTheLink = false },
         ["every null lambda is a predicate"] = PlanLaws.Honest with { ParamName = _ => "predicate" },
         ["an empty answer is a new array"] = PlanLaws.Honest with { SharesTheEmptyArray = false },
+        ["Any makes the first element of a cheap count"] = PlanLaws.Honest with { AnyReadsACheapCount = false },
+        ["a list is always walked by its enumerator"] = PlanLaws.Honest with { View = plan => plan.Segments[0] },
+        ["an empty list is taken for an empty array"] =
+            PlanLaws.Honest with { TakesAnEmptyListForAnEmptyArray = true },
     };
 
     [Theory]
@@ -30,13 +34,19 @@ public sealed class PlanMutantTests
     [InlineData("a null lambda is found by the terminal")]
     [InlineData("every null lambda is a predicate")]
     [InlineData("an empty answer is a new array")]
+    [InlineData("Any makes the first element of a cheap count")]
+    [InlineData("a list is always walked by its enumerator")]
+    [InlineData("an empty list is taken for an empty array")]
     public void AWrongLawInTheInterpreterIsCaught(string law)
     {
-        var found = PlanDifferential.Chains(3).SelectMany(links => PlanInterpreter.Sinks.Select(sink =>
-            PlanDifferential.Plan(links, sink) is { } plan
-                ? PlanDifferential.FirstDifference(
-                    plan, links, PlanDifferential.Exhaustive(links, sink), Mutants[law])
-                : null));
+        var found = PlanInterpreter.Sources.SelectMany(source => PlanDifferential.Chains(2)
+            .SelectMany(links => PlanInterpreter.Sinks
+                .Where(sink => links.Length > 0 && PlanWorld.Fits(links, sink))
+                .Select(sink => PlanDifferential.FirstDifference(
+                    PlanDifferential.Plan(links, sink, source)!,
+                    links,
+                    PlanDifferential.Exhaustive(links, sink, source),
+                    Mutants[law]))));
 
         Assert.Contains(found, difference => difference is not null);
     }

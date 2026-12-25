@@ -49,7 +49,8 @@ internal static class FrameTerminal
             yield return statement;
         }
 
-        if (root.IsList)
+        // Over an empty list System.Linq's SequenceEqual walks the second sequence and never asks it for a count.
+        if (root.IsList && plan.Sink.Kind != TerminalKind.SequenceEqual)
         {
             var none = Cs.Binary(CsOperator.Equal, Cs.Id(CoreNames.Items).Member("Count"), Cs.Literal(0));
             yield return Cs.If(none, Cs.Body(Empty(plan)));
@@ -58,9 +59,9 @@ internal static class FrameTerminal
         yield return Cs.Return(Cs.Id(CoreNames.Kernel).Call([.. Arguments(plan, root)]));
     }
 
-    private static IEnumerable<CsStatement> Absent(CorePlan plan, FrameSource root) => root.StandsDown
-        ? [FrameSource.Linq(TerminalForms.Method(plan.Sink.Kind), [.. Forwarded(plan.Sink)])]
-        : [.. FrameArguments.Checks(plan.Sink), Empty(plan)];
+    private static IEnumerable<CsStatement> Absent(CorePlan plan, FrameSource root) => root.Uncarried(
+        FrameSource.Linq(TerminalForms.Method(plan.Sink.Kind), [.. Forwarded(plan.Sink)]),
+        [.. FrameArguments.Checks(plan.Sink), Empty(plan)]);
 
     private static IEnumerable<CsExpression> Forwarded(SinkNode sink) =>
         FrameArguments.Values(sink).Prepend(Cs.Id(FrameNames.Source));

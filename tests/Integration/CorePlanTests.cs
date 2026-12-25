@@ -42,25 +42,53 @@ public sealed class CorePlanTests
     [InlineData("S")]
     [InlineData("WS")]
     [InlineData("SWSW")]
-    public void AChainOverAnArrayOrAListIsTakenWhereItsSourceExists(string chain)
+    public void AChainOverEveryRootOfTheCoreIsTakenWithItsSource(string chain)
     {
-        foreach (var (root, source) in new[] { (RootKind.Array, SourceKind.Array), (RootKind.List, SourceKind.List) })
+        var roots = new[]
+        {
+            (RootKind.Array, SourceKind.Array), (RootKind.List, SourceKind.List),
+            (RootKind.Range, SourceKind.Range), (RootKind.Repeat, SourceKind.Repeat),
+        };
+        foreach (var (root, source) in roots)
         {
             var plan = Chain(chain) with { Root = root };
             var planned = CorePlanner.Of(plan);
 
-            if (!CoreSources.Has(source))
-            {
-                Assert.Equal(CoreRefusal.NoSource, CorePlanner.Refusal(plan));
-                Assert.Null(planned);
-                continue;
-            }
-
+            Assert.True(CoreSources.Has(source));
             Assert.Null(CorePlanner.Refusal(plan));
             var segment = Assert.Single(planned!.Segments);
             Assert.Equal(source, segment.Source.Kind);
             Assert.Equal(Enumerable.Range(0, chain.Length), segment.Stages.Select(node => node.Link));
         }
+    }
+
+    [Fact]
+    public void ATerminalThatSpellsTheLastElementIsTaken()
+    {
+        var plan = Chain("WS", TerminalKind.LongCount);
+        var spelled = plan with
+        {
+            Terminal = plan.Terminal with { SourceElement = plan.Stages[1].ResultElementType },
+        };
+
+        Assert.Null(CorePlanner.Refusal(spelled));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("comparer")]
+    public void ADictionaryOfPairsIsRefused(string? argument)
+    {
+        var plan = Chain("WS", TerminalKind.ToDictionary);
+        var arguments = argument is null
+            ? default
+            : EquatableArray.From(new[] { new TerminalArgument(argument, "int") });
+        plan = plan with
+        {
+            Terminal = plan.Terminal with { Arguments = arguments, SourceElement = plan.Stages[1].ResultElementType },
+        };
+
+        Assert.Equal(CoreRefusal.PairSource, CorePlanner.Refusal(plan));
     }
 
     [Fact]

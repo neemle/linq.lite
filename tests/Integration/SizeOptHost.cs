@@ -12,13 +12,15 @@ internal static class SizeOptHost
         """;
 
     // The program prints whether the switch is on as its first line.
-    public static void AssertSame(string source)
+    public static void AssertSame(string source, IReadOnlyDictionary<string, string>? properties = null)
     {
         var folder = Directory.CreateTempSubdirectory("linqlite-compact-").FullName;
         try
         {
             var classic = Run(Path.Join(folder, "off"), Harness.Compiled([source]));
-            var generated = Harness.Generate([source]);
+            var generated = properties is null
+                ? Harness.Generate([source])
+                : Harness.Generate(source, properties);
 
             Assert.NotEmpty(generated.Sources);
             Assert.StartsWith("True", classic, StringComparison.Ordinal);
