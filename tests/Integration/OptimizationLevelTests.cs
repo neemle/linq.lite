@@ -63,7 +63,9 @@ public sealed class OptimizationLevelTests
         var target = Assert.Single(fused, method => method.Identifier.Text == call.Expression.ToString()
             && method.Parent == forwarder.Parent);
 
-        Assert.Contains(target.DescendantNodes(), Loops);
+        var walkers = fused.Where(method => method.Parent == target.Parent
+            && method.Identifier.Text == target.Identifier.Text + "Loop").Append(target);
+        Assert.Contains(walkers.SelectMany(method => method.DescendantNodes()), Loops);
         Assert.Empty(target.AttributeLists);
         Assert.DoesNotContain(Methods(Text("T", chain, OptimizationLevel.Debug)), Optimized);
     }

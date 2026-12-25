@@ -227,8 +227,10 @@ public sealed class PerSiteTerminalShapeTests
         return InterfaceMethod(Document(carried), kind);
     }
 
+    // The loop of a sized select stands in its Fill member, of a counting or deciding walk in its Loop member.
     private static IEnumerable<MethodDeclarationSyntax> Filled(MethodDeclarationSyntax method) =>
-        Siblings(method).Where(other => other.Identifier.Text.EndsWith("Fill", StringComparison.Ordinal)
+        Siblings(method).Where(other => (other.Identifier.Text.EndsWith("Fill", StringComparison.Ordinal)
+                || other.Identifier.Text.EndsWith("Loop", StringComparison.Ordinal))
             && Names(method).Contains(other.Identifier.Text));
 
     private static IEnumerable<LocalFunctionStatementSyntax> Functions(MethodDeclarationSyntax method) =>
