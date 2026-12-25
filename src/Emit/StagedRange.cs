@@ -88,7 +88,10 @@ internal static class StagedRange
         Func<ChainShape, IEnumerable<CsStatement>> answered) => shape.Plan.Terminal.Kind switch
         {
             TerminalKind.Last or TerminalKind.LastOrDefault => Last(shape),
-            _ => Numbered(shape) ? Counted(shape) : answered(shape),
+            _ when !Numbered(shape) => answered(shape),
+            _ when TerminalForms.CountsFromEnd(shape.Plan.Terminal) => IndexValueTerminal.Statements(
+                shape, TerminalExit.Of(shape), (placed, _) => Counted(placed)),
+            _ => Counted(shape),
         };
 
     private static bool Numbered(ChainShape shape) => shape.Plan.Terminal.Kind
