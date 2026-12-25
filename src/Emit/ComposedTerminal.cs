@@ -101,13 +101,17 @@ internal static class ComposedTerminal
             yield return Cs.Var(Wanted, Cs.Id(ElementAtTerminal.IndexName(shape)));
         }
 
-        if (kind == TerminalKind.ToArray)
+        if (kind == TerminalKind.ToArray && SizeTells(shape))
         {
             var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
             var value = DefaultIfEmptyForm.Value(shape, shape.Stages - 1);
             yield return Cs.If(Empty(length), Cs.Body([.. Single(shape, TerminalExit.Of(shape), value)]));
         }
     }
+
+    private static bool SizeTells(ChainShape shape) => shape.Plan.Root != RootKind.Listed
+        && shape.Plan.Collection is null
+            or { IsExact: true, Walk: not (CollectionWalk.Interface or CollectionWalk.Segment) };
 
     private static TerminalExit Found(TerminalExit exit, bool otherwise) => exit with
     {
