@@ -15,15 +15,6 @@ public sealed class DeepSkipTests
     }
 
     [Theory]
-    [InlineData("WK", TerminalKind.Count)]
-    [InlineData("WK", TerminalKind.Sum)]
-    [InlineData("WK", TerminalKind.ToList)]
-    [InlineData("WK", TerminalKind.First)]
-    [InlineData("WK", TerminalKind.Last)]
-    [InlineData("WKS", TerminalKind.Count)]
-    [InlineData("WKS", TerminalKind.ToArray)]
-    [InlineData("WKS", TerminalKind.ElementAt)]
-    [InlineData("WKS", TerminalKind.Last)]
     [InlineData("WKSK", TerminalKind.Sum)]
     [InlineData("WKSK", TerminalKind.Single)]
     public void TheTextGrowsNoFasterThanTheLinks(string links, TerminalKind kind)

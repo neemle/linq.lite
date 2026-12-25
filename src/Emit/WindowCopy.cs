@@ -86,8 +86,7 @@ internal static class WindowCopy
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var count = Cs.Id(Count);
-        var made = shape.Compact ? NodeFactory.New(type, count) : NodeFactory.New(type);
-        yield return Cs.Local(type, shape.Accumulator, made);
+        yield return Cs.Local(type, shape.Accumulator, Made(shape, type, count));
         CsStatement[] filled =
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
@@ -100,6 +99,12 @@ internal static class WindowCopy
             yield return statement;
         }
     }
+
+    private static CsExpression Made(ChainShape shape, CsType type, CsExpression count) =>
+        shape.Compact ? NodeFactory.New(type, count)
+        : shape.SizeOptimised.SizesItsList
+            ? NodeFactory.New(type, NodeFactory.Conditional(StandDown.On, count, Cs.Literal(0)))
+        : NodeFactory.New(type);
 
     public static IEnumerable<CsStatement> Contains(ChainShape shape, TerminalExit exit)
     {
