@@ -27,8 +27,20 @@ internal sealed record ShardSpec(int Index, int Count)
         return Fnv1a64.Bucket(name, Count) == Index;
     }
 
-    // Among several shards the first ones take a lane each; the others deal cases with a turn and hash the rest.
+    // Among several shards the last takes the cases of the job of their own; the others share the rest.
     public IReadOnlyList<TestCase> Select(IReadOnlyList<TestCase> listing)
+    {
+        var apart = listing.Where(test => test.Fixture == ShardApart.OwnJob).ToList();
+        if (Count == 1 || apart.Count == 0)
+        {
+            return Shared(listing);
+        }
+
+        return Index == Count - 1 ? apart : new ShardSpec(Index, Count - 1).Shared(listing.Except(apart).ToList());
+    }
+
+    // Among several shards the first ones take a lane each; the others deal cases with a turn and hash the rest.
+    private IReadOnlyList<TestCase> Shared(IReadOnlyList<TestCase> listing)
     {
         var lanes = ShardApart.Lanes.Where(lane => listing.Any(lane)).Take(Count - 1).ToList();
         var rest = new ShardSpec(Index - lanes.Count, Count - lanes.Count);

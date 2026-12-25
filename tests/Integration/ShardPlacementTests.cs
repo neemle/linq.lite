@@ -56,6 +56,36 @@ public sealed class ShardPlacementTests
         Assert.True(dealt.Max() - dealt.Min() <= 1);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    [InlineData(17)]
+    public void TheCasesOfTheJobOfTheirOwnAreTheLastShardAndTheOthersShareTheRest(int count)
+    {
+        List<TestCase> matrix =
+        [
+            .. Enumerable.Range(0, 3)
+                .Select(cell => new TestCase("cell" + cell, "N.M.Cell(" + cell + ")") { Fixture = ShardApart.OwnJob }),
+        ];
+
+        var shards = Shards([.. Listing, .. matrix], count);
+
+        Assert.Equal(matrix, shards[^1]);
+        Assert.Equal(Shards(Listing, count - 1), shards.Take(count - 1));
+    }
+
+    // The job test-matrix runs the last shard: without this trait the cells would go back among the others.
+    [Fact]
+    public void TheCompileMatrixIsInTheListingAsTheJobOfItsOwn()
+    {
+        var cells = OwnListing.Cases.Where(test => test.Fixture == ShardApart.OwnJob).ToList();
+
+        Assert.Equal(CompileMatrixTests.Cells.Count, cells.Count);
+        Assert.All(
+            cells,
+            cell => Assert.Contains(nameof(CompileMatrixTests), cell.DisplayName, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheListingGivesEveryPartBuildItsOwnTurn()
     {
