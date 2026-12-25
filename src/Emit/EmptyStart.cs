@@ -21,15 +21,19 @@ internal static class EmptyStart
     public static CsExpression[] Capacity(ChainShape shape)
     {
         var first = shape.FirstWrapper;
-        if (shape.Compact || first <= 0 || !Applies(shape, first)
-            || shape.Plan.Stages.Skip(first).Any(stage => stage.ArgumentKind != ArgumentKind.Item))
+        if (shape.Compact || first <= 0 || !EmptyArray.OverArray(shape)
+            || !shape.Plan.Stages.Skip(first).All(Collected))
         {
             return [];
         }
 
         var none = Cs.Binary(CsOperator.Equal, WrappedTerminal.Length(shape), Cs.Literal(0));
-        return [NodeFactory.Conditional(none, Cs.Literal(shape.Plan.Stages.Length - first), Cs.Literal(0))];
+        var added = WrappedTerminal.Total(shape, Cs.Literal(0), link => WrappedTerminal.OperandLength(shape, link));
+        return [NodeFactory.Conditional(none, added, Cs.Literal(0))];
     }
+
+    private static bool Collected(Stage stage) => stage.ArgumentKind == ArgumentKind.Item
+        || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List };
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
