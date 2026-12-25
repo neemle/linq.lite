@@ -353,6 +353,11 @@ internal static class TerminalBuilder
         }
 
         var source = NodeFactory.NullForgiving(Holder(shape, 1).Member(ChainShape.SourceFieldName));
+        if (shape.MayEnumerateFromEnd)
+        {
+            yield return Cs.Local(shape.Root, IndexValueTerminal.Listed, source);
+        }
+
         yield return RunTimeRoot.Held(shape, source);
         foreach (var statement in Loaded(shape).Concat(CountState.Loaded(shape, level => Holder(shape, level))))
         {

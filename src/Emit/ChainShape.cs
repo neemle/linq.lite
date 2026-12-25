@@ -66,6 +66,7 @@ internal sealed class ChainShape
     private int[]? _named;
     private bool _keepsRoot;
     private bool _oneSite;
+    private string? _listed;
 
     private HashSet<int>? _uppersRead;
 
@@ -141,7 +142,12 @@ internal sealed class ChainShape
 
     public TerminalEmission? Emission => Answer?.Emission;
 
-    public WalkForm? Walk => Answer?.Walk ?? State?.Walk(Plan.Terminal.Kind);
+    public WalkForm? Walk => _listed is null ? Answer?.Walk ?? State?.Walk(Plan.Terminal.Kind) : WalkForm.Enumerator;
+
+    public string ListName => _listed ?? ItemsName;
+
+    public bool MayEnumerateFromEnd =>
+        Upstream is null && Plan.Root == RootKind.List && TerminalForms.CountsFromEnd(Plan.Terminal);
 
     public bool KeepsRoot => _keepsRoot || (Emission is { } emission && Parted.Contains(emission))
         || SkippedWrapper.Asks(this);
@@ -787,6 +793,13 @@ internal sealed class ChainShape
         copy.Plan = Erasure.Of(Plan, unwritten);
         copy._implemented = _implemented?.Select(text => Erasure.Erased(text, unwritten))
             .DistinctBy(TypeText.RunTimeType).ToList();
+        return copy;
+    }
+
+    public ChainShape ByTheList(string name)
+    {
+        var copy = Copy();
+        copy._listed = name;
         return copy;
     }
 

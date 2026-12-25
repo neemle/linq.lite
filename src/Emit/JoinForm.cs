@@ -119,6 +119,12 @@ internal sealed class JoinForm : IStageForm
             body.Add(Cs.If(none, Cs.Body([.. StageForms.LeaveWalk(shape, stage)])));
         }
 
+        if (stage == 0 && shape is { Upstream: null, Plan: { Root: RootKind.Array, Opening: null } })
+        {
+            var first = NodeFactory.Index(Cs.Id(ChainShape.ItemsName), Cs.Literal(0));
+            body.Add(Cs.Statement(Cs.Assign(Cs.Id(FusedLoop.Item), first)));
+        }
+
         return Cs.If(Cs.Binary(CsOperator.Equal, table, Cs.Literal(null)), Cs.Body([.. body]));
     }
 

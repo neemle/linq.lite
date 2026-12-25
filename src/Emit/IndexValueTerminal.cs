@@ -11,6 +11,8 @@ internal static class IndexValueTerminal
 {
     public const string Wanted = "wanted";
 
+    public const string Listed = "walkedList";
+
     private const string Queue = "queue";
 
     public static IEnumerable<CsStatement> Statements(
@@ -49,7 +51,8 @@ internal static class IndexValueTerminal
         CsStatement[] scan =
         [
             Cs.Local(Cs.Nullable(type), Queue, Cs.Literal(null)),
-            .. Scanned(shape, current => Kept(type, current)),
+            .. Scanned(shape.MayEnumerateFromEnd && shape.IteratesSpan ? shape.ByTheList(Listed) : shape,
+                current => Kept(type, current)),
             Cs.If(
                 Cs.Binary(CsOperator.AndAlso, any, full),
                 Cs.Body([.. exit.Answer(queue.Member("Dequeue").Call())])),

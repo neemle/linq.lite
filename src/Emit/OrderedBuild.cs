@@ -36,17 +36,14 @@ internal static class OrderedBuild
         var plan = body.Plan;
         var total = Cs.Id(OrderedSource.Count);
         var made = Cs.Id(Made);
-        var descending = plan.Levels[0].Descending;
         if (!Listed(body))
         {
             return
             [
                 Cs.Var(OrderedSource.Count, Cs.Literal(0)),
                 .. OrderedSource.Collected(plan, length => OrderedSource.Fresh(plan.Element, length)),
-                .. OrderedSort.Alike(
-                    NodeFactory.New(
-                        Cs.Generic("global::System.Span", plan.Element), Cs.Id(OrderedSource.Buffer)),
-                    descending),
+                .. OrderedSort.Alike(plan, NodeFactory.New(
+                    Cs.Generic("global::System.Span", plan.Element), Cs.Id(OrderedSource.Buffer))),
                 .. body.Exit.Answer(Cs.Id(OrderedSource.Buffer)),
             ];
         }
@@ -56,7 +53,7 @@ internal static class OrderedBuild
             return
             [
                 .. OrderedSource.Built(plan, ListOf(plan.Element), Made, "ToList", TerminalKind.ToList),
-                .. OrderedSort.Alike(SpanOf(made), descending),
+                .. OrderedSort.Alike(plan, SpanOf(made)),
                 .. body.Exit.Answer(made),
             ];
         }
@@ -67,7 +64,7 @@ internal static class OrderedBuild
             Cs.Var(Made, NodeFactory.New(ListOf(plan.Element), total)),
             Counting(made, total),
             .. OrderedSource.Collected(plan, _ => SpanOf(made)),
-            .. OrderedSort.Alike(SpanOf(made), descending),
+            .. OrderedSort.Alike(plan, SpanOf(made)),
             .. body.Exit.Answer(made),
         ];
     }

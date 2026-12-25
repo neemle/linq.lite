@@ -1,3 +1,4 @@
+using LinqLite.Generator;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -40,6 +41,13 @@ internal static class Parity
         Assert.Equal(classic.Output, generated.Output);
         Assert.Equal(classic.Error, generated.Error);
         Assert.Equal(classic.Failure, generated.Failure);
+    }
+
+    public static void AssertTaken(ReportRun run, int taken, int left = 0)
+    {
+        var chains = ReportReader.Chains(run.Report).Where(item => item.Reason != "NoTerminal").ToList();
+        Assert.Equal(taken, chains.Count(item => item.Id == ReportDescriptors.InterceptedId));
+        Assert.Equal(left, chains.Count(item => item.Id == ReportDescriptors.RefusedId));
     }
 
     public static int InterceptorCount(HarnessResult result) =>
