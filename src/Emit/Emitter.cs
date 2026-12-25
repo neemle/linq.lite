@@ -221,6 +221,7 @@ public static class Emitter
         .. CarrierScratch.Declarations(shape),
         .. OrderingType.Declarations(shape),
         .. LookupTableType.Declarations(shape),
+        .. GroupingType.Declarations(shape),
     ];
 
     private static Exception Refusal(FoldResult support)

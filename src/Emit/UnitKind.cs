@@ -44,4 +44,5 @@ public enum UnitKind
     DefaultedSequence,
     ReversedSequence,
     Ordered,
+    GroupedSequence,
 }

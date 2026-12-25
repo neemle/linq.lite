@@ -58,6 +58,10 @@ internal static class StageForms
         { OperatorKind.ThenByDescending, PassedForm.Instance },
         { OperatorKind.OrderedSkip, PassedForm.Instance },
         { OperatorKind.OrderedTake, PassedForm.Instance },
+        { OperatorKind.GroupBy, GroupForm.Instance },
+        { OperatorKind.GroupByElement, GroupForm.Instance },
+        { OperatorKind.GroupByResult, GroupForm.Instance },
+        { OperatorKind.GroupByElementResult, GroupForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];

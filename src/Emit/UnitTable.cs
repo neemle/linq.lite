@@ -126,6 +126,9 @@ public static class UnitTable
     internal static UnitState SelectManyOver(UnitState source) =>
         Interner.Intern(UnitKind.SelectManySequence, Walked, source);
 
+    internal static UnitState GroupedOver(UnitState source) =>
+        Interner.Intern(UnitKind.GroupedSequence, Walked, source);
+
     internal static UnitState DefaultedOver(UnitState source) =>
         Interner.Intern(UnitKind.DefaultedSequence, Composed, source);
 

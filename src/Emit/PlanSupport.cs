@@ -77,7 +77,7 @@ internal static class PlanSupport
         && Evaluate(plan with { Root = RootKind.List, Collection = null }).Accepted;
 
     private static int? OpenLink(ChainPlan plan) => plan.TypeParameters.Length == 0
-        ? CollectionLinks.OpenOperand(plan)
+        ? GroupedLinks.Widened(plan) ?? CollectionLinks.OpenOperand(plan)
         : UnitTable.OpenLink(plan.Root, plan.Stages) ?? CollectionLinks.OpenOperand(plan)
             ?? CollectionLinks.OpenPart(plan)
             ?? (plan.Terminal.Viewed || EndsOpen(plan) ? plan.Stages.Length : null);

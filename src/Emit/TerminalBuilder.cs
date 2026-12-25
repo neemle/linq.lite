@@ -409,6 +409,7 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         OrderedPlan.Of(shape) is { } ordered ? OrderedTerminal.Statements(ordered, exit)
         : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : GroupedTerminal.Applies(shape) ? GroupedTerminal.Statements(shape, exit)
         : shape.IsWindow ? WindowTerminal.Statements(shape, exit, Body)
         : GridPosition.Applies(shape) ? GridPosition.Statements(shape, exit)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
