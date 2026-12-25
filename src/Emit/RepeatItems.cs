@@ -27,7 +27,7 @@ internal static class RepeatItems
             .Add(RootItems.Getter(Cs.Int, RootItems.Length, Cs.Id(Count)))
             .Add(RootItems.Indexer(Held, element))
             .Add(RootItems.Enumerated(Cs.Type(RootItems.Walk), element, Cs.Id(Count)));
-        type = shape.Emission == TerminalEmission.RepeatToArray ? type.Add(Copied()) : type;
+        type = shape.Emission == TerminalEmission.RepeatToArray ? type.Add(Copied(shape.Plan.Optimized)) : type;
         type = shape.Wraps ? Wrapped(type) : type;
         var count = Cs.Id("count");
         var left = Arithmetic.Difference(Cs.Id(Count), count);
@@ -54,7 +54,7 @@ internal static class RepeatItems
                 Cs.Return(ForeignList.Linq(nameof(RootKind.Repeat)).Call(element, count))));
     }
 
-    private static CsMethod Copied()
+    private static CsMethod Copied(bool optimized)
     {
         var element = Cs.Id(Element);
         var fill = NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("Fill");
@@ -64,7 +64,9 @@ internal static class RepeatItems
             [],
             Cs.Local(Cs.Array(Held), Array, NodeFactory.NewArray(Held, Cs.Id(Count))),
             Cs.If(
-                Cs.Binary(CsOperator.NotEqual, element, Cs.Literal(null)),
+                optimized
+                    ? Cs.Binary(CsOperator.NotEqual, element, Cs.Literal(null))
+                    : Cs.Unary(CsOperator.Not, NullTest.Of(optimized, Held, element)),
                 Cs.Body(Cs.Statement(fill.Call(Cs.Id(Array), element)))),
             Cs.Return(Cs.Id(Array)));
     }
