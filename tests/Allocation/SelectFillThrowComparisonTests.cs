@@ -6,11 +6,9 @@ namespace LinqLite.Integration.Tests;
 public sealed class SelectFillThrowComparisonTests
 {
     [Theory]
-    [InlineData(true, "-p:Configuration=Debug")]
-    [InlineData(true, "-p:Configuration=Release")]
-    [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]
-    public void NoThrowOfASelectorInAFillCostsMoreThanTheSameSystemLinqCall(
-        bool unoptimised,
-        params string[] properties) =>
-        ThrowComparison.Holds([.. SelectFillShape.All().Select(shape => shape.Row(unoptimised))], properties);
+    [InlineData("-p:Configuration=Debug")]
+    [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
+    public void NoThrowOfASelectorInAFillCostsMoreThanTheSameSystemLinqCall(params string[] properties) =>
+        ThrowComparison.Holds([.. SelectFillShape.All().Select(shape => shape.Row())], properties);
 }

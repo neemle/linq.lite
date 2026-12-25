@@ -32,8 +32,10 @@ internal static class EmptyStart
         return [NodeFactory.Conditional(none, added, Cs.Literal(0))];
     }
 
+    // System.Linq keeps the count through a plain Select, so the added items are counted behind it too.
     private static bool Collected(Stage stage) => stage.ArgumentKind == ArgumentKind.Item
-        || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List };
+        || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List }
+        || CountsCheaply(stage.Operator);
 
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {

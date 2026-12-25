@@ -6,9 +6,6 @@ internal sealed record SelectFillShape(string Terminal, bool List, string Layout
     // S Select, K Skip(1), T Take(3), D Skip(0).
     private static readonly string[] Layouts = ["S", "SS", "SK", "ST", "SKT", "KS", "TS", "SKS", "SD", "SSKT"];
 
-    // System.Linq inlines the fill of a window; unoptimised generated code keeps that frame (LINQ-245, known limit).
-    private bool KeepsAFrame => Layout.IndexOfAny(['K', 'T']) >= 0;
-
     public static IEnumerable<SelectFillShape> All() =>
         from terminal in new[] { "ToArray", "ToList" }
         from list in new[] { false, true }
@@ -16,10 +13,10 @@ internal sealed record SelectFillShape(string Terminal, bool List, string Layout
         from element in new[] { "int", "string" }
         select new SelectFillShape(terminal, list, layout, element);
 
-    public ThrowRow Row(bool unoptimised)
+    public ThrowRow Row()
     {
         var name = string.Join(' ', Terminal, List ? "list" : "array", Layout, Element);
-        return new ThrowRow(name, Layout.Length + 1, Methods() + Make(unoptimised && KeepsAFrame ? 1 : 0));
+        return new ThrowRow(name, Layout.Length + 1, Methods() + Make());
     }
 
     private string Root => List ? "List<" + Element + ">" : Element + "[]";
@@ -52,7 +49,7 @@ internal sealed record SelectFillShape(string Terminal, bool List, string Layout
             + "    static void Linq(" + parameters + ") => _ = Enumerable." + Terminal + "(" + classic + ");\n";
     }
 
-    private string Make(int further)
+    private string Make()
     {
         var items = Element == "int" ? "1, 2, 3, 4, 5" : "\"a\", \"b\", \"c\", \"d\", \"e\"";
         var arguments = string.Join(", ", Layout.Select((_, at) => "d" + at).Prepend("a"));
@@ -60,8 +57,7 @@ internal sealed record SelectFillShape(string Terminal, bool List, string Layout
             + "        " + Root + " a = new " + Root + " { " + items + " };\n"
             + string.Concat(Layout.Select((link, at) =>
                 "        " + Type(link) + " d" + at + " = " + (link == 'S' ? Lambda(at) : Count(link)) + ";\n"))
-            + "        return new Probe(() => Fused(" + arguments + "), () => Linq(" + arguments + "), " + further
-            + ");\n    }\n";
+            + "        return new Probe(() => Fused(" + arguments + "), () => Linq(" + arguments + "));\n    }\n";
     }
 
     private string Lambda(int at) => at == Layout.IndexOf('S')

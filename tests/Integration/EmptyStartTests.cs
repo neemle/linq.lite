@@ -43,7 +43,15 @@ public sealed class EmptyStartTests
             Row(() => a.Where(x => T.P(x)).Prepend(7).Append(8).ToList().Capacity);
             Row(() => a.Where((x, i) => x > i).Append(7).ToList().Capacity);
             Row(() => a.Select((x, i) => x).Prepend(7).ToList().Capacity);
+            Row(() => a.Where(x => T.P(x)).Append(7).Select(x => T.F(x)).Append(8).ToList().Capacity);
+            Row(() => a.Where(x => T.P(x)).Prepend(7).Select(x => T.F(x)).Prepend(8).ToList().Capacity);
+            Row(() => a.Where(x => T.P(x)).Append(7).Select(x => T.F(x)).Append(8).Append(9).Append(10).Append(11)
+                .ToList().Capacity);
+            Row(() => Generic(a, x => T.P(x), x => T.F(x), 7));
         }
+
+        static int Generic<TItem>(TItem[] source, Func<TItem, bool> keep, Func<TItem, TItem> map, TItem item) =>
+            source.Where(keep).Append(item).Select(map).Append(item).ToList().Capacity;
 
         static void Row(Func<object> go)
         {
