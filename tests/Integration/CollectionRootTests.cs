@@ -423,6 +423,40 @@ public sealed class CollectionRootTests
     }
 
     [Fact]
+    public void AGivenDefaultOverConcatOnACollectionIsTheAnswerWhereBothSourcesAreEmpty()
+    {
+        var result = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var v in new[] { new int[0], new[] { 4 } })
+            {
+                var set = new HashSet<int>(v);
+                var queue = new Queue<int>(v);
+                var none = new List<int>();
+                var one = new List<int> { 6 };
+                int[] bare = { };
+                Console.WriteLine(set.Concat(none).FirstOrDefault(17));
+                Console.WriteLine(set.Concat(none).LastOrDefault(23));
+                Console.WriteLine(set.Concat(one).FirstOrDefault(17));
+                Console.WriteLine(set.Concat(one).LastOrDefault(23));
+                Console.WriteLine(queue.Concat(bare).FirstOrDefault(29));
+                Console.WriteLine(queue.Concat(bare).LastOrDefault(31));
+                Console.WriteLine(queue.Concat(set).FirstOrDefault(37));
+                Console.WriteLine(queue.Concat(set).LastOrDefault(41));
+            }
+
+            var names = new HashSet<string>();
+            Console.WriteLine(names.Concat(new List<string>()).FirstOrDefault("given"));
+            Console.WriteLine(names.Concat(new string[0]).LastOrDefault("kept"));
+            """);
+
+        Assert.Null(result.Failure);
+        Assert.Equal((8 + 2) * 2, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
     public void ASegmentOfACovariantArrayIsReadAsItsElementType()
     {
         var result = Parity.Intercepted("""

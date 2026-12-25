@@ -83,24 +83,24 @@ internal static class ConcatCalls
     private static IEnumerable<CsStatement> Found(CsExpression value) =>
         [.. Searched.Discarded(value), Cs.Return(Cs.Literal(true))];
 
-    private static IEnumerable<CsStatement> Front(ChainShape shape)
-    {
-        var method = shape.Plan.Terminal.Kind.ToString();
-        return
-        [
-            Searched.First(shape, Wrapping.Root(shape), value => [Cs.Return(value)]),
-            Cs.Return(Wrapping.Linq(shape, method, Wrapping.Operand(shape))),
-        ];
-    }
+    private static IEnumerable<CsStatement> Front(ChainShape shape) =>
+    [
+        Searched.First(shape, Wrapping.Root(shape), value => [Cs.Return(value)]),
+        Cs.Return(Remaining(shape, Wrapping.Operand(shape))),
+    ];
 
-    private static IEnumerable<CsStatement> Back(ChainShape shape)
+    private static IEnumerable<CsStatement> Back(ChainShape shape) =>
+    [
+        Searched.Last(shape, Wrapping.Operand(shape), value => [Cs.Return(value)]),
+        Cs.Return(Remaining(shape, Wrapping.Root(shape))),
+    ];
+
+    private static CsExpression Remaining(ChainShape shape, CsExpression source)
     {
         var method = shape.Plan.Terminal.Kind.ToString();
-        return
-        [
-            Searched.Last(shape, Wrapping.Operand(shape), value => [Cs.Return(value)]),
-            Cs.Return(Wrapping.Linq(shape, method, Wrapping.Root(shape))),
-        ];
+        return TerminalForms.Fallback(shape.Plan.Terminal) is { } given
+            ? Wrapping.Linq(shape, method, source, Cs.Id(given.Name))
+            : Wrapping.Linq(shape, method, source);
     }
 
     private static IEnumerable<CsStatement> Placed(ChainShape shape)
