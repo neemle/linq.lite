@@ -12,7 +12,7 @@ internal static class InstrBinaries
 
     public static readonly IReadOnlyList<string> Labels = [OffJit, OnJit, OffAot, OnAot];
 
-    private static readonly Dictionary<string, string> Untiered = new()
+    internal static readonly Dictionary<string, string> Untiered = new()
     {
         ["DOTNET_TieredCompilation"] = "0",
         ["DOTNET_TieredPGO"] = "0",
