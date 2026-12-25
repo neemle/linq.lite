@@ -69,6 +69,17 @@ public sealed class DemoReportCommandTests
     }
 
     [Fact]
+    public void ACallWrittenWithItsTypeArgumentsIsOneOfTheChain()
+    {
+        var source = Source.Replace(
+            "\n}", "\n    new(\"cast\", () => grid.Cast<object>().Count()),\n}", StringComparison.Ordinal);
+
+        var (code, _, error) = Run(source, Expected + "cast: 9\n", [.. Seen, ("LQL0001", "Scenarios.cs", 10)], [], 18);
+
+        Assert.Equal((0, ""), (code, error));
+    }
+
+    [Fact]
     public void AnInterceptedChainOfTheGeneratorOffBuildFails()
     {
         var (code, output, error) = Run(Source, Expected, Seen, [("LQL0001", "Scenarios.cs", 3)], 16);
