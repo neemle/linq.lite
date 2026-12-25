@@ -32,6 +32,18 @@ public sealed class EmptyOperandWindowTests
             Listed(() => array.Skip(skip).Concat(Enumerable.Repeat(7, 2)).ToList());
             Listed(() => array.Skip(skip).Concat(hidden).ToList());
             Listed(() => list.Skip(skip).Concat(hidden).ToList());
+
+            Row(() => list.Skip(skip).Concat(empty).ToArray());
+            Row(() => list.Take(skip).Concat(empty).ToArray());
+            Row(() => array.Skip(skip).Concat(empty).Concat(array).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Concat(empty).ToArray());
+            Row(() => array.Skip(skip).Concat(empty).Concat(empty).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Concat(array).Concat(array).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Concat(list).Concat(empty).ToArray());
+            Row(() => array.Where(x => x > 0).Skip(skip).Concat(empty).ToArray());
+            Listed(() => array.Skip(skip).Concat(empty).ToList());
+            Listed(() => list.Skip(skip).Concat(empty).ToList());
+            Listed(() => array.Skip(skip).Concat(array).Concat(empty).ToList());
         }
 
         static void Row(Func<int[]> run)
@@ -65,4 +77,18 @@ public sealed class EmptyOperandWindowTests
 
     [Fact]
     public void EveryEmptyOperandBehindAWindowAnswersAsSystemLinqDoes() => Parity.Intercepted(Program);
+
+    [Theory]
+    [InlineData("a.Skip(1).Concat(Array.Empty<int>()).ToArray()", 0)]
+    [InlineData("a.Skip(1).Concat(a).ToArray()", 0)]
+    [InlineData("a.Skip(1).Concat(a).Concat(a).Concat(a).ToArray()", 1)]
+    [InlineData("a.Skip(1).Concat(a).Concat(a).Concat(a).ToList()", 1)]
+    public void AChainGoesBackToSystemLinqInOnePlaceAtMost(string chain, int places)
+    {
+        var generated = Parity.Intercepted(LaterOperatorPrograms.Wrap([chain]));
+
+        var text = string.Concat(generated.GeneratedSources);
+
+        Assert.Equal(places, text.Split("Enumerable.Skip<int>(chain").Length - 1);
+    }
 }

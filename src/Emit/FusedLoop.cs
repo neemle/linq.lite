@@ -156,14 +156,17 @@ internal static class FusedLoop
         var items = Cs.Id(ChainShape.ItemsName);
         var enumerator = Cs.Id(Enumerator);
         var more = Limited(left, enumerator.Member("MoveNext").Call());
-        if (OnlySteps(shape))
-        {
-            return Cs.While(more, Cs.Body([.. body]));
-        }
-
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
         CsStatement[] Stepped(List<CsStatement> walked) =>
             ReadOnce.Stepping(read, walked, shape.SkipTakeGroups.Any());
+        if (OnlySteps(shape))
+        {
+            var stepped = Cs.While(more, Cs.Body([.. body]));
+            return Nests(shape) is { } nests
+                ? Cs.If(nests, Cs.Body(Cs.While(more, Cs.Body(Stepped(body)))), Cs.Block(stepped))
+                : stepped;
+        }
+
         return FirstElement.Loops(more, body, Stepped) is { } phases
             ? Cs.Block([.. phases])
             : Cs.While(more, Cs.Body(Stepped(body)));
@@ -176,6 +179,12 @@ internal static class FusedLoop
         TerminalKind.LongCount => shape.Plan.Stages.Length == 0,
         _ => false,
     };
+
+    private static CsExpression? Nests(ChainShape shape) => shape.SkipTakeGroups.FirstOrDefault(group =>
+        !group.Window && group.Links.SkipWhile(link => !shape.Cuts(link, OperatorKind.Skip))
+            .Any(link => shape.Cuts(link, OperatorKind.Take))) is { } skipped
+        ? Cs.Binary(CsOperator.GreaterThan, Cs.Id(skipped.Named(SkipTakeBounds.Upper)), Cs.Literal(int.MaxValue))
+        : null;
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
     {
