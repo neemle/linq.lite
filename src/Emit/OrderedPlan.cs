@@ -43,21 +43,17 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public int Past => First + Levels.Count + Windows;
 
-    public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;
+    public bool Packed => Levels.Count == 1 && Levels[0].Packable;
+
+    public bool Runs => Levels.Count == 1 && Levels[0].Order != SortKey.None;
+
+    public bool HasWords => Runs && Levels[0].Order != SortKey.Money;
 
     public bool OverAnArray => Shape.Plan.Root == RootKind.Array;
 
     public CsExpression RootSize => Cs.Id(ChainShape.ItemsName).Member(OverAnArray ? "Length" : "Count");
 
     private IEnumerable<int> Behind => Enumerable.Range(Past, Shape.Stages - Past);
-
-    private static int Bits(QuietWidth width) => width switch
-    {
-        QuietWidth.Bits8 => 8,
-        QuietWidth.Bits16 => 16,
-        QuietWidth.Bits32 => 32,
-        _ => 0,
-    };
 
     private bool Filtering(int stage) => OperatorTraits.Filters(Shape.Plan.Stages[stage].Operator);
 
@@ -71,8 +67,13 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
         var identity = stage.Operator is OperatorKind.Order or OperatorKind.OrderDescending;
         var descending = stage.Operator
             is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
-        var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
+        var packable = !identity && stage.Quiet && stage.Width == QuietWidth.Bits32;
         var key = identity ? element : stage.TypeArguments[1];
-        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at));
+        var order = identity ? SortKey.None : stage.SortKey;
+        return new OrderedLevel(at, descending, identity, key, packable, Given(shape, stage, at))
+        {
+            Order = order,
+            Signed = stage.SignedKey,
+        };
     }
 }

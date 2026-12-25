@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -9,6 +10,8 @@ namespace LinqLite.Generator;
 // The run-time type is the static one: an instance made at the call, or held where nothing else is ever stored.
 internal static class ExactRoot
 {
+    private static readonly ConditionalWeakTable<SyntaxNode, ILookup<string, IdentifierNameSyntax>> Stores = new();
+
     public static bool Is(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken) =>
         ReportSyntax.Unparenthesized(expression) switch
         {
@@ -62,12 +65,13 @@ internal static class ExactRoot
         SyntaxNode scope,
         ISymbol symbol,
         CancellationToken cancellationToken) =>
-        scope.DescendantNodes()
-            .OfType<IdentifierNameSyntax>()
-            .Where(name => name.Identifier.ValueText == symbol.Name)
-            .Where(name => SymbolEqualityComparer.Default.Equals(
-                model.GetSymbolInfo(name, cancellationToken).Symbol?.OriginalDefinition, symbol.OriginalDefinition))
-            .Any(IsTarget);
+        Stores.GetValue(scope, Stored)[symbol.Name].Any(name => SymbolEqualityComparer.Default.Equals(
+            model.GetSymbolInfo(name, cancellationToken).Symbol?.OriginalDefinition, symbol.OriginalDefinition));
+
+    private static ILookup<string, IdentifierNameSyntax> Stored(SyntaxNode scope) => scope.DescendantNodes()
+        .OfType<IdentifierNameSyntax>()
+        .Where(IsTarget)
+        .ToLookup(name => name.Identifier.ValueText);
 
     private static bool IsTarget(ExpressionSyntax value)
     {

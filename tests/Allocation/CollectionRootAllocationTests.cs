@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -25,6 +26,30 @@ public sealed class CollectionRootAllocationTests
         "ToArray<int>()",
         "Contains<int>(3)",
     ];
+
+    // Terminals that build nothing, with delegates that capture nothing: over a string each answers with no byte.
+    // Behind Append, Prepend or Concat only those are listed that the generated code answers without System.Linq: a
+    // terminal it answers by a call on the string still takes the enumerator System.Linq takes (LINQ-425).
+    private static readonly string[] TextCalls =
+    [
+        "Count()", "LongCount()", "Any()", "Any(x => x > 'c')", "All(x => x > 'c')", "Count(x => x > 'c')",
+        "FirstOrDefault()", "FirstOrDefault(x => x == 'd')", "LastOrDefault()", "LastOrDefault(x => x == 'd')",
+        "ElementAtOrDefault(2)", "Contains('d')", "Aggregate(0, (t, x) => t + x)", "Sum(x => (int)x)",
+        "Where(x => x > 'c').Count()", "Where((x, i) => i > 0).FirstOrDefault()", "Select(x => (int)x).Sum()",
+        "Select(x => (int)x).LastOrDefault()", "Skip(1).Take(3).Count()", "Concat(\"xy\").LongCount()",
+        "Concat(\"xy\").Sum(x => (int)x)", "Append('z').LongCount()", "Append('z').Any()",
+        "Append('z').LastOrDefault()", "Append('z').Sum(x => (int)x)", "Prepend('a').FirstOrDefault()",
+    ];
+
+    // These have no answer over an empty string.
+    private static readonly string[] FilledTextCalls =
+    [
+        "First()", "First(x => x == 'd')", "Last()", "Last(x => x == 'd')", "ElementAt(0)", "Min()", "Max()",
+        "Aggregate((t, x) => x)",
+    ];
+
+    // The first is the one string of one char.
+    private static readonly string[] SingleTextCalls = ["Single()", "Single(x => x == 'd')", "SingleOrDefault()"];
 
     public static TheoryData<string> Roots =>
         ["HashSet", "Queue", "Stack", "SortedSet", "LinkedList", "System.Collections.ObjectModel.Collection"];
@@ -59,6 +84,21 @@ public sealed class CollectionRootAllocationTests
         }
         """;
 
+    // A string root at a site that names a type parameter.
+    private const string GenericText = """
+        static class Generic
+        {
+            public static void Run<TSeed>(string text, TSeed seed)
+            {
+                var name = typeof(TSeed).Name;
+                M.Measure(name + ".Aggregate", () => text.Aggregate(seed, (t, x) => t));
+                M.Measure(name + ".Count", () => text.Select(x => default(TSeed)).Count());
+                M.Measure(name + ".LastOrDefault",
+                    () => text.Where(x => x > 'c').Select(x => default(TSeed)).LastOrDefault());
+            }
+        }
+        """;
+
     [Theory]
     [MemberData(nameof(Roots))]
     public void NoAnswerAllocatesMoreThanSystemLinq(string type)
@@ -66,6 +106,17 @@ public sealed class CollectionRootAllocationTests
         var (allowed, taken) = Measured(Program(type));
 
         Assert.Contains(taken, cell => cell.Value < allowed[cell.Key]);
+    }
+
+    [Theory]
+    [InlineData(OptimizationLevel.Debug)]
+    [InlineData(OptimizationLevel.Release)]
+    public void ANonCollectingTerminalOverAStringAllocatesNothing(OptimizationLevel level)
+    {
+        var (allowed, taken) = Measured(TextProgram(), level);
+
+        Assert.All(taken, cell => Assert.True(cell.Value == 0, cell.Key + ": " + cell.Value));
+        Assert.True(allowed["full.Count()"] > 0);
     }
 
     [Theory]
@@ -115,10 +166,44 @@ public sealed class CollectionRootAllocationTests
         Assert.True(taken["full.Take(100).Last()"] < allowed["full.Take(100).Last()"]);
     }
 
-    private static (Dictionary<string, long> Allowed, Dictionary<string, long> Taken) Measured(string program)
+    private static string TextProgram()
+    {
+        var text = new StringBuilder(Usings);
+        text.Append("var full = \"abcdefghijklmn\";\nvar one = \"d\";\nvar none = \"\";\n");
+        foreach (var call in TextCalls)
+        {
+            Append(text, ["full", "one", "none"], call);
+        }
+
+        foreach (var call in FilledTextCalls)
+        {
+            Append(text, ["full", "one"], call);
+        }
+
+        foreach (var call in SingleTextCalls)
+        {
+            Append(text, ["one"], call);
+        }
+
+        text.Append("Generic.Run(full, 7);\nGeneric.Run(full, \"seed\");\n");
+        return text.Append('\n').Append(Measuring).Append('\n').Append(GenericText).ToString();
+    }
+
+    private static void Append(StringBuilder text, string[] sources, string call)
+    {
+        var name = call.Replace('"', '\'');
+        foreach (var source in sources)
+        {
+            text.Append("M.Measure(\"" + source + "." + name + "\", () => " + source + "." + call + ");\n");
+        }
+    }
+
+    private static (Dictionary<string, long> Allowed, Dictionary<string, long> Taken) Measured(
+        string program,
+        OptimizationLevel level = OptimizationLevel.Debug)
     {
         var classic = Harness.Classic(program);
-        var generated = Harness.Run(program);
+        var generated = Harness.Run(program, level);
 
         Assert.Empty(generated.Diagnostics);
         Assert.Null(generated.Failure);

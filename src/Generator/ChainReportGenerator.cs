@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 
@@ -8,28 +9,39 @@ namespace LinqLite.Generator;
 [Generator]
 public sealed class ChainReportGenerator : IIncrementalGenerator
 {
+    private readonly Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> _planner;
+
+    public ChainReportGenerator()
+        : this(PlanBuilder.Attempt)
+    {
+    }
+
+    internal ChainReportGenerator(Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner) =>
+        _planner = planner;
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From);
+        var planner = _planner;
+        var settings = GeneratorSettings.Of(context);
         var readable = context.CompilationProvider.Select(ReportSeverities.Enabled);
-        var signs = context.CompilationProvider.Select(static (compilation, _) => KeyContainer.Signs(compilation));
         var active = settings
-            .Combine(signs)
+            .Combine(context.CompilationProvider)
             .Select(static (pair, _) => KeyContainer.Applied(pair.Left, pair.Right))
             .Combine(readable)
             .Select(static (pair, _) => (Read: pair.Left.Active && pair.Right, Queries: pair.Left.QueryRewrite))
             .WithTrackingName(ReportTrackingNames.Active);
         var entries = context.CompilationProvider
             .Combine(active)
-            .SelectMany(static (pair, cancellationToken) =>
-                pair.Right.Read ? ReportFinder.FindAll(pair.Left, pair.Right.Queries, cancellationToken) : [])
+            .SelectMany((pair, cancellationToken) => pair.Right.Read
+                ? ReportFinder.FindAll(pair.Left, pair.Right.Queries, planner, cancellationToken)
+                : [])
             .WithTrackingName(ReportTrackingNames.Entries)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainReportEntry>(all))
             .WithTrackingName(ReportTrackingNames.Collected);
         context.RegisterSourceOutput(entries, Report);
         TargetStandDown.Register(context, settings);
-        ChainLimitWarning.Register(context);
+        ChainLimitWarning.Register(context, planner);
     }
 
     private static void Report(SourceProductionContext context, EquatableArray<ChainReportEntry> entries)

@@ -2,28 +2,46 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-public sealed class ReleaseInvariantTests
+public static class ReleaseInvariantTests
 {
     private static readonly string[] NoElementThrowers =
         ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt"];
 
-    public static TheoryData<string> Batches
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (var name in ReleaseShapes.Batches())
-            {
-                data.Add(name);
-            }
+    public static TheoryData<string> Batches(int lane) => [.. ParallelLanes.Of(ReleaseShapes.Batches(), lane)];
 
-            return data;
-        }
+    public sealed class First
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 0, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
     }
 
-    [Theory]
-    [MemberData(nameof(Batches))]
-    public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch)
+    public sealed class Second
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 1, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    public sealed class Third
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 2, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    public sealed class Fourth
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 3, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    private static void Holds(string batch)
     {
         var shapes = ReleaseShapes.Batch(batch);
         var source = ReleaseInvariantPrograms.Source(shapes);

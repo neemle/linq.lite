@@ -222,17 +222,24 @@ public sealed class WrapperOrderTests
         Assert.Contains("+ " + items, sum.ToString(), StringComparison.Ordinal);
     }
 
+    // Under the size-optimised switch the chain is not left at the link: the terminal runs a compact body of its own.
     [Theory]
     [InlineData(RootKind.Array, 0)]
     [InlineData(RootKind.List, 1)]
     public void ALaterLinkOverAListRootTakesACarrierOrLeavesToSystemLinq(RootKind root, int tests)
     {
         var plan = Plan("AP", TerminalKind.ToList, "int", List + "int>", root);
+        var methods = Methods(plan).ToList();
 
-        var later = Methods(plan).Single(method => method.Identifier.Text == "Prepend1_0").Body!.ToString();
+        var later = methods.Single(method => method.Identifier.Text == "Prepend1_0").Body!.ToString();
 
         Assert.Equal(tests, later.Split("source is Carrier").Length - 1);
-        Assert.Equal(1 + tests, later.Split("Enumerable.Prepend<int>(source, element)").Length - 1);
+        Assert.Equal(tests, later.Split("Enumerable.Prepend<int>(source, element)").Length - 1);
+        Assert.DoesNotContain("IsSizeOptimized", later, StringComparison.Ordinal);
+        var terminal = methods.Single(method => method.Identifier.Text == "ToList2_0").Body!;
+        var switched = Assert.Single(terminal.Statements.OfType<IfStatementSyntax>(),
+            statement => statement.Condition.ToString() == "Mode.IsSizeOptimized");
+        Assert.Contains("return ToList2Compact<Tag0>(", switched.Statement.ToString(), StringComparison.Ordinal);
     }
 
     [Theory]

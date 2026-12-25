@@ -154,8 +154,7 @@ internal static class PlanBuilder
         && types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last);
 
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
-        HasNullableKeys(op, method) ? null
-        : OperatorTraits.Later(op) ? Yielded(method)
+        OperatorTraits.Later(op) ? Yielded(method)
         : method.TypeArguments[method.TypeArguments.Length - 1];
 
     private static Stage Described(
@@ -204,16 +203,17 @@ internal static class PlanBuilder
         return null;
     }
 
-    private static bool HasNullableKeys(OperatorKind op, IMethodSymbol method) =>
-        op is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin
-        && (!method.TypeArguments[2].IsValueType
-            || method.TypeArguments[2].OriginalDefinition.SpecialType == SpecialType.System_Nullable_T);
-
     private static Stage Quieted(Stage stage, ITypeSymbol element, SemanticModel model) =>
         stage.ArgumentKind != ArgumentKind.Comparer
         && stage.Rest.All(argument => argument.Kind != ArgumentKind.Comparer)
         && QuietTypes.IsQuiet(element, model.Compilation)
-            ? stage with { Quiet = true, Width = QuietTypes.Width(element, model.Compilation) }
+            ? stage with
+            {
+                Quiet = true,
+                Width = QuietTypes.Width(element, model.Compilation),
+                SortKey = SortKeys.Of(element),
+                SignedKey = SortKeys.IsSignedWord(element),
+            }
             : stage;
 
     private static Stage Named(Stage stage, LinqCall call, PlanTypes types)

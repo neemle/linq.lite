@@ -81,7 +81,7 @@ internal sealed partial class TypeText
     {
         var type = Peek() == '(' ? ReadTuple() : Follows(FunctionPointer) ? ReadFunctionPointer() : ReadNamed();
         _height++;
-        var erased = new List<int>();
+        List<int>? erased = null;
         while (true)
         {
             SkipSpaces();
@@ -97,21 +97,21 @@ internal sealed partial class TypeText
             }
             else if (Peek() == '[')
             {
-                type = Ranked(type, erased);
+                type = Ranked(type, ref erased);
             }
             else
             {
-                return Arrayed(type, erased);
+                return erased is null ? type : Arrayed(type, erased);
             }
         }
     }
 
-    private CsType Ranked(CsType element, List<int> erased)
+    private CsType Ranked(CsType element, ref List<int>? erased)
     {
         var ranks = ReadRanks();
         if (_spelled)
         {
-            erased.InsertRange(0, ranks);
+            (erased ??= []).InsertRange(0, ranks);
             return element;
         }
 

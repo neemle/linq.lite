@@ -18,10 +18,32 @@ internal sealed record OrderedBody(OrderedPlan Plan, TerminalExit Exit, bool Sta
     public CsExpression Key(OrderedLevel level, CsExpression element) =>
         level.Identity ? element : Cs.Id(Shape.Local(level.Stage)).Call(element);
 
-    public IEnumerable<CsStatement> Selected(string current, System.Func<CsExpression, IEnumerable<CsStatement>> use)
+    // Where the Selects at the end of the chain start: System.Linq runs them on the one element it answers with.
+    public int Kept
+    {
+        get
+        {
+            var at = Shape.Stages;
+            while (at > Plan.Past && Shape.Plan.Stages[at - 1].Operator == OperatorKind.Select)
+            {
+                at--;
+            }
+
+            return at;
+        }
+    }
+
+    public IEnumerable<CsStatement> Selected(
+        string current,
+        System.Func<CsExpression, IEnumerable<CsStatement>> use) => Selected(Plan.Past..Shape.Stages, current, use);
+
+    public IEnumerable<CsStatement> Selected(
+        System.Range stages,
+        string current,
+        System.Func<CsExpression, IEnumerable<CsStatement>> use)
     {
         var body = new List<CsStatement>();
-        var last = FusedLoop.Between(Shape, Plan.Past..Shape.Stages, current, false, body);
+        var last = FusedLoop.Between(Shape, stages, current, false, body);
         body.AddRange(use(Cs.Id(last)));
         return body;
     }

@@ -10,8 +10,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The project's own runners take the short jobs ahead of the tests, so that they do not wait for a GitHub runner.
   channels:
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 5
     outputs:
       sdks: ${{ steps.probe.outputs.sdks }}
@@ -25,7 +28,9 @@ jobs:
       - id: probe
         run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- channels
   lint:
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -37,7 +42,9 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- lint
   style:
     needs: lint
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -56,8 +63,13 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    # A value another job made reaches a command through env only, so the shell never reads it as code.
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,7 +77,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet build LinqLite.slnx -warnaserror
   pack:
     needs: [build, channels]
@@ -73,8 +85,12 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -82,7 +98,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-package artifacts/*.nupkg
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- package-record artifacts/*.nupkg
@@ -98,9 +114,11 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        leg: ["0/2", "1/2"]
+        leg: ["0/4", "1/4", "2/4", "3/4"]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -108,11 +126,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       # Consumer builds share one compiler server: a server-GC heap and no headroom end the runner itself.
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - run: dotnet build tests/Allocation -warnaserror
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Allocation ${{ matrix.leg }} "$RUNNER_TEMP/shard"
         env:
           LINQLITE_SHARED_COMPILER: "1"
           DOTNET_gcServer: "0"
@@ -134,8 +152,16 @@ jobs:
         # Shards 0 to 3: each root of the sharing test, the records' readers, the documents test; part builds the rest.
         shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16",
           "12/16", "13/16", "14/16", "15/16"]
-    runs-on: ubuntu-26.04
+    # The project's own runners take the heavy shards: 0 and 1 of each SDK. Shards 2 and 3 need more memory than an
+    # own runner gives them. A fork's job keeps a GitHub runner; a fork that edits this file is held by approval.
+    runs-on: >-
+      ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+      && contains(fromJSON('["10.0.x 0/16", "10.0.x 1/16", "11.0.x 0/16", "11.0.x 1/16"]'),
+      format('{0} {1}', matrix.sdk, matrix.shard))
+      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
     timeout-minutes: 120
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -143,11 +169,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       # One compilation of every oracle shape of a root takes much of the runner's 16 GB; swap is the headroom.
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
-      - run: dotnet build tests/Integration -warnaserror
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard ${{ matrix.sdk }} tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
+      # A container of our own cannot switch swap on; its memory limit is set where it is started.
+      - if: ${{ runner.environment == 'github-hosted' }}
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      # An optimised generator, oracle writer and suite; the build job compiles the same code unoptimised.
+      - run: dotnet build tests/Integration -c Release -warnaserror
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
         env:
           LINQLITE_SHARED_COMPILER: "1"
       - if: ${{ !cancelled() }}
@@ -168,6 +197,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -175,13 +206,13 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: test-*-${{ matrix.sdk }}-*
           path: ${{ runner.temp }}/test-shards
           merge-multiple: true
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-gate ${{ matrix.sdk }} "$RUNNER_TEMP/test-shards" Allocation Integration
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-gate "$LINQLITE_SDK" "$RUNNER_TEMP/test-shards" Allocation Integration
         env:
           NEEDS: ${{ toJSON(needs) }}
   demo-jit:
@@ -192,6 +223,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -199,7 +232,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -207,7 +240,7 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-jit
         env:
           DEMO_OUT: ${{ runner.temp }}/demo-jit
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-jit ${{ matrix.sdk }} "$RUNNER_TEMP/demo-jit"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-jit "$LINQLITE_SDK" "$RUNNER_TEMP/demo-jit"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: demo-jit-${{ matrix.sdk }}
@@ -228,6 +261,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 40
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -235,17 +270,17 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK"
         env:
           DEMO_OUT: ${{ runner.temp }}/demo-aot
           DEMO_LOG: ${{ runner.temp }}/demo-aot.log
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-aot-size ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot.log"
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot ${{ matrix.sdk }} "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- check-aot-size "$LINQLITE_SDK" "$RUNNER_TEMP/demo-aot.log"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-pack demo-aot "$LINQLITE_SDK" "$RUNNER_TEMP/demo-aot" "$RUNNER_TEMP/demo-aot.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
@@ -255,15 +290,19 @@ jobs:
           retention-days: 7
           if-no-files-found: error
   # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes and instructions than off.
-  # The instr gate needs it, so its failure turns a required check red.
+  # Built and measured on each architecture. The instr gate needs it, so its failure turns a required check red.
   demo-compact:
+    name: demo-compact (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
     needs: [test, channels]
     strategy:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-    runs-on: ubuntu-26.04
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 90
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -271,13 +310,13 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-compact ${{ matrix.sdk }} "$RUNNER_TEMP/demo-compact"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-compact "$LINQLITE_SDK" "$RUNNER_TEMP/demo-compact"
   consumer:
     needs: [pack, test, channels]
     strategy:
@@ -288,6 +327,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -295,7 +336,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-10.0.x
@@ -303,7 +344,7 @@ jobs:
       - run: dotnet run --project tests/PackConsumer -c Release
         env:
           LINQLITE_CANDIDATE: ${{ github.workspace }}/artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- aot-smoke ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- aot-smoke "$LINQLITE_SDK"
         if: ${{ !cancelled() }}
   oracle-leg:
     needs: [test, channels]
@@ -314,6 +355,8 @@ jobs:
         shard: ["0/10", "1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10"]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -321,7 +364,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -330,7 +373,7 @@ jobs:
         env:
           ORACLE_OUT: ${{ runner.temp }}/oracle
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- alloc-gate "$RUNNER_TEMP/oracle"
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on ${{ matrix.sdk }} "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-jit on "$LINQLITE_SDK" "$RUNNER_TEMP/oracle" "$RUNNER_TEMP/oracle-art"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: oracle-jit-${{ matrix.sdk }}-${{ strategy.job-index }}
@@ -346,6 +389,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -353,14 +398,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
           pattern: oracle-jit-${{ matrix.sdk }}-*
           path: ${{ runner.temp }}/oracle-artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-whole "$RUNNER_TEMP/oracle-whole"
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-gate "$LINQLITE_SDK" "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
         env:
           NEEDS: ${{ toJSON(needs) }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -381,6 +426,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 60
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -388,7 +435,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       # The JIT demo is portable IL, built once; the NativeAOT demo is the build of this architecture.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
@@ -400,7 +447,7 @@ jobs:
         with:
           name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-alloc ${{ matrix.sdk }} "$RUNNER_TEMP/demo"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-alloc "$LINQLITE_SDK" "$RUNNER_TEMP/demo"
   measure:
     needs: [measure-leg, channels]
     if: ${{ !cancelled() }}
@@ -410,6 +457,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -417,7 +466,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       # One result for all legs: a failed or skipped leg of either channel or architecture turns both gates red.
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- needs-gate
         env:
@@ -433,6 +482,8 @@ jobs:
         leg: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 45
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -440,7 +491,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -452,7 +503,7 @@ jobs:
           name: demo-aot-${{ matrix.sdk }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-leg ${{ matrix.sdk }} ${{ matrix.leg }} "$RUNNER_TEMP/instr" "$RUNNER_TEMP/demo"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-leg "$LINQLITE_SDK" ${{ matrix.leg }} "$RUNNER_TEMP/instr" "$RUNNER_TEMP/demo"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: instr-${{ matrix.sdk }}-${{ matrix.arch }}-${{ strategy.job-index }}
@@ -468,6 +519,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -475,7 +528,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: instr-${{ matrix.sdk }}-x64-*
@@ -486,11 +539,11 @@ jobs:
           pattern: instr-${{ matrix.sdk }}-arm64-*
           path: ${{ runner.temp }}/instr-legs/arm64
           merge-multiple: true
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/x64" x86-64
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate "$LINQLITE_SDK" "$RUNNER_TEMP/instr-legs/x64" x86-64
         env:
           NEEDS: ${{ toJSON(needs) }}
       - if: ${{ !cancelled() }}
-        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate ${{ matrix.sdk }} "$RUNNER_TEMP/instr-legs/arm64" ARM64
+        run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- instr-gate "$LINQLITE_SDK" "$RUNNER_TEMP/instr-legs/arm64" ARM64
         env:
           NEEDS: ${{ toJSON(needs) }}
   # One job builds the generator-off and the generator-on binary of a shard: the corpus and the SDK image are
@@ -508,6 +561,8 @@ jobs:
         shard: ["0/10", "1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10"]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -515,21 +570,21 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot ${{ matrix.sdk }} both ${{ matrix.linq }} ${{ matrix.shard }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot "$LINQLITE_SDK" both ${{ matrix.linq }} ${{ matrix.shard }}
         env:
           ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
-          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} off ${{ matrix.sdk }}
+          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} off "$LINQLITE_SDK"
           "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-off"
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
-          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} on ${{ matrix.sdk }}
+          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} on "$LINQLITE_SDK"
           "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-on"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -552,6 +607,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -559,7 +616,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         continue-on-error: true
         with:
@@ -575,7 +632,7 @@ jobs:
         with:
           name: oracle-whole-${{ matrix.sdk }}
           path: ${{ runner.temp }}/oracle-whole
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate ${{ matrix.sdk }} "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot-gate "$LINQLITE_SDK" "$RUNNER_TEMP/oracle-artifacts" "$RUNNER_TEMP/oracle-whole/gen.txt" "$RUNNER_TEMP/oracle-whole/ids.txt"
         env:
           NEEDS: ${{ toJSON(needs) }}
   verdict:
@@ -586,6 +643,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 5
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -593,8 +652,8 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- goal-verdict ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- goal-verdict "$LINQLITE_SDK"
   demo-aot-extra:
     needs: [test, channels]
     continue-on-error: true
@@ -605,6 +664,8 @@ jobs:
         variant: [plain, arm64]
     runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 40
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -612,12 +673,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }} both demo-aot-${{ matrix.variant }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK" both demo-aot-${{ matrix.variant }}
         env:
           OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
   # Run time, generator on against off, both built and sampled on this worker. It reports and gates nothing.
@@ -631,6 +692,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 60
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -638,7 +701,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -650,18 +713,18 @@ jobs:
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- consumer
           samples/Demo Demo on true "$RUNNER_TEMP/time-jit/on" -p:UseSizeOptimizedLinq=false
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot ${{ matrix.sdk }} both run-time-aot
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK" both run-time-aot
         env:
           DEMO_OUT: ${{ runner.temp }}/time-aot
           OPTIMIZATION: ""
           MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
-          jit-${{ matrix.arch }}-${{ matrix.sdk }}
+          "jit-${{ matrix.arch }}-$LINQLITE_SDK"
           "$RUNNER_TEMP/time-jit/off/bin/Demo.dll" "$RUNNER_TEMP/time-jit/on/bin/Demo.dll" "$RUNNER_TEMP/time"
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
-          aot-${{ matrix.arch }}-${{ matrix.sdk }}
+          "aot-${{ matrix.arch }}-$LINQLITE_SDK"
           "$RUNNER_TEMP/time-aot/off/Demo" "$RUNNER_TEMP/time-aot/on/Demo" "$RUNNER_TEMP/time"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -681,6 +744,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 150
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -688,7 +753,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -696,12 +761,12 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup
-          ${{ matrix.sdk }} jit jit-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-jit"
+          "$LINQLITE_SDK" jit "jit-${{ matrix.arch }}-$LINQLITE_SDK" "$RUNNER_TEMP/startup-jit"
       # Both sides run the speed-optimised System.Linq, as the package sets it under NativeAOT.
       - if: ${{ !cancelled() }}
         run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- startup
-          ${{ matrix.sdk }} aot aot-${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/startup-aot"
+          "$LINQLITE_SDK" aot "aot-${{ matrix.arch }}-$LINQLITE_SDK" "$RUNNER_TEMP/startup-aot"
         env:
           MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
   # Time of a chain while 2, 4 and 8 threads share its site, with the stripes as statics and as cells (LINQ-453).
@@ -716,6 +781,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 45
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -723,14 +790,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: >-
           dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- overlap
-          ${{ matrix.sdk }} ${{ matrix.arch }}-${{ matrix.sdk }} "$RUNNER_TEMP/overlap"
+          "$LINQLITE_SDK" "${{ matrix.arch }}-$LINQLITE_SDK" "$RUNNER_TEMP/overlap"
   # Stack use, generator on against off, both built and read on this worker: a row that takes more with it on fails.
   stack:
     needs: [pack, test, channels]
@@ -741,6 +808,8 @@ jobs:
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 60
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -748,12 +817,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-stack ${{ matrix.sdk }} "$RUNNER_TEMP/stack"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- measure-stack "$LINQLITE_SDK" "$RUNNER_TEMP/stack"
   # Build costs of the query patch step: how often it runs and what it adds, step on against off (LINQ-519).
   # Counts and bytes gate; a time is printed only.
   build-costs:
@@ -764,6 +833,8 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -771,7 +842,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}

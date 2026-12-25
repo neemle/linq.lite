@@ -35,6 +35,7 @@ internal static class StageForms
         { OperatorKind.Join, JoinForm.Inner },
         { OperatorKind.LeftJoin, JoinForm.Inner },
         { OperatorKind.GroupJoin, JoinForm.Grouped },
+        { OperatorKind.RightJoin, RightJoinForm.Instance },
         { OperatorKind.Union, UnionForm.Instance },
         { OperatorKind.UnionBy, UnionForm.Instance },
         { OperatorKind.Distinct, DistinctForm.Instance },
@@ -79,6 +80,10 @@ internal static class StageForms
             ? locals.Prepend(Cs.Local(Cs.Type("bool"), Left, Cs.Literal(false)))
             : locals;
     }
+
+    // A walk that follows the first one, over groups or the last chunk, has not been left.
+    public static IEnumerable<CsStatement> Rewalk(ChainShape shape) =>
+        Flagged(shape) ? [Cs.Statement(Cs.Assign(Cs.Id(Left), Cs.Literal(false)))] : [];
 
     public static CsStatement OutOfTheInnerLoop() => Cs.If(Cs.Id(Left), Cs.Body(Cs.Break()));
 

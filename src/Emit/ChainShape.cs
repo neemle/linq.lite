@@ -411,8 +411,14 @@ internal sealed class ChainShape
         _shares ? SkipPlace.Of(Plan, group) : [new SkipPlace(group.Position, [], true)];
 
     public ChainShape Source() => !_shares
-        ? Without(Groups[^1].Links)
+        ? Without(Groups[^1].Links).Walked()
         : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]);
+
+    private ChainShape Walked()
+    {
+        State ??= StateAt(Plan.Stages.Length);
+        return this;
+    }
 
     private ChainShape Behind(PartitionGroup last)
     {
@@ -529,6 +535,7 @@ internal sealed class ChainShape
             || EmptyArray.Applies(this));
 
     public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime
+        || RightJoinForm.OutlivesAnEmptyArray(this)
         || Upstream is { TakesReturned: true }
         || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
 

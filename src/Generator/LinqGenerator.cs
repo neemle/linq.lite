@@ -21,8 +21,7 @@ public sealed class LinqGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var settings = context.AnalyzerConfigOptionsProvider.Select(GeneratorSettings.From)
-            .WithTrackingName(TrackingNames.Settings);
+        var settings = GeneratorSettings.Of(context).WithTrackingName(TrackingNames.Settings);
         var active = settings
             .Select(static (settings, _) => settings.Active)
             .WithTrackingName(TrackingNames.Active);
@@ -41,10 +40,13 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
+        var rewriting = settings
+            .Combine(context.CompilationProvider)
+            .Select(static (pair, _) => pair.Left.Active && KeyContainer.Applied(pair.Left, pair.Right).QueryRewrite);
         var walked = context.SyntaxProvider
             .CreateSyntaxProvider(ChainFinder.IsQueryCandidate,
                 static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
-            .Combine(active)
+            .Combine(rewriting)
             .Where(static pair => pair.Right)
             .Select(static (pair, _) => pair.Left)
             .Collect()
@@ -55,15 +57,10 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Queries);
-        var signs = context.CompilationProvider.Select(static (compilation, _) => KeyContainer.Signs(compilation));
-        var rewriting = settings.Combine(signs)
-            .Select(static (pair, _) => KeyContainer.Applied(pair.Left, pair.Right));
         var merged = plans
             .Combine(queries)
-            .Combine(rewriting)
-            .Select(static (pair, _) => pair.Right.Active
-                ? QueryPlans.Merged(pair.Left.Left, pair.Left.Right, pair.Right.QueryRewrite)
-                : default)
+            .Combine(active)
+            .Select(static (pair, _) => pair.Right ? QueryPlans.Merged(pair.Left.Left, pair.Left.Right) : default)
             .WithTrackingName(TrackingNames.Merged);
         var optimized = context.CompilationProvider
             .Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Release)

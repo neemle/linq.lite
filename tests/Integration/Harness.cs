@@ -105,6 +105,17 @@ public static class Harness
         return ([.. image.ToArray()], [.. diagnostics], [.. driverDiagnostics.Where(IsReport)], output);
     }
 
+    // A reference without the build assets: no property of the package and only the features the project states.
+    public static GeneratedRun Unimported(string source, params KeyValuePair<string, string>[] features)
+    {
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)
+            .WithFeatures(features);
+        var driver = Driver(new Dictionary<string, string>(), parseOptions)
+            .RunGeneratorsAndUpdateCompilation(Compile([source], parseOptions), out var output, out var diagnostics);
+        return new GeneratedRun(
+            output, diagnostics, [.. driver.GetRunResult().GeneratedTrees.Select(t => t.GetText().ToString())], []);
+    }
+
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 
@@ -129,6 +140,30 @@ public static class Harness
             .. driverDiagnostics.Concat(compilation.Emit(image).Diagnostics)
                 .Where(d => d.Severity == DiagnosticSeverity.Error),
         ];
+    }
+
+    // What the compiler says of a consumer and its generated code at one language version; no nullable before 8.
+    public static (ImmutableArray<Diagnostic> Errors, ImmutableArray<string> Generated) AtVersion(string source,
+        LanguageVersion version)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties).WithLanguageVersion(version);
+        var compilation = Compile([source], parseOptions);
+        if (version < LanguageVersion.CSharp8)
+        {
+            compilation = compilation.WithOptions(
+                compilation.Options.WithNullableContextOptions(NullableContextOptions.Disable));
+        }
+
+        var driver = Driver(properties, parseOptions)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        using var image = new MemoryStream();
+        ImmutableArray<Diagnostic> errors =
+        [
+            .. diagnostics.Concat(output.Emit(image).Diagnostics)
+                .Where(d => d.Severity == DiagnosticSeverity.Error),
+        ];
+        return (errors, [.. driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString())]);
     }
 
     // A referenced library of the consumer, as metadata.
@@ -237,6 +272,37 @@ public static class Harness
         }
 
         return results.ToImmutable();
+    }
+
+    // The report generator alone, planning with the step it is given.
+    internal static GeneratorRunResult Reporting(string source,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var driver = CSharpGeneratorDriver.Create([new ChainReportGenerator(planner).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results[0];
+    }
+
+    // Both generators in one driver, each planning with the step it is given; reported turns the report ids on.
+    internal static ImmutableArray<GeneratorRunResult> Both(string source,
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> report, bool reported)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var compilation = Compile([source], parseOptions);
+        if (!reported)
+        {
+            compilation = compilation.WithOptions(compilation.Options.WithSpecificDiagnosticOptions(
+                ImmutableDictionary<string, ReportDiagnostic>.Empty));
+        }
+
+        var driver = CSharpGeneratorDriver.Create(
+            [new LinqGenerator(planner).AsSourceGenerator(), new ChainReportGenerator(report).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(compilation).GetRunResult().Results;
     }
 
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
