@@ -60,7 +60,7 @@ internal sealed class ChainWalk
         return Walked(model, links, end.FromClause.Expression, end, true, cancellationToken);
     }
 
-    private static ExpressionSyntax Through(
+    internal static ExpressionSyntax Through(
         SemanticModel model,
         ExpressionSyntax source,
         CancellationToken cancellationToken)
@@ -87,7 +87,8 @@ internal sealed class ChainWalk
         && (Operators.TryGetValue(LinkName.Of(call), out var argument)
             ? (argument == ArgumentKind.Delegate && call.Expression is not SimpleNameSyntax)
                 || ReportSyntax.IsEnumerableCall(model, call, cancellationToken)
-            : LaterCalls.Named(LinkName.Of(call)) && IsLaterCall(model, call, cancellationToken));
+            : (LaterCalls.Named(LinkName.Of(call)) && IsLaterCall(model, call, cancellationToken))
+                || ConvertingLink.Of(model, call, cancellationToken) is not null);
 
     private static bool IsLaterCall(
         SemanticModel model,

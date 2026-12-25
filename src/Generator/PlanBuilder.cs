@@ -86,6 +86,11 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
+        if (Converting(model, link, cancellationToken) is { } converting)
+        {
+            return AddConversion(model, converting, types, stages);
+        }
+
         var call = Linked(Bound(model, link, cancellationToken), types, stages);
         if (call?.Operator is not { } op)
         {
@@ -130,6 +135,41 @@ internal static class PlanBuilder
             argument.OperandLocation);
         stages.Add(Described(stage with { OperandShape = argument.Shape }, call, types, consumed, model));
         types.Add(result);
+        return null;
+    }
+
+    private static ConvertingLink? Converting(
+        SemanticModel model,
+        SyntaxNode link,
+        CancellationToken cancellationToken) => link is InvocationExpressionSyntax call
+        ? ConvertingLink.Of(model, call, cancellationToken)
+        : null;
+
+    private static PlanAttempt? AddConversion(
+        SemanticModel model,
+        ConvertingLink converting,
+        PlanTypes types,
+        ImmutableArray<Stage>.Builder stages)
+    {
+        var name = LinkName.Of(converting.Call);
+        if (!ElementSpelling.IsSame(model.Compilation, converting.Consumed, types.Last))
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+        }
+
+        if (LinkLocation.Of(model, converting.Call, default) is not { } location)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
+        }
+
+        types.Add(converting.Result);
+        var result = types.Text(converting.Result);
+        stages.Add(new Stage(converting.Operator, ArgumentKind.None, result, result, location)
+        {
+            SourceName = "source",
+            TypeArguments = EquatableArray.From(new[] { result }),
+            Upcast = converting.Upcast,
+        });
         return null;
     }
 

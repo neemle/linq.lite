@@ -45,6 +45,8 @@ public static class OperatorTraits
 
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);
 
+    public static bool Converts(OperatorKind op) => op is OperatorKind.Cast or OperatorKind.OfType;
+
     public static bool Maps(OperatorKind op) => Mapping.Contains(op);
 
     public static bool KeepsTheCount(OperatorKind op) => Counted.Contains(op);

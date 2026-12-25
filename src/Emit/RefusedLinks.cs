@@ -14,6 +14,14 @@ internal static class RefusedLinks
         OperatorKind.LeftJoin, OperatorKind.GroupJoin, OperatorKind.RightJoin,
     ];
 
+    private static readonly HashSet<OperatorKind> BesideAConversion =
+    [
+        OperatorKind.Where, OperatorKind.WhereIndexed, OperatorKind.Select, OperatorKind.SelectIndexed,
+        OperatorKind.Skip, OperatorKind.Take, OperatorKind.TakeWhile, OperatorKind.TakeWhileIndexed,
+        OperatorKind.SkipWhile, OperatorKind.SkipWhileIndexed, OperatorKind.Index, OperatorKind.Cast,
+        OperatorKind.OfType,
+    ];
+
     private static readonly HashSet<TerminalKind> Asked =
     [
         TerminalKind.Contains, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any,
@@ -50,6 +58,7 @@ internal static class RefusedLinks
     private static int? Unshared(RootKind root, List<OperatorKind> links, TerminalKind terminal) =>
         BesideAUnion(root, links, terminal)
         ?? Compared(links, terminal)
+        ?? Converted(links, terminal)
         ?? RightJoinForm.Refused(links)
         ?? BesideAZip(root, links)
         ?? BesideASecond(links);
@@ -61,6 +70,21 @@ internal static class RefusedLinks
         ?? SecondZip(links)
         ?? RangedAndAdded(links)
         ?? Unskipped(root, links, state);
+
+    // Cast and OfType hand on no array, so a link or a terminal that asks its source for one is not beside them.
+    private static int? Converted(List<OperatorKind> links, TerminalKind terminal)
+    {
+        var converting = links.FindIndex(OperatorTraits.Converts);
+        if (converting < 0)
+        {
+            return null;
+        }
+
+        var other = links.FindIndex(op => !BesideAConversion.Contains(op));
+        return other >= 0 ? System.Math.Max(other, converting)
+            : terminal == TerminalKind.SequenceEqual ? converting
+            : null;
+    }
 
     private static int? Compared(List<OperatorKind> links, TerminalKind terminal)
     {

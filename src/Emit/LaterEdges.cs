@@ -37,14 +37,22 @@ internal static class LaterEdges
         OperatorKind.GroupJoin, OperatorKind.UnionBy, OperatorKind.RightJoin,
     ];
 
-    private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
-    {
-        _ when Yielding.Contains(op) => Yielded(state),
-        OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
-        OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
-        OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
-        _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
-    };
+    private static UnitEdge? To(UnitState state, OperatorKind op) => OperatorTraits.Converts(op)
+        ? Converted(state, op)
+        : op switch
+        {
+            _ when Yielding.Contains(op) => Yielded(state),
+            OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
+            OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
+            OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
+            _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
+        };
+
+    // Over an ICollection Cast is another iterator, which counts without converting.
+    private static UnitEdge? Converted(UnitState state, OperatorKind op) =>
+        op == OperatorKind.OfType ? new UnitEdge(UnitTable.WhereOver(state))
+        : state.IsCollection || state.Kind == UnitKind.RangeSelect ? null
+        : Yielded(state);
 
     private static UnitEdge? Composed(UnitState state, OperatorKind op) => op switch
     {
