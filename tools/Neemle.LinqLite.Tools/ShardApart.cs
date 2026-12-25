@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// A sharing case runs in a process of its own; the cases of each root and each heavy fixture take a shard of theirs.
+// A sharing case runs in a process of its own; the sharing cases, dealt by turn, and each heavy fixture have shards.
 internal static class ShardApart
 {
     private const string Sharing = "LinqLite.Integration.Tests.OracleSharingTests.";
 
-    private const string OfAList = "(root: List)";
+    private const int SharingLanes = 8;
 
     private const string Records = "OracleRecords";
 
@@ -19,8 +20,7 @@ internal static class ShardApart
 
     public static IReadOnlyList<Func<TestCase, bool>> Lanes { get; } =
     [
-        test => Owns(test) && !ReadsAList(test),
-        test => Owns(test) && ReadsAList(test),
+        .. Enumerable.Range(0, SharingLanes).Select(SharingLane),
         test => test.Fixture == Records,
         test => test.Fixture == Documents,
     ];
@@ -30,8 +30,8 @@ internal static class ShardApart
         return test.DisplayName.StartsWith(Sharing, StringComparison.Ordinal);
     }
 
-    private static bool ReadsAList(TestCase test)
+    private static Func<TestCase, bool> SharingLane(int lane)
     {
-        return test.DisplayName.EndsWith(OfAList, StringComparison.Ordinal);
+        return test => Owns(test) && (test.Turn ?? 0) % SharingLanes == lane;
     }
 }
