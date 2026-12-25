@@ -67,6 +67,43 @@ public sealed class EmptyOperandWindowTests
         }
         """;
 
+    private const string SkippedAgain = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 3 };
+        var list = new List<int> { 3 };
+        int[] empty = Array.Empty<int>();
+        foreach (var first in new[] { 0, 1, 2 })
+        {
+            foreach (var second in new[] { -1, 0, 1 })
+            {
+                Row(() => array.Skip(first).Concat(empty).Skip(second).ToArray());
+                Row(() => list.Skip(first).Concat(empty).Skip(second).ToArray());
+                Row(() => array.Skip(first).Concat(array).Skip(second).ToArray());
+                Row(() => array.Skip(first).Concat(empty).Skip(second).ToList().ToArray());
+                Row(() => array.Skip(first).Append(7).Skip(second).ToArray());
+                Row(() => array.Skip(first).Concat(empty).Take(second).ToArray());
+                Row(() => array.Take(first).Concat(empty).Skip(second).ToArray());
+                Row(() => array.Skip(first).Concat(empty).Skip(second).Skip(second).ToArray());
+            }
+        }
+
+        static void Row(Func<int[]> run)
+        {
+            try
+            {
+                Console.WriteLine("[" + string.Join(",", run()) + "]");
+            }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+        }
+        """;
+
+    [Fact]
+    public void ASkipBehindAConcatOfAnEmptyArrayBehindAWindowAnswersAsSystemLinqDoes() =>
+        Parity.Intercepted(SkippedAgain);
+
     [Theory]
     [InlineData("a.Skip(9).Concat(Enumerable.Range(0, 0)).ToArray()")]
     [InlineData("a.Skip(9).Concat(Enumerable.Repeat(7, 0)).ToArray()")]

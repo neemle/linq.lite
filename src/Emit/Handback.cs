@@ -52,7 +52,11 @@ internal static class Handback
     public static bool HandsAWindowBack(ChainShape shape, int stage) =>
         (shape.Plan.Stages[stage].OperandRoot == RootKind.Array || shape.IsGeneratedOperand(stage))
         && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList
-        && shape.State is { IsWrapper: true, Window: not null };
+        && Ending(shape.State) is { IsWrapper: true, Window: not null };
+
+    // A Skip or Take behind the Concat that cuts nothing is gone at run time, and the Concat ends the chain again.
+    private static UnitState? Ending(UnitState? state) =>
+        state is { Kind: UnitKind.IEnumerableSkipTake } ? state.Source : state;
 
     private static bool Deferred(ChainShape shape, int stage) => shape.Plan.Stages[stage].OperandRoot == RootKind.Array
         && HandsAWindowBack(shape, stage) && shape.Plan.Opening is null
