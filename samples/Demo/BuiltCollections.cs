@@ -17,6 +17,17 @@ static class BuiltCollections
         new("list-concat-to-hash-set", Gate.NoMore, () => list.Concat(Second).ToHashSet().Count),
         .. Keyed(hundred, hundredList),
         .. Compared(data, list),
+        .. OverAGrid(new[,] { { 1, 2, 3 }, { 4, 5, 6 }, { 7, 8, 9 } }),
+    ];
+
+    // Cast over a multi-dimensional array: built once from the cells' count, and a position read by its index.
+    private static Scenario[] OverAGrid(int[,] grid) =>
+    [
+        new("grid-cast-select-toarray", Gate.NoMore, Elements: () =>
+            grid.Cast<object>().Select(x => (int)x + 1).ToArray()),
+        new("grid-cast-select-tolist", Gate.NoMore, Items: () =>
+            grid.Cast<object>().Select(x => (int)x + 1).ToList(), Capacity: false),
+        new("grid-cast-take-last", Gate.NoMore, () => (int)grid.Cast<object>().Take(5).Last()),
     ];
 
     private static Scenario[] Compared(int[] data, List<int> list) =>

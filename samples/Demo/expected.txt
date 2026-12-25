@@ -1316,6 +1316,9 @@ concat-sequence-equal: 0
 list-append-sequence-equal: 0
 list-prepend-sequence-equal: 0
 list-concat-sequence-equal: 0
+grid-cast-select-toarray: [2,3,4,5,6,7,8,9,10] Int32[] length 9
+grid-cast-select-tolist: [2,3,4,5,6,7,8,9,10] count 9
+grid-cast-take-last: 5
 generated-range-count: 10
 generated-range-sum: 75
 range-select-count: 10
