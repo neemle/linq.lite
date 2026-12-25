@@ -87,12 +87,16 @@ internal static class GroupingType
         var count = Cs.Id(Size);
         var length = Cs.Id(Elements).Member("Length");
         var doubled = NodeFactory.Checked(Cs.Binary(CsOperator.Multiply, count, Cs.Literal(2)));
-        var grown = NodeFactory.Conditional(
-            Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Literal(1), doubled);
+        var first = Cs.If(
+            Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
+            Cs.Body(Set(Cs.Id(Elements), NodeFactory.NewArray(Element, Cs.Literal(1))))) with
+        {
+            Else = Resized(doubled),
+        };
         type = type.Method(Cs.Type("void"), Add).Internal().Parameter(Element, "element")
             .Body(
             [
-                Cs.If(Cs.Binary(CsOperator.Equal, length, count), Cs.Body(Resized(grown))),
+                Cs.If(Cs.Binary(CsOperator.Equal, length, count), Cs.Body(first)),
                 Set(NodeFactory.Index(Cs.Id(Elements), count), Cs.Id("element")),
                 Set(count, Arithmetic.Sum(count, Cs.Literal(1))),
             ])
