@@ -1,3 +1,4 @@
+using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -46,6 +47,12 @@ public sealed class PreviewFeatureTypeTests
         Assert.Equal(
             ["1", "2", "1", "True", "2", "2"],
             result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains(result.GeneratedFiles, text => text.Contains("[InterceptsLocation("));
+        Assert.Equal(5, Count(result.ErrorLog, ReportDescriptors.InterceptedId));
+        var left = Assert.Single(
+            result.ErrorLog.Split('\n'), line => line.Contains("Refused [", StringComparison.Ordinal));
+        Assert.Contains("[LinkOutsideUnitTable] OrderBy.ToArray at link OrderBy", left, StringComparison.Ordinal);
     }
+
+    private static int Count(string log, string id) =>
+        log.Split('\n').Count(line => line.Contains("\"ruleId\": \"" + id + "\"", StringComparison.Ordinal));
 }
