@@ -90,4 +90,17 @@ public sealed class CurrentReadTests
 
     [Fact]
     public void AnElementThatIsOnlySteppedOverIsNeverRead() => Parity.Intercepted(Program);
+
+    // The trace shows where an exception is raised: Single() disposes first, Single(predicate) after it.
+    [Fact]
+    public void ASecondElementIsRefusedOnTheSideOfDisposeThatSystemLinqRefusesIt() => Parity.Intercepted(
+        Program.Replace(
+            "var c = new Four();",
+            """
+            var c = new Four();
+            AppDomain.CurrentDomain.FirstChanceException += (_, _) => T.Trace.Append(" raised");
+            T.Write(() => c.Where(x => x > 1).Single());
+            T.Write(() => c.Single(x => x > 1));
+            """,
+            StringComparison.Ordinal));
 }
