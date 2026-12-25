@@ -34,8 +34,9 @@ public sealed class ReportMessageTests
             "Refused [NoTerminal] Where.Select" },
         { "RootTypeNotSupported", "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());",
             "Refused [RootTypeNotSupported] Where.Count" },
-        { "TypeNotNameable", "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
-            "Refused [TypeNotNameable] Select.Select.Count" },
+        { "TypeNotNameable",
+            "unsafe { var p = new int*[1][]; Console.WriteLine(p.Where(x => x != null).Count()); }",
+            "Refused [TypeNotNameable] Where.Count" },
         { "ReservedNameTaken", "Console.WriteLine(a.Where(x => T.P(x)).Count());\nclass Neemle { }",
             "Refused [ReservedNameTaken] Where.Count" },
         {

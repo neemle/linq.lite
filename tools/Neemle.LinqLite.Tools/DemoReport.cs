@@ -24,7 +24,7 @@ internal sealed class DemoReport(string root, TextWriter error)
         var seen = SarifLines.Sites(on).Where(site => site.StartsWith("LQL", StringComparison.Ordinal)).ToList();
         var (total, expect) = Listed(sources, operators, seen);
         var made = Totals(on, seen.Count, total, expect);
-        foreach (var name in operators.Uncovered(string.Join('\n', sources.Scenarios)))
+        foreach (var name in operators.Uncovered(sources.Written))
         {
             Fail($"demo report: {name} of the unit table occurs in no scenario");
         }

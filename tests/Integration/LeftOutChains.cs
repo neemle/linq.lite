@@ -40,20 +40,12 @@ internal static class LeftOutChains
     [
         new("a terminal directly on the source", "Console.WriteLine(a.Count());",
             RefusalReason.LinkOutsideUnitTable, "Count"),
-        new("a link that reads the elements as a base type behind a Skip",
-            "Console.WriteLine(new[] { \"a\" }.Skip(0).Where<object>(x => true).Count());",
-            RefusalReason.LinkOutsideUnitTable, "Where"),
         new("a Skip behind a link that reads the elements as a base type",
             "Console.WriteLine(a.Select(x => \"s\" + x).Where<object>(x => true).Skip(1).Count());",
             RefusalReason.LinkOutsideUnitTable, "Skip"),
-        new("an Aggregate that reads the elements as a base type",
-            "Console.WriteLine(a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x));",
-            RefusalReason.LinkOutsideUnitTable, "Aggregate"),
-        new("generic site: a seeded Aggregate of the element type over an index form behind a Select",
-            "static T Go<T>(T[] s, Func<T, int, bool> p, Func<T, T> f, T seed, Func<T, T, T> g) => "
-            + "s.Where(p).Select(f).Aggregate(seed, g); "
-            + "Console.WriteLine(Go(a, (x, i) => i > 0, " + F + ", 1, (t, x) => t + x));",
-            RefusalReason.TerminalNotEmitted, "Aggregate"),
+        new("generic site: the first element of a source with an added one",
+            "static T Go<T>(T[] s) => s.Append(s[0]).First(); Console.WriteLine(Go(a));",
+            RefusalReason.TerminalNotEmitted, "First"),
         new("a chain with no terminal", "foreach (var v in " + Kept + ") Console.WriteLine(v);",
             RefusalReason.NoTerminal, string.Empty),
         new("query syntax", "Console.WriteLine((from x in a where T.P(x) select x).Count());",
@@ -61,8 +53,6 @@ internal static class LeftOutChains
         new("a source typed as an interface",
             "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());",
             RefusalReason.RootTypeNotSupported, string.Empty),
-        new("an Append to a source of another collection type",
-            "Console.WriteLine(new HashSet<int>(a).Append(1).Count());", RefusalReason.LinkOutsideUnitTable, "Append"),
         new("a range of a source of another collection type",
             "Console.WriteLine(new HashSet<int>(a).Take(1..3).Count());", RefusalReason.LinkOutsideUnitTable, "Take"),
         new("a Concat with a source of another collection type behind a link",
@@ -75,8 +65,10 @@ internal static class LeftOutChains
             "System.Linq.Expressions.Expression<Func<int[], int>> tree = v => v.Where(x => x > 1).Count(); "
             + "Console.WriteLine(tree.Compile()(a));",
             RefusalReason.ChainShapeNotSupported, string.Empty),
+        // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
         new("an element type that generated code cannot name, between two Selects",
-            "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
+            "static int Hidden<TUnwritten0>(TUnwritten0[] s) => s.Select(x => new { V = x }).Select(y => y.V).Count(); "
+            + "Console.WriteLine(Hidden(a));",
             RefusalReason.TypeNotNameable, string.Empty),
         new("generic site: a chain with a Select past the length limit",
             "static int Go<T>(T[] s) => s"
@@ -85,15 +77,9 @@ internal static class LeftOutChains
             RefusalReason.ChainTooLong, string.Empty),
     ];
 
-    private static readonly OperatorKind[] Wrappers =
-        [OperatorKind.Append, OperatorKind.Prepend, OperatorKind.Concat];
-
     // A state behind an index form with the links that do not leave it, and a state no index form leaves; [] marks a
-    // state over another one.
-    private static readonly (string State, OperatorKind[] Links)[] Cells =
-    [
-        ("IEnumerableSelect", Wrappers),
-    ];
+    // state over another one. The table has none now.
+    private static readonly (string State, OperatorKind[] Links)[] Cells = [];
 
     public static IEnumerable<(string State, OperatorKind Link)> ListedCells =>
         Cells.SelectMany(cell => cell.Links.Select(link => (cell.State, link)));
