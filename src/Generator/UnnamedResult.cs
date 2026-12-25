@@ -22,20 +22,19 @@ internal static class UnnamedResult
         TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
     ];
 
-    public static string? Of(PlanRoot root, IReadOnlyList<Stage> stages, Terminal terminal, PlanTypes types)
-    {
-        if (types.Unwritten() is not { } name || root.Kind is not (RootKind.Array or RootKind.List)
-            || stages.Count == 0 || !stages.Any(stage => OperatorTraits.Later(stage.Operator)))
-        {
-            return null;
-        }
+    public static string? Of(PlanRoot root, IReadOnlyList<Stage> stages, Terminal terminal, PlanTypes types) =>
+        types.Unwritten() is { } name && Walks(root, stages) && Ends(terminal)
+        && !Names(types.Text(types.Root), name) && stages.Take(stages.Count - 1).All(stage => !Reads(stage, name))
+        && Makes(stages[stages.Count - 1], name)
+            ? name
+            : null;
 
-        return Answered.Contains(terminal.Kind) && terminal.Arguments.Length == 0 && !terminal.Viewed
-            && !Names(types.Text(types.Root), name) && stages.Take(stages.Count - 1).All(stage => !Reads(stage, name))
-            && Makes(stages[stages.Count - 1], name)
-                ? name
-                : null;
-    }
+    // Without a later operator the generic sites already carry the type through the chain.
+    private static bool Walks(PlanRoot root, IReadOnlyList<Stage> stages) =>
+        root.Kind is RootKind.Array or RootKind.List && stages.Any(stage => OperatorTraits.Later(stage.Operator));
+
+    private static bool Ends(Terminal terminal) =>
+        Answered.Contains(terminal.Kind) && terminal.Arguments.Length == 0 && !terminal.Viewed;
 
     private static bool Names(string? text, string name) => text is not null && text.Contains(name);
 

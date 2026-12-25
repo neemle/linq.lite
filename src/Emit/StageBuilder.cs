@@ -389,9 +389,22 @@ internal static class StageBuilder
         CsExpression chain) =>
         shape.Counted(stage) && shape.AsWritten
             ? shape.MayCollapse(stage) ? WindowBounds.Collapsing(shape, owner, stage, argument, chain) : []
+        : shape.Plan.Stages[stage].Operator == OperatorKind.FannedTake ? Untaken(shape, owner, stage, argument, chain)
         : shape.Plan.Stages[stage].Operator == OperatorKind.Take && shape.MayCollapse(stage)
             ? [Cs.If(WindowBounds.Nothing(argument), CountState.Collapsed(shape, owner, stage, chain))]
         : [];
+
+    // A Take of nothing reads nothing, so it hands on an empty sequence and no walk begins.
+    private static CsStatement[] Untaken(
+        ChainShape shape,
+        ChainShape owner,
+        int stage,
+        string argument,
+        CsExpression chain) =>
+        [
+            Cs.If(WindowBounds.Nothing(argument), Cs.Body(
+                [.. CarrierRelease.Statements(owner, chain), Cs.Return(EmptyArray.Result(shape, stage))])),
+        ];
 
     private static IEnumerable<CsStatement> Releasing(
         ChainShape shape,

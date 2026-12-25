@@ -21,6 +21,7 @@ internal sealed class WalkedIteratorRule : IUnitRule
         { UnitKind.SelectManySequence, Sized },
         { UnitKind.SelectManySelect, Asked },
         { UnitKind.GroupedSequence, [] },
+        { UnitKind.TakenSequence, Indexed },
     };
 
     public string? ReferenceClass(UnitState state) => state.Kind switch
@@ -28,6 +29,7 @@ internal sealed class WalkedIteratorRule : IUnitRule
         UnitKind.DistinctSequence => "DistinctIterator",
         UnitKind.SelectManySequence => "SelectManySingleSelectorIterator",
         UnitKind.GroupedSequence => "GroupByIterator",
+        UnitKind.TakenSequence => "IEnumerableSkipTakeIterator",
         _ => "IteratorSelectIterator",
     };
 

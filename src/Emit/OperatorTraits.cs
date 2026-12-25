@@ -41,6 +41,7 @@ public static class OperatorTraits
         { OperatorKind.GroupByElementResult, nameof(OperatorKind.GroupBy) },
         { OperatorKind.OrderedSkip, nameof(OperatorKind.Skip) },
         { OperatorKind.OrderedTake, nameof(OperatorKind.Take) },
+        { OperatorKind.FannedTake, nameof(OperatorKind.Take) },
     };
 
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);

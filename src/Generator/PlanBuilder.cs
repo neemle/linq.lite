@@ -148,10 +148,14 @@ internal static class PlanBuilder
         return IsLeftSort(call, op, types) ? null : call with { Operator = op };
     }
 
+    // A count behind an ordering cuts the sorted window; a Take behind a join leaves the join's walk.
     private static OperatorKind Ordered(OperatorKind op, ImmutableArray<Stage>.Builder stages) =>
         op is OperatorKind.Skip or OperatorKind.Take && stages.Any(stage => OperatorTraits.Orders(stage.Operator))
             ? op == OperatorKind.Skip ? OperatorKind.OrderedSkip : OperatorKind.OrderedTake
+            : op == OperatorKind.Take && stages.Any(FansOut) ? OperatorKind.FannedTake
             : op;
+
+    private static bool FansOut(Stage stage) => stage.Operator is OperatorKind.Join or OperatorKind.LeftJoin;
 
     private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types) =>
         (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))

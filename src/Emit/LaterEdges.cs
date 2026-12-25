@@ -43,6 +43,7 @@ internal static class LaterEdges
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
         OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
+        OperatorKind.FannedTake => new UnitEdge(UnitTable.TakenOver(state)),
         _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
     };
 
