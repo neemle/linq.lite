@@ -20,6 +20,7 @@ internal static class ListBuilderNames
     public const string Current = "_current";
     public const string First = "_first";
     public const string Held = "_held";
+    public const string Rented = "Rented";
 
     private const string CompilerServices = "global::System.Runtime.CompilerServices.";
 
@@ -34,8 +35,20 @@ internal static class ListBuilderNames
     public static CsExpression ScratchSpan(CsType element, CsExpression scratch) =>
         Spanned(ScratchOf(element), element, scratch, ScratchLength);
 
-    public static CsExpression HeldSpan() =>
-        Spanned(Cs.Generic(Segments, Item), Cs.Array(Item, 1), This(Held), SegmentsLength);
+    public static CsType SegmentsOf(CsType element) => Cs.Generic(Container + "." + Segments, element);
+
+    public static CsExpression RentedSpan(CsType element, CsExpression held) => NodeFactory
+        .TypeReference(BuilderOf(element))
+        .Member(Rented)
+        .Call(NodeFactory.Ref(held));
+
+    public static CsExpression HeldSpan(CsExpression held) =>
+        Spanned(Cs.Generic(Segments, Item), Cs.Array(Item, 1), held, SegmentsLength);
+
+    public static CsExpression Skipped(CsType type, string name) => NodeFactory
+        .TypeReference(Cs.Type(CompilerServices + "Unsafe"))
+        .Member("SkipInit")
+        .Call(NodeFactory.Out(NodeFactory.Declaration(type, name)));
 
     public static CsExpression This(string field) => NodeFactory.This().Member(field);
 

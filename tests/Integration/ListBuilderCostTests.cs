@@ -1,5 +1,6 @@
 using LinqLite.Emit;
 using LinqLite.Oracle;
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -69,6 +70,44 @@ public sealed class ListBuilderCostTests
         Assert.Same(guard.Parent, back.Parent!.Parent);
     }
 
+    [Theory]
+    [MemberData(nameof(Buffered))]
+    public void TheBuilderIsNotClearedASecondTimeAndItsSegmentsAreALocalLeftAsTheRuntimeMadeIt(
+        RootKind root,
+        string chain,
+        TerminalKind kind)
+    {
+        var tree = Tree(root, chain, kind);
+        var builder = Assert.Single(
+            tree.DescendantNodes().OfType<StructDeclarationSyntax>(),
+            type => type.Identifier.Text == "Builder");
+        var constructor = Assert.Single(builder.Members.OfType<ConstructorDeclarationSyntax>());
+
+        var stores = constructor.Body!.Statements
+            .Select(statement => Assert.IsType<AssignmentExpressionSyntax>(
+                Assert.IsType<ExpressionStatementSyntax>(statement).Expression))
+            .Select(assignment => assignment.Left.ToString());
+        Assert.Equal(
+            ["this._first", "this._current", "this._held", "this._used", "this._full", "this._count"],
+            stores);
+        var made = tree.DescendantNodes().OfType<ObjectCreationExpressionSyntax>()
+            .Where(created => created.Type.ToString().StartsWith("ListBuilders.Builder<", Ordinal))
+            .ToList();
+        var skipped = tree.DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression.ToString().EndsWith("Unsafe.SkipInit", Ordinal))
+            .ToList();
+        Assert.NotEmpty(made);
+        Assert.Equal(made.Count, skipped.Count);
+    }
+
+    private static SyntaxNode Tree(RootKind root, string chain, TerminalKind kind)
+    {
+        var plan = EmitterPlans.Build(chain, kind) with { Root = root };
+        return CSharpSyntaxTree
+            .ParseText(Emitter.Emit(plan).Render(), new CSharpParseOptions(LanguageVersion.Latest))
+            .GetRoot();
+    }
+
     private static string Unsigned(ExpressionSyntax side)
     {
         var context = Assert.IsType<CheckedExpressionSyntax>(side);
@@ -80,10 +119,8 @@ public sealed class ListBuilderCostTests
 
     private static MethodDeclarationSyntax Member(RootKind root, string chain, TerminalKind kind, string name)
     {
-        var plan = EmitterPlans.Build(chain, kind) with { Root = root };
         var builder = Assert.Single(
-            CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render(), new CSharpParseOptions(LanguageVersion.Latest))
-                .GetRoot().DescendantNodes().OfType<StructDeclarationSyntax>(),
+            Tree(root, chain, kind).DescendantNodes().OfType<StructDeclarationSyntax>(),
             type => type.Identifier.Text == "Builder");
         return Assert.Single(builder.Members.OfType<MethodDeclarationSyntax>(), one => one.Identifier.Text == name);
     }

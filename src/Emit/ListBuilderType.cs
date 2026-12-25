@@ -92,15 +92,17 @@ internal static class ListBuilderType
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
+        var spans = ListBuilderNames.SpanOf(Cs.Array(item, 1));
         var type = container.Struct(ListBuilderNames.Builder).Public().Ref()
             .Generic(ListBuilderNames.Element)
             .Field(span, ListBuilderNames.First).Private().End()
             .Field(span, ListBuilderNames.Current).Private().End()
-            .Field(Cs.Generic(ListBuilderNames.Segments, item), ListBuilderNames.Held).Private().End()
+            .Field(spans, ListBuilderNames.Held).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Used).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Full).Private().End()
             .Field(Cs.Type("int"), ListBuilderNames.Count).Private().End();
-        type = ListBuilderMembers.Constructor(type, span);
+        type = ListBuilderMembers.Constructor(type, span, spans);
+        type = ListBuilderMembers.Rented(type, Cs.Generic(ListBuilderNames.Segments, item), spans);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
         type = finishes.Aggregate(type, (members, finish) => finish(members, item));

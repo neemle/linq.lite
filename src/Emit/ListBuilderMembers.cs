@@ -13,19 +13,38 @@ internal static class ListBuilderMembers
     private const string Segments = "segments";
     private const string Index = "i";
 
+    // Each field by its own store: `this = default` would clear the whole builder a second time on every call.
     public static TypeBuilder<TypeBuilder<FileBuilder>> Constructor(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
-        CsType span)
+        CsType span,
+        CsType spans)
     {
         var scratch = Cs.Id("scratch");
         return type.Constructor().Public()
             .Parameter(span, "scratch")
+            .Parameter(spans, "held")
             .Body(
-                Cs.Statement(Cs.Assign(NodeFactory.This(), NodeFactory.Default())),
-                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.First), scratch)),
-                Cs.Statement(Cs.Assign(ListBuilderNames.This(ListBuilderNames.Current), scratch)))
+                Set(ListBuilderNames.First, scratch),
+                Set(ListBuilderNames.Current, scratch),
+                Set(ListBuilderNames.Held, Cs.Id("held")),
+                Set(ListBuilderNames.Used, Cs.Literal(0)),
+                Set(ListBuilderNames.Full, Cs.Literal(0)),
+                Set(ListBuilderNames.Count, Cs.Literal(0)))
             .End();
     }
+
+    // The span over the inline array of the caller, made here where T[] is written for any element type.
+    public static TypeBuilder<TypeBuilder<FileBuilder>> Rented(
+        TypeBuilder<TypeBuilder<FileBuilder>> type,
+        CsType segments,
+        CsType spans) =>
+        type.Method(spans, ListBuilderNames.Rented).Public().Static()
+            .Parameter(segments, "held", "scoped ref", null)
+            .Body(Cs.Return(ListBuilderNames.HeldSpan(Cs.Id("held"))))
+            .End();
+
+    private static CsStatement Set(string field, CsExpression value) =>
+        Cs.Statement(Cs.Assign(ListBuilderNames.This(field), value));
 
     public static TypeBuilder<TypeBuilder<FileBuilder>> Add(TypeBuilder<TypeBuilder<FileBuilder>> type, CsType item)
     {
@@ -59,7 +78,7 @@ internal static class ListBuilderMembers
             ListBuilderNames.System("Array").Member("MaxLength"),
             doubled);
         var segment = Cs.Id(Segment);
-        var stored = NodeFactory.Index(ListBuilderNames.HeldSpan(), count);
+        var stored = NodeFactory.Index(ListBuilderNames.This(ListBuilderNames.Held), count);
         var full = Cs.Id("full");
         var past = Cs.Binary(CsOperator.GreaterThan, full, ListBuilderNames.System("Array").Member("MaxLength"));
         var exhausted = Cs.Throw(NodeFactory.New(Cs.Type("global::System.OutOfMemoryException")));
@@ -187,7 +206,7 @@ internal static class ListBuilderMembers
             body);
         return type.Method(Cs.Type("void"), "Dispose").Public()
             .Body(
-                Cs.Var(Segments, ListBuilderNames.HeldSpan()),
+                Cs.Var(Segments, ListBuilderNames.This(ListBuilderNames.Held)),
                 loop)
             .End();
     }
@@ -209,7 +228,7 @@ internal static class ListBuilderMembers
         var bound = Arithmetic.Difference(ListBuilderNames.This(ListBuilderNames.Count), Cs.Literal(1));
         yield return Cs.Statement(first.Member("CopyTo").Call(destination));
         yield return Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(first.Member("Length"))));
-        yield return Cs.Var(Segments, ListBuilderNames.HeldSpan());
+        yield return Cs.Var(Segments, ListBuilderNames.This(ListBuilderNames.Held));
         yield return Cs.For(
             NodeFactory.Counter(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, bound),
