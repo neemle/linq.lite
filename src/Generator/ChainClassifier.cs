@@ -47,15 +47,16 @@ internal static class ChainClassifier
             return Refused(attempt.Reason!.Value, attempt.Link, text, place);
         }
 
-        Render(model.Compilation, plan);
-        return new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place);
+        return Renders(model.Compilation, plan)
+            ? new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place)
+            : Refused(RefusalReason.GeneratedCodeNotSound, string.Empty, text, place);
     }
 
-    private static void Render(Compilation compilation, ChainPlan plan)
+    private static bool Renders(Compilation compilation, ChainPlan plan)
     {
         var optimized = compilation.Options.OptimizationLevel == OptimizationLevel.Release;
         var alone = PlanSources.Configured(EquatableArray.From(new[] { plan }), optimized);
-        _ = PlanSources.Render(PlanSources.Group(alone).Single());
+        return PlanSources.Render(PlanSources.Group(alone).Single()).Length > 0;
     }
 
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>

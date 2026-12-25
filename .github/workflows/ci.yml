@@ -150,13 +150,14 @@ jobs:
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # Shards 0 to 3: each root of the sharing test, the records' readers, the documents test; part builds the rest.
-        shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16",
-          "12/16", "13/16", "14/16", "15/16"]
+        # Shard 16 of 17 is the compile matrix, which test-matrix runs.
+        shard: ["0/17", "1/17", "2/17", "3/17", "4/17", "5/17", "6/17", "7/17", "8/17", "9/17", "10/17", "11/17",
+          "12/17", "13/17", "14/17", "15/17"]
     # The project's own runners take the heavy shards: 0 and 1 of each SDK. Shards 2 and 3 need more memory than an
     # own runner gives them. A fork's job keeps a GitHub runner; a fork that edits this file is held by approval.
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && contains(fromJSON('["10.0.x 0/16", "10.0.x 1/16", "11.0.x 0/16", "11.0.x 1/16"]'),
+      && contains(fromJSON('["10.0.x 0/17", "10.0.x 1/17", "11.0.x 0/17", "11.0.x 1/17"]'),
       format('{0} {1}', matrix.sdk, matrix.shard))
       && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
     timeout-minutes: 120
@@ -188,8 +189,40 @@ jobs:
             ${{ runner.temp }}/shard/*.trx
           retention-days: 7
           if-no-files-found: error
+  # The compile matrix runs alone, as the last shard of the Integration tests: the test gate counts its cases with
+  # theirs, so it is red without it.
+  test-matrix:
+    needs: [pack, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
+      - run: dotnet build tests/Integration -c Release -warnaserror
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration 16/17 "$RUNNER_TEMP/shard"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: test-matrix-${{ matrix.sdk }}-0
+          path: |
+            ${{ runner.temp }}/shard/shard-*.json
+            ${{ runner.temp }}/shard/*.trx
+          retention-days: 7
+          if-no-files-found: error
   test:
-    needs: [test-alloc, test-shard, channels]
+    needs: [test-alloc, test-shard, test-matrix, channels]
     if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
@@ -880,7 +913,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, stack, build-costs, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, test-matrix, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, stack, build-costs, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:

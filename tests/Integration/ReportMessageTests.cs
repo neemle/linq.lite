@@ -15,6 +15,9 @@ public sealed class ReportMessageTests
 
     private static readonly string[] OfNoNameableType = ["RootElementNotSupported", "TypeTextNotSupported"];
 
+    // No program is refused for it unless the emitter is wrong; ModelCheckTests proves the check behind it.
+    private static readonly string[] OfADefectOnly = ["GeneratedCodeNotSound"];
+
     public static TheoryData<string, string, string> Messages => new()
     {
         { "QuerySyntax", "Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());",
@@ -67,6 +70,7 @@ public sealed class ReportMessageTests
 
         Assert.Equal(
             Enum.GetNames<RefusalReason>().Order(),
-            tested.Concat(ProvenByConsumerBuilds).Concat(OfAPlanBuiltByHandOnly).Concat(OfNoNameableType).Order());
+            tested.Concat(ProvenByConsumerBuilds).Concat(OfAPlanBuiltByHandOnly).Concat(OfNoNameableType)
+                .Concat(OfADefectOnly).Order());
     }
 }

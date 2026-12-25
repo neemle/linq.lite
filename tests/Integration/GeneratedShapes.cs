@@ -52,6 +52,46 @@ internal static partial class GeneratedShapes
         ];
     }
 
+    // The chains the report calls intercepted against the calls the generated code intercepts: what one side names
+    // and the other does not. A chain is its last call and the calls it is made on.
+    public static string[] Disagreements(string source, IEnumerable<Diagnostic> report, IEnumerable<string> generated)
+    {
+        var tree = Harness.Parse(source);
+        var sites = Harness.CallSites(tree).ToDictionary(site => site.Span, site => site.Data);
+        var calls = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .ToDictionary(call => call.Span);
+        var chains = report.Where(entry => entry.Id == Generator.ReportDescriptors.InterceptedId)
+            .Select(entry => calls[entry.Location.SourceSpan])
+            .ToList();
+        var emitted = Locations(generated).ToHashSet(StringComparer.Ordinal);
+        var expected = chains.SelectMany(Receivers).Select(call => sites.GetValueOrDefault(call.Span))
+            .ToHashSet(StringComparer.Ordinal);
+        var named = sites.ToDictionary(site => site.Value, site => calls[site.Key], StringComparer.Ordinal);
+        return
+        [
+            .. chains.Where(call => !emitted.Contains(sites[call.Span]))
+                .Select(call => "reported, not generated: " + Placed(call)),
+            .. emitted.Where(data => !expected.Contains(data))
+                .Select(data => "generated, not reported: " + Placed(named[data])),
+        ];
+    }
+
+    private static string Placed(SyntaxNode call) =>
+        "line " + (call.GetLocation().GetLineSpan().StartLinePosition.Line + 1) + " " + call;
+
+    private static IEnumerable<InvocationExpressionSyntax> Receivers(InvocationExpressionSyntax terminal)
+    {
+        for (ExpressionSyntax? one = terminal; one is InvocationExpressionSyntax call;)
+        {
+            yield return call;
+            one = (call.Expression as MemberAccessExpressionSyntax)?.Expression;
+            while (one is ParenthesizedExpressionSyntax wrapped)
+            {
+                one = wrapped.Expression;
+            }
+        }
+    }
+
     private static IEnumerable<InvocationExpressionSyntax> Links(InvocationExpressionSyntax terminal, int count)
     {
         var call = terminal;

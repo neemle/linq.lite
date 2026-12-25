@@ -3,6 +3,7 @@ using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Generator;
 
@@ -11,13 +12,20 @@ public sealed class LinqGenerator : IIncrementalGenerator
 {
     private readonly Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> _planner;
 
+    private readonly Func<CsDocument, string?> _fault;
+
     public LinqGenerator()
         : this(ChainFinder.Find)
     {
     }
 
-    internal LinqGenerator(Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner) =>
+    internal LinqGenerator(
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        Func<CsDocument, string?>? fault = null)
+    {
         _planner = planner;
+        _fault = fault ?? ModelCheck.Fault;
+    }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -70,7 +78,7 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Select(static (pair, _) => PlanSources.Configured(pair.Left, pair.Right))
             .WithTrackingName(TrackingNames.Configured);
         // Made here, so it lives as long as the pipeline of one driver: one project, from one edit to the next.
-        var renderer = new DocumentRenderer();
+        var renderer = new DocumentRenderer(_fault);
         var sources = configured.SelectMany(renderer.Render).WithTrackingName(TrackingNames.Sources);
         context.RegisterSourceOutput(sources, PlanSources.Add);
         var doubled = context.CompilationProvider
