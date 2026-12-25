@@ -5,10 +5,10 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// The first link takes a carrier and the later ones add to it; an empty array is handed on as System.Linq does.
+// Whoever meets the root first takes a carrier and the links add to it; an empty array is handed on.
 internal static class FrameLinks
 {
-    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, StageNode node, CsType source)
+    public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, StageNode node, FrameSource root)
     {
         var method = type.Method(FrameNames.Sequence(node.Output), node.Operator.ToString() + node.Link)
             .Public().Static()
@@ -16,30 +16,38 @@ internal static class FrameLinks
             .Attribute(SiteBuilder.Inlined())
             .Parameter(FrameNames.Sequence(node.Input), FrameNames.Source, "this")
             .Parameter(TypeText.Parse(node.Lambda.DelegateType), node.Lambda.ParamName);
-        return method.Body([.. node.Link == 0 ? Entered(node, source) : Appended(node)]).End();
+        var enters = node.Link == 0 && !root.IsGenerated;
+        return method.Body([.. enters ? Entered(node, root) : Appended(node, root)]).End();
     }
 
-    private static IEnumerable<CsStatement> Entered(StageNode node, CsType source)
+    private static IEnumerable<CsStatement> Entered(StageNode node, FrameSource root)
     {
         var items = Cs.Id(CoreNames.Items);
-        var chain = Cs.Id(FrameNames.Chain);
-        var taken = SlotStripes.Exchange(Cs.Id(SlotStripes.Take + FrameNames.Stripe).Call());
-        var carrier = Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(FrameNames.CarrierType));
-        var none = Cs.Binary(CsOperator.Equal, items.Member("Length"), Cs.Literal(0));
+        var held = root.Held[0].Type;
         return
         [
             ArgumentChecks.Rejected(FrameNames.Source),
             ArgumentChecks.Rejected(node.Lambda.ParamName),
-            Cs.Local(source, CoreNames.Items, NodeFactory.Cast(source, Cs.Id(FrameNames.Source))),
-            Cs.If(none, Cs.Body(Handed(node))),
-            Cs.Local(FrameNames.CarrierType, FrameNames.Chain, carrier),
+            Cs.Local(held, CoreNames.Items, NodeFactory.Cast(held, Cs.Id(FrameNames.Source))),
+            Cs.If(root.Declines(items), Cs.Body(Uncarried(node, root))),
+            Rented(),
             Set(FrameCarrier.SourceField, items),
             Set(FrameNames.Field(node), Cs.Id(node.Lambda.ParamName)),
-            Cs.Return(chain),
+            Cs.Return(Cs.Id(FrameNames.Chain)),
         ];
     }
 
-    private static IEnumerable<CsStatement> Appended(StageNode node)
+    public static CsStatement Rented()
+    {
+        var taken = SlotStripes.Exchange(Cs.Id(SlotStripes.Take + FrameNames.Stripe).Call());
+        var carrier = Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(FrameNames.CarrierType));
+        return Cs.Local(FrameNames.CarrierType, FrameNames.Chain, carrier);
+    }
+
+    public static CsStatement Set(string field, CsExpression value) =>
+        Cs.Statement(Cs.Assign(FrameNames.Held(field), value));
+
+    private static IEnumerable<CsStatement> Appended(StageNode node, FrameSource root)
     {
         var carried = NodeFactory.Is(
             Cs.Id(FrameNames.Source),
@@ -50,13 +58,14 @@ internal static class FrameLinks
             Cs.If(carried, Cs.Body(
                 Set(FrameNames.Field(node), Cs.Id(node.Lambda.ParamName)),
                 Cs.Return(Cs.Id(FrameNames.Chain)))),
-            Handed(node),
+            Uncarried(node, root),
         ];
     }
 
-    private static CsStatement Handed(StageNode node) =>
-        Cs.Return(EmptyArray.Of(TypeText.Parse(node.Output)));
-
-    private static CsStatement Set(string field, CsExpression value) =>
-        Cs.Statement(Cs.Assign(FrameNames.Held(field), value));
+    private static CsStatement Uncarried(StageNode node, FrameSource root) => root.StandsDown
+        ? FrameSource.Linq(
+            OperatorTraits.Method(node.Operator),
+            Cs.Id(FrameNames.Source),
+            Cs.Id(node.Lambda.ParamName))
+        : Cs.Return(EmptyArray.Of(TypeText.Parse(node.Output)));
 }

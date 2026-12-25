@@ -12,14 +12,15 @@ internal static class ClosedFrame
     public static CsDocument Document(CorePlan plan, string scope)
     {
         var imports = NodeFactory.Namespace(Emitter.GeneratedNamespace + "." + scope, Emitter.Imports);
-        var source = CoreSources.Of(plan.First.Source.Kind).Type(plan.First.Source);
+        var root = FrameSource.Of(plan);
         CsNode[] members =
         [
             LocationAttribute.Alias(),
-            .. KernelWriter.Helpers(plan),
-            FrameCarrier.Declaration(plan, source),
+            .. KernelWriter.Helpers(root.Loop),
+            .. root.Declarations(),
+            FrameCarrier.Declaration(plan, root),
             .. FarStripes.Declarations(),
-            Interceptors(plan, source),
+            Interceptors(plan, root),
         ];
         var scoped = imports with { Items = new Values<CsNode>([.. imports.Items, .. members]) };
         var attribute = NodeFactory.Namespace(LocationAttribute.Namespace, LocationAttribute.Declaration());
@@ -29,11 +30,12 @@ internal static class ClosedFrame
         };
     }
 
-    private static CsTypeDeclaration Interceptors(CorePlan plan, CsType source)
+    private static CsTypeDeclaration Interceptors(CorePlan plan, FrameSource root)
     {
         var type = Cs.Document(Emitter.Version).Class(Emitter.InterceptorClassName).Modifier("file").Static();
         type = SlotStripes.AddTo(type, FrameNames.CarrierType, FrameNames.Stripe);
-        type = plan.Stages.Aggregate(type, (members, node) => FrameLinks.AddTo(members, node, source));
-        return FrameTerminal.AddTo(type, plan, source).End().Build().Types[0];
+        type = FrameRoot.AddTo(type, plan, root);
+        type = plan.Stages.Aggregate(type, (members, node) => FrameLinks.AddTo(members, node, root));
+        return FrameTerminal.AddTo(type, plan, root).End().Build().Types[0];
     }
 }
