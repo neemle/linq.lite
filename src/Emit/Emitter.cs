@@ -221,7 +221,6 @@ public static class Emitter
         .. ListBuilderType.Declarations(shape),
         .. CarrierScratch.Declarations(shape),
         .. OrderingType.Declarations(shape),
-        .. LookupTableType.Declarations(shape),
         .. GroupingType.Declarations(shape),
     ];
 
