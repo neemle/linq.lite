@@ -40,7 +40,7 @@ internal static class StageBuilder
         (CsType Type, string Name)? input = null,
         bool asCalled = false)
     {
-        var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
+        var method = type.Method(shape.Yield(stage), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
             : ImmutableSource.Taken(shape, stage)

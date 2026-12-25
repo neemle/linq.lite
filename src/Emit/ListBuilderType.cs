@@ -39,7 +39,8 @@ internal static class ListBuilderType
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (!Uses(shape) && !UsedCompact(shape))
+        var ordered = OrderedPlan.Of(shape);
+        if (!Declared(shape, ordered))
         {
             yield break;
         }
@@ -49,6 +50,12 @@ internal static class ListBuilderType
         var segment = Cs.Array(item, 1);
         container = InlineStruct(container, ListBuilderNames.Scratch, ListBuilderNames.ScratchLength, item);
         container = InlineStruct(container, ListBuilderNames.Segments, ListBuilderNames.SegmentsLength, segment);
+        if (ordered is not null)
+        {
+            yield return Builder(container, Ordered(ordered), false).End().Build().Types[0];
+            yield break;
+        }
+
         var kind = shape.Plan.Terminal.Kind;
         var behind = shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0);
         Func<Members, CsType, Members>[] finishes =
@@ -58,6 +65,15 @@ internal static class ListBuilderType
             : [WithRoom[kind]];
         yield return Builder(container, finishes, shape.Segmented).End().Build().Types[0];
     }
+
+    private static bool Declared(ChainShape shape, OrderedPlan? ordered) =>
+        Uses(shape) || UsedCompact(shape) || ordered is { FiltersBefore: true } or { FiltersBehind: true };
+
+    // An ordered chain fills its buffer as an array, and builds its result where a Where stands behind the sort.
+    private static Func<Members, CsType, Members>[] Ordered(OrderedPlan plan) =>
+        plan.Shape.Plan.Terminal.Kind == TerminalKind.ToList
+            ? [ListBuilderMembers.ToList, ListBuilderMembers.ToArray]
+            : [ListBuilderMembers.ToArray];
 
     private static TypeBuilder<FileBuilder> InlineStruct(
         TypeBuilder<FileBuilder> container,

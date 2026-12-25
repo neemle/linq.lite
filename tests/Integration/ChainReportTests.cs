@@ -19,7 +19,7 @@ public sealed class ChainReportTests
         Console.WriteLine(a.Where(x => T.P(x)).Where(x => T.Q(x)).Count());
         IEnumerable<int> e = a;
         Console.WriteLine(e.Where(x => T.P(x)).Count());
-        Console.WriteLine(a.Where(x => T.P(x)).Order().Count());
+        Console.WriteLine(a.Where(x => T.P(x)).Cast<int>().Count());
         foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);
         Console.WriteLine((from x in a where T.P(x) select T.F(x)).Count());
         """;
@@ -130,8 +130,8 @@ public sealed class ChainReportTests
     }
 
     [Theory]
-    [InlineData("a.Where(" + P + ").Order().Count()", "Where.Order", "Count")]
-    [InlineData("a.Order().Where(" + P + ").Count()", "Order", "Where.Count")]
+    [InlineData("a.Where(" + P + ").Cast<int>().Count()", "Where.Cast", "Count")]
+    [InlineData("a.Cast<int>().Where(" + P + ").Count()", "Cast", "Where.Count")]
     public void ChainThatContainsAnotherLinqCallIsSplitThereAndEachPartIsItsOwnEntry(string expression,
         string outsideChain, string rootChain)
     {
@@ -140,7 +140,7 @@ public sealed class ChainReportTests
 
         Assert.Equal(2, chains.Length);
         var outside = Assert.Single(chains, chain => chain.Chain == outsideChain);
-        Assert.Equal(("LinkOutsideUnitTable", "Order"), (outside.Reason, outside.Link));
+        Assert.Equal(("LinkOutsideUnitTable", "Cast"), (outside.Reason, outside.Link));
         var count = Assert.Single(chains, chain => chain.Chain == rootChain);
         Assert.Equal(("RootTypeNotSupported", string.Empty), (count.Reason, count.Link));
     }

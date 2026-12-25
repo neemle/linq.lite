@@ -27,8 +27,8 @@ public sealed class ReportMessageTests
         },
         {
             "LinkOutsideUnitTable",
-            "var kept = a.Where(x => T.P(x)).Order();",
-            "Refused [LinkOutsideUnitTable] Where.Order at link Order"
+            "var kept = a.Where(x => T.P(x)).Cast<int>();",
+            "Refused [LinkOutsideUnitTable] Where.Cast at link Cast"
         },
         { "NoTerminal", "foreach (var v in a.Where(x => T.P(x)).Select(x => T.F(x))) Console.WriteLine(v);",
             "Refused [NoTerminal] Where.Select" },

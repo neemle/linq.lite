@@ -1,0 +1,82 @@
+using System.Globalization;
+using System.Text;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class OrderAllocationTests
+{
+    private static readonly (string Name, string Chain)[] Cells =
+    [
+        ("first", "M.Ints.Order().First()"),
+        ("last", "M.Words.Order().Last()"),
+        ("element-at", "M.Ints.OrderDescending().ElementAt(3)"),
+        ("element-at-word", "M.Words.OrderDescending().ElementAt(3)"),
+        ("count", "M.Ints.Order().Count()"),
+        ("any", "M.List.Order().Any()"),
+        ("contains", "M.List.Order().Contains(3)"),
+        ("to-array", "M.Ints.Order().ToArray()"),
+        ("to-array-word", "M.Words.Order().ToArray()"),
+        ("to-list", "M.List.OrderDescending().ToList()"),
+        ("where-to-array", "M.Ints.Where(x => x > 2).Order().ToArray()"),
+        ("where-to-list", "M.List.Where(x => x > 2).Order().ToList()"),
+        ("select-to-array", "M.Ints.Select(x => x + 1).Order().ToArray()"),
+        ("select-behind-to-array", "M.Ints.Order().Select(x => x + 1).ToArray()"),
+        ("where-behind-to-list", "M.Words.Order().Where(x => x.Length > 0).ToList()"),
+        ("where-behind-first", "M.Ints.Order().Where(x => x > 2).First()"),
+    ];
+
+    private const string Measuring = """
+        static class M
+        {
+            public static int[] Ints = { 9, 1, 8, 2, 7, 3, 6, 4, 5, 10, 18, 11, 17, 12, 16, 13, 15, 14 };
+
+            public static List<int> List = new(Ints);
+
+            public static string[] Words = { "i", "a", "h", "b", "g", "c", "f", "d", "e", "j" };
+
+            public static object? Sink;
+
+            public static void Measure(string name, Action call)
+            {
+                for (var n = 0; n < 501; n++) call();
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var n = 0; n < 1000; n++) call();
+                Console.WriteLine(name + " " + (GC.GetAllocatedBytesForCurrentThread() - before) / 1000);
+            }
+        }
+        """;
+
+    [Fact]
+    public void AnOrderedChainAllocatesNoMoreThanSystemLinq()
+    {
+        var classic = Harness.Classic(Program());
+        var result = Harness.Run(Program());
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Null(result.Failure);
+        Assert.Equal(Cells.Sum(cell => Parity.Links(cell.Chain)), Parity.InterceptorCount(result));
+        var allowed = Bytes(classic.Output);
+        var taken = Bytes(result.Output);
+        Assert.Equal(allowed.Keys, taken.Keys);
+        Assert.All(taken, row => Assert.True(
+            row.Value <= allowed[row.Key], row.Key + ": " + row.Value + " over " + allowed[row.Key]));
+    }
+
+    private static Dictionary<string, long> Bytes(string output) => output
+        .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+        .Select(line => line.Split(' '))
+        .ToDictionary(parts => parts[0], parts => long.Parse(parts[1], CultureInfo.InvariantCulture));
+
+    private static string Program()
+    {
+        var text = new StringBuilder("using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n");
+        foreach (var cell in Cells)
+        {
+            text.Append("M.Measure(\"").Append(cell.Name).Append("\", () => M.Sink = ").Append(cell.Chain)
+                .Append(");\n");
+        }
+
+        return text.Append('\n').Append(Measuring).ToString();
+    }
+}

@@ -103,7 +103,7 @@ internal static class SizedFill
 
     private static bool Filled(ChainShape shape) =>
         shape.Emission is TerminalEmission.FusedToArray or TerminalEmission.FusedToList
-        && !shape.SizedByCells && !BufferedCollection.Needed(shape);
+        && !shape.SizedByCells && !BufferedCollection.Needed(shape) && OrderedPlan.Of(shape) is null;
 
     private static CsType Source(ChainShape shape) => shape.OverGenerated || shape.Plan.Root == RootKind.Listed
         ? shape.Root

@@ -692,6 +692,19 @@ internal sealed class ChainShape
     public CsType SignatureSequence(int position) =>
         Cs.Generic("IEnumerable", TypeText.Parse(SignatureText(position)));
 
+    // What a link gives back: an ordering gives the ordered interface of System.Linq.
+    public CsType Yield(int stage) => OperatorTraits.Orders(Plan.Stages[stage].Operator)
+        ? OrderedSequence(SignatureText(stage + 1))
+        : SignatureSequence(stage + 1);
+
+    public IEnumerable<string> OrderedTexts => Enumerable.Range(FirstStage, Stages - FirstStage)
+        .Where(stage => OperatorTraits.Orders(Plan.Stages[stage].Operator))
+        .Select(stage => ElementText(stage + 1))
+        .DistinctBy(TypeText.RunTimeType);
+
+    public static CsType OrderedSequence(string element) =>
+        Cs.Generic("global::System.Linq.IOrderedEnumerable", TypeText.Parse(element));
+
     public CsType Delegate(int stage) => TypeText.Parse(Plan.Stages[stage].ArgumentType);
 
     public CsType SignatureDelegate(int stage) =>

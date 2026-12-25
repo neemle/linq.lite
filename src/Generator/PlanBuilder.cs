@@ -84,7 +84,7 @@ internal static class PlanBuilder
     {
         var name = LinkName.Of(link);
         var call = Bound(model, link, cancellationToken);
-        if (call?.Operator is not { } op)
+        if (call?.Operator is not { } op || Compared(call, op))
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
         }
@@ -129,6 +129,10 @@ internal static class PlanBuilder
         types.Add(result);
         return null;
     }
+
+    // An ordering under a comparer the caller gives is System.Linq's (LINQ-545).
+    private static bool Compared(LinqCall call, OperatorKind op) => OperatorTraits.Orders(op)
+        && (call.Argument == ArgumentKind.Comparer || call.Parameters.Length > 1);
 
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
         HasNullableKeys(op, method) ? null

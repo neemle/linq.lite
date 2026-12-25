@@ -13,7 +13,9 @@ internal static class LaterEdges
     ];
 
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
-        state.OverACollection || state.HasWrapper || state.IsComposed ? null : To(state, op);
+        state.Kind == UnitKind.Ordered || OperatorTraits.Orders(op) ? OrderRule.Opened(state, op)
+        : state.OverACollection || state.HasWrapper || state.IsComposed ? null
+        : To(state, op);
 
     private static UnitEdge Yielded(UnitState state) => new(state.Kind switch
     {

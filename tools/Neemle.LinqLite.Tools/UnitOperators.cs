@@ -36,7 +36,7 @@ internal sealed class UnitOperators
 
     public bool Knows(string call)
     {
-        return call == "Order" || names.Contains(call) || names.Contains(call + "Predicate");
+        return call == "Shuffle" || names.Contains(call) || names.Contains(call + "Predicate");
     }
 
     public IEnumerable<string> Uncovered(string scenarios)

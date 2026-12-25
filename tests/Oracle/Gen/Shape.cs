@@ -69,7 +69,7 @@ internal sealed record Shape(
         null => [Plain()],
         _ =>
         [
-            Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Order)),
+            Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Cast)),
             new Site(
                 Root,
                 string.Join('.', Links.Skip(Outside.At + 1)),
@@ -97,7 +97,7 @@ internal sealed record Shape(
         var names = Operators.Select(name).ToList();
         if (Outside is not null)
         {
-            names.Insert(Outside.At, nameof(OutsideLink.Order));
+            names.Insert(Outside.At, nameof(OutsideLink.Cast));
         }
 
         return [.. names, terminal];

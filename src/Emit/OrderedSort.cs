@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// The sort over a collected buffer, in the order System.Linq does it: comparers, keys level by level, map, sort.
+internal static class OrderedSort
+{
+    public const string Sorter = "sorting";
+
+    public const string Map = "map";
+
+    private const string Position = "position";
+
+    public static CsExpression Room(string field, CsExpression length) => Cs.Id(OrderingType.Name)
+        .Member(OrderingType.Room).Call(NodeFactory.Ref(Cs.Id(Sorter).Member(field)), length);
+
+    // A block around a sorter, which goes back to be kept on every way out.
+    public static CsStatement Sorting(IEnumerable<CsStatement> inside)
+    {
+        var total = Cs.Id(OrderedSource.Count);
+        var given = Cs.Id(OrderingType.Name).Member(OrderingType.Return).Call(Cs.Id(Sorter), total);
+        return Cs.Block(
+        [
+            Cs.Var(OrderedSource.Count, Cs.Literal(0)),
+            Cs.Var(Sorter, Cs.Id(OrderingType.Name).Member(OrderingType.Take).Call()),
+            Cs.Try(Cs.Body([.. inside]), null, Cs.Body(Cs.Statement(given))),
+        ]);
+    }
+
+    public static IEnumerable<CsStatement> Collected(OrderedPlan plan) =>
+        OrderedSource.Collected(plan, length => Room(OrderingType.Items, length));
+
+    public static IEnumerable<CsStatement> Prepared(OrderedBody body)
+    {
+        var levels = body.Plan.Levels;
+        for (var at = 0; at < levels.Count; at++)
+        {
+            if (OrderingType.Holds(levels[at]))
+            {
+                var culture = NodeFactory.TypeReference(Cs.Type("global::System.StringComparer"))
+                    .Member("CurrentCulture");
+                yield return Cs.Statement(Cs.Assign(Cs.Id(Sorter).Member(OrderingType.Comparer(at)), culture));
+            }
+        }
+
+        for (var at = 0; at < levels.Count; at++)
+        {
+            foreach (var statement in Keyed(body, at))
+            {
+                yield return statement;
+            }
+        }
+
+        var total = Cs.Id(OrderedSource.Count);
+        var position = Cs.Id(Position);
+        yield return Cs.Var(Map, Room(OrderingType.Map, total));
+        yield return OrderedSource.Counted(
+            Position, total, [Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Map), position), position))]);
+    }
+
+    // The whole buffer in order: a stable element type in place, any other through the map.
+    public static IEnumerable<CsStatement> Whole(OrderedBody body)
+    {
+        var total = Cs.Id(OrderedSource.Count);
+        if (body.Stable)
+        {
+            var span = NodeFactory.New(
+                Cs.Generic("global::System.Span", body.Plan.Element),
+                Cs.Id(OrderedSource.Buffer),
+                Cs.Literal(0),
+                total);
+            foreach (var statement in Alike(span, body.Plan.Levels[0].Descending))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
+        foreach (var statement in Prepared(body))
+        {
+            yield return statement;
+        }
+
+        var map = NodeFactory.New(
+            Cs.Generic("global::System.Span", Cs.Type("int")), Cs.Id(Map), Cs.Literal(0), total);
+        yield return Cs.Statement(Spans("Sort", map, Cs.Id(Sorter).Member(OrderingType.Sorting).Call()));
+    }
+
+    // Equal values of such an element type are alike: the order by value, turned round for descending, is the order.
+    public static IEnumerable<CsStatement> Alike(CsExpression span, bool descending)
+    {
+        yield return Cs.Statement(Spans("Sort", span));
+        if (descending)
+        {
+            yield return Cs.Statement(Spans("Reverse", span));
+        }
+    }
+
+    // Extension methods by their class, so no method of a consumer's can take their place.
+    private static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
+        .TypeReference(Cs.Type("global::System.MemoryExtensions"))
+        .Member(method)
+        .Call(arguments);
+
+    // The element of a rank once the buffer is in order.
+    public static CsExpression At(OrderedBody body, CsExpression rank) => NodeFactory.Index(
+        Cs.Id(OrderedSource.Buffer), body.Stable ? rank : NodeFactory.Index(Cs.Id(Map), rank));
+
+    private static IEnumerable<CsStatement> Keyed(OrderedBody body, int at)
+    {
+        var level = body.Plan.Levels[at];
+        var buffer = Cs.Id(OrderedSource.Buffer);
+        if (level.Identity)
+        {
+            yield return Cs.Statement(Cs.Assign(Cs.Id(Sorter).Member(OrderingType.Keys(at)), buffer));
+            yield break;
+        }
+
+        var keys = Cs.Id(OrderingType.Keys(at));
+        var position = Cs.Id(Position);
+        var total = Cs.Id(OrderedSource.Count);
+        yield return Cs.Var(OrderingType.Keys(at), Room(OrderingType.Keys(at), total));
+        var key = body.Key(level, NodeFactory.Index(buffer, position));
+        yield return OrderedSource.Counted(
+            Position, total, [Cs.Statement(Cs.Assign(NodeFactory.Index(keys, position), key))]);
+    }
+}

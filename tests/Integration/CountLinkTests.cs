@@ -117,8 +117,8 @@ public sealed class CountLinkTests
     }
 
     [Theory]
-    [InlineData("Order()", "Order")]
-    [InlineData("OrderBy(x => T.F(x))", "OrderBy")]
+    [InlineData("Cast<int>()", "Cast")]
+    [InlineData("OfType<int>()", "OfType")]
     public void AnOperatorOutsideTheTableIsNoLinkAndSplitsTheChain(string call, string name)
     {
         var run = Harness.Report(Program("Console.WriteLine(a." + call + ".Count());"));

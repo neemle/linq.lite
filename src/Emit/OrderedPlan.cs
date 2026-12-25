@@ -1,0 +1,52 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// The links of an ordered chain: those before the ordering make its buffer, those behind it read the sorted elements.
+internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<OrderedLevel> Levels)
+{
+    public static OrderedPlan? Of(ChainShape shape)
+    {
+        var stages = shape.Plan.Stages.ToList();
+        var first = stages.FindIndex(stage => OperatorTraits.Orders(stage.Operator));
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var levels = stages.Skip(first).TakeWhile(stage => OperatorTraits.Orders(stage.Operator))
+            .Select((stage, at) => Level(stage, first + at, shape.ElementText(first)));
+        return new OrderedPlan(shape, first, [.. levels]);
+    }
+
+    public CsType Element => Shape.Element(First);
+
+    public CsType Result => Shape.Element(Shape.TerminalIndex);
+
+    public bool FiltersBefore => Enumerable.Range(0, First).Any(Filtering);
+
+    public bool SelectsBehind => Behind.Any(stage => OperatorTraits.Maps(Shape.Plan.Stages[stage].Operator));
+
+    public bool FiltersBehind => Behind.Any(Filtering);
+
+    public int Past => First + Levels.Count;
+
+    public bool OverAnArray => Shape.Plan.Root == RootKind.Array;
+
+    public CsExpression RootSize => Cs.Id(ChainShape.ItemsName).Member(OverAnArray ? "Length" : "Count");
+
+    private IEnumerable<int> Behind => Enumerable.Range(Past, Shape.Stages - Past);
+
+    private bool Filtering(int stage) => OperatorTraits.Filters(Shape.Plan.Stages[stage].Operator);
+
+    private static OrderedLevel Level(Stage stage, int at, string element)
+    {
+        var identity = stage.Operator is OperatorKind.Order or OperatorKind.OrderDescending;
+        var descending = stage.Operator
+            is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
+        return new OrderedLevel(at, descending, identity, identity ? element : stage.TypeArguments[1]);
+    }
+}
