@@ -104,6 +104,31 @@ public sealed class PinsFailureInputTests
     }
 
     [Theory]
+    [InlineData("[]")]
+    [InlineData("7")]
+    [InlineData("{}")]
+    [InlineData("{\"tags\":null}")]
+    [InlineData("{\"tags\":\"x\"}")]
+    [InlineData("{\"tags\":{}}")]
+    [InlineData("{\"tags\":[1]}")]
+    [InlineData("{\"tags\":[null]}")]
+    [InlineData("{\"tags\":[\"\\uD800\"]}")]
+    [InlineData("not json")]
+    public void ATagListOfAnUnexpectedShapeExitsTwoAndTheFileStaysAsItWas(string body)
+    {
+        var registry = Registry();
+        registry.TagListBody = body;
+        using var workspace = Pinned405(FakeRegistry.DigestOf(Pinned));
+        var before = workspace.Dockerfile;
+
+        var (code, output) = workspace.Run("refresh", registry);
+
+        Assert.Equal(2, code);
+        Assert.Contains("pins refresh:", output);
+        Assert.Equal(before, workspace.Dockerfile);
+    }
+
+    [Theory]
     [InlineData("check")]
     [InlineData("refresh")]
     public void AStageWhoseTagBelongsToAnotherChannelIsAFailureAndTheFileStaysAsItWas(string subcommand)

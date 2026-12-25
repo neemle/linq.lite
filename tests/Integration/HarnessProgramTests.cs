@@ -75,6 +75,25 @@ public sealed class HarnessProgramTests
     }
 
     [Fact]
+    public void ProgramWhoseOutputIsDiscardedStillRunsAndKeepsItsErrorAndFailure()
+    {
+        const string source = """
+            using System;
+
+            Console.WriteLine("before");
+            Console.Error.Write("late");
+            throw new InvalidOperationException("boom");
+            """;
+
+        var result = Harness.ReportDiscardingOutput(source).Result;
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Equal(string.Empty, result.Output);
+        Assert.Equal("late", result.Error);
+        Assert.Equal(new ProgramFailure("System.InvalidOperationException", "boom"), result.Failure);
+    }
+
+    [Fact]
     public void ProgramThatCompilesWithErrorsReportsNoFailureAndNoOutput()
     {
         var result = Harness.Run("int x = \"text\";");

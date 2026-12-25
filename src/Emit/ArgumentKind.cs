@@ -6,4 +6,10 @@ public enum ArgumentKind
     Count,
     Item,
     Sequence,
+    Range,
+    None,
+    Operand,
+    Comparer,
+    Size,
+    Fallback,
 }

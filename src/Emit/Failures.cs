@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -20,11 +21,13 @@ internal static class Failures
 
     private const string Read = "Read";
 
+    private const string NullName = "IsNull";
+
     private const string Switch = "System.Resources.UseSystemResourceKeys";
 
     private const string OverEmptyArray = "OverEmptyArray";
 
-    private const string Named = "named";
+    private const string OutsideEmptied = "OutsideEmptied";
 
     private const string Description = "description";
 
@@ -56,7 +59,9 @@ internal static class Failures
         var kind = shape.Plan.Terminal.Kind;
         if (IsIndexed(kind))
         {
-            return Ranged(Cs.Literal(IndexParameter), Cs.Literal(OutsideTheArray));
+            return EmptyArray.StaysIterator(shape)
+                ? Thrown(OutsideEmptied)
+                : Ranged(Cs.Literal(IndexParameter), Cs.Literal(OutsideTheArray));
         }
 
         return TerminalForms.SpanRaise(kind) ? Thrown(MissingName(shape) + OverEmptyArray) : Missing(shape);
@@ -67,12 +72,18 @@ internal static class Failures
         var kind = shape.Plan.Terminal.Kind;
         var missing = TerminalForms.Raises(kind);
         var second = TerminalForms.Only(kind);
-        if (!missing && !second)
+        var emptied = DeclaresOutsideEmptied(shape);
+        if (!missing && !second && !emptied)
         {
             yield break;
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
+        if (emptied)
+        {
+            type = EmptiedIndexFactory(type);
+        }
+
         if (missing)
         {
             type = Factory(type, shape, MissingName(shape));
@@ -80,7 +91,7 @@ internal static class Failures
 
         if (missing && RaisesOverEmptyArray(shape))
         {
-            type = EmptyArrayFactory(type, MissingName(shape));
+            type = EmptyArrayFactory(type, shape, MissingName(shape));
         }
 
         if (second)
@@ -88,11 +99,28 @@ internal static class Failures
             type = Factory(type, shape, SecondName(shape));
         }
 
+        if (TerminalForms.TestsNulls(kind))
+        {
+            type = Absent(type, shape.Plan.Optimized);
+        }
+
         yield return type.End().Build().Types[0];
     }
 
+    public static CsExpression IsNull(CsType type, CsExpression value) =>
+        NodeFactory.Generic(ClassName, NullName, type).Call(value);
+
+    private static TypeBuilder<FileBuilder> Absent(TypeBuilder<FileBuilder> type, bool optimized) =>
+        type.Method(Cs.Type("bool"), NullName).Public().Static().Generic("TValue")
+            .Attribute(SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization"))
+            .Parameter(Cs.TypeParameter("TValue"), "value")
+            .Body(Cs.Return(NullTest.Of(optimized, Cs.TypeParameter("TValue"), Cs.Id("value")))).End();
+
     internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());
+
+    internal static bool Throws(TerminalKind kind) =>
+        TerminalForms.Raises(kind) || TerminalForms.Only(kind) || kind == TerminalKind.ElementAt;
 
     internal static bool IsIndexed(TerminalKind kind) => TerminalForms.Argument(kind) == TerminalArgumentForm.Index;
 
@@ -101,6 +129,10 @@ internal static class Failures
 
     private static string SecondName(ChainShape shape) =>
         TerminalForms.TakesPredicate(shape.Plan.Terminal.Kind) ? "MoreThanOneMatch" : "MoreThanOneElement";
+
+    // Any Where or Select, because a form with an operand or a link taken out still reads this declaration.
+    private static bool DeclaresOutsideEmptied(ChainShape shape) =>
+        shape.Plan.Terminal.Kind == TerminalKind.ElementAt && shape.Plan.Stages.Any(EmptyArray.MakesIterator);
 
     private static bool RaisesOverEmptyArray(ChainShape shape) =>
         EmptyArray.Applies(shape) && TerminalForms.SpanRaise(shape.Plan.Terminal.Kind);
@@ -130,8 +162,19 @@ internal static class Failures
             .Body([.. reading]).End();
     }
 
-    private static TypeBuilder<FileBuilder> EmptyArrayFactory(TypeBuilder<FileBuilder> type, string name) =>
-        Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name));
+    private static TypeBuilder<FileBuilder> EmptyArrayFactory(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape));
+
+    private static TypeBuilder<FileBuilder> EmptiedIndexFactory(TypeBuilder<FileBuilder> type)
+    {
+        var parameter = Cs.Literal(IndexParameter);
+        var ofTheIterator = NodeFactory.New(Cs.Type(OutOfRange), parameter);
+        var ofTheArray = NodeFactory.New(Cs.Type(OutOfRange), parameter, Cs.Literal(OutsideTheArray));
+        return type.Method(Cs.Type(OutOfRange), OutsideEmptied).Public().Static()
+            .Body(Cs.If(StandDown.Read(), Cs.Body(Cs.Return(ofTheIterator))), Cs.Return(ofTheArray)).End();
+    }
 
     private static IEnumerable<CsStatement> Chosen(string name) =>
     [
@@ -139,20 +182,24 @@ internal static class Failures
         Cs.Return(Written(name, ResourceKeys())),
     ];
 
-    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name)
+    private static IEnumerable<CsStatement> ChosenOverAnEmptyArray(string name, ChainShape shape)
     {
         var (first, key, text) = SpanTexts[name];
-        var named = Cs.Id(Named);
         yield return Cs.Local(Cs.Type("bool"), "keys", Cs.Literal(false));
-        yield return Cs.Local(Cs.Type("bool"), Named, ResourceKeys());
+        if (EmptyArray.StaysIterator(shape))
+        {
+            yield return Cs.If(StandDown.Read(), Cs.Body(Cs.Return(Written(name, ResourceKeys()))));
+        }
+
+        var resource = Cs.Literal(shape.Plan.Terminal.LinqMajor >= first ? key : name);
+        yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(resource)));
         foreach (var statement in MajorOfTheRuntime())
         {
             yield return statement;
         }
 
         var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
-        var span = NodeFactory.Conditional(named, Cs.Literal(key), Cs.Literal(text));
-        yield return Cs.Return(NodeFactory.Conditional(reached, span, Written(name, named)));
+        yield return Cs.Return(NodeFactory.Conditional(reached, Cs.Literal(text), Cs.Literal(Texts[name])));
     }
 
     private static IEnumerable<CsStatement> MajorOfTheRuntime()
@@ -165,11 +212,11 @@ internal static class Failures
             Cs.Type("string"), Description, NodeFactory.TypeReference(runtime).Member("FrameworkDescription"));
         yield return Cs.Local(Cs.Type("int"), Major, Cs.Literal(0));
         var space = description.Member("IndexOf").Call(Cs.Literal(' '));
-        var start = Cs.Binary(CsOperator.Add, space, Cs.Literal(1));
-        var step = new Values<CsExpression>([Cs.PostIncrement(at)]);
-        var shifted = Cs.Binary(CsOperator.Multiply, major, Cs.Literal(10));
-        var digit = Cs.Binary(CsOperator.Subtract, NodeFactory.Index(description, at), Cs.Literal('0'));
-        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Cs.Binary(CsOperator.Add, shifted, digit))));
+        var start = Arithmetic.Sum(space, Cs.Literal(1));
+        var step = new Values<CsExpression>([Arithmetic.Next(at)]);
+        var shifted = Arithmetic.Product(major, Cs.Literal(10));
+        var digit = Arithmetic.Difference(NodeFactory.Index(description, at), Cs.Literal('0'));
+        var next = Cs.Body(Cs.Statement(Cs.Assign(major, Arithmetic.Sum(shifted, digit))));
         yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
     }
 

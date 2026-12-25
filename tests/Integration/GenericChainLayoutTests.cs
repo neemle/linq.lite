@@ -90,6 +90,25 @@ public sealed class GenericChainLayoutTests
     }
 
     [Fact]
+    public void ALevelThatReusesATypeParameterHandsItsReferencesOnWithoutACheckedCast()
+    {
+        var text = Text(80);
+
+        Assert.Equal(0, Count(text, @"\(object\)(selector|chain)\b"));
+        Assert.NotEqual(0, Count(text, @"Unsafe\.As<IEnumerable<TNext>>\(chain\)"));
+    }
+
+    [Fact]
+    public void PastTheShortChainTheTextOfAGenericChainGrowsWithItsLength()
+    {
+        var shorter = Text(128);
+        var longer = Text(256);
+
+        Assert.InRange(longer.Length / (double)shorter.Length, 1.6, 2.4);
+        Assert.Equal(1, Count(longer, @"sealed file class Carrier<T0, T1>"));
+    }
+
+    [Fact]
     public void TheStatementsOfAGenericChainGrowInProportionToItsSelects()
     {
         var eight = Statements(Text(8));

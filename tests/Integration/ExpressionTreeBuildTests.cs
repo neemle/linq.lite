@@ -40,17 +40,23 @@ public sealed partial class ExpressionTreeBuildTests
         Assert.Contains("0 Warning(s)", off.BuildLog, StringComparison.Ordinal);
         Assert.Contains("0 Warning(s)", on.BuildLog, StringComparison.Ordinal);
         Assert.Equal(off.Output, on.Output);
+        var plain = ConsumerBuild.Run(Consumer, "-p:LinqLiteQueryRewrite=false");
+        Assert.True(plain.ExitCode == 0, plain.BuildLog);
+        Assert.Contains("0 Warning(s)", plain.BuildLog, StringComparison.Ordinal);
+        Assert.Equal(off.Output, plain.Output);
+        (string, string)[] chains =
+        [
+            ("data.Where(x => x > 1).Count()", "Intercepted Where.Count"),
+            ("v.Where(x => x > 1).Count()", "Refused [ChainShapeNotSupported] Where.Count"),
+            ("v.Select(x => x * 3).Sum()", "Refused [ChainShapeNotSupported] Select.Sum"),
+            ("r.Where(x => x > 1).ToList()", "Refused [ChainShapeNotSupported] Where.ToList"),
+        ];
         Assert.Equal(
-            Ordered(
-            [
-                ("data.Where(x => x > 1).Count()", "Intercepted Where.Count"),
-                ("v.Where(x => x > 1).Count()", "Refused [ChainShapeNotSupported] Where.Count"),
-                ("v.Select(x => x * 3).Sum()", "Refused [ChainShapeNotSupported] Select.Sum"),
-                ("r.Where(x => x > 1).ToList()", "Refused [ChainShapeNotSupported] Where.ToList"),
-                ("from r in new[] { data }.AsQueryable() select r.Where(x => x > 1).ToList()",
-                    "Refused [QuerySyntax] query"),
-            ]),
-            Ordered(Reported(on.ErrorLog, Consumer)));
+            Ordered(chains.Append(("from r in new[] { data }.AsQueryable() select r.Where(x => x > 1).ToList()",
+                "Refused [QuerySyntax] query"))),
+            Ordered(Reported(plain.ErrorLog, Consumer)));
+        // With the query step on, a query is reported as its method chain is, and a Queryable chain is not.
+        Assert.Equal(Ordered(chains), Ordered(Reported(on.ErrorLog, Consumer)));
         Assert.Subset(
             new HashSet<string>
             {

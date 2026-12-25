@@ -9,6 +9,7 @@ internal static class ChainText
     {
         RootKind.Array => domain.Type + "[]",
         RootKind.List => "List<" + domain.Type + ">",
+        _ when RootTraits.Generated(root) => "int[]",
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 
@@ -30,12 +31,13 @@ internal static class ChainText
         string prefix,
         ExpressionOptions options)
     {
-        var text = new StringBuilder(source);
+        var called = RootTraits.Generated(shape.Root);
+        var text = new StringBuilder(called ? RootCorpus.Call(shape.Root, shape.At(0), source) : source);
         var seen = new Dictionary<OperatorKind, int>();
         var slots = ArgumentSlots.Of(shape).ToList();
         for (var position = 0; position < shape.Operators.Count; position++)
         {
-            AppendDistinct(text, shape, position);
+            AppendOutside(text, shape, position);
             var op = shape.Operators[position];
             if (AppendSlot(text, shape, slots, position))
             {
@@ -44,18 +46,20 @@ internal static class ChainText
 
             var occurrence = seen.GetValueOrDefault(op);
             seen[op] = occurrence + 1;
-            var last = occurrence == shape.Operators.Count(other => other == op) - 1;
+            var filters = OperatorTraits.Filters(op);
+            var last = position == LastAt(shape.Operators, filters ? OperatorTraits.Filters : OperatorTraits.Maps);
             var gate = position == 0 ? options.Gate : null;
             var isNull = position == LastAt(shape.Operators, nulled);
             var context = new LambdaContext(shape.At(position), shape.At(position + 1), prefix, gate, isNull);
             var lambda = LambdaShapes.Text(op, position, occurrence, context);
-            var flag = options.Rowed && last ? "row.Nulls" + op : null;
+            var method = filters ? nameof(OperatorKind.Where) : nameof(OperatorKind.Select);
+            var flag = options.Rowed && last ? "row.Nulls" + method : null;
             var condition = position == shape.Operators.Count - 1 ? options.Reenter : null;
             var wrapped = Wrap(lambda, LambdaShapes.Delegate(op, context), flag, condition);
-            text.Append('.').Append(op).Append('(').Append(wrapped).Append(')');
+            text.Append('.').Append(OperatorTraits.Method(op)).Append('(').Append(wrapped).Append(')');
         }
 
-        AppendDistinct(text, shape, shape.Operators.Count);
+        AppendOutside(text, shape, shape.Operators.Count);
         var argument = Argument(shape, prefix, options);
         return text.Append('.').Append(shape.Links[^1]).Append('(').Append(argument).Append(')').ToString();
     }
@@ -72,12 +76,15 @@ internal static class ChainText
         }
 
         var argument = ArgumentSlots.Argument(shape, slots[index], index);
-        text.Append('.').Append(shape.Operators[position]).Append('(').Append(argument).Append(')');
+        var method = OperatorTraits.Method(shape.Operators[position]);
+        text.Append('.').Append(method).Append('(').Append(argument).Append(')');
         return true;
     }
 
     private static string Argument(Shape shape, string prefix, ExpressionOptions options) =>
         TerminalForms.Folds(shape.Terminal) ? FoldShapes.Arguments(shape, prefix, options)
+        : TerminalForms.Keys(shape.Terminal) ? FoldShapes.Keys(shape, prefix, options)
+        : shape.Terminal == TerminalKind.SequenceEqual ? FoldShapes.Second(shape, options)
         : ArgumentSweep.Applies(shape.Terminal) ? ArgumentSweep.Name
         : Predicate(shape, prefix, options);
 
@@ -101,11 +108,11 @@ internal static class ChainText
         return condition is null ? text : "Trace.Pick<" + delegateType + ">(" + condition + ", " + text + ")";
     }
 
-    private static void AppendDistinct(StringBuilder text, Shape shape, int position)
+    private static void AppendOutside(StringBuilder text, Shape shape, int position)
     {
-        if (shape.Outside is { Link: OutsideLink.Distinct } cut && cut.At == position)
+        if (shape.Outside is { Link: OutsideLink.Cast } cut && cut.At == position)
         {
-            text.Append(".Distinct()");
+            text.Append(".Cast<").Append(shape.At(position).Type).Append(">()");
         }
     }
 }

@@ -1,0 +1,68 @@
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+// Concat of a window and an operand that is an empty array, however it is written, is the window itself.
+public sealed class EmptyOperandWindowTests
+{
+    private const string Program = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 1, 2 };
+        var list = new List<int> { 1, 2 };
+        int[] empty = Array.Empty<int>();
+        IEnumerable<int> hidden = new int[0];
+        var none = 0;
+        foreach (var skip in new[] { 0, 1, 3, int.MaxValue })
+        {
+            Row(() => array.Skip(skip).Concat(Enumerable.Range(0, 0)).ToArray());
+            Row(() => array.Skip(skip).Concat(Enumerable.Repeat(7, none)).ToArray());
+            Row(() => list.Skip(skip).Concat(Enumerable.Range(5, none)).ToArray());
+            Row(() => array.Take(skip).Concat(Enumerable.Repeat(7, 0)).ToArray());
+            Row(() => array.Skip(skip).Concat(Enumerable.Range(0, 1)).ToArray());
+            Row(() => array.Skip(skip).Concat(empty).ToArray());
+            Row(() => array.Skip(skip).Concat(array).Concat(Enumerable.Range(0, 0)).ToArray());
+            Row(() => array.Skip(skip).Concat(Enumerable.Range(0, 0)).Append(7).ToArray());
+
+            Listed(() => array.Skip(skip).Concat(Enumerable.Repeat(7, 0)).ToList());
+            Listed(() => list.Skip(skip).Concat(Enumerable.Range(0, none)).ToList());
+            Listed(() => array.Skip(skip).Concat(Enumerable.Range(0, 0)).Concat(Enumerable.Repeat(7, 0)).ToList());
+            Listed(() => array.Skip(skip).Concat(Enumerable.Repeat(7, 2)).ToList());
+            Listed(() => array.Skip(skip).Concat(hidden).ToList());
+            Listed(() => list.Skip(skip).Concat(hidden).ToList());
+        }
+
+        static void Row(Func<int[]> run)
+        {
+            try
+            {
+                var made = run();
+                Console.WriteLine(string.Join(",", made) + " " + ReferenceEquals(made, Array.Empty<int>()));
+            }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+        }
+
+        static void Listed(Func<List<int>> run)
+        {
+            try
+            {
+                var made = run();
+                Console.WriteLine(string.Join(",", made) + " " + made.Count + " " + made.Capacity);
+            }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+        }
+        """;
+
+    [Theory]
+    [InlineData("a.Skip(9).Concat(Enumerable.Range(0, 0)).ToArray()")]
+    [InlineData("a.Skip(9).Concat(Enumerable.Repeat(7, 0)).ToArray()")]
+    [InlineData("a.Skip(1).Concat(Enumerable.Repeat(7, 0)).ToList()")]
+    public void AWindowBeforeAnEmptyGeneratedOperandIsInterceptedAndAnswersAsSystemLinqDoes(string chain) =>
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap([chain]), "Concat");
+
+    [Fact]
+    public void EveryEmptyOperandBehindAWindowAnswersAsSystemLinqDoes() => Parity.Intercepted(Program);
+}

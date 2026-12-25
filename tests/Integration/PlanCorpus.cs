@@ -10,7 +10,7 @@ internal static partial class PlanCorpus
 
     public static IReadOnlyList<ChainPlan> Rows() =>
     [
-        .. Enum.GetValues<TerminalKind>().SelectMany(terminal => new[] { RootKind.Array, RootKind.List }
+        .. TerminalForms.Tabled.SelectMany(terminal => new[] { RootKind.Array, RootKind.List }
             .SelectMany(root => EmitterPlans.Chains.SelectMany(chain => new[]
             {
                 EmitterPlans.Build(chain, terminal),
@@ -29,9 +29,11 @@ internal static partial class PlanCorpus
             .Distinct(),
     ];
 
-    public static IReadOnlyList<ChainPlan> Of(string source) =>
+    public static IReadOnlyList<ChainPlan> Of(string source) => OfFiles([source]);
+
+    public static IReadOnlyList<ChainPlan> OfFiles(IReadOnlyList<string> sources) =>
     [
-        .. Harness.Rerun([source], [source]).Values(TrackingNames.Plans).OfType<ChainPlan>().Distinct(),
+        .. Harness.Rerun(sources, sources).Values(TrackingNames.Plans).OfType<ChainPlan>().Distinct(),
     ];
 
     public static ChainPlan AtOneLocation(ChainPlan plan) => plan with
@@ -47,6 +49,7 @@ internal static partial class PlanCorpus
         {
             ArgumentType = Rename(stage.ArgumentType, names),
             ResultElementType = Rename(stage.ResultElementType, names),
+            Consumed = stage.Consumed is { } consumed ? Rename(consumed, names) : null,
         })],
         Terminal = plan.Terminal with
         {
@@ -57,7 +60,11 @@ internal static partial class PlanCorpus
                     argument => argument with { TypeText = Rename(argument.TypeText, names) }),
             ],
         },
-        TypeParameters = [.. plan.TypeParameters.Select(parameter => new TypeParameter(Rename(parameter.Name, names)))],
+        TypeParameters =
+        [
+            .. plan.TypeParameters.Select(
+                parameter => parameter with { Name = Rename(parameter.Name, names) }),
+        ],
     };
 
     private static string Rename(string text, IReadOnlyDictionary<string, string> names) =>

@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ShardManifestFilesTests : IDisposable
 {
-    private readonly string directory = Path.Combine(Path.GetTempPath(), "shards-" + Guid.NewGuid().ToString("N"));
+    private readonly string directory = Path.Join(Path.GetTempPath(), "shards-" + Guid.NewGuid().ToString("N"));
 
     [Fact]
     public void ShardManifestsWrittenAreReadBackEqualInTheOrderOfTheirFileNames()
@@ -26,7 +26,7 @@ public sealed class ShardManifestFilesTests : IDisposable
     {
         var shards = ShardManifests.Complete(OwnListing.Cases, 2);
         ManifestFiles.Write(directory, "shard-0.json", shards[0]);
-        File.WriteAllText(Path.Combine(directory, "result-0-0.xml"), "<assemblies />");
+        File.WriteAllText(Path.Join(directory, "result-0-0.xml"), "<assemblies />");
 
         Assert.Single(ManifestFiles.ReadAll<ShardManifest>(directory, "shard-*.json"));
     }
@@ -35,7 +35,7 @@ public sealed class ShardManifestFilesTests : IDisposable
     public void AFileThatHoldsNoManifestIsRefused()
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "shard-0.json"), "null");
+        File.WriteAllText(Path.Join(directory, "shard-0.json"), "null");
 
         Assert.Throws<ToolFailure>(() => ManifestFiles.ReadAll<ShardManifest>(directory, "shard-*.json"));
     }

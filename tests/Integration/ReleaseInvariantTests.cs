@@ -2,28 +2,46 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-public sealed class ReleaseInvariantTests
+public static class ReleaseInvariantTests
 {
     private static readonly string[] NoElementThrowers =
         ["First", "Last", "FirstPredicate", "LastPredicate", "Single", "SinglePredicate", "ElementAt"];
 
-    public static TheoryData<string> Batches
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (var name in ReleaseShapes.Batches())
-            {
-                data.Add(name);
-            }
+    public static TheoryData<string> Batches(int lane) => [.. ParallelLanes.Of(ReleaseShapes.Batches(), lane)];
 
-            return data;
-        }
+    public sealed class First
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 0, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
     }
 
-    [Theory]
-    [MemberData(nameof(Batches))]
-    public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch)
+    public sealed class Second
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 1, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    public sealed class Third
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 2, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    public sealed class Fourth
+    {
+        [Theory]
+        [MemberData(nameof(Batches), 3, MemberType = typeof(ReleaseInvariantTests))]
+        public void EveryFailureAtEveryLinkEqualsSystemLinqAndLeavesEveryCarrierFreeWithNothingKept(string batch) =>
+            Holds(batch);
+    }
+
+    private static void Holds(string batch)
     {
         var shapes = ReleaseShapes.Batch(batch);
         var source = ReleaseInvariantPrograms.Source(shapes);
@@ -81,35 +99,62 @@ public sealed class ReleaseInvariantTests
 
     private static string Outcome(ReleaseShape shape, string fault)
     {
-        if (fault.StartsWith("Change", StringComparison.Ordinal))
+        if (OnlyCompared(fault))
         {
             return string.Empty;
         }
 
         var seen = fault == "again" ? "warm" : fault;
-        var nothing = seen == "empty" || seen.StartsWith("Reject", StringComparison.Ordinal);
-        if ((shape.Empties || shape.Seeds) && nothing)
+        if ((shape.Empties || shape.Seeds) && Nothing(seen))
         {
-            return shape.Empties ? " threw" : " ok";
+            return shape.Empties && Left(shape, seen) == 0 ? " threw" : " ok";
         }
 
         return shape.Stops ? StopperOutcome(shape, seen) : Survives(seen) ? " ok" : " threw";
     }
 
+    private static bool Nothing(string fault) =>
+        fault == "empty" || fault.StartsWith("Reject", StringComparison.Ordinal);
+
+    // An added element outlasts an empty root and the filters ahead of it, so the elements left are counted here.
+    private static int Left(ReleaseShape shape, string fault) => Enumerable.Range(0, shape.Links).Aggregate(
+        Enumerable.Range(1, fault == "empty" ? 0 : 8),
+        (items, link) => Linked(items, shape.Operators[link], fault == "Reject@" + link)).Count();
+
+    private static IEnumerable<int> Linked(IEnumerable<int> items, char letter, bool rejects) => letter switch
+    {
+        'W' => items.Where(x => !rejects && x % 5 != 0),
+        'X' => items.Where((x, at) => !rejects && (x + at) % 7 != 0),
+        'S' => items.Select(x => x + 1),
+        'Y' => items.Select((x, at) => x + at + 2),
+        'K' => items.Skip(1),
+        'T' => items.Take(6),
+        'P' => items.Prepend(6),
+        _ => items.Append(6),
+    };
+
+    // A changed list and a count that cuts or keeps the window have the outcome System.Linq has, whatever it is.
+    private static bool OnlyCompared(string fault) =>
+        new[] { "Change", "Cut", "Dead" }.Any(kind => fault.StartsWith(kind, StringComparison.Ordinal));
+
     private static string StopperOutcome(ReleaseShape shape, string fault)
     {
-        if (fault == "warm" && shape.Method.StartsWith("Single", StringComparison.Ordinal))
+        if (fault == "warm")
         {
-            return " threw";
+            return Single(shape) ? " threw" : " ok";
         }
 
-        if (fault == "warm" || fault == "empty" || fault.StartsWith("Reject", StringComparison.Ordinal))
+        if (Nothing(fault))
         {
-            return fault == "warm" || !NoElementThrowers.Contains(shape.Terminal) ? " ok" : " threw";
+            var left = Left(shape, fault);
+            var missed = left == 0 ? NoElementThrowers.Contains(shape.Terminal) : left > 1 && Single(shape);
+            return missed ? " threw" : " ok";
         }
 
         return fault == "null-root" || fault.StartsWith("Null", StringComparison.Ordinal) ? " threw" : string.Empty;
     }
+
+    private static bool Single(ReleaseShape shape) => shape.Method.StartsWith("Single", StringComparison.Ordinal);
 
     private static bool Survives(string fault) =>
         fault == "warm" || fault.StartsWith("Early", StringComparison.Ordinal);
@@ -118,7 +163,7 @@ public sealed class ReleaseInvariantTests
     [
         "warm",
         "null-root",
-        .. Enumerable.Range(0, shape.Links).SelectMany(AtLink),
+        .. Enumerable.Range(0, shape.Links).SelectMany(link => AtLink(shape.Operators[link], link)),
         .. AtTerminal(shape),
         .. shape.Stops || shape.Empties || shape.Seeds ? StopperFaults(shape) : [],
         .. shape.OverList ? ChangedList(shape) : [],
@@ -132,7 +177,7 @@ public sealed class ReleaseInvariantTests
     ];
 
     private static IEnumerable<string> StopperFaults(ReleaseShape shape) =>
-        ["empty", .. Enumerable.Range(0, shape.Links).Where(link => shape.Operators[link] == 'W')
+        ["empty", .. Enumerable.Range(0, shape.Links).Where(link => shape.Operators[link] is 'W' or 'X')
             .Select(link => "Reject@" + link)];
 
     private static string[] AtTerminal(ReleaseShape shape) =>
@@ -148,5 +193,7 @@ public sealed class ReleaseInvariantTests
     private static string[] AtResult(ReleaseShape shape) =>
         shape.Selects ? ["Null@" + (shape.Links + 1), "Throw1@" + (shape.Links + 1)] : [];
 
-    private static string[] AtLink(int link) => ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
+    private static string[] AtLink(char letter, int link) => letter is 'K' or 'T' or 'A' or 'P' or 'C' or 'L'
+        ? ["Throw1@" + link, "Cut@" + link, "Dead@" + link]
+        : ["Null@" + link, "Throw1@" + link, "Throw2@" + link];
 }
