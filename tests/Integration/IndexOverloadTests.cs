@@ -7,7 +7,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class IndexOverloadTests
 {
     // The answers that do not walk the source forwards; no state behind an index link may hold one.
-    private static readonly string[] NotForward = ["FromEnd", "AtEnd", "Indexed", "CheapLength", "Window", "Wrapped"];
+    private static readonly string[] NotForward = ["FromEnd", "AtEnd", "Indexed", "CheapLength", "Window"];
 
     private const string Reread = """
         using System;
@@ -144,6 +144,9 @@ public sealed class IndexOverloadTests
             // A second null, an empty first array, and a list its own lambda changes.
             T.Write(() => array.Where(p).Concat((int[])null!).Count());
             T.Write(() => T.Show(new int[0].Where(p).Append(9).ToList()));
+            T.Write(() => T.Show(new int[0].Where(p).Concat(new List<int> { 8 }).ToList()));
+            T.Write(() => T.Show(new int[0].Select(y).Append(9).Concat(array).ToList()));
+            T.Write(() => T.Show(new int[0].Where(p).Prepend(9).Append(10).ToList()));
             T.Write(() => new int[0].Concat(array).Select(y).Count());
             T.Write(() => array.Concat(new int[0]).Select(y).Count());
             var grown = new List<int> { 1, 2 };
@@ -294,15 +297,21 @@ public sealed class IndexOverloadTests
         Assert.All(counts, op => Assert.Same(selected, selected.Next(op)!.Source));
         Assert.All(wrappers, op => Assert.Same(opaque, opaque.Next(op)!.Source));
         Assert.All(wrappers, op => Assert.Same(selected, selected.Next(op)!.Source));
-        var emissions = StatePaths.From(opaque).Keys
-            .Where(state => !state.IsWrapper)
-            .SelectMany(state => TerminalForms.Tabled.Select(terminal => state.Answer(terminal)))
-            .OfType<TerminalEmission>()
-            .Select(emission => emission.ToString())
-            .Distinct()
-            .ToList();
+        var states = StatePaths.From(opaque).Keys.Where(state => !state.IsWrapper).ToList();
+        var emissions = Emissions(states);
         Assert.Contains("GrownToList", emissions);
         Assert.All(emissions, emission => Assert.DoesNotContain(
             NotForward, part => emission.Contains(part, StringComparison.Ordinal)));
+
+        // Behind an Append, a Prepend or a Concat the parts are walked one after another; nowhere else.
+        Assert.All(Emissions(states.Where(state => !state.HasWrapper)), emission => Assert.DoesNotContain(
+            "Wrapped", emission, StringComparison.Ordinal));
     }
+
+    private static List<string> Emissions(IEnumerable<UnitState> states) => states
+        .SelectMany(state => TerminalForms.Tabled.Select(terminal => state.Answer(terminal)))
+        .OfType<TerminalEmission>()
+        .Select(emission => emission.ToString())
+        .Distinct()
+        .ToList();
 }

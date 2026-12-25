@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// ToList of a wrapper that cannot size its list: it grows as the reference's Add, AddRange and SetCount grow it.
+// ToList of an unsized wrapper grows as the reference's list; over an empty array it is sized for the items.
 internal static class GrownList
 {
     public static bool Applies(ChainShape shape) =>
@@ -24,8 +24,26 @@ internal static class GrownList
         var filled = !part.HoldsItems ? source.Concat(links.Select(link => OperandBuilder.Appended(shape, link, list)))
             : links.Count == 1 ? One(shape, links[0], list, source)
             : Several(shape, links, list, source);
-        return filled.Prepend(Cs.Local(type, shape.Accumulator, NodeFactory.New(type))).Concat(exit.Answer(list));
+        var made = Cs.Local(type, shape.Accumulator, Made(shape, type));
+        return filled.Prepend(made).Concat(exit.Answer(list));
     }
+
+    private static CsExpression Made(ChainShape shape, CsType type)
+    {
+        if (!OverCollections(shape))
+        {
+            return NodeFactory.New(type);
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, DeadSkip.RootLength(shape), Cs.Literal(0));
+        var (_, counted) = WrappedTerminal.Cheap(shape);
+        return NodeFactory.New(type, NodeFactory.Conditional(none, counted, Cs.Literal(0)));
+    }
+
+    private static bool OverCollections(ChainShape shape) => EmptyArray.OverArray(shape) && !shape.WalksWindow
+        && shape.Plan.Stages.Skip(shape.FirstWrapper).All(stage => stage.ArgumentKind == ArgumentKind.Item
+            || (stage.ArgumentKind == ArgumentKind.Sequence
+                && stage.OperandRoot is RootKind.Array or RootKind.List));
 
     private static IEnumerable<CsStatement> One(
         ChainShape shape,
