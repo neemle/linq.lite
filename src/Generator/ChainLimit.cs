@@ -15,7 +15,6 @@ public static class ChainLimit
         && walk.Links.Any(link => LinkName.Of(link) == nameof(OperatorKind.Select))
         && IsGenericOverManyTypes(model, walk, cancellationToken);
 
-    // A type the generated file cannot write makes its site generic too, and each of them keeps a parameter of its own.
     private static bool IsGenericOverManyTypes(
         SemanticModel model,
         ChainWalk walk,
