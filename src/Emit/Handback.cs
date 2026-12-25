@@ -24,7 +24,8 @@ internal static class Handback
     {
         var second = Cs.Id(argument);
         var listed = shape.Plan.Stages[stage].OperandRoot == RootKind.List;
-        if (!listed && (!shape.ShowsParts || EmptyOperand.Walked(shape, stage) || EmptyOperand.Chooses(shape, stage)))
+        var unshown = !shape.ShowsParts && !HandsAWindowBack(shape, stage);
+        if (!listed && (unshown || EmptyOperand.Walked(shape, stage) || EmptyOperand.Chooses(shape, stage)))
         {
             yield break;
         }
@@ -45,6 +46,12 @@ internal static class Handback
                 Cs.Return(listed ? StandDown.Called(shape, stage, prefix, second) : prefix),
             ]));
     }
+
+    // Concat of an empty array hands a window back as it is: its ToArray and ToList are not those of two sources.
+    private static bool HandsAWindowBack(ChainShape shape, int stage) =>
+        shape.Plan.Stages[stage].OperandRoot == RootKind.Array
+        && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList
+        && shape.State is { IsWrapper: true, Window: not null };
 
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,
