@@ -114,7 +114,9 @@ public sealed class ArrayElementReviewTests
 
         var off = Bytes(false);
         var on = Bytes(true);
-        Assert.True(on <= off, $"on={on}, off={off}");
+        // The cold row measures a first call, where the owner accepts 48 bytes over System.Linq (LINQ-449).
+        var allowed = size ? off : off + 48;
+        Assert.True(on <= allowed, $"on={on}, off={off}");
     }
 
     [Fact]
