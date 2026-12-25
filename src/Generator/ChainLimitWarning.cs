@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -13,7 +14,9 @@ namespace LinqLite.Generator;
 // LQL0100 is in a tree so a pragma silences it; off means no symbol read; one model per tree binds a chain once.
 internal static class ChainLimitWarning
 {
-    public static void Register(IncrementalGeneratorInitializationContext context)
+    public static void Register(
+        IncrementalGeneratorInitializationContext context,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner)
     {
         var settings = GeneratorSettings.Of(context);
         var chains = context.SyntaxProvider
@@ -23,7 +26,7 @@ internal static class ChainLimitWarning
             .Select(static (pair, _) => pair.Left)
             .Collect()
             .Combine(context.CompilationProvider)
-            .SelectMany(static (pair, cancellationToken) => FindAll(pair.Right, pair.Left, cancellationToken))
+            .SelectMany((pair, cancellationToken) => FindAll(pair.Right, pair.Left, planner, cancellationToken))
             .WithTrackingName(ReportTrackingNames.LongChains);
         context.RegisterSourceOutput(chains, Report);
     }
@@ -46,17 +49,20 @@ internal static class ChainLimitWarning
     private static ImmutableArray<(SyntaxTree Tree, TextSpan Span, int Calls)> FindAll(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
-        CancellationToken cancellationToken) => [.. Chains(compilation, candidates, cancellationToken)];
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
+        CancellationToken cancellationToken) => [.. Chains(compilation, candidates, planner, cancellationToken)];
 
     private static IEnumerable<(SyntaxTree Tree, TextSpan Span, int Calls)> Chains(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken)
     {
         foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
         {
             var model = compilation.GetSemanticModel(tree.Key);
-            foreach (var chain in tree.Select(candidate => Find(model, candidate, cancellationToken))
+            foreach (var chain in tree.Select(candidate => ChainClassifier.Contained(
+                    () => Find(model, candidate, planner, cancellationToken)))
                 .Where(chain => chain is not null))
             {
                 yield return chain!.Value;
@@ -67,6 +73,7 @@ internal static class ChainLimitWarning
     private static (SyntaxTree Tree, TextSpan Span, int Calls)? Find(
         SemanticModel model,
         InvocationExpressionSyntax end,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken)
     {
         if (!ReportFinder.IsChainEnd(model, end, cancellationToken))
@@ -76,7 +83,7 @@ internal static class ChainLimitWarning
 
         var walk = ChainWalk.Of(model, end, cancellationToken);
         return ChainLimit.IsExceededBy(model, walk, cancellationToken)
-            && ChainClassifier.Classify(model, walk, cancellationToken).Reason == RefusalReason.ChainTooLong
+            && ChainClassifier.Classify(model, walk, planner, cancellationToken).Reason == RefusalReason.ChainTooLong
                 ? (end.SyntaxTree, end.Span, walk.Links.Length - 1)
                 : null;
     }

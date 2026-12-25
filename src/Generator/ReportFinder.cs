@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -13,11 +14,13 @@ internal static class ReportFinder
     public static ImmutableArray<ChainReportEntry> FindAll(
         Compilation compilation,
         bool queries,
-        CancellationToken cancellationToken) => [.. Entries(compilation, queries, cancellationToken)];
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
+        CancellationToken cancellationToken) => [.. Entries(compilation, queries, planner, cancellationToken)];
 
     private static IEnumerable<ChainReportEntry> Entries(
         Compilation compilation,
         bool queries,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken)
     {
         foreach (var tree in compilation.SyntaxTrees)
@@ -28,7 +31,8 @@ internal static class ReportFinder
             var summary = Severity(ReportDescriptors.SummaryId);
             foreach (var entry in tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
                 .Where(IsCandidate)
-                .Select(node => Find(model, node, queries, cancellationToken))
+                .Select(node => ChainClassifier.Contained(
+                    () => Find(model, node, queries, planner, cancellationToken)))
                 .OfType<ChainReportEntry>())
             {
                 yield return entry with
@@ -53,15 +57,16 @@ internal static class ReportFinder
         SemanticModel model,
         SyntaxNode node,
         bool queries,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken) => node switch
         {
-            QueryExpressionSyntax query when queries => Walked(model, query, cancellationToken),
+            QueryExpressionSyntax query when queries => Walked(model, query, planner, cancellationToken),
             QueryExpressionSyntax query => IsAbsorbedQuery(model, query, cancellationToken) ? null
                 : ChainClassifier.Query(query),
             InvocationExpressionSyntax call => IsChainEnd(model, call, cancellationToken)
                 && !(queries && QueryLinks.Takes(model, call, cancellationToken))
                 ? ChainClassifier.Classify(
-                    model, ChainWalk.Of(model, call, cancellationToken, queries), cancellationToken)
+                    model, ChainWalk.Of(model, call, cancellationToken, queries), planner, cancellationToken)
                 : null,
             _ => null,
         };
@@ -69,11 +74,12 @@ internal static class ReportFinder
     private static ChainReportEntry? Walked(
         SemanticModel model,
         QueryExpressionSyntax query,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken) =>
         !IsAbsorbedQuery(model, query, cancellationToken)
         && QueryLinks.Of(model, query, cancellationToken) is { } clauses
             ? ChainClassifier.Classify(
-                model, ChainWalk.Of(model, query, clauses, cancellationToken), cancellationToken, query)
+                model, ChainWalk.Of(model, query, clauses, cancellationToken), planner, cancellationToken, query)
             : null;
 
     internal static bool IsChainEnd(SemanticModel model, InvocationExpressionSyntax call,
