@@ -150,6 +150,29 @@ public static class Harness
         return (errors, [.. driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString())]);
     }
 
+    // One cell of the compile matrix: a consumer and its generated code, compiled and not run, arithmetic checked and
+    // every warning an error. No nullable before C# 8. The report is asked for only where the cell reads it.
+    public static CompiledCell Cell(string source, LanguageVersion version, OptimizationLevel level, bool report)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties).WithLanguageVersion(version);
+        var compilation = At(Compile([source], parseOptions), level);
+        compilation = compilation.WithOptions(compilation.Options.WithOverflowChecks(true).WithWarningLevel(9999)
+            .WithNullableContextOptions(version < LanguageVersion.CSharp8
+                ? NullableContextOptions.Disable
+                : NullableContextOptions.Enable));
+        var driver = Driver(properties, parseOptions, report)
+            .RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+        using var image = new MemoryStream();
+        ImmutableArray<Diagnostic> broken =
+        [
+            .. diagnostics.Where(d => !IsReport(d) && d.Severity >= DiagnosticSeverity.Warning),
+            .. output.Emit(image).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
+        ];
+        return new CompiledCell(
+            broken, driver.GetRunResult().GeneratedTrees.Length, [.. diagnostics.Where(IsReport)]);
+    }
+
     // A referenced library of the consumer, as metadata.
     public static MetadataReference Library(string source)
     {

@@ -61,6 +61,20 @@ internal static class NodeFactory
 
     public static bool IsName(CsExpression value) => value.Kind == ExpressionKind.Identifier;
 
+    public static bool IsMember(CsExpression value) => value.Kind == ExpressionKind.Member;
+
+    public static bool IsDeclared(CsExpression value) => value.Kind == ExpressionKind.Declaration;
+
+    public static bool IsAssignment(CsExpression value) => value.Kind == ExpressionKind.Assignment;
+
+    public static bool IsTypeName(CsExpression value) => value.Kind == ExpressionKind.TypeReference;
+
+    public static bool IsFunction(CsExpression value) =>
+        value.Kind is ExpressionKind.Lambda or ExpressionKind.AnonymousMethod;
+
+    public static bool IsInitializer(CsExpression value) =>
+        value.Kind is ExpressionKind.Initializer or ExpressionKind.AnonymousObject;
+
     public static CsExpression Index(CsExpression target, CsExpression index) => Cs.Index(target, index);
 
     public static CsExpression TypeReference(CsType type) => Cs.TypeReference(type);

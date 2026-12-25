@@ -15,4 +15,5 @@ public enum RefusalReason
     ChainTooLong,
     ReservedNameTaken,
     LanguageVersionNotSupported,
+    GeneratedCodeNotSound,
 }
