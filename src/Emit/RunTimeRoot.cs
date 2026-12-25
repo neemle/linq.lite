@@ -46,7 +46,7 @@ internal static class RunTimeRoot
         ChainShape shape,
         Func<ChainShape, IEnumerable<CsStatement>> answered)
     {
-        var element = TypeText.RunTimeType(shape.ElementText(0));
+        var element = TypeText.ErasedType(shape.ElementText(0));
         var list = Cs.Generic("global::System.Collections.Generic.List", element);
         yield return Found(shape.Sorted(RootKind.Array), TypeSpelling.ArrayOf(element), AsArray, answered);
         yield return Found(shape.Sorted(RootKind.List), list, AsList, answered);

@@ -20,6 +20,7 @@ internal static class FullScanTerminal
         : Statements(shape, shape.Cut, exit, MapsBeforeTheDispose(shape));
 
     private static bool MapsBeforeTheDispose(ChainShape shape) => shape.WalksCollection
+        && !shape.MapsAfterTheDispose
         && shape.Cut < shape.Stages
         && shape.Plan.Stages.Take(shape.Cut).All(stage => stage.Operator == OperatorKind.Where);
 

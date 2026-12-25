@@ -16,6 +16,7 @@ internal static class OpenedRoot
         if (ReportSyntax.Unparenthesized(expression) is not InvocationExpressionSyntax call
             || Opening(model, call, cancellationToken) is not { } method
             || Grid(model, call, cancellationToken) is not { } grid
+            || IsPointer(grid.ElementType)
             || Read(method, grid.ElementType, (CSharpCompilation)model.Compilation) is not { } read
             || IsLeftAsArray(grid, method.TypeArguments[0], read.Filters)
             || LinkLocation.Of(model, call, cancellationToken) is not { } location)
@@ -45,6 +46,9 @@ internal static class OpenedRoot
         ITypeSymbol[] written = [element, grid.ElementType];
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
+
+    // The cells are read through generic type arguments, which a pointer cannot be.
+    private static bool IsPointer(ITypeSymbol cell) => cell.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer;
 
     private static bool IsLeftAsArray(IArrayTypeSymbol grid, ITypeSymbol element, bool filters) =>
         grid.IsSZArray && !(filters && grid.ElementType.IsReferenceType && !IsNullable(element));

@@ -265,6 +265,8 @@ public sealed class SizeOptFormTests
     [InlineData("Wv", TerminalKind.Sum, 0)]
     [InlineData("W", TerminalKind.ToList, 1)]
     [InlineData("vv", TerminalKind.Last, 1)]
+    [InlineData("Wv", TerminalKind.Last, 1)]
+    [InlineData("Ws", TerminalKind.Last, 0)]
     public void AChainOverACollectionLeavesOnlyAListToSystemLinqAndHasASecondBodyWhereItReadsOtherwise(
         string chain,
         TerminalKind terminal,
@@ -278,14 +280,48 @@ public sealed class SizeOptFormTests
         Assert.Contains("as global::System.Collections.Generic.IList<int>", text, StringComparison.Ordinal);
     }
 
+    // .NET 11 disposes what its compact Where and Select take through the interface.
     [Theory]
     [InlineData("W", TerminalKind.ToList, 1)]
     [InlineData("W", TerminalKind.Sum, 0)]
     [InlineData("v", TerminalKind.Last, 1)]
+    [InlineData("v", TerminalKind.Count, 1)]
     public void AChainOverAnIndexedCollectionKeepsGeneratedBodiesInBothSwitchPositions(
         string chain,
         TerminalKind terminal,
         int second)
+    {
+        var text = Emitter.Emit(Indexed(chain, terminal, 11)).Render();
+
+        Assert.Equal(second, Named(text, terminal + "1Compact").Count());
+        Assert.DoesNotContain("global::System.Linq.Enumerable.", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.ToList)]
+    [InlineData("W", TerminalKind.Sum)]
+    [InlineData("v", TerminalKind.Last)]
+    [InlineData("v", TerminalKind.Count)]
+    public void AChainOverAnIndexedCollectionIsSystemLinqsUnderTheSwitchWhereDotNetTenDisposesNothing(
+        string chain,
+        TerminalKind terminal)
+    {
+        var text = Emitter.Emit(Indexed(chain, terminal, 10)).Render();
+
+        Assert.Empty(Named(text, terminal + "1Compact"));
+        Assert.Contains(
+            "return global::System.Linq.Enumerable." + TerminalForms.Method(terminal), text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCompactCountOverAnIndexedCollectionCountsWhatItEnumerates()
+    {
+        var text = Emitter.Emit(Indexed("v", TerminalKind.Count, 11)).Render();
+
+        Assert.Contains("checked(", Named(text, "Count1Compact").Single().ToString(), StringComparison.Ordinal);
+    }
+
+    private static ChainPlan Indexed(string chain, TerminalKind terminal, int major)
     {
         var held = new CollectionRoot(
             "global::System.Collections.Generic.IList<" + CollectionRoot.ElementMark + ">",
@@ -294,11 +330,13 @@ public sealed class SizeOptFormTests
             "Count",
             true,
             true);
-
-        var text = Emitter.Emit(Plan(chain, terminal) with { Root = RootKind.Listed, Collection = held }).Render();
-
-        Assert.Equal(second, Named(text, terminal + "1Compact").Count());
-        Assert.DoesNotContain("global::System.Linq.Enumerable.", text, StringComparison.Ordinal);
+        var plan = Plan(chain, terminal);
+        return plan with
+        {
+            Root = RootKind.Listed,
+            Collection = held,
+            Terminal = plan.Terminal with { LinqMajor = major },
+        };
     }
 
     // new List<T>(source) over the iterator grows by Add, and First reads the sequence, so each has its own body.
