@@ -54,19 +54,21 @@ internal static class FusedLoop
             return current;
         }
 
-        var call = Called(shape, stage, current, body);
+        var inlined = shape.Plan.Stages[stage].Inline;
+        var call = inlined is null ? Called(shape, stage, current, body) : Inlined(inlined, current, body);
         if (OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
         {
             body.Add(Cs.If(Cs.Unary(CsOperator.Not, call), Cs.Body(Cs.Continue())));
         }
-        else if (discard)
+        else if (discard && inlined is null)
         {
             body.Add(Cs.Statement(call));
         }
         else
         {
-            current = "value" + stage;
-            body.Add(Cs.Local(shape.Element(stage + 1), current, call));
+            var made = "value" + stage;
+            body.Add(Cs.Local(shape.Element(stage + 1), made, call));
+            current = discard ? current : made;
         }
 
         return current;
@@ -127,6 +129,13 @@ internal static class FusedLoop
             : shape.WalksCollection ? CollectionLoop.Over(shape, left, body, ending)
             : left is null ? Walked(shape, body)
             : SkipTakeLoop.Over(shape, left, body);
+    }
+
+    // A copy of the element under the name the body reads, as the parameter of the lambda is one.
+    private static CsExpression Inlined(InlinedLambda lambda, string current, List<CsStatement> body)
+    {
+        body.Add(Cs.Var(lambda.Parameter, Cs.Id(current)));
+        return Cs.RawExpression("(" + lambda.Body + ")");
     }
 
     private static CsExpression Called(ChainShape shape, int stage, string current, List<CsStatement> body)

@@ -43,12 +43,22 @@ internal static class PlanSources
         }
     }
 
+    // A debug build keeps the delegate call, so that a breakpoint inside the lambda is still hit.
     public static EquatableArray<ChainPlan> Configured(
         EquatableArray<ChainPlan> plans,
         bool optimized,
-        bool core = false) => optimized && !core
-        ? plans
-        : EquatableArray.From(plans.Select(plan => plan with { Optimized = optimized, Core = core }));
+        bool core = false,
+        bool inlines = false)
+    {
+        var kept = inlines && optimized ? plans : EquatableArray.From(plans.Select(Delegating));
+        return optimized && !core
+            ? kept
+            : EquatableArray.From(kept.Select(plan => plan with { Optimized = optimized, Core = core }));
+    }
+
+    private static ChainPlan Delegating(ChainPlan plan) => plan.Stages.All(stage => stage.Inline is null)
+        ? plan
+        : plan with { Stages = EquatableArray.From(plan.Stages.Select(stage => stage with { Inline = null })) };
 
     public static IEnumerable<PlanDocument> Apart(PlanDocument document) => document.Sites.Select(
         (site, at) => new PlanDocument(HintNames.Site(document.Hint, at), EquatableArray.From(new[] { site })));
