@@ -51,7 +51,7 @@ public sealed class BuildTaskAssemblyTests
     private static string Evaluated(string project, bool byVariable)
     {
         string[] arguments = ["msbuild", project, "-getProperty:_LinqLiteTaskAssembly", "-nologo", "-nodeReuse:false"];
-        var run = ProcessRunner.Capture(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+        var run = ProcessRunner.Capture("dotnet",
             byVariable ? arguments : [.. arguments, "-p:LinqLiteBuildAssembly=" + Other],
             byVariable ? new Dictionary<string, string> { ["LinqLiteBuildAssembly"] = Other } : null);
         Assert.True(run.ExitCode == 0, run.Output + run.Errors);
