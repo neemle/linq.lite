@@ -37,7 +37,7 @@ internal static class ListBuilderMembers
         CsType segments,
         CsType spans) =>
         type.Method(spans, ListBuilderNames.Rented).Public().Static()
-            .Parameter(segments, "held", "scoped ref", null)
+            .Parameter(segments, "held", "ref", null)
             .Body(Cs.Return(ListBuilderNames.HeldSpan(Cs.Id("held"))))
             .End();
 
