@@ -50,6 +50,10 @@ internal static class StageForms
         { OperatorKind.Intersect, SetForm.Intersecting },
         { OperatorKind.IntersectBy, SetForm.Intersecting },
         { OperatorKind.DistinctBy, DistinctByForm.Instance },
+        { OperatorKind.GroupBy, GroupForm.Instance },
+        { OperatorKind.GroupByElement, GroupForm.Instance },
+        { OperatorKind.GroupByResult, GroupForm.Instance },
+        { OperatorKind.GroupByElementResult, GroupForm.Instance },
     };
 
     public static IStageForm Of(OperatorKind op) => Rows[op];

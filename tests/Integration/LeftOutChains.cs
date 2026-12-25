@@ -24,7 +24,6 @@ internal static class LeftOutChains
         ("Cast", "Cast<int>().Count()"),
         ("CountBy", "CountBy(x => x % 2).Count()"),
         ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
-        ("GroupBy", "GroupBy(x => x % 2).Count()"),
         ("OfType", "OfType<int>().Count()"),
         ("Order", "Order().First()"),
         ("OrderBy", "OrderBy(x => -x).First()"),

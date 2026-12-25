@@ -1,0 +1,363 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Builders;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// System.Linq's Lookup and Grouping, which are internal to it: the same objects, hashing and calls, the same growth.
+internal static class GroupingType
+{
+    public const string Get = "Get";
+    public const string Add = "Add";
+    public const string Key = "Key";
+    public const string Last = "Last";
+    public const string Count = "Count";
+    public const string Next = "_next";
+    public const string Trimmed = "Trimmed";
+
+    private const string Group = "Grouping";
+    private const string Enumerator = "GroupingEnumerator";
+    private const string Lookup = "GroupingLookup";
+
+    private const int FirstSize = 7;
+
+    private const string Stored = "_key";
+    private const string Hash = "_hashCode";
+    private const string Elements = "_elements";
+    private const string Size = "_count";
+    private const string Chain = "_hashNext";
+    private const string Buckets = "_buckets";
+    private const string Comparer = "_comparer";
+    private const string Array = "_array";
+    private const string At = "_index";
+
+    private const string Arrays = "global::System.Array";
+    private const string Collections = "global::System.Collections.Generic.";
+    private const string Plain = "global::System.Collections.";
+
+    private static readonly CsType KeyType = Cs.TypeParameter("TKey");
+
+    private static readonly CsType Element = Cs.TypeParameter("TElement");
+
+    public static CsType LookupOf(CsType key, CsType element) => Cs.Generic(Lookup, key, element);
+
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
+        shape.Plan.Stages.Any(stage => GroupForm.Is(stage.Operator))
+            ? [Grouping(), Walker(), Table()]
+            : [];
+
+    private static CsType Grouped => Cs.Generic(Group, KeyType, Element);
+
+    private static CsType Listed => Cs.Generic(Collections + "IList", Element);
+
+    private static CsType Collected => Cs.Generic(Collections + "ICollection", Element);
+
+    private static CsType Walked => Cs.Generic(Collections + "IEnumerator", Element);
+
+    private static CsTypeDeclaration Grouping()
+    {
+        var type = Cs.Document(Emitter.Version).Class(Group).Modifier("file").Sealed()
+            .Generic("TKey").Generic("TElement")
+            .Base(Cs.Generic("global::System.Linq.IGrouping", KeyType, Element))
+            .Base(Listed)
+            .Field(KeyType, Stored).Internal().ReadOnly().End()
+            .Field(Cs.Type("int"), Hash).Internal().ReadOnly().End()
+            .Field(Cs.Array(Element), Elements).Internal().End()
+            .Field(Cs.Type("int"), Size).Internal().End()
+            .Field(Cs.Nullable(Grouped), Chain).Internal().End()
+            .Field(Cs.Nullable(Grouped), Next).Internal().End();
+        type = Explicit(Filled(Made(type)));
+        return type.End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> Made(TypeBuilder<FileBuilder> type) => type
+        .Constructor().Internal().Parameter(KeyType, "key").Parameter(Cs.Type("int"), "hash")
+        .Body(
+        [
+            Set(Cs.Id(Stored), Cs.Id("key")),
+            Set(Cs.Id(Hash), Cs.Id("hash")),
+            Set(Cs.Id(Elements), Call(Arrays, "Empty", Element)),
+        ])
+        .End();
+
+    // The empty array grows to one element at the first Add, which is the array System.Linq's constructor makes.
+    private static TypeBuilder<FileBuilder> Filled(TypeBuilder<FileBuilder> type)
+    {
+        var count = Cs.Id(Size);
+        var length = Cs.Id(Elements).Member("Length");
+        var doubled = NodeFactory.Checked(Cs.Binary(CsOperator.Multiply, count, Cs.Literal(2)));
+        var grown = NodeFactory.Conditional(
+            Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)), Cs.Literal(1), doubled);
+        type = type.Method(Cs.Type("void"), Add).Internal().Parameter(Element, "element")
+            .Body(
+            [
+                Cs.If(Cs.Binary(CsOperator.Equal, length, count), Cs.Body(Resized(grown))),
+                Set(NodeFactory.Index(Cs.Id(Elements), count), Cs.Id("element")),
+                Set(count, Arithmetic.Sum(count, Cs.Literal(1))),
+            ])
+            .End();
+        return type.Method(Cs.Array(Element), Trimmed).Internal()
+            .Body(
+            [
+                Cs.If(Cs.Binary(CsOperator.NotEqual, length, count), Cs.Body(Resized(count))),
+                Cs.Return(Cs.Id(Elements)),
+            ])
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Explicit(TypeBuilder<FileBuilder> type)
+    {
+        var made = NodeFactory.New(
+            Cs.Generic(Enumerator, Element), Cs.Id(Elements), Cs.Id(Size));
+        type = type
+            .Add(new CsProperty(KeyType, Key)
+            {
+                Modifiers = new Values<string>(["public"]),
+                Accessors = new Values<CsAccessor>([Accessor("get", Cs.Return(Cs.Id(Stored)))]),
+            })
+            .Add(Property(Cs.Type("int"), Count, Collected, Cs.Id(Size)))
+            .Add(Property(Cs.Type("bool"), "IsReadOnly", Collected, Cs.Literal(true)))
+            .Add(Indexed())
+            .Method(Walked, "GetEnumerator").Public().Body(Cs.Return(made)).End()
+            .Add(NodeFactory.ExplicitInterfaceMethod(
+                Cs.Type(Plain + "IEnumerator"), "GetEnumerator", Cs.Type(Plain + "IEnumerable"),
+                Cs.Return(Cs.Id("GetEnumerator").Call())));
+        return Refused(Searched(type));
+    }
+
+    private static TypeBuilder<FileBuilder> Searched(TypeBuilder<FileBuilder> type)
+    {
+        var item = Cs.Id("item");
+        var found = Call(Arrays, "IndexOf", Cs.Id(Elements), item, Cs.Literal(0), Cs.Id(Size));
+        var target = Cs.Array(Element);
+        return type
+            .Add(Member(Cs.Type("bool"), "Contains", Collected, [new CsParameter(Element, "item")],
+                Cs.Return(Cs.Binary(CsOperator.GreaterThanOrEqual, found, Cs.Literal(0)))))
+            .Add(Member(Cs.Type("int"), "IndexOf", Listed, [new CsParameter(Element, "item")], Cs.Return(found)))
+            .Add(Member(
+                Cs.Type("void"), "CopyTo", Collected,
+                [new CsParameter(target, "array"), new CsParameter(Cs.Type("int"), "arrayIndex")],
+                Cs.Statement(Call(
+                    Arrays, "Copy", Cs.Id(Elements), Cs.Literal(0), Cs.Id("array"), Cs.Id("arrayIndex"),
+                    Cs.Id(Size)))));
+    }
+
+    private static TypeBuilder<FileBuilder> Refused(TypeBuilder<FileBuilder> type)
+    {
+        var item = new CsParameter(Element, "item");
+        var index = new CsParameter(Cs.Type("int"), "index");
+        return type
+            .Add(Member(Cs.Type("void"), Add, Collected, [item], Unsupported()))
+            .Add(Member(Cs.Type("void"), "Clear", Collected, [], Unsupported()))
+            .Add(Member(Cs.Type("bool"), "Remove", Collected, [item], Unsupported()))
+            .Add(Member(Cs.Type("void"), "Insert", Listed, [index, item], Unsupported()))
+            .Add(Member(Cs.Type("void"), "RemoveAt", Listed, [index], Unsupported()));
+    }
+
+    private static CsProperty Indexed()
+    {
+        var index = Cs.Id("index");
+        var outside = Cs.Binary(
+            CsOperator.GreaterThanOrEqual, NodeFactory.Unsigned(index), NodeFactory.Unsigned(Cs.Id(Size)));
+        var thrown = Cs.Throw(NodeFactory.New(
+            Cs.Type("global::System.ArgumentOutOfRangeException"), Cs.Literal("index")));
+        return new CsProperty(Element, "this")
+        {
+            IsIndexer = true,
+            ExplicitInterface = Listed,
+            Parameters = new Values<CsParameter>([new CsParameter(Cs.Int, "index")]),
+            Accessors = new Values<CsAccessor>(
+            [
+                Accessor("get", Cs.If(outside, Cs.Body(thrown)), Cs.Return(NodeFactory.Index(Cs.Id(Elements), index))),
+                Accessor("set", Unsupported()),
+            ]),
+        };
+    }
+
+    private static CsTypeDeclaration Walker()
+    {
+        var at = Cs.Id(At);
+        var current = NodeFactory.Index(Cs.Id(Array), at);
+        var next = Arithmetic.Sum(at, Cs.Literal(1));
+        var type = Cs.Document(Emitter.Version).Class(Enumerator).Modifier("file").Sealed().Generic("TElement")
+            .Base(Walked)
+            .Field(Cs.Array(Element), Array).Private().ReadOnly().End()
+            .Field(Cs.Type("int"), Size).Private().ReadOnly().End()
+            .Field(Cs.Type("int"), At).Private().End()
+            .Constructor().Internal().Parameter(Cs.Array(Element), "array").Parameter(Cs.Type("int"), "count")
+            .Body(
+            [
+                Set(Cs.Id(Array), Cs.Id("array")),
+                Set(Cs.Id(Size), Cs.Id("count")),
+                Set(at, Cs.Literal(-1)),
+            ])
+            .End()
+            .Add(new CsProperty(Element, "Current")
+            {
+                Modifiers = new Values<string>(["public"]),
+                Accessors = new Values<CsAccessor>([Accessor("get", Cs.Return(current))]),
+            })
+            .Add(Property(
+                Cs.Nullable(Cs.Type("object")), "Current", Cs.Type(Plain + "IEnumerator"), Cs.Id("Current")))
+            .Method(Cs.Type("bool"), "MoveNext").Public()
+            .Body(
+            [
+                Cs.If(Cs.Binary(CsOperator.LessThan, next, Cs.Id(Size)), Cs.Body(
+                    Set(at, next),
+                    Cs.Return(Cs.Literal(true)))),
+                Cs.Return(Cs.Literal(false)),
+            ])
+            .End()
+            .Method(Cs.Type("void"), "Dispose").Public().Body([]).End()
+            .Method(Cs.Type("void"), "Reset").Public().Body(Set(at, Cs.Literal(-1))).End();
+        return type.End().Build().Types[0];
+    }
+
+    private static CsTypeDeclaration Table()
+    {
+        var type = Cs.Document(Emitter.Version).Class(Lookup).Modifier("file").Sealed()
+            .Generic("TKey").Generic("TElement")
+            .Field(Cs.Generic(Collections + "IEqualityComparer", KeyType), Comparer).Private().ReadOnly().End()
+            .Field(Cs.Array(Cs.Nullable(Grouped)), Buckets).Private().End()
+            .Field(Cs.Nullable(Grouped), Last).Internal().End()
+            .Field(Cs.Type("int"), Count).Internal().End();
+        return Resizing(Found(Started(type))).End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> Started(TypeBuilder<FileBuilder> type)
+    {
+        var given = Cs.Generic(Collections + "IEqualityComparer", KeyType);
+        var standard = NodeFactory.TypeReference(Cs.Generic(Collections + "EqualityComparer", KeyType))
+            .Member("Default");
+        return type.Constructor().Internal().Parameter(Cs.Nullable(given), "comparer")
+            .Body(
+            [
+                Set(Cs.Id(Comparer), Cs.Binary(CsOperator.Coalesce, Cs.Id("comparer"), standard)),
+                Set(Cs.Id(Buckets), NodeFactory.NewArray(Cs.Nullable(Grouped), Cs.Literal(FirstSize))),
+            ])
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Found(TypeBuilder<FileBuilder> type)
+    {
+        var key = Cs.Id("key");
+        var hash = Cs.Id("hash");
+        var group = Cs.Id("group");
+        var added = Cs.Id("added");
+        var last = Cs.Id(Last);
+        var count = Cs.Id(Count);
+        var length = Cs.Id(Buckets).Member("Length");
+        var masked = Cs.Binary(
+            CsOperator.BitwiseAnd, Cs.Id(Comparer).Member("GetHashCode").Call(key), Cs.Literal(int.MaxValue));
+        var hashed = NodeFactory.Conditional(
+            Cs.Binary(CsOperator.Equal, key, Cs.Literal(null)), Cs.Literal(0), masked);
+        var slot = NodeFactory.Index(Cs.Id(Buckets), Cs.Binary(
+            CsOperator.Modulo, NodeFactory.Unsigned(hash), NodeFactory.Unsigned(length)));
+        var same = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.Equal, group.Member(Hash), hash),
+            Cs.Id(Comparer).Member("Equals").Call(group.Member(Stored), key));
+        var bucket = NodeFactory.Index(Cs.Id(Buckets), Cs.Id("bucket"));
+        var chained = Cs.If(
+            Cs.Binary(CsOperator.Equal, last, Cs.Literal(null)),
+            Cs.Body(Set(added.Member(Next), added))) with
+        {
+            Else = Cs.Block(
+            [
+                Set(added.Member(Next), NodeFactory.NullForgiving(last).Member(Next)),
+                Set(NodeFactory.NullForgiving(last).Member(Next), added),
+            ]),
+        };
+        return type.Method(Grouped, Get).Internal().Parameter(KeyType, "key")
+            .Body(
+            [
+                Cs.Local(Cs.Type("int"), "hash", hashed),
+                Cs.Local(Cs.Nullable(Grouped), "group", slot),
+                Cs.While(
+                    Cs.Binary(CsOperator.NotEqual, group, Cs.Literal(null)),
+                    Cs.Body(
+                        Cs.If(same, Cs.Body(Cs.Return(group))),
+                        Set(group, group.Member(Chain)))),
+                Cs.If(Cs.Binary(CsOperator.Equal, count, length), Cs.Body(Cs.Statement(Cs.Id("Resize").Call()))),
+                Cs.Local(Cs.Type("int"), "bucket", Cs.Binary(CsOperator.Modulo, hash, length)),
+                Cs.Var("added", NodeFactory.New(Grouped, key, hash)),
+                Set(added.Member(Chain), bucket),
+                Set(bucket, added),
+                chained,
+                Set(last, added),
+                Set(count, Arithmetic.Sum(count, Cs.Literal(1))),
+                Cs.Return(added),
+            ])
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Resizing(TypeBuilder<FileBuilder> type)
+    {
+        var size = Cs.Id("size");
+        var group = Cs.Id("group");
+        var resized = Cs.Id("resized");
+        var last = NodeFactory.NullForgiving(Cs.Id(Last));
+        var doubled = Cs.Binary(
+            CsOperator.Add, Cs.Binary(CsOperator.Multiply, Cs.Id(Count), Cs.Literal(2)), Cs.Literal(1));
+        var bucket = NodeFactory.Index(resized, Cs.Id("bucket"));
+        return type.Method(Cs.Type("void"), "Resize").Private()
+            .Body(
+            [
+                Cs.Local(Cs.Type("int"), "size", NodeFactory.Checked(doubled)),
+                Cs.Var("resized", NodeFactory.NewArray(Cs.Nullable(Grouped), size)),
+                Cs.Local(Grouped, "group", last),
+                Cs.For(
+                    NodeFactory.Counter("at", Cs.Literal(0)),
+                    Cs.Binary(CsOperator.LessThan, Cs.Id("at"), Cs.Id(Count)),
+                    new Values<CsExpression>([Arithmetic.Next(Cs.Id("at"))]),
+                    Cs.Body(
+                        Set(group, NodeFactory.NullForgiving(group.Member(Next))),
+                        Cs.Local(Cs.Type("int"), "bucket", Cs.Binary(CsOperator.Modulo, group.Member(Hash), size)),
+                        Set(group.Member(Chain), bucket),
+                        Set(bucket, group))),
+                Set(Cs.Id(Buckets), resized),
+            ])
+            .End();
+    }
+
+    private static CsProperty Property(CsType type, string name, CsType implemented, CsExpression value) =>
+        new(type, name)
+        {
+            ExplicitInterface = implemented,
+            Accessors = new Values<CsAccessor>([Accessor("get", Cs.Return(value))]),
+        };
+
+    private static CsMethod Member(
+        CsType type,
+        string name,
+        CsType implemented,
+        CsParameter[] parameters,
+        CsStatement statement) =>
+        NodeFactory.ExplicitInterfaceMethod(type, name, implemented, statement) with
+        {
+            Parameters = new Values<CsParameter>(parameters),
+        };
+
+    private static CsAccessor Accessor(string name, params CsStatement[] body) =>
+        new(name) { Body = Cs.Body(body) };
+
+    private static CsStatement Unsupported() =>
+        Cs.Throw(NodeFactory.New(Cs.Type("global::System.NotSupportedException")));
+
+    private static CsExpression Call(string type, string method, CsType argument) =>
+        (NodeFactory.TypeReference(Cs.Type(type)).Member(method) with
+        {
+            TypeArguments = new Values<CsType>([argument]),
+        }).Call();
+
+    private static CsExpression Call(string type, string method, params CsExpression[] arguments) =>
+        NodeFactory.TypeReference(Cs.Type(type)).Member(method).Call(arguments);
+
+    private static CsStatement Resized(CsExpression size) => Cs.Statement(
+        Call(Arrays, "Resize", NodeFactory.Ref(Cs.Id(Elements)), size));
+
+    private static CsStatement Set(CsExpression target, CsExpression value) =>
+        Cs.Statement(Cs.Assign(target, value));
+}
