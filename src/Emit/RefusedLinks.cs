@@ -14,6 +14,9 @@ internal static class RefusedLinks
         OperatorKind.LeftJoin, OperatorKind.GroupJoin, OperatorKind.RightJoin,
     ];
 
+    private static readonly HashSet<OperatorKind> LocalFree =
+        [OperatorKind.Where, OperatorKind.Select, OperatorKind.Cast, OperatorKind.OfType];
+
     private static readonly HashSet<TerminalKind> Asked =
     [
         TerminalKind.Contains, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any,
@@ -60,7 +63,16 @@ internal static class RefusedLinks
         ?? AddedBehindHeld(links)
         ?? SecondZip(links)
         ?? RangedAndAdded(links)
+        ?? OrderedBehindWalked(links)
         ?? Unskipped(root, links, state);
+
+    // The walk that collects the elements of an ordering declares no locals of the links ahead of it, so only
+    // the links that keep none may stand there.
+    private static int? OrderedBehindWalked(List<OperatorKind> links)
+    {
+        var ordered = links.FindIndex(OperatorTraits.Orders);
+        return ordered > 0 && !links.Take(ordered).All(LocalFree.Contains) ? ordered : null;
+    }
 
     private static int? Compared(List<OperatorKind> links, TerminalKind terminal)
     {
