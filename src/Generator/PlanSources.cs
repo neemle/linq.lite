@@ -45,14 +45,17 @@ internal static class PlanSources
     public static EquatableArray<ChainPlan> Configured(EquatableArray<ChainPlan> plans, bool optimized) =>
         optimized ? plans : EquatableArray.From(plans.Select(plan => plan with { Optimized = false }));
 
-    public static string Render(PlanDocument document) =>
-        Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint)).Render();
+    public static string Render(PlanDocument document)
+    {
+        var model = Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint));
+        return ModelCheck.Fault(model) is null ? model.Render() : string.Empty;
+    }
 
     public static SourceDocument Attribute() => new(HintNames.Attribute, Emitter.SharedAttribute().Render());
 
     public static void Add(SourceProductionContext context, SourceDocument document)
     {
-        if (document.Failures.Length == 0)
+        if (document.Failures.Length == 0 && document.Text.Length > 0)
         {
             context.AddSource(document.Hint, SourceText.From(document.Text, Encoding.UTF8));
         }
