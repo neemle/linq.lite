@@ -67,6 +67,11 @@ internal static class OrderedSource
 
     public static IEnumerable<CsStatement> Collected(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
     {
+        if (plan.Grouped >= 0 && !plan.FiltersBefore)
+        {
+            return GatheredSource.Counted(plan, allocate);
+        }
+
         if (plan.FiltersBefore)
         {
             return
@@ -138,8 +143,9 @@ internal static class OrderedSource
     {
         var builder = Cs.Id(Builder);
         yield return Cs.Local(type, name, NodeFactory.NullForgiving(Cs.Literal(null)));
-        var walked = Walk(plan, asked, false, current =>
-            [Cs.Local(plan.Element, Kept, Cs.Id(current)), BuilderCalls.Add(builder, Cs.Id(Kept))]);
+        CsStatement[] Added(string current) =>
+            [Cs.Local(plan.Element, Kept, Cs.Id(current)), BuilderCalls.Add(builder, Cs.Id(Kept))];
+        var walked = plan.Grouped < 0 ? Walk(plan, asked, false, Added) : GatheredSource.Walked(plan, Added);
         yield return Filled(plan.Element, walked, name, finish);
     }
 

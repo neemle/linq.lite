@@ -6,7 +6,7 @@ using Terminal = LinqLite.Emit.Terminal;
 
 namespace LinqLite.Generator;
 
-// An anonymous or private result of the last link is planned with a placeholder where its lambda returns it (LINQ-382).
+// An anonymous or private result of a link is planned with a placeholder where its lambda returns it (LINQ-382).
 internal static class UnnamedResult
 {
     private static readonly HashSet<OperatorKind> Making =
@@ -21,10 +21,17 @@ internal static class UnnamedResult
         TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
     ];
 
+    // Each takes a predicate and, like the ones above, the element type alone as its type argument.
+    private static readonly HashSet<TerminalKind> Tested =
+    [
+        TerminalKind.CountPredicate, TerminalKind.AnyPredicate, TerminalKind.AllPredicate,
+        TerminalKind.FirstPredicate, TerminalKind.FirstOrDefaultPredicate, TerminalKind.LastPredicate,
+        TerminalKind.LastOrDefaultPredicate,
+    ];
+
     public static string? Of(PlanRoot root, IReadOnlyList<Stage> stages, Terminal terminal, PlanTypes types) =>
         types.Unwritten() is { } name && Walks(root, stages) && Ends(terminal)
-        && !Names(types.Text(types.Root), name) && stages.Take(stages.Count - 1).All(stage => !Reads(stage, name))
-        && Makes(stages[stages.Count - 1], name)
+        && !Names(types.Text(types.Root), name) && Carries(stages, name)
             ? name
             : null;
 
@@ -32,7 +39,8 @@ internal static class UnnamedResult
         root.Kind is RootKind.Array or RootKind.List && stages.Any(stage => OperatorTraits.Later(stage.Operator));
 
     private static bool Ends(Terminal terminal) =>
-        Answered.Contains(terminal.Kind) && terminal.Arguments.Length == 0 && !terminal.Viewed;
+        !terminal.Viewed && (terminal.Arguments.Length == 0 ? Answered : Tested).Contains(terminal.Kind)
+        && terminal.Arguments.Length <= 1;
 
     private static bool Names(string? text, string name) => text is not null && text.Contains(name);
 
@@ -42,6 +50,25 @@ internal static class UnnamedResult
     private static bool Reads(Stage stage, string name) =>
         Names(stage.ResultElementType, name) || Names(stage.Consumed, name)
         || Parameters(stage).Any(type => Names(type, name));
+
+    // The first link that reads the type makes it; behind it stand Where links, and behind a GroupBy also the
+    // links that order what it made and take from that order.
+    private static bool Carries(IReadOnlyList<Stage> stages, string name)
+    {
+        var made = stages.TakeWhile(stage => !Reads(stage, name)).Count();
+        var grouped = stages.Any(stage => OperatorTraits.Groups(stage.Operator));
+        return made < stages.Count && Makes(stages[made], name)
+            && stages.Skip(made + 1).All(stage => Filters(stage, name) || (grouped && Arranges(stage, name)));
+    }
+
+    private static bool Arranges(Stage stage, string name) =>
+        stage is { Viewed: false, Consumed: null } && stage.ResultElementType.TrimEnd('?') == name
+        && (OperatorTraits.Windows(stage.Operator)
+            || (OperatorTraits.OrdersByKey(stage.Operator) && !Names(stage.TypeArguments[1], name)));
+
+    private static bool Filters(Stage stage, string name) =>
+        stage is { Operator: OperatorKind.Where, Viewed: false, Consumed: null }
+        && stage.ResultElementType.TrimEnd('?') == name;
 
     private static bool Makes(Stage stage, string name)
     {

@@ -28,8 +28,10 @@ internal static class Forwarder
 
     public static string Forwarded(string name) => name + "_keyed";
 
+    // A link that only reads the unnamed type has the arity of its System.Linq method already.
     public static bool Applies(ChainShape shape, ChainPlan plan, int stage) =>
-        plan.Stages[stage].ErasedKey || shape.Names(shape.ElementText(stage + 1));
+        plan.Stages[stage].ErasedKey
+        || (shape.Names(shape.ElementText(stage + 1)) && !shape.Names(shape.ElementText(stage)));
 
     public static TypeBuilder<FileBuilder> AddTo(
         TypeBuilder<FileBuilder> type,

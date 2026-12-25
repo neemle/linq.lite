@@ -43,9 +43,17 @@ internal sealed class OrderRule : IUnitRule
     public static UnitEdge? Opened(UnitState state, OperatorKind op) =>
         OperatorTraits.Refines(op) ? Refined(state)
         : OperatorTraits.Windows(op) ? Narrowed(state)
-        : OperatorTraits.Orders(op) && (Arrays.Contains(state.Kind) || Lists.Contains(state.Kind))
+        : OperatorTraits.Orders(op) && (Arrays.Contains(state.Kind) || Lists.Contains(state.Kind) || Gathers(state))
             ? new UnitEdge(UnitTable.OrderedOver(state, Sorted, 1))
             : null;
+
+    // The groups of a GroupBy, or what Where and Select make of them, are gathered and then ordered (LINQ-517).
+    private static bool Gathers(UnitState? state) => state?.Kind switch
+    {
+        UnitKind.GroupedSequence => true,
+        UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect => Gathers(state.Source),
+        _ => false,
+    };
 
     public static UnitParameter InPhase(int phase) => new(Phase, phase);
 

@@ -438,7 +438,10 @@ internal static class StageBuilder
         }
         else if (!EmptyArray.Applies(shape))
         {
-            var cast = NodeFactory.Cast(owner.Carrier, NodeFactory.NullForgiving(source));
+            CsExpression held = NodeFactory.NullForgiving(source);
+            var cast = NodeFactory.Cast(
+                owner.Carrier,
+                shape.Names(shape.ConsumedText(stage)) ? NodeFactory.Cast(Cs.Type("object"), held) : held);
             yield return Cs.Local(owner.Carrier, name, cast);
         }
         else

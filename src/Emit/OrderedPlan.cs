@@ -35,7 +35,20 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public CsType Result => Shape.Element(Shape.TerminalIndex);
 
-    public bool FiltersBefore => Enumerable.Range(0, First).Any(Filtering);
+    // The GroupBy whose groups the ordering gathers; -1 where it orders what the source holds.
+    public int Grouped => Enumerable.Range(0, First)
+        .Where(stage => GroupForm.Is(Shape.Plan.Stages[stage].Operator))
+        .DefaultIfEmpty(-1)
+        .First();
+
+    // Whether the count to order is known only after the walk; behind a GroupBy the table counts it otherwise.
+    public bool FiltersBefore => Enumerable.Range(Grouped + 1, First - Grouped - 1).Any(Filtering);
+
+    public bool CountedByTheRoot => Grouped < 0 && !FiltersBefore;
+
+    public string? Unnamed => Shape.Plan.Unwritten is { } name && Shape.Names(Shape.ElementText(First))
+        ? name
+        : null;
 
     public bool SelectsBehind => Behind.Any(stage => OperatorTraits.Maps(Shape.Plan.Stages[stage].Operator));
 

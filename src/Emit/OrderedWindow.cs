@@ -189,7 +189,7 @@ internal static class OrderedWindow
         var within = Cs.Binary(CsOperator.LessThan, upper, Arithmetic.Difference(total, Cs.Literal(1)));
         return
         [
-            OrderedSort.Sorting(
+            OrderedSort.Sorting(body.Plan,
             [
                 .. OrderedSort.Collected(body.Plan),
                 Cs.If(
@@ -203,13 +203,13 @@ internal static class OrderedWindow
     private static IEnumerable<CsStatement> Built(OrderedBody body)
     {
         var plan = body.Plan;
-        if (plan.SelectsBehind && !plan.FiltersBefore)
+        if (plan.SelectsBehind && plan.CountedByTheRoot)
         {
             var spent = Cs.Binary(CsOperator.LessThanOrEqual, plan.RootSize, Cs.Id(Lower));
             yield return Cs.If(spent, Cs.Body([.. body.Exit.Answer(Empty(body))]));
         }
 
-        yield return OrderedSort.Sorting(Filled(body));
+        yield return OrderedSort.Sorting(body.Plan, Filled(body));
     }
 
     private static IEnumerable<CsStatement> Filled(OrderedBody body)

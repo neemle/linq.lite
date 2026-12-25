@@ -16,13 +16,13 @@ internal static class OrderedBuild
     public static IEnumerable<CsStatement> Statements(OrderedBody body) =>
         body.Plan.SelectsBehind ? Selected(body)
         : body.Stable ? Alike(body)
-        : [OrderedSort.Sorting(Mapped(body))];
+        : [OrderedSort.Sorting(body.Plan, Mapped(body))];
 
     private static bool Listed(OrderedBody body) => body.Kind == TerminalKind.ToList;
 
     private static CsType ListOf(CsType element) => Cs.Generic("global::System.Collections.Generic.List", element);
 
-    private static CsExpression Empty(OrderedBody body) => Listed(body)
+    public static CsExpression Empty(OrderedBody body) => Listed(body)
         ? NodeFactory.New(ListOf(body.Plan.Result))
         : EmptyArray.Of(body.Plan.Result);
 
@@ -139,13 +139,13 @@ internal static class OrderedBuild
     private static IEnumerable<CsStatement> Selected(OrderedBody body)
     {
         var plan = body.Plan;
-        if (!plan.FiltersBefore)
+        if (plan.CountedByTheRoot)
         {
             var none = Cs.Binary(CsOperator.Equal, plan.RootSize, Cs.Literal(0));
             yield return Cs.If(none, Cs.Body([.. body.Exit.Answer(Empty(body))]));
         }
 
-        yield return OrderedSort.Sorting(Walked(body));
+        yield return OrderedSort.Sorting(body.Plan, Walked(body));
     }
 
     private static IEnumerable<CsStatement> Walked(OrderedBody body)

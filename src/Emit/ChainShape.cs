@@ -756,8 +756,13 @@ internal sealed class ChainShape
 
     public IEnumerable<string> StageParameters(int stage) =>
         IsGeneric ? new[] { SignatureText(stage), SignatureText(stage + 1) }.Distinct()
-        : Names(ElementText(stage + 1)) ? [Plan.Unwritten!]
-        : [];
+        : !Names(ElementText(stage + 1)) ? []
+        : HasAnUnreadKey(stage) ? [Plan.Unwritten!, "TKey"]
+        : [Plan.Unwritten!];
+
+    // An ordering of an unnamed result has its key as a second type parameter, which no parameter of it reads.
+    public bool HasAnUnreadKey(int stage) => Names(ElementText(stage + 1))
+        && OperatorTraits.Orders(Plan.Stages[stage].Operator);
 
     public IEnumerable<string> TerminalParameters => Plan.Unwritten is { } unwritten ? [unwritten]
         : IsGeneric && !TerminalForms.OverNumber(Plan.Terminal.Kind)

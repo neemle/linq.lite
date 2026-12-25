@@ -71,15 +71,24 @@ internal static class OrderingType
         .TypeReference(Cs.Generic("global::System.Collections.Generic.Comparer", key))
         .Member("Default");
 
+    public static CsExpression Qualifier(OrderedPlan plan) => plan.Unnamed is { } name
+        ? NodeFactory.GenericName(Name, [Cs.TypeParameter(name)])
+        : Cs.Id(Name);
+
+    private static CsType Self(OrderedPlan plan) => plan.Unnamed is { } name
+        ? Cs.Generic(Name, Cs.TypeParameter(name))
+        : Cs.Type(Name);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
         OrderedPlan.Of(shape) is { } plan ? [Build(plan)] : [];
 
     private static CsTypeDeclaration Build(OrderedPlan plan)
     {
         var type = Cs.Document(Emitter.Version).Class(Name).Modifier("file").Sealed();
+        type = plan.Unnamed is { } unnamed ? type.Generic(unnamed) : type;
         type = Fields(type, plan);
         type = plan.Levels.Count == 1 && plan.Levels[0].Identity ? Plainness(type, plan.Element) : type;
-        type = Returning(Rooming(Taking(type)), plan);
+        type = Returning(Rooming(Taking(type, Self(plan))), plan);
         type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
         type = Selecting(Ties(type));
@@ -89,7 +98,7 @@ internal static class OrderingType
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, OrderedPlan plan)
     {
-        type = type.Field(Cs.Nullable(Cs.Type(Name)), Spare).Private().Static().End()
+        type = type.Field(Cs.Nullable(Self(plan)), Spare).Private().Static().End()
             .Field(Cs.Nullable(TypeSpelling.ArrayOf(plan.Element)), Items).Internal().End()
             .Field(Cs.Nullable(Cs.Array(Int)), Map).Internal().End()
             .Field(Cs.Nullable(Comparison), "general").Private().End();
@@ -147,12 +156,12 @@ internal static class OrderingType
         return type.Property(word, Mask).Internal().Static().Get().Initialize(turned).End();
     }
 
-    private static TypeBuilder<FileBuilder> Taking(TypeBuilder<FileBuilder> type)
+    private static TypeBuilder<FileBuilder> Taking(TypeBuilder<FileBuilder> type, CsType self)
     {
         var spare = NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member("Exchange")
             .Call(NodeFactory.Ref(Cs.Id(Spare)), Cs.Literal(null));
-        return type.Method(Cs.Type(Name), Take).Internal().Static()
-            .Body(Cs.Return(Cs.Binary(CsOperator.Coalesce, spare, NodeFactory.New(Cs.Type(Name)))))
+        return type.Method(self, Take).Internal().Static()
+            .Body(Cs.Return(Cs.Binary(CsOperator.Coalesce, spare, NodeFactory.New(self))))
             .End();
     }
 
@@ -208,7 +217,7 @@ internal static class OrderingType
         released.Add(Cs.Statement(NodeFactory.TypeReference(Cs.Type("global::System.Threading.Volatile"))
             .Member("Write").Call(NodeFactory.Ref(Cs.Id(Spare)), sorter)));
         return Dropping(type).Method(Cs.Type("void"), Return).Internal().Static()
-            .Parameter(Cs.Type(Name), Sorter).Parameter(Int, Used)
+            .Parameter(Self(plan), Sorter).Parameter(Int, Used)
             .Body([.. released])
             .End();
     }
