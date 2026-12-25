@@ -53,9 +53,12 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Queries);
+        var signs = context.CompilationProvider.Select(static (compilation, _) => KeyContainer.Signs(compilation));
+        var rewriting = settings.Combine(signs)
+            .Select(static (pair, _) => KeyContainer.Applied(pair.Left, pair.Right));
         var merged = plans
             .Combine(queries)
-            .Combine(settings)
+            .Combine(rewriting)
             .Select(static (pair, _) => pair.Right.Active
                 ? QueryPlans.Merged(pair.Left.Left, pair.Left.Right, pair.Right.QueryRewrite)
                 : default)

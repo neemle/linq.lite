@@ -200,6 +200,25 @@ public sealed class QueryFrontEndTests
             item => item.Reason == nameof(RefusalReason.QuerySyntax));
     }
 
+    // MSBuild shows no key container a source names, and the patch step could not sign the assembly again.
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("[assembly: System.Reflection.AssemblyDelaySign(true)]", false)]
+    public void AQueryIsNotTakenWhereASourceNamesAKeyContainer(string delayed, bool left)
+    {
+        var source = Program("Console.WriteLine((from x in a where P(x) select F(x)).Sum());").Replace(
+            "public static class Program",
+            "[assembly: System.Reflection.AssemblyKeyName(\"held\")]\n" + delayed + "\npublic static class Program",
+            StringComparison.Ordinal);
+
+        var run = Harness.Report(source, Rewriting);
+
+        Assert.Equal(left, ReportReader.Chains(run.Report)
+            .Any(item => item.Reason == nameof(RefusalReason.QuerySyntax)));
+        Assert.Equal(!left, run.Result.GeneratedSources
+            .Any(text => text.Contains("QuerySite", StringComparison.Ordinal)));
+    }
+
     private static void AssertUnpatched(string statement)
     {
         var source = Program(statement);

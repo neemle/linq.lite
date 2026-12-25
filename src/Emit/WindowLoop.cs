@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -37,11 +38,13 @@ internal static class WindowLoop
         var held = Cs.Binary(CsOperator.LessThan, position, left);
         var at = Arithmetic.Sum(min, position);
         var more = Limited(limit, Cs.Binary(CsOperator.AndAlso, inside, held));
-        return
-        [
-            Loop(Cs.Literal(0), more, ReadOnce.Into(Read(shape, at), body)),
-        ];
+        var loop = Loop(Cs.Literal(0), more, ReadOnce.Into(Read(shape, at), body));
+        return [shape.Forms.Any(form => form.Value == RangeForm.Counted) ? Held(min, loop) : loop];
     }
+
+    // A range that resolved to nothing leaves both bounds at the largest int: System.Linq read the count once.
+    private static CsStatement Held(CsExpression min, CsStatement loop) =>
+        Cs.If(Cs.Binary(CsOperator.NotEqual, min, Cs.Literal(int.MaxValue)), Cs.Body(loop));
 
     private static CsExpression Limited(CsExpression? limit, CsExpression more) =>
         limit is null ? more : Cs.Binary(CsOperator.AndAlso, limit, more);
