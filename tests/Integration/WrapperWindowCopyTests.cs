@@ -79,6 +79,60 @@ public sealed class WrapperWindowCopyTests
         """;
 
     [Fact]
+    public void TheWindowThatConcatOfAnEmptyArrayHandsBackAnswersAsSystemLinqDoes()
+    {
+        var generated = Parity.Intercepted("""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            int[] array = { 3 };
+            var list = new List<int> { 3 };
+            int[] two = { 1, 2 };
+            var none = Array.Empty<int>();
+            foreach (var skip in new[] { 0, 1, 2, int.MaxValue })
+            {
+                Row(() => array.Skip(skip).Concat(none).ToArray());
+                Row(() => list.Skip(skip).Concat(none).ToArray());
+                Row(() => array.Take(skip).Concat(none).ToArray());
+                Row(() => array.Skip(skip).Concat(none).Concat(two).ToArray());
+                Row(() => array.Skip(skip).Concat(two).Concat(none).ToArray());
+                Row(() => list.Skip(skip).Concat(none).Append(7).ToArray());
+                Row(() => list.Skip(skip).Append(7).Concat(none).ToArray());
+                Row(() => array.Skip(skip).Append(7).ToArray());
+                Row(() => array.Skip(skip).Concat(two).ToArray());
+
+                Listed(() => array.Skip(skip).Concat(none).ToList());
+                Listed(() => list.Skip(skip).Concat(none).ToList());
+                Listed(() => array.Skip(skip).Concat(none).Concat(two).ToList());
+                Listed(() => array.Skip(skip).Concat(two).Concat(none).ToList());
+            }
+
+            static void Row(Func<int[]> run)
+            {
+                try
+                {
+                    var made = run();
+                    Console.WriteLine(string.Join(",", made) + " " + ReferenceEquals(made, Array.Empty<int>()));
+                }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            }
+
+            static void Listed(Func<List<int>> run)
+            {
+                try
+                {
+                    var made = run();
+                    Console.WriteLine(string.Join(",", made) + " " + made.Count + " " + made.Capacity);
+                }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            }
+            """);
+
+        Assert.Null(generated.Failure);
+    }
+
+    [Fact]
     public void TheWindowUnderAWrapperIsCopiedWithTheResultsAndFailuresOfSystemLinq()
     {
         var generated = Parity.Intercepted(Behaviour);

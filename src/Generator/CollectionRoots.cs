@@ -44,7 +44,7 @@ internal static class CollectionRoots
         }
 
         return Row(name) is { } row && IsFramework(definition, name, compilation)
-            ? Framework(type, element, held, row)
+            ? Framework(type, element, held, row, compilation)
             : Foreign(type, element, held);
     }
 
@@ -64,7 +64,8 @@ internal static class CollectionRoots
         INamedTypeSymbol type,
         ITypeSymbol element,
         bool held,
-        (CollectionWalk Walk, string Size, bool HoldsCount) row)
+        (CollectionWalk Walk, string Size, bool HoldsCount) row,
+        Compilation compilation)
     {
         var owner = type.TypeArguments.Length > 0 ? type : type.ContainingType ?? type;
         var parameter = Element(type.OriginalDefinition, null) as ITypeParameterSymbol;
@@ -77,7 +78,7 @@ internal static class CollectionRoots
             held || type.IsSealed || type.IsValueType,
             row.HoldsCount);
         var others = owner.TypeArguments
-            .Where((argument, index) => index != parameter?.Ordinal && !IsOver(argument, open))
+            .Where((argument, index) => index != parameter?.Ordinal && !IsOver(argument, open, compilation))
             .ToList();
         return new PlanRoot(Kind(type, element), element, root, [type, .. owner.TypeArguments], others);
     }
@@ -122,8 +123,9 @@ internal static class CollectionRoots
             ? parameter
             : null;
 
-    private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open) =>
+    private static bool IsOver(ITypeSymbol argument, ITypeParameterSymbol? open, Compilation compilation) =>
         open is not null
+        && TypeSupport.IsWritten(argument, compilation)
         && TypeParameterReader.Read([argument]) is { } read
         && read.All(parameter => parameter.Name == open.Name)
         && !ConstrainedUse.In(argument);

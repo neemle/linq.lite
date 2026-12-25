@@ -31,6 +31,50 @@ public sealed class IndexValueTerminalTests
         Assert.Equal(sites.Sum(site => Parity.Links("a" + site)), Parity.InterceptorCount(result));
     }
 
+    [Theory]
+    [InlineData("set.Concat(tail)")]
+    [InlineData("set.Concat(set)")]
+    [InlineData("set.Append(3)")]
+    [InlineData("set.Prepend(3)")]
+    [InlineData("queue.Concat(tail)")]
+    [InlineData("listed.Concat(tail)")]
+    [InlineData("derived.Concat(tail)")]
+    public void APositionFromTheEndOfAWrappedCollectionIsLeftToSystemLinq(string chain)
+    {
+        var source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var set = new HashSet<int> { 7 };
+            var queue = new Queue<int>([7]);
+            IList<int> listed = new[] { 7 };
+            var derived = new Derived { 7 };
+            IEnumerable<int> tail = new[] { 0, 2 }.Select(x => { Console.Write("s" + x + " "); return 10 / x; });
+            foreach (var index in new[] { ^1, ^2, ^0, ^9 })
+            {
+                Show(() => CHAIN.ElementAt(index));
+                Show(() => CHAIN.ElementAtOrDefault(index));
+            }
+
+            static void Show(Func<int> call)
+            {
+                try { Console.WriteLine(call()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            }
+
+            class Derived : List<int>;
+            """.Replace("CHAIN", chain, StringComparison.Ordinal);
+
+        var classic = Harness.Classic(source);
+        var generated = Harness.Run(source);
+
+        Assert.Empty(generated.Diagnostics);
+        Parity.AssertSame(classic, generated);
+        Assert.DoesNotContain(
+            generated.GeneratedSources, text => text.Contains("queue = null", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AnIndexHeldInAVariableReachesTheAnswerFromEitherEndAtGenericAndClosedSites()
     {
