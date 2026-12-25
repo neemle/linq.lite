@@ -13,6 +13,8 @@ internal sealed class SizeOptMode
 
     private static readonly SizeOptMode Wrapped = new(true, false, null, []);
 
+    private static readonly SizeOptMode Sized = new(true, false, null, []) { SizesItsList = true };
+
     private static readonly HashSet<TerminalKind> Enumerating =
     [
         TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Contains, TerminalKind.ToArray,
@@ -28,6 +30,8 @@ internal sealed class SizeOptMode
 
     public IReadOnlyCollection<int> Kept { get; private init; } = [];
 
+    public bool SizesItsList { get; private init; }
+
     public bool Mirrored { get; }
 
     public bool Guarded { get; }
@@ -38,7 +42,7 @@ internal sealed class SizeOptMode
 
     public bool AsksForTypes => Terminal is { Choices: { } choices } shape && choices.AsksForTypes(shape.Plan);
 
-    public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null;
+    public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null || SizesItsList;
 
     public static SizeOptMode Of(ChainShape shape) => Decided(shape) ?? Walked(shape);
 
@@ -101,9 +105,12 @@ internal sealed class SizeOptMode
             return Left;
         }
 
-        return shape.Plan.Stages.All(PartitionGroup.Partitions)
-            ? Wrapped
-            : new SizeOptMode(true, GuardsAList(shape), null, []);
+        if (!shape.Plan.Stages.All(PartitionGroup.Partitions))
+        {
+            return new SizeOptMode(true, GuardsAList(shape), null, []);
+        }
+
+        return shape.Plan.Terminal.Kind == TerminalKind.ToList ? Sized : Wrapped;
     }
 
     private static bool GuardsAList(ChainShape shape) =>
@@ -129,8 +136,14 @@ internal sealed class SizeOptMode
             }
         }
 
-        return Looped(shape) ? new SizeOptMode(true, GuardsAList(shape), null, []) : Left;
+        var guarded = GuardsAList(shape) || GuardsAnEmptyArray(shape);
+        return Looped(shape) ? new SizeOptMode(true, guarded, null, []) : Left;
     }
+
+    private static bool GuardsAnEmptyArray(ChainShape shape) => shape.Plan.Root == RootKind.Array
+        && shape.Plan.Terminal.Kind is TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate
+        && shape.Plan.Stages.SkipWhile(stage => stage.ArgumentKind != ArgumentKind.Delegate)
+            .Any(stage => stage.ArgumentKind == ArgumentKind.Sequence);
 
     private static bool Untouched(ChainShape shape) => !shape.HasGeneratedOperands && !shape.OverGenerated
         && !shape.Segmented && WrapsARoot(shape.Plan);
@@ -256,7 +269,17 @@ internal sealed class SizeOptMode
 
     private static bool Opens(ChainShape shape, SizeOptTree tree, int stage)
     {
-        if (shape.Narrows(stage) || shape.Plan.Stages[stage].Operator != OperatorKind.Skip || !shape.MayCollapse(stage))
+        if (shape.Plan.Stages[stage].Operator != OperatorKind.Skip)
+        {
+            return false;
+        }
+
+        if (shape.Narrows(stage))
+        {
+            return true;
+        }
+
+        if (!shape.MayCollapse(stage))
         {
             return false;
         }

@@ -142,9 +142,10 @@ internal static class SkippedWrapper
         TerminalExit exit)
     {
         var (bare, position) = Wrapped(shape);
+        var name = Named(shape, Target);
         var tried = PartPlaces.At(
-            bare, position, Cs.Id(Target), value => Mapped(bare, position, value, exit.Answer));
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), place));
+            bare, position, Cs.Id(name), value => Mapped(bare, position, value, exit.Answer));
+        var target = Cs.Var(name, NodeFactory.Cast(Cs.Type("int"), place));
         yield return Cs.If(guard, Cs.Body([target, .. tried.Statements]));
         foreach (var statement in exit.Missing)
         {
@@ -185,17 +186,19 @@ internal static class SkippedWrapper
         TerminalExit exit)
     {
         var (counting, whole) = WrappedTerminal.Cheap(bare.Before(position, TerminalKind.Count));
-        var total = Cs.Id(Total);
+        var totalled = Named(shape, Total);
+        var total = Cs.Id(totalled);
         var upper = Upper(shape);
         IEnumerable<CsStatement> Answered(CsExpression value) => Mapped(bare, position, value, exit.Answer);
         var last = Finished(PartEnds.Last(bare, position, Answered), exit);
-        var target = Cs.Var(Target, NodeFactory.Cast(Cs.Type("int"), upper));
-        var at = Finished(PartPlaces.At(bare, position, Cs.Id(Target), Answered), exit);
+        var name = Named(shape, Target);
+        var target = Cs.Var(name, NodeFactory.Cast(Cs.Type("int"), upper));
+        var at = Finished(PartPlaces.At(bare, position, Cs.Id(name), Answered), exit);
         var all = Cs.Binary(CsOperator.LessThanOrEqual, total, upper);
         CsStatement[] sized = [.. counting];
         CsStatement[] counted = sized.Length == 0
-            ? [Cs.Var(Total, whole)]
-            : [Cs.Var(Total, Cs.Literal(0)), Cs.Block([.. sized, Cs.Statement(Cs.Assign(total, whole))])];
+            ? [Cs.Var(totalled, whole)]
+            : [Cs.Var(totalled, Cs.Literal(0)), Cs.Block([.. sized, Cs.Statement(Cs.Assign(total, whole))])];
         return
         [
             .. counted,
@@ -211,19 +214,20 @@ internal static class SkippedWrapper
         int position,
         TerminalExit exit)
     {
-        yield return Cs.Local(Cs.Type("bool"), Found, Cs.Literal(false));
-        yield return Cs.Local(shape.Element(position), Kept, NodeFactory.NullForgiving(NodeFactory.Default()));
+        var (found, kept) = (Named(shape, Found), Named(shape, Kept));
+        yield return Cs.Local(Cs.Type("bool"), found, Cs.Literal(false));
+        yield return Cs.Local(shape.Element(position), kept, NodeFactory.NullForgiving(NodeFactory.Default()));
         foreach (var statement in SegmentWalk.Over(shape, position, false, current =>
         [
             .. SkipTakeLoop.Stage(shape, position),
-            Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Id(current))),
-            Cs.Statement(Cs.Assign(Cs.Id(Found), Cs.Literal(true))),
+            Cs.Statement(Cs.Assign(Cs.Id(kept), Cs.Id(current))),
+            Cs.Statement(Cs.Assign(Cs.Id(found), Cs.Literal(true))),
         ]))
         {
             yield return statement;
         }
 
-        yield return Cs.If(Cs.Id(Found), Cs.Body([.. Mapped(bare, position, Cs.Id(Kept), exit.Answer)]));
+        yield return Cs.If(Cs.Id(found), Cs.Body([.. Mapped(bare, position, Cs.Id(kept), exit.Answer)]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
@@ -251,7 +255,9 @@ internal static class SkippedWrapper
         return (shape.Unskipped(group.Links), CountedFrom(shape, group));
     }
 
-    private static CsExpression Lower(ChainShape shape) => Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Lower));
+    private static CsExpression Lower(ChainShape shape) => Cs.Id(Named(shape, SkipTakeBounds.Lower));
 
-    private static CsExpression Upper(ChainShape shape) => Cs.Id(shape.Groups[^1].Named(SkipTakeBounds.Upper));
+    private static CsExpression Upper(ChainShape shape) => Cs.Id(Named(shape, SkipTakeBounds.Upper));
+
+    private static string Named(ChainShape shape, string stem) => shape.Groups[^1].Named(stem);
 }

@@ -18,10 +18,11 @@ internal static class EmptyStart
         && !shape.Layered
         && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
 
+    // A later part of a split chain reads the part under it, which has no length.
     public static CsExpression[] Capacity(ChainShape shape)
     {
         var first = shape.FirstWrapper;
-        if (shape.Compact || first <= 0 || !EmptyArray.OverArray(shape)
+        if (shape.Compact || shape.Upstream is not null || first <= 0 || !EmptyArray.OverArray(shape)
             || !shape.Plan.Stages.Skip(first).All(Collected))
         {
             return [];

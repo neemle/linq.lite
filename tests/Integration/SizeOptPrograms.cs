@@ -253,7 +253,10 @@ internal static class SizeOptPrograms
 
     // Over a generated root a count behind a Where or a Select: where it moves the bounds and where it is kept.
     private static readonly string[] Behinds =
-        ["vK", "vT", "sK", "sT", "WK", "WT", "vKv", "sKs", "vsK", "WsK", "KvK", "sTK", "vKK", "vKT", "sKTv", "sKWs"];
+    [
+        "vK", "vT", "sK", "sT", "WK", "WT", "vKv", "sKs", "vsK", "WsK", "KvK", "sTK", "vsTK", "vKK", "vKT", "sKTv",
+        "sKWs",
+    ];
 
     private static readonly string[] Kept =
         ["Count()", "Any()", "First()", "Last()", "ElementAt(n)", "ElementAtOrDefault(n)", "ToArray()", "ToList()"];
@@ -391,8 +394,13 @@ internal static class SizeOptPrograms
     }
 
     public static string Link(char letter, string chain, int at) => Counting.GetValueOrDefault(letter)
-        ?? Wrappers.GetValueOrDefault(letter)
+        ?? Wrapper(letter, IsNumber(chain, at))
         ?? Lambda(letter, IsNumber(chain, at), "Note.Of(\"" + letter + at + "\", x)");
+
+    // Behind a Select to a string the array a Concat takes holds strings.
+    private static string? Wrapper(char letter, bool number) => !number && letter == 'c'
+        ? "Concat(new[] { \"7\", \"8\" })"
+        : Wrappers.GetValueOrDefault(letter);
 
     private static string Lambda(char letter, bool number, string seen) => letter switch
     {
