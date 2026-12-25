@@ -92,8 +92,34 @@ public sealed class CurrentReadTests
         }
         """;
 
+    private const StringComparison Ordinal = StringComparison.Ordinal;
+
     [Fact]
     public void AnElementThatIsOnlySteppedOverIsNeverRead() => Parity.Intercepted(Program);
+
+    [Fact]
+    public void ACountBehindSkipAndTakeAloneNeverReadsAnElement()
+    {
+        var program = Program.Replace(
+            "var c = new Four();",
+            """
+            var c = new Four();
+            T.Write(() => c.Take(2).Count());
+            T.Write(() => c.Take(9).Count());
+            T.Write(() => c.Skip(1).Take(2).Count());
+            T.Write(() => c.Skip(9).Take(2).Count());
+            T.Write(() => c.Take(3).Skip(1).Count());
+            T.Write(() => c.Skip(2).Count());
+            T.Write(() => c.Take(2).LongCount());
+            """,
+            StringComparison.Ordinal);
+        var run = Harness.Report(program);
+
+        var counted = ReportReader.Chains(run.Report).Where(chain => chain.Chain.EndsWith("Take.Count", Ordinal));
+        Assert.All(counted, chain => Assert.Equal("Intercepted", chain.Outcome));
+        Assert.Equal(4, counted.Count());
+        Parity.AssertIntercepted(Harness.Classic(program), run.Result);
+    }
 
     // The trace shows where an exception is raised: Single() disposes first, Single(predicate) after it.
     // The programs run in this process, so only what their own thread raises is written.
