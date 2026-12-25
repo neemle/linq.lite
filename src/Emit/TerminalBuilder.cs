@@ -123,7 +123,7 @@ internal static class TerminalBuilder
         var body = Interception(shape, TakesCarrier(shape));
         if (!shape.PerSite)
         {
-            return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
+            return SizedFill.AddTo(LoopKernel.AddTo(Shared(method, shape).Body([.. body]).End(), shape), shape);
         }
 
         var own = SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End();
@@ -357,7 +357,8 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.Upstream is null ? RunTimeRoot.Choosing(shape, Answered) : [Pulling(shape)])
+        var answered = shape.Upstream is null ? RunTimeRoot.Choosing(shape, Answered) : [Pulling(shape)];
+        foreach (var statement in LoopKernel.Taken(shape).Concat(answered))
         {
             yield return statement;
         }
