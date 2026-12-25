@@ -37,6 +37,30 @@ public sealed class SkipTreeGrowthTests
     public void AWrapperBehindARangeAndASkipIsLostAtItsLink(OperatorKind added) => Assert.Equal(
         3, UnitTable.LostLink(RootKind.Array, [OperatorKind.TakeRange, OperatorKind.Where, OperatorKind.Skip, added]));
 
+    [Fact]
+    public void SkipsThatKeepEveryStateApartLeaveALongChainOnSystemLinq()
+    {
+        var links = Enumerable.Repeat(new[] { OperatorKind.Skip, OperatorKind.Distinct }, 25).SelectMany(pair => pair);
+        var program = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var list = new List<int>();
+            for (var at = 0; at < 40; at++) list.Add(at);
+            Console.WriteLine(list
+            """ + string.Concat(Enumerable.Repeat(".Skip(1).Distinct()", 25)) + ".Count());\n";
+
+        var classic = Harness.Classic(program);
+        var generated = Harness.Run(program);
+
+        Assert.NotNull(UnitTable.LostLink(RootKind.List, links));
+        Assert.Null(classic.Failure);
+        Assert.Null(generated.Failure);
+        Assert.Equal(classic.Output, generated.Output);
+        Assert.Empty(generated.GeneratedSources);
+    }
+
     private static int Size(OperatorKind[] chain)
     {
         var seen = new HashSet<SkipTree>(ReferenceEqualityComparer.Instance);

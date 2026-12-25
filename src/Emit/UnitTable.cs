@@ -11,6 +11,8 @@ public static class UnitTable
 
     public const int BodyBound = 81;
 
+    private const int StateBudget = 256;
+
     public static UnitState ArrayRoot => Of(UnitKind.ArrayRoot);
 
     public static UnitState ArrayWhere => Of(UnitKind.ArrayWhere);
@@ -283,6 +285,10 @@ public static class UnitTable
         foreach (var op in links)
         {
             states = Alike(states.SelectMany(state => Reached(state, op)));
+            if (states.Count > StateBudget)
+            {
+                return false;
+            }
         }
 
         return states.All(state => state.Answer(terminal) is not null);
@@ -300,7 +306,7 @@ public static class UnitTable
                 return null;
             }
 
-            if (states.Exists(state => state.Edge(new LinkStep(op)) is null))
+            if (states.Count > StateBudget || states.Exists(state => state.Edge(new LinkStep(op)) is null))
             {
                 return index;
             }
