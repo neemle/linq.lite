@@ -82,6 +82,7 @@ public sealed class LeftOutChainsTests
     [InlineData("Console.WriteLine(new HashSet<int>(a).Append(1).Count());")]
     [InlineData("Console.WriteLine(a.Where(x => T.P(x)).RightJoin(new[] { 1, 3 }, x => x, y => y, (x, y) => y)"
         + ".Count());")]
+    [InlineData("static T Go<T>(T[] s) => s.Append(s[0]).First(); Console.WriteLine(Go(a));")]
     public void AChainThatLeftTheListIsInterceptedAndAnswersAsSystemLinq(string statement)
     {
         const string Print = "\nstatic void Print(IEnumerable<int> all)\n"
