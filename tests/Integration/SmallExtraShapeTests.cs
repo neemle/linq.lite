@@ -44,6 +44,12 @@ public sealed class SmallExtraShapeTests
             Row(() => array.Where(x => Seen(x) > 0).Take(^last..).Sum());
         }
 
+        foreach (var first in new[] { 0, 1, 3, 5, 9 })
+        {
+            Row(() => list.Take(^first..^3).First());
+            Row(() => list.Select(x => Seen(x)).Take(^first..^3).Sum());
+        }
+
         Row(() => array.Append(7).Select(x => Seen(x)).ToArray().Sum());
         Row(() => list.Prepend(7).Concat(array).Select(x => Seen(x)).ToList().Sum());
         Row(() => list.Append(7).Select(x => { if (list.Count < 7) list.Add(x); return x; }).ToArray().Sum());
@@ -69,6 +75,7 @@ public sealed class SmallExtraShapeTests
     [InlineData("array.Where(x => x > 0).Take(5).Count()", "- remaining)")]
     [InlineData("array.Where(x => x > 0).Skip(2).Take(5).Last()", "found = remaining != ")]
     [InlineData("array.Append(7).Select(x => x + 1).ToArray()", "span[at] = ")]
+    [InlineData("list.Take(^5..^3).First()", "if (lower != 2147483647)")]
     public void TheCheaperTestOrStoreIsWritten(string chain, string written) =>
         Assert.Contains(written, Written(chain), Ordinal);
 
