@@ -3,7 +3,7 @@
 name: diag-inline
 on:
   push:
-    branches: [diag/frame-fix]
+    branches: [diag/count-kernel]
 permissions:
   contents: read
 jobs:

@@ -19,6 +19,7 @@ internal static class HandRows
         "array-where-count-kernel" => ArrayWhereCountKernel,
         "list-where-count-body" => ListWhereCountBody,
         "list-where-count-kernel" => ListWhereCountKernel,
+        "list-where-count-readonly" => ListWhereCountReadOnly,
         _ => throw new ArgumentException(row, nameof(row)),
     };
 
@@ -48,6 +49,25 @@ internal static class HandRows
     private static long ListWhereCountBody(Data data)
     {
         var items = CollectionsMarshal.AsSpan(data.Listed);
+        var kept = Kept;
+        var count = 0;
+        for (var position = 0; position < items.Length; position = unchecked(position + 1))
+        {
+            if (!kept(items[position]))
+            {
+                continue;
+            }
+
+            count = checked(count + 1);
+        }
+
+        return count;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ListWhereCountReadOnly(Data data)
+    {
+        ReadOnlySpan<int> items = CollectionsMarshal.AsSpan(data.Listed);
         var kept = Kept;
         var count = 0;
         for (var position = 0; position < items.Length; position = unchecked(position + 1))

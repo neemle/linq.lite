@@ -11,7 +11,7 @@ namespace Neemle.LinqLite.Tools;
 // of it under valgrind. The tables say the x64 loop costs more than its text, and do not say where. Never merged.
 internal static class DiagFrameProfile
 {
-    private const string Listing = "Count1_0 *WhereCount* *Counted* *GetCount*";
+    private const string Listing = "Count1_0 *Count1Loop* *WhereCount* *Counted* *GetCount*";
     private const string Hand = "hand";
     private const int Size = 10000;
     private const int Calls = 50;
@@ -22,11 +22,13 @@ internal static class DiagFrameProfile
     {
         foreach (var row in rows.Where(Profiled.Contains))
         {
-            // The two further rows are hand-written: the generated frame, and the same loop in a method of its own.
+            // Further rows by hand: the old frame, the loop in a method of its own, and for a list the old frame with a
+            // ReadOnlySpan local, which says whether the Span indexer alone costs the other loops over a list.
             (string Row, string Variant)[] points =
             [
                 (row, "linq"), (row, "delegate"), (row, "inlined"), (row, Hand),
                 (row + "-body", Hand), (row + "-kernel", Hand),
+                .. row == "list-where-count" ? new[] { (row + "-readonly", Hand) } : [],
             ];
             foreach (var point in points)
             {
