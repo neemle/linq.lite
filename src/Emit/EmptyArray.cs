@@ -24,7 +24,13 @@ internal static class EmptyArray
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0
         && !shape.Plan.Stages.Any(stage => Unshortened.Contains(stage.Operator));
 
-    public static bool Applies(ChainShape shape) => OverArray(shape) || shape.HasCounts || shape.OverGenerated;
+    public static bool Applies(ChainShape shape) =>
+        OverArray(shape) || shape.HasCounts || shape.OverGenerated || TakesBehindAJoin(shape);
+
+    // Such a Take of nothing hands on an empty array where the carrier is expected (LINQ-552).
+    private static bool TakesBehindAJoin(ChainShape? shape) => shape is not null
+        && (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.FannedTake)
+            || TakesBehindAJoin(shape.Upstream));
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 

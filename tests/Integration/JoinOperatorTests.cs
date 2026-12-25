@@ -361,6 +361,10 @@ public sealed class JoinOperatorTests
         ".Take(2).Sum()", ".Take(2).Where(p).ToList()", ".Where(p).Take(2).ToList()", ".Take(2).Select(f).ToArray()",
         ".Take(3).Take(2).ToList()", ".Take(4).TakeWhile(x => x < 300).ToList()",
         ".TakeWhile(x => x < 300).Take(2).ToList()", ".Take(3).Join(many, ok, ik, pair).Take(2).ToList()",
+        ".Take(0).Count()", ".Take(-1).ToArray()", ".Take(0).Any()", ".Take(0).First()", ".Take(-2).Sum()",
+        ".Take(0).LastOrDefault()", ".Take(0).Where(p).ToList()", ".Take(-1).Select(f).ToArray()",
+        ".Take(0).TakeWhile(x => x < 300).Count()", ".Take(0).Take(2).ToList()", ".Take(2).Take(0).Count()",
+        ".Take(0).Join(many, ok, ik, pair).ToList()", ".Take(0).Where((Func<int, bool>)null!).Count()",
     ];
 
     [Theory]
@@ -370,12 +374,36 @@ public sealed class JoinOperatorTests
     [InlineData("a.Select(f)", "LeftJoin(Lazy(\"j\", 5), ok, ik, pair)")]
     [InlineData("none", "Join(Lazy(\"j\", 3), ok, ik, pair)")]
     [InlineData("a", "Join(none, ok, ik, pair)")]
+    [InlineData("l.Where(p)", "Join(ids, ok, ik, pair)")]
+    [InlineData("l.Select(f)", "LeftJoin(many, ok, ik, pair)")]
+    [InlineData("a.Zip(many, pair)", "Join(ids, ok, ik, pair)")]
     public void ATakeBehindAJoinReadsAndCallsWhatSystemLinqDoes(string source, string link)
     {
         var chains = Takings.Select(terminal => source + "." + link + terminal);
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
+    }
+
+    [Theory]
+    [InlineData("a", "Join(ids, ok, ik, pair)")]
+    [InlineData("l.Where(p)", "Join(ids, ok, ik, pair)")]
+    public void ALinkBehindATakeOfNothingAnswersAsSystemLinqDoes(string source, string link)
+    {
+        string[] behind =
+        [
+            "Concat(ids).ToList()", "Append(7).ToArray()", "Prepend(7).Count()", "DefaultIfEmpty().ToList()",
+            "DefaultIfEmpty(7).Sum()", "Reverse().ToList()", "Distinct().Count()", "Index().Count()",
+            "SelectMany(x => ids).Count()", "Except(ids).ToList()", "Union(ids).ToList()", "Intersect(ids).Count()",
+            "Zip(ids, pair).ToList()", "GroupBy(f).Count()", "OrderBy(f).ToList()", "Chunk(2).Count()",
+            "GroupJoin(many, ok, ik, group).ToList()", "LeftJoin(many, ok, ik, pair).Count()",
+            "RightJoin(many, ok, ik, pair).ToList()", "SequenceEqual(none)", "Single()", "ToHashSet().Count()",
+            "Aggregate(pair)", "Max()", "Contains(1)",
+        ];
+        var chains = behind.Select(rest => source + "." + link + ".Take(0)." + rest);
+        var program = LaterOperatorPrograms.Wrap(chains, Locals) + Types;
+
+        Parity.AssertSame(Harness.Classic(program), Harness.Run(program));
     }
 
     [Theory]
