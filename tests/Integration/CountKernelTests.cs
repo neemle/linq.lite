@@ -11,46 +11,19 @@ public sealed class CountKernelTests
 {
     private const StringComparison Ordinal = StringComparison.Ordinal;
 
-    private const string Behaviour = """
+    // One chain a program, so that a chain which stops being intercepted cannot pass on System.Linq alone.
+    private const string Program = """
         using System;
         using System.Collections.Generic;
         using System.Linq;
 
-        for (var round = 0; round < 2; round++)
-        {
-            for (var stop = 0; stop <= 6; stop++)
-            {
-                Run((array, list, seen) => array.Where(x => seen(x, stop)).Count());
-                Run((array, list, seen) => list.Where(x => seen(x, stop)).Count());
-                Run((array, list, seen) => array.Where(x => seen(x, stop)).Where(x => seen(x, 9)).Count());
-                Run((array, list, seen) => list.Where(x => seen(x, stop)).Select(x => x * 2).Count());
-                Run((array, list, seen) => array.Select(x => seen(x, stop) ? x : 0).Count());
-                Run((array, list, seen) => array.Where(x => seen(x, stop)).LongCount());
-                Run((array, list, seen) => array.Where(x => seen(x, stop)).Any());
-                Run((array, list, seen) => list.Where(x => seen(x, stop) && x > 2).Any());
-                Run((array, list, seen) => array.Where(x => seen(x, 9)).All(x => seen(x, stop)));
-                Run((array, list, seen) => list.Where(x => seen(x, stop)).Count(x => x > 2));
-            }
-
-            Changed((array, list) => array.Where(x => { array[^1] = 100; return x > 50; }).Count());
-            Changed((array, list) => list.Where(x => { list.Add(x); return x > 2; }).Count());
-            Changed((array, list) => list.Where(x => { list.Clear(); return x > 2; }).Count());
-            Changed((array, list) => list.Where(x => { list.RemoveAt(0); return x > 2; }).Count());
-            Changed((array, list) => list.Where(x => { list[^1] = 100; return x > 50; }).Count());
-            Changed((array, list) => list.Where(x => { list.Add(x); return x > 2; }).Any());
-
-            Console.WriteLine(new int[0].Where(x => x > 0).Count() + " " + new List<int>().Where(x => x > 0).Count());
-            Console.WriteLine(G.Counted(new[] { "a", "bb" }, x => x.Length > 1));
-            object[] covariant = new string[] { "x", "yy" };
-            Console.WriteLine(covariant.Where(x => x is string).Count());
-            Console.WriteLine(new[] { 1, 2, 3 }.Select(x => new { x }).ToArray().Where(v => v.x > 1).Count());
-        }
-
-        static void Run(Func<int[], List<int>, Func<int, int, bool>, object> run)
+        for (var stop = 0; stop <= 6; stop++)
         {
             var array = new[] { 1, 2, 3, 4, 5 };
+            var list = new List<int>(array);
             var calls = "";
-            bool Seen(int x, int stop)
+            _ = (Func<int, bool>)Seen;
+            bool Seen(int x)
             {
                 calls += x;
                 return x == stop ? throw new InvalidOperationException("at " + x) : x % 2 == 1;
@@ -58,31 +31,147 @@ public sealed class CountKernelTests
 
             try
             {
-                Console.WriteLine(run(array, new List<int>(array), Seen) + " " + calls);
+                Console.Write(CHAIN);
             }
             catch (InvalidOperationException thrown)
             {
-                Console.WriteLine(thrown.GetType().Name + " " + calls);
+                Console.Write(thrown.GetType().Name);
             }
+
+            Console.WriteLine(" " + calls + " " + string.Join(",", array) + " " + string.Join(",", list));
         }
 
-        static void Changed(Func<int[], List<int>, object> run)
-        {
-            var array = new[] { 1, 2, 3, 4, 5 };
-            var list = new List<int>(array);
-            try
-            {
-                Console.WriteLine(run(array, list) + " " + string.Join(",", array) + " " + string.Join(",", list));
-            }
-            catch (Exception thrown)
-            {
-                Console.WriteLine(thrown.GetType().Name + " " + string.Join(",", list));
-            }
-        }
+        MEMBER
+        """;
 
-        static class G
+    // The chain and the method its walk stands in.
+    [Theory]
+    [InlineData("array.Where(x => Seen(x)).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => Seen(x)).Count()", "int Count1Loop")]
+    [InlineData("array.Where(x => Seen(x)).Where(x => x > 1).Count()", "int Count2Loop")]
+    [InlineData("list.Where(x => Seen(x)).Select(x => x * 2).Count()", "int Count2Loop")]
+    [InlineData("array.Select(x => Seen(x) ? x : 0).Count()", "int Count1Loop")]
+    [InlineData("array.Where(x => Seen(x)).LongCount()", "long LongCount1Loop")]
+    [InlineData("array.Where(x => x > 0).Count(x => Seen(x))", "int CountPredicate1Loop")]
+    [InlineData("array.Where(x => x > 0).LongCount(x => Seen(x))", "long LongCountPredicate1Loop")]
+    [InlineData("array.Where(x => Seen(x)).Any()", "bool Any1Loop")]
+    [InlineData("list.Where(x => Seen(x) && x > 2).Any()", "bool Any1Loop")]
+    [InlineData("array.Where(x => x > 0).Any(x => Seen(x))", "bool AnyPredicate1Loop")]
+    [InlineData("array.Where(x => x > 0).All(x => Seen(x))", "bool AllPredicate1Loop")]
+    [InlineData("array.Where(x => { array[^1] = 100; return x > 50; }).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => { list.Add(x); return x > 2; }).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => { list.Clear(); return x > 2; }).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => { list.RemoveAt(0); return x > 2; }).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => { list[^1] = 100; return x > 50; }).Count()", "int Count1Loop")]
+    [InlineData("list.Where(x => { list.Add(x); return x > 2; }).Any()", "bool Any1Loop")]
+    [InlineData("new int[0].Where(x => Seen(x)).Count()", "int Count1Loop")]
+    [InlineData("new List<int>().Where(x => Seen(x)).Count()", "int Count1Loop")]
+    [InlineData("((object[])new string[] { \"x\", \"y\" }).Where(x => x is string).Count()", "int Count1Loop")]
+    [InlineData("array.Select(x => new { x }).ToArray().Where(v => Seen(v.x)).Count()", "int Count1Loop")]
+    public void TheChainRunsInItsKernelAndAnswersAsSystemLinqDoes(string chain, string kernel)
+    {
+        var generated = Parity.Intercepted(Written(chain, string.Empty));
+
+        Assert.Contains(generated.GeneratedSources, text => text.Contains("static " + kernel + "(", Ordinal));
+    }
+
+    // A list walked by its enumerator is still intercepted, has no kernel and still throws on a change.
+    [Theory]
+    [InlineData("list.Where(x => Seen(x)).LongCount()")]
+    [InlineData("list.Where(x => x > 0).Count(x => Seen(x))")]
+    [InlineData("list.Select(x => Seen(x)).Count()")]
+    [InlineData("list.Where(x => { list.Add(x); return true; }).LongCount()")]
+    public void AListWalkedByItsEnumeratorIsInterceptedWithoutAKernel(string chain)
+    {
+        var generated = Parity.Intercepted(Written(chain, string.Empty));
+
+        Assert.DoesNotContain(generated.GeneratedSources, text => text.Contains("Loop(", Ordinal));
+    }
+
+    // A generic site whose result element is its own type parameter reaches the carrier through an interface: over an
+    // array the kernel is a member of the carrier, over a list it stays inside the interface method.
+    [Theory]
+    [InlineData(
+        "G.Run(array, x => Seen(x), x => x * 2)",
+        "int Run<T>(T[] s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).Count();",
+        "internal static int Count2Loop")]
+    [InlineData(
+        "G.Run(array, x => Seen(x), x => x * 2)",
+        "long Run<T>(T[] s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).LongCount();",
+        "internal static long LongCount2Loop")]
+    [InlineData(
+        "G.Run(array, x => x * 2, x => Seen(x))",
+        "int Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Count(p);",
+        "internal static int CountPredicate1Loop")]
+    [InlineData(
+        "G.Run(array, x => x * 2, x => Seen(x))",
+        "long Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).LongCount(p);",
+        "internal static long LongCountPredicate1Loop")]
+    [InlineData(
+        "G.Run(array, x => x * 2, x => Seen(x))",
+        "bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Any(p);",
+        "internal static bool AnyPredicate1Loop")]
+    [InlineData(
+        "G.Run(array, x => x * 2, x => Seen(x))",
+        "bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).All(p);",
+        "internal static bool AllPredicate1Loop")]
+    [InlineData(
+        "G.Run(list, x => Seen(x), x => x * 2)",
+        "int Run<T>(List<T> s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).Count();",
+        "static int Count2Loop")]
+    public void AnInterfaceReceiverSiteRunsTheSameKernel(string chain, string member, string kernel)
+    {
+        var program = Written(chain, "static class G { public static " + member + " }");
+
+        var generated = Parity.AssertIntercepted(
+            Harness.Classic(program), Harness.Run(program, OptimizationLevel.Release));
+
+        Assert.Contains(generated.GeneratedSources, text => text.Contains("IFused", Ordinal)
+            && text.Contains(kernel + "(", Ordinal));
+    }
+
+    // Before C# 11 the document has no static local function: each kernel is hoisted to a member.
+    [Theory]
+    [InlineData(LanguageVersion.CSharp7_3)]
+    [InlineData(LanguageVersion.CSharp10)]
+    public void AnOlderConsumerCompilesTheHoistedKernels(LanguageVersion version)
+    {
+        var (errors, generated) = Harness.AtVersion(Older, version);
+
+        Assert.Empty(errors);
+        string[] kernels =
+        [
+            "int Count1Loop", "long LongCount1Loop", "bool Any1Loop", "int CountPredicate1Loop",
+            "bool AllPredicate1Loop", "int Count2Loop",
+        ];
+        Assert.All(kernels, kernel => Assert.Contains(
+            generated, text => text.Contains("static " + kernel, Ordinal)));
+        Assert.DoesNotContain(
+            generated.SelectMany(text => CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes()),
+            node => node is LocalFunctionStatementSyntax);
+    }
+
+    private const string Older = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        internal static class Program
         {
-            public static int Counted<T>(T[] source, Func<T, bool> predicate) => source.Where(predicate).Count();
+            private static void Main()
+            {
+                int[] a = { 1, 2, 3 };
+                var l = new List<int>(a);
+                Console.WriteLine(a.Where(x => x > 1).Count());
+                Console.WriteLine(l.Where(x => x > 1).Count());
+                Console.WriteLine(a.Where(x => x > 1).LongCount());
+                Console.WriteLine(a.Where(x => x > 1).Any());
+                Console.WriteLine(a.Where(x => x > 1).Count(x => x > 2));
+                Console.WriteLine(a.Where(x => x > 1).All(x => x > 0));
+                Console.WriteLine(Mapped(a, x => x > 1, x => x));
+            }
+
+            private static int Mapped<T>(T[] s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).Count();
         }
         """;
 
@@ -129,14 +218,8 @@ public sealed class CountKernelTests
             function => function.Identifier.Text.EndsWith("Loop", Ordinal));
     }
 
-    [Fact]
-    public void ResultsCallsAndChangedSourcesAreSystemLinqs()
-    {
-        var generated = Parity.Intercepted(Behaviour);
-
-        Assert.Contains(generated.GeneratedSources, text => text.Contains("Count1Loop(", Ordinal));
-        Assert.Contains(generated.GeneratedSources, text => text.Contains("Any1Loop(", Ordinal));
-    }
+    private static string Written(string chain, string member) =>
+        Program.Replace("CHAIN", chain, Ordinal).Replace("MEMBER", member, Ordinal);
 
     private static bool Loops(SyntaxNode node) =>
         node is ForStatementSyntax or CommonForEachStatementSyntax or WhileStatementSyntax;
