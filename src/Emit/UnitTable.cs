@@ -169,7 +169,7 @@ public static class UnitTable
     };
 
     internal static UnitState? Viewed(UnitState state) =>
-        state.Kind is UnitKind.ArrayRoot or UnitKind.Ordered ? null
+        state.Kind is UnitKind.ArrayRoot or UnitKind.Ordered or UnitKind.ReversedSequence ? null
         : state.Source is not null ? OpaqueOver(state)
         : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
 

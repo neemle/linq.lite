@@ -34,13 +34,13 @@ internal static class LaterEdges
         OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.SelectManyResult,
         OperatorKind.SelectManyResultIndexed, OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy,
         OperatorKind.IntersectBy, OperatorKind.DistinctBy, OperatorKind.Join, OperatorKind.LeftJoin,
-        OperatorKind.GroupJoin, OperatorKind.UnionBy, OperatorKind.RightJoin,
+        OperatorKind.GroupJoin, OperatorKind.UnionBy, OperatorKind.RightJoin, OperatorKind.SelectManyIndexed,
     ];
 
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
         _ when Yielding.Contains(op) => Yielded(state),
-        OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
+        OperatorKind.SelectMany => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
         OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
         OperatorKind.FannedTake => new UnitEdge(UnitTable.TakenOver(state)),
@@ -50,6 +50,7 @@ internal static class LaterEdges
     private static UnitEdge? Otherwise(UnitState state, OperatorKind op) =>
         OperatorTraits.Converts(op) ? Converted(state, op)
         : Filtered.Contains(state.Kind) ? Composed(state, op)
+        : op == OperatorKind.Reverse && state.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? Composed(state, op)
         : null;
 
     // Over an ICollection Cast is another iterator, which counts without converting.

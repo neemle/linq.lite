@@ -46,6 +46,12 @@ internal static class ComposedTerminal
             Answer = list => Held(list, produced =>
                 [Cs.Statement(produced.Member("Reverse").Call()), .. exit.Answer(produced)]),
         },
+        var kind when BackwardWalk.Walks(kind) => exit with
+        {
+            Missing = [],
+            Answer = array => Held(array, produced =>
+                BackwardWalk.Statements(shape, produced, produced.Member("Length"), exit)),
+        },
         _ => exit,
     };
 

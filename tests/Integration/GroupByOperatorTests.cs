@@ -218,12 +218,27 @@ public sealed class GroupByOperatorTests
         Assert(chains);
     }
 
+    [Fact]
+    public void TheGroupsSelectManyIsAskedForAreAnsweredAsSystemLinqAnswersThem()
+    {
+        const string Wide = "a.SelectMany(x => new int[x * 9]).GroupBy(x => x % 2)";
+        string[] chains =
+        [
+            "a.GroupBy(x => x % 3).SelectMany(g => g).ToList()",
+            "a.GroupBy(x => x % 3).SelectMany(g => g).ToArray()",
+            "a.GroupBy(x => x % 3).SelectMany(g => g).Count()",
+            "a.GroupBy(x => x % 3).SelectMany(g => g).Contains(2)",
+            Wide + ".SelectMany(g => g).ToList()",
+        ];
+
+        Assert(chains);
+    }
+
     [Theory]
     [InlineData("a.GroupBy(x => x % 3).Skip(1).Count()")]
     [InlineData("a.GroupBy(x => x % 3).Take(2).ToList()")]
     [InlineData("a.GroupBy(x => x % 3).Append(null!).Count()")]
     [InlineData("a.GroupBy(x => x % 3).Reverse().ToList()")]
-    [InlineData("a.GroupBy(x => x % 3).SelectMany(g => g).ToList()")]
     [InlineData("a.GroupBy(x => x % 3).GroupBy(g => g.Key % 2).Count()")]
     [InlineData("a.Append(1).GroupBy(x => x % 3).Count()")]
     [InlineData("(from x in a group x by x % 2).Count()")]

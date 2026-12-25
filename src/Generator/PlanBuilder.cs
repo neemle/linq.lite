@@ -272,6 +272,7 @@ internal static class PlanBuilder
         {
             ParamName = call.Parameters.Length > 0 ? call.Parameters[0].Name : null,
             SourceName = method.Parameters[0].Name,
+            OverArray = method.OriginalDefinition.Parameters[0].Type is IArrayTypeSymbol,
             TypeArguments = EquatableArray.From(written.Select(types.Text).ToList()),
             Rest = new EquatableArray<StageArgument>(LaterCalls.Rest(call, types)),
         };

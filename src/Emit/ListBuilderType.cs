@@ -37,8 +37,14 @@ internal static class ListBuilderType
     private static bool UsedCompact(ChainShape shape) => shape.SizeOptimised.Terminal is { } compact
         && compact.Choices!.Forms.Any(form => compact.In(form).Emission == TerminalEmission.FusedToArray);
 
-    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape chain)
     {
+        if (ReversedRoot.Applies(chain))
+        {
+            yield break;
+        }
+
+        var shape = Filling(chain);
         var ordered = OrderedPlan.Of(shape);
         if (!Declared(shape, ordered))
         {
@@ -56,15 +62,23 @@ internal static class ListBuilderType
             yield break;
         }
 
+        var gathers = SelectManyTerminal.Gathers(shape);
+        yield return Builder(container, Finished(shape), shape.Segmented, gathers).End().Build().Types[0];
+    }
+
+    // Behind Reverse the builder is filled by the source's own terminal.
+    private static ChainShape Filling(ChainShape shape) =>
+        shape.State?.Kind == UnitKind.ReversedSequence ? ComposedTerminal.Source(shape) ?? shape : shape;
+
+    private static Func<Members, CsType, Members>[] Finished(ChainShape shape)
+    {
         var kind = shape.Plan.Terminal.Kind;
         var behind = BufferedCollection.CopiesItsOperand(shape)
             || (shape.AsksParts && (WrappedToArray.CountsFirst(shape) || WrappedToList.Tail(shape).Count > 0));
-        Func<Members, CsType, Members>[] finishes =
-            shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
+        return shape.SkipsAWrapper ? [Finishes[kind], WithRoom[kind]]
             : !behind ? [Finishes[kind]]
             : UsedCompact(shape) || !shape.Uniform ? [Finishes[kind], WithRoom[kind]]
             : [WithRoom[kind]];
-        yield return Builder(container, finishes, shape.Segmented).End().Build().Types[0];
     }
 
     private static bool Declared(ChainShape shape, OrderedPlan? ordered) =>
@@ -88,7 +102,8 @@ internal static class ListBuilderType
     private static TypeBuilder<FileBuilder> Builder(
         TypeBuilder<FileBuilder> container,
         Func<Members, CsType, Members>[] finishes,
-        bool parted)
+        bool parted,
+        bool gathers = false)
     {
         var item = ListBuilderNames.Item;
         var span = ListBuilderNames.SpanOf(item);
@@ -105,6 +120,7 @@ internal static class ListBuilderType
         type = ListBuilderMembers.Rented(type, Cs.Generic(ListBuilderNames.Segments, item), spans);
         type = ListBuilderMembers.Add(type, item);
         type = ListBuilderMembers.Grow(type, item);
+        type = gathers ? ListBuilderRanges.AddTo(type, item) : type;
         type = finishes.Aggregate(type, (members, finish) => finish(members, item));
         type = ListBuilderMembers.CopyTo(type, item, parted);
         type = parted ? ListBuilderMembers.Size(type) : type;
