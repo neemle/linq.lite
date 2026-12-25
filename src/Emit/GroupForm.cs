@@ -37,8 +37,9 @@ internal sealed class GroupForm : IStageForm
     {
         Collect(shape, stage, current, true, body);
         var value = "value" + stage;
-        LoopScopes.Open(body, rest =>
-            (new List<CsStatement>(), Walked(shape, stage, [Taken(shape, stage, value), .. rest])));
+        LoopScopes.Open(body, rest => (
+            new List<CsStatement>(),
+            [.. StageForms.Rewalk(shape), .. Walked(shape, stage, [Taken(shape, stage, value), .. rest])]));
         return value;
     }
 

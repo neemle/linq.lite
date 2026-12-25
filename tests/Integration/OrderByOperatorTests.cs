@@ -104,6 +104,45 @@ public sealed class OrderByOperatorTests
     }
 
     [Theory]
+    [InlineData("a.OrderBy(k)")]
+    [InlineData("l.OrderByDescending(k)")]
+    [InlineData("a.Order()")]
+    [InlineData("a.OrderBy(k).ThenBy(x => x)")]
+    [InlineData("a.OrderBy(k).Skip(1)")]
+    [InlineData("a.Order().Take(6)")]
+    public void TheSelectorsBehindTheLastFilterRunOnTheAnsweredElementOnly(string source)
+    {
+        string[] links =
+        [
+            ".Where(p).Select(f).Last()", ".Where(p).Select(f).LastOrDefault()", ".Where(p).Select(f).ElementAt(1)",
+            ".Where(p).Select(f).ElementAtOrDefault(99)", ".Where(p).Select(f).Select(f).Last()",
+            ".Where(p).Select(f).Where(q).Select(f).ElementAt(0)", ".Where(x => x > 0).Select(x => 10 / (x - 1)).Last()",
+            ".Where(x => x > 0).Select(x => 10 / (x - 1)).ElementAt(2)", ".Where(x => x > 9).Select(f).Last()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(links.Select(link => source + link), Locals) + Types, "Order");
+    }
+
+    [Fact]
+    public void ACountOverASelectorThatGrowsItsListIsReadBeforeTheWalk()
+    {
+        const string Grown = """
+            List<int> one = new() { 3, 1, 2 };
+            List<int> two = new() { 3, 1, 2 };
+
+            """;
+        string[] chains =
+        [
+            "one.Select(x => { one.Add(x); return x; }).OrderBy(x => x).Count()",
+            "two.Select(x => { two.Add(x); return x; }).OrderBy(x => x).Skip(1).Count()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + Grown) + Types, "Order");
+    }
+
+    [Theory]
     [InlineData("a.OrderByDescending(x => x).OrderBy(x => x).First()")]
     [InlineData("a.OrderBy(x => x).Sum()")]
     [InlineData("new[] { \"a\" }.OrderBy<object, int>(x => 1).First()")]
