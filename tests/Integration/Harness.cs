@@ -234,6 +234,17 @@ public static class Harness
         return results.ToImmutable();
     }
 
+    // The report generator alone, planning with the step it is given.
+    internal static GeneratorRunResult Reporting(string source,
+        Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var driver = CSharpGeneratorDriver.Create([new ChainReportGenerator(planner).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results[0];
+    }
+
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
     {
         var properties = Properties(null);

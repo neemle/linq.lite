@@ -48,7 +48,8 @@ internal static class RunTimeRoot
     {
         var element = TypeText.ErasedType(shape.ElementText(0));
         var list = Cs.Generic("global::System.Collections.Generic.List", element);
-        yield return Found(shape.Sorted(RootKind.Array), TypeSpelling.ArrayOf(element), AsArray, answered);
+        var array = TypeSpelling.Leading(TypeSpelling.ArrayOf(element));
+        yield return Found(shape.Sorted(RootKind.Array), array, AsArray, answered);
         yield return Found(shape.Sorted(RootKind.List), list, AsList, answered);
         yield return shape.Relisted is { } relisted
             ? Asked(shape, relisted, answered)
