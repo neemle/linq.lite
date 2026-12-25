@@ -15,6 +15,9 @@ public static class ReportDescriptors
 
     public const string ChainTooLongId = "LQL0100";
 
+    // LQL0101 is the strict mode of the query rewrite step (src/Build).
+    public const string ChainFailedId = "LQL0102";
+
     public const string OutcomeProperty = "Outcome";
 
     public const string TargetProperty = "Target";
@@ -49,6 +52,14 @@ public static class ReportDescriptors
         "Chain too long",
         "This chain makes {0} calls before its last call, over the limit of {1} for a chain with a Select that names "
             + "more than {1} distinct types or a type the generated code cannot write, so it stays on System.Linq",
+        "LinqLite",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor ChainFailed { get; } = new(
+        ChainFailedId,
+        "Chain not generated",
+        "LinqLite failed on the chain at {0} with {1}, so it stays on System.Linq",
         "LinqLite",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);

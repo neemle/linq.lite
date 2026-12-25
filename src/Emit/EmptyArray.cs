@@ -28,6 +28,31 @@ internal static class EmptyArray
 
     public static bool InInterceptor(ChainShape shape) => !shape.PerSite && Applies(shape);
 
+    // Under the size-optimised System.Linq a Where or a Select makes an iterator of an empty array, not an empty array.
+    public static bool StaysIterator(ChainShape shape)
+    {
+        var stages = shape.Plan.Stages;
+        var last = stages.Length - 1;
+        while (last >= 0 && Passes(stages[last]))
+        {
+            last--;
+        }
+
+        return last >= 0 && MakesIterator(stages[last]);
+    }
+
+    public static bool MakesIterator(Stage stage) =>
+        stage is { Origin: null, Operator: OperatorKind.Where or OperatorKind.Select };
+
+    // These links leave an iterator an iterator; after any other one the chain keeps the empty array's text.
+    private static bool Passes(Stage stage) => stage is
+    {
+        Origin: null,
+        Operator: OperatorKind.Skip or OperatorKind.SkipWhile or OperatorKind.SkipWhileIndexed
+            or OperatorKind.TakeWhile or OperatorKind.TakeWhileIndexed or OperatorKind.WhereIndexed
+            or OperatorKind.SelectIndexed,
+    };
+
     public static CsExpression Result(ChainShape shape, int stage) =>
         Of(TypeText.Parse(shape.SignatureText(stage + 1)));
 

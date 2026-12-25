@@ -19,13 +19,26 @@ internal static class PlanSources
             .OrderBy(plan => plan.Terminal.Location.Data, StringComparer.Ordinal)
             .ThenBy(plan => plan.Terminal.Location.Display, StringComparer.Ordinal);
         var shapes = ordered
-            .Select((plan, index) => (Plan: plan, Shared: Emitter.ShareKey(plan), Index: index))
+            .Select((plan, index) => (Plan: plan, Shared: Shared(plan), Index: index))
             .GroupBy(site => site.Shared is null ? (site.Index, string.Empty) : (-1, site.Shared));
         foreach (var shape in shapes)
         {
             var sites = EquatableArray.From(shape.Select(site => site.Plan));
             var key = shape.First().Shared ?? sites[0].Terminal.Location.Data;
             yield return new PlanDocument(HintNames.For(key, taken), sites);
+        }
+    }
+
+    // A plan with no key takes a document of its own, where the render that fails on it names it.
+    private static string? Shared(ChainPlan plan)
+    {
+        try
+        {
+            return Emitter.ShareKey(plan);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return null;
         }
     }
 
@@ -37,8 +50,18 @@ internal static class PlanSources
 
     public static SourceDocument Attribute() => new(HintNames.Attribute, Emitter.SharedAttribute().Render());
 
-    public static void Add(SourceProductionContext context, SourceDocument document) =>
-        context.AddSource(document.Hint, SourceText.From(document.Text, Encoding.UTF8));
+    public static void Add(SourceProductionContext context, SourceDocument document)
+    {
+        if (document.Failures.Length == 0)
+        {
+            context.AddSource(document.Hint, SourceText.From(document.Text, Encoding.UTF8));
+        }
+
+        foreach (var failure in document.Failures)
+        {
+            context.ReportDiagnostic(failure.ToDiagnostic());
+        }
+    }
 
     // One more file makes a new compilation, which has stored no warning for what the generator asked the old one.
     public static void Renew(SourceProductionContext context, bool doubled)

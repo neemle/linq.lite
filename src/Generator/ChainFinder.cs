@@ -32,13 +32,13 @@ internal static class ChainFinder
         return walk.HasClauses ? PlanBuilder.Build(model, walk, cancellationToken) : null;
     }
 
-    public static ImmutableArray<ChainPlan> FindAll(
+    public static ImmutableArray<PlannedChain> FindAll(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
         Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
         CancellationToken cancellationToken) => [.. Plans(compilation, candidates, planner, cancellationToken)];
 
-    private static IEnumerable<ChainPlan> Plans(
+    private static IEnumerable<PlannedChain> Plans(
         Compilation compilation,
         ImmutableArray<InvocationExpressionSyntax> candidates,
         Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
@@ -47,11 +47,28 @@ internal static class ChainFinder
         foreach (var tree in candidates.GroupBy(candidate => candidate.SyntaxTree))
         {
             var model = compilation.GetSemanticModel(tree.Key);
-            foreach (var plan in tree.Select(candidate => planner(model, candidate, cancellationToken))
-                .OfType<ChainPlan>())
+            foreach (var planned in tree.Select(candidate => Planned(planner, model, candidate, cancellationToken))
+                .OfType<PlannedChain>())
             {
-                yield return plan;
+                yield return planned;
             }
+        }
+    }
+
+    // A cancelled run is not a failure of the chain, so it stays cancelled.
+    private static PlannedChain? Planned(
+        Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
+        SemanticModel model,
+        InvocationExpressionSyntax candidate,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return planner(model, candidate, cancellationToken) is { } plan ? new PlannedChain(plan) : null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            return new PlannedChain(null, ChainFailure.Of(candidate, error));
         }
     }
 
