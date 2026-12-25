@@ -72,6 +72,55 @@ public sealed class UnnamedResultTests
     public void AGroupingThatMakesAnAnonymousResultAnswersAsSystemLinqDoes(string source) =>
         Answers(source, "GroupBy");
 
+    [Theory]
+    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name, o.Total }).Where(x => x.Total > 6)", "Join")]
+    [InlineData("buyers.Join(placed, ok, ik, (u, o) => new { u.Name, o.Total }).Where(x => x.Total > 6)", "Join")]
+    [InlineData("users.RightJoin(placed, ok, ik, (u, o) => new { u?.Name, o.Total }).Where(x => x.Name != null)",
+        "Join")]
+    [InlineData("users.GroupJoin(orders, ok, ik, (u, found) => new { u.Name, Count = found.Count() })"
+        + ".Where(x => { Console.Write(\"w\" + x.Count + \" \"); return x.Count > 0; }).Where(x => x.Name != \"bo\")",
+        "Join")]
+    [InlineData("orders.GroupBy(ik).Select(g => new { g.Key, Count = g.Count() }).Where(x => x.Count > 1)",
+        "GroupBy")]
+    [InlineData("placed.GroupBy(o => o.UserId, (key, found) => new { key, Count = found.Count() })"
+        + ".Where(x => { Console.Write(\"w\" + x.key + \" \"); return x.Count > 1; })", "GroupBy")]
+    [InlineData("nothing.GroupBy(o => o.UserId).Select(g => new { g.Key }).Where(x => x.Key > 0)", "GroupBy")]
+    public void ALinkThatFiltersAnAnonymousResultAnswersAsSystemLinqDoes(string source, string link) =>
+        Answers(source, link);
+
+    [Theory]
+    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name, o.Total })", "Join")]
+    [InlineData("buyers.Join(placed, ok, ik, (u, o) => new { u.Name, o.Total })", "Join")]
+    [InlineData("orders.GroupBy(ik).Select(g => new { g.Key, Count = g.Count() })", "GroupBy")]
+    [InlineData("nothing.GroupBy(o => o.UserId).Select(g => new { g.Key })", "GroupBy")]
+    public void APredicateOverAnAnonymousResultAnswersAsSystemLinqDoes(string source, string link)
+    {
+        const string Predicate = "(x => { Console.Write(\"t\" + x + \" \"); return x.ToString()!.Contains('2'); })";
+        string[] terminals = [".Count", ".Any", ".All", ".First", ".FirstOrDefault", ".Last", ".LastOrDefault"];
+        var chains = terminals.Select(terminal => source + terminal + Predicate);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Shop) + Records, link);
+    }
+
+    [Fact]
+    public void ANullPredicateOrAFailingOneBehindTheMakingLinkFailsAsSystemLinqDoes()
+    {
+        const string Joined = ".Join(orders, ok, ik, (u, o) => new { u.Name, o.Total })";
+        string[] chains =
+        [
+            "users" + Joined + ".Where(x => x.Total > 6).Count(null!)",
+            "users" + Joined + ".Where(x => x.Total > 6).First(null!)",
+            "buyers" + Joined + ".Where(x => x.Total == 5 ? throw new InvalidOperationException() : true).ToList()",
+            "users" + Joined + ".Where(x => x.Total > 99).First()",
+            "((User[])null!)" + Joined + ".Where(x => x.Total > 6).ToList()",
+            "((User[])null!)" + Joined + ".Count(x => x.Total > 6)",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Shop) + Records, "Join");
+    }
+
     [Fact]
     public void ANullArgumentOrAFailingKeyFailsAsSystemLinqDoes()
     {
@@ -112,8 +161,9 @@ public sealed class UnnamedResultTests
     }
 
     [Theory]
-    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name }).Where(x => x.Name != null).ToList()")]
-    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name }).Count(x => x.Name != null)")]
+    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name }).Select(x => x.Name).ToList()")]
+    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name }).Where((x, i) => i > 0).ToList()")]
+    [InlineData("users.Join(orders, ok, ik, (u, o) => new { u.Name }).Single(x => x.Name == \"cy\")")]
     [InlineData("users.Join(orders, ok, ik, (u, o) => (o.Total, Named: new { u.Name })).ToList()")]
     [InlineData("users.Select(u => new { u.Id }).Join(orders, u => u.Id, ik, (u, o) => u.Id).ToList()")]
     [InlineData("orders.GroupBy(o => new { o.UserId }).Select(g => new { g.Key.UserId }).ToList()")]
