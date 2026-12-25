@@ -86,11 +86,12 @@ internal static class BufferedCollection
         Func<CsExpression, IEnumerable<CsStatement>> filled,
         Func<CsExpression, IEnumerable<CsStatement>> finished)
     {
-        var element = shape.ReadElement;
         var builder = Cs.Id(Builder);
-        yield return Cs.Local(ListBuilderNames.ScratchOf(element), Scratch, NodeFactory.Default());
-        var span = ListBuilderNames.ScratchSpan(element, Cs.Id(Scratch));
-        yield return Cs.Var(Builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), span));
+        foreach (var statement in BuilderCalls.Created(shape.ReadElement, Scratch, Builder))
+        {
+            yield return statement;
+        }
+
         CsStatement[] guarded = [.. filled(builder), .. finished(builder)];
         var disposed = Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Try(Cs.Body(guarded), null, Cs.Body(disposed));

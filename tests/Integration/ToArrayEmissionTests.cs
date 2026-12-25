@@ -168,7 +168,7 @@ public sealed class ToArrayEmissionTests
             .Where(call => call.Expression.ToString().EndsWith("MemoryMarshal.CreateSpan", StringComparison.Ordinal))
             .Select(call => call.ArgumentList.Arguments[1].ToString()).ToList();
         Assert.Contains("8", made);
-        Assert.Equal(3, made.Count(length => length == "27"));
+        Assert.Single(made, length => length == "27");
     }
 
     private static List<string> Methods(string text) =>
