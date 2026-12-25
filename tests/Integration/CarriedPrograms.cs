@@ -12,6 +12,7 @@ internal static class CarriedPrograms
         // names it: inside a measured row, and not the same row in the two programs. So both bind it before any row,
         // by a call that keeps the name: the compiler drops a discarded typeof.
         GC.KeepAlive(typeof(Enumerable));
+        @PREPARE@
 
         foreach (var n in new[] { 0, 1, 5, 5 })
         {
@@ -69,6 +70,17 @@ internal static class CarriedPrograms
         }
 
         @DECLARATIONS@
+
+        sealed class SlotLeft<T>;
+
+        sealed class SlotRight<T>;
+
+        static class SlotTaken<T>
+        {
+            public static readonly object Held;
+
+            static SlotTaken() => Held = new object();
+        }
         """;
 
     private const string Answering = """
@@ -89,7 +101,29 @@ internal static class CarriedPrograms
             }
         """;
 
+    // The runtime keeps a slot for each static reference of every loaded type in one table of the process. It grows in
+    // steps of tens of kilobytes, billed to whichever call fills it: a row chosen by what the process loaded before.
+    // So types of one static each are initialised until one pays a step, which leaves the rows a fresh one.
     private const string Measuring = """
+            public static void Reserve()
+            {
+                var types = new List<Type> { typeof(int) };
+                for (var next = 1; next < 100000; next++)
+                {
+                    var link = next % 2 == 0 ? typeof(SlotLeft<>) : typeof(SlotRight<>);
+                    types.Add(link.MakeGenericType(types[next / 2]));
+                    var taken = typeof(SlotTaken<>).MakeGenericType(types[next]);
+                    var before = GC.GetAllocatedBytesForCurrentThread();
+                    System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(taken.TypeHandle);
+                    if (GC.GetAllocatedBytesForCurrentThread() - before >= 60000)
+                    {
+                        return;
+                    }
+                }
+
+                throw new InvalidOperationException("no new table of static slots was paid for");
+            }
+
             public static void Run<T>(string label, Func<T> go)
             {
                 try
@@ -118,13 +152,16 @@ internal static class CarriedPrograms
             }
         """;
 
-    public static string Of(CarriedKind kind, IEnumerable<CarriedRow> rows) => Written(kind, rows, Answering);
+    public static string Of(CarriedKind kind, IEnumerable<CarriedRow> rows) =>
+        Written(kind, rows, Answering, string.Empty);
 
     // Each row that answers prints the bytes of its first call and of a call after two hundred others.
-    public static string Measured(CarriedKind kind, IEnumerable<CarriedRow> rows) => Written(kind, rows, Measuring);
+    public static string Measured(CarriedKind kind, IEnumerable<CarriedRow> rows) =>
+        Written(kind, rows, Measuring, "H.Reserve();");
 
-    private static string Written(CarriedKind kind, IEnumerable<CarriedRow> rows, string run) => Program
+    private static string Written(CarriedKind kind, IEnumerable<CarriedRow> rows, string run, string prepare) => Program
         .Replace("@RUN@", run, StringComparison.Ordinal)
+        .Replace("@PREPARE@", prepare, StringComparison.Ordinal)
         .Replace("@HEADER@", kind.Header, StringComparison.Ordinal)
         .Replace("@CALLS@", string.Join("\n", kind.Calls), StringComparison.Ordinal)
         .Replace("@TYPES@", kind.TypeParameters, StringComparison.Ordinal)

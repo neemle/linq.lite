@@ -2,13 +2,13 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
+// Behind a partition a counted link hands every element on; no count moves across a link that runs the maps in front.
 public static class OperatorTraits
 {
     private static readonly HashSet<OperatorKind> Filtering = [OperatorKind.Where, OperatorKind.WhereIndexed];
 
     private static readonly HashSet<OperatorKind> Mapping = [OperatorKind.Select, OperatorKind.SelectIndexed];
 
-    // Behind a partition these hand on each element they are given; its own Skip and Take are in its counter.
     private static readonly HashSet<OperatorKind> Counted =
     [
         OperatorKind.Skip, OperatorKind.Take, OperatorKind.Select, OperatorKind.SelectIndexed, OperatorKind.Index,
@@ -60,7 +60,6 @@ public static class OperatorTraits
     public static bool Joins(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
-    // A link no count is moved across: every element it is given runs the maps in front of it.
     public static bool Bars(OperatorKind op) => Filters(op) || Indexed(op) || Later(op);
 
     public static bool Cuts(OperatorKind op, OperatorKind count) => op == count

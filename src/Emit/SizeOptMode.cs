@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// What a chain's generated code does under the size-optimised System.Linq; after a kept count all later ones stay.
+// Size-optimised code: after a kept count all later stay; an IList<T> may hide a List<T> subclass nothing disposes.
 internal sealed class SizeOptMode
 {
     private const int DisposingMajor = 11;
@@ -67,8 +67,6 @@ internal sealed class SizeOptMode
         return OverOnePart(shape);
     }
 
-    // Over an IList<T> the compact Where and Select take their enumerator through the interface. A List<T> subclass
-    // behind that interface gives its own, and .NET 10 never disposes it: no generated body does either.
     private static bool OnlyItsOwnThroughAnInterface(ChainPlan plan) =>
         plan is { Root: RootKind.Listed, Stages.Length: > 0 }
         && (RunTimeRoot.Sorts(plan)

@@ -7,6 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// RunTimeType only keys a type, ErasedType spells it as C# reads it; Deepest leaves the code its share of 128 nodes.
 internal sealed partial class TypeText
 {
     private static readonly HashSet<string> Small =
@@ -23,7 +24,6 @@ internal sealed partial class TypeText
         UnicodeCategory.SpacingCombiningMark,
     ];
 
-    // The document may hold 128 nodes on one path, and the code around a type takes its share of them.
     public const int Deepest = 64;
 
     private readonly string _text;
@@ -43,10 +43,8 @@ internal sealed partial class TypeText
 
     public static CsType Parse(string text) => TryParse(text, false) ?? throw NotUnderstood(text);
 
-    // The key of a run-time type: two texts of one type give one value, which is not the spelling C# reads back.
     public static CsType RunTimeType(string text) => TryParse(text, true) ?? throw NotUnderstood(text);
 
-    // The run-time type as generated code writes it: no annotation or tuple name, ranks in the order C# reads them.
     public static CsType ErasedType(string text) =>
         new TypeText(text, true, true).ReadWhole() ?? throw NotUnderstood(text);
 
@@ -108,7 +106,6 @@ internal sealed partial class TypeText
         }
     }
 
-    // A group behind an annotation is the outer one, so with the annotation erased it is written first.
     private CsType Ranked(CsType element, List<int> erased)
     {
         var ranks = ReadRanks();

@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A chain that has a carrier goes back to System.Linq: its links are called again over what the carrier holds.
+// A carried chain goes back to System.Linq by calling its links again; Concat of an empty array hands a window back.
 internal static class Handback
 {
     private const string Prefix = "prefix";
@@ -47,7 +47,6 @@ internal static class Handback
             ]));
     }
 
-    // Concat of an empty array hands a window back as it is: its ToArray and ToList are not those of two sources.
     private static bool HandsAWindowBack(ChainShape shape, int stage) =>
         shape.Plan.Stages[stage].OperandRoot == RootKind.Array
         && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList

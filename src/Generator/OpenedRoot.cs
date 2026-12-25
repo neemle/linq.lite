@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace LinqLite.Generator;
 
-// Cast<T>() or OfType<T>() of a multi-dimensional array, read as boxed cells convert; OfType<T>() of a reference array.
+// Cast<T>/OfType<T> of a multi-dimensional array and OfType<T> of a reference array; pointer cells stay out.
 internal static class OpenedRoot
 {
     private const string Cast = "Cast";
@@ -47,7 +47,6 @@ internal static class OpenedRoot
         return new PlanRoot(RootKind.Collection, element, root, written, written, opening);
     }
 
-    // The cells are read through generic type arguments, which a pointer cannot be.
     private static bool IsPointer(ITypeSymbol cell) => cell.TypeKind is TypeKind.Pointer or TypeKind.FunctionPointer;
 
     private static bool IsLeftAsArray(IArrayTypeSymbol grid, ITypeSymbol element, bool filters) =>

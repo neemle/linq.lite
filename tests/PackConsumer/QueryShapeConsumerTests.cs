@@ -75,6 +75,7 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
     [Theory]
     [InlineData("-p:DebugType=embedded")]
     [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Configuration=Release;DebugType=embedded")]
     public void TheQueriesAreTakenUnderThisBuildProperty(string property)
     {
         using var consumer = new Consumer(candidate);
@@ -138,8 +139,9 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         QueryProgram.Write(consumer, QueryProgram.Strict);
         consumer.Dotnet("restore", Consumer.App);
 
+        // A design-time build makes no folder for the generated files the consumer asks to have written.
         consumer.Dotnet("build", Consumer.App, "--no-restore", "-nodeReuse:false", "-p:DesignTimeBuild=true",
-            "-p:UseSharedCompilation=false");
+            "-p:EmitCompilerGeneratedFiles=false", "-p:UseSharedCompilation=false");
 
         Assert.Empty(Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
             SearchOption.AllDirectories));

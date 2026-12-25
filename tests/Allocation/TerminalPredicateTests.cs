@@ -432,15 +432,19 @@ public sealed class TerminalPredicateTests
         + "        " + Site(terminal, predicate) + ";\n"
         + "    }\n    catch (Exception)\n    {\n    }\n}\n";
 
+    // The probe looks its slot up without a query, which the generator would take and give a slot of its own.
     private static string CarrierProbe(string root, string terminal, string predicate) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\nusing System.Reflection;\n\n"
         + root + " a = " + TerminalPredicatePrograms.Value(root, 5) + ";\n"
         + "try { Console.WriteLine(" + Site(terminal, predicate) + "); }\n"
         + "catch (Exception) { Console.WriteLine(\"caught\"); }\n"
         + "var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;\n"
-        + "var free = typeof(Program).Assembly.GetTypes().SelectMany(t => t.GetFields(flags)).Single(f =>\n"
-        + "    f.Name.StartsWith(\"s_free\") && !f.DeclaringType!.Name.StartsWith(\"Wide\")\n"
-        + "    && f.FieldType.Name.EndsWith(\"Carrier\"));\n"
+        + "var slots = new List<FieldInfo>();\n"
+        + "foreach (var type in typeof(Program).Assembly.GetTypes()) foreach (var f in type.GetFields(flags))\n"
+        + "    if (f.Name.StartsWith(\"s_free\") && !type.Name.StartsWith(\"Wide\")\n"
+        + "        && f.FieldType.Name.EndsWith(\"Carrier\")) slots.Add(f);\n"
+        + "if (slots.Count != 1) throw new InvalidOperationException(\"free slots: \" + slots.Count);\n"
+        + "var free = slots[0];\n"
         + "var carrier = free.FieldType;\n"
         + "var slot = free.GetValue(null);\n"
         + "Console.WriteLine(\"slot \" + (slot is not null));\n"

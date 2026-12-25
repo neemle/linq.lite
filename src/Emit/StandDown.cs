@@ -7,7 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// With the size-optimised System.Linq on, a chain runs its compact body or is System.Linq's own call (SizeOptMode).
+// Size-optimised: a chain runs compact or is System.Linq's own call; a null argument is refused before that call.
 internal static class StandDown
 {
     private const string TypeName = "Mode";
@@ -69,7 +69,6 @@ internal static class StandDown
 
     public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Handed(shape)));
 
-    // A null argument is refused before the hand-back: behind it the exception would record one frame more.
     public static CsStatement[] Handed(ChainShape shape) => [.. Refused(shape), Returned(shape)];
 
     public static CsStatement[] Handed(ChainShape shape, int stage) =>
