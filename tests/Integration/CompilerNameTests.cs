@@ -23,7 +23,7 @@ public sealed class CompilerNameTests
         total += array.Where(x => x > 0).ToList().Count + array.Where(x => x > 0).ToArray().Length;
         total += array.Select(x => x + 1).ToList().Count + array.Select(x => x + 1).ToArray().Length;
         total += array.Where(x => x > 0).Select(x => x + 1).First() + array.Select(x => x + 1).Last();
-        total += array.Where(x => x > 0).Single() + array.Select(x => x + 1).ElementAt(1);
+        total += array.Where(x => x > 2).Single() + array.Select(x => x + 1).ElementAt(1);
         total += array.Where(x => x > 0).Count() + array.Select(x => x + 1).Sum() + array.Select(x => x + 1).Max();
         total += array.Where(x => x > 0).Aggregate(0, (sum, x) => sum + x);
         total += array.Append(4).ToList().Count + array.Prepend(0).ToList().Count;
