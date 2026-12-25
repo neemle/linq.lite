@@ -15,6 +15,9 @@ internal static class TypeSupport
 
     private const string PlatformDeprecated = "Windows.Foundation.Metadata.DeprecatedAttribute";
 
+    // The SDK's analyzer reports CA2252, an error, in generated code too.
+    private const string Preview = "System.Runtime.Versioning.RequiresPreviewFeaturesAttribute";
+
     public static bool AreBound(IEnumerable<ITypeSymbol> types, Compilation compilation)
     {
         var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
@@ -50,11 +53,11 @@ internal static class TypeSupport
         !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly)
         && type.ContainingAssembly.GetAttributes()
             .Concat(type.ContainingModule.GetAttributes())
-            .Any(attribute => Is(attribute, Experimental));
+            .Any(attribute => Is(attribute, Experimental) || Is(attribute, Preview));
 
     private static bool IsDiagnosing(AttributeData attribute) =>
         attribute.AttributeClass?.ToDisplayString()
-            is Obsolete or Experimental or PlatformExperimental or PlatformDeprecated;
+            is Obsolete or Experimental or PlatformExperimental or PlatformDeprecated or Preview;
 
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;

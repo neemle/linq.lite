@@ -21,16 +21,21 @@ public sealed class ExperimentalReferenceTests
         """;
 
     private const string Program = """
-        #pragma warning disable LIB001
+        #pragma warning disable LIB001, CA2252
         Console.WriteLine(new[] { new Lib.Preview() }.Where(x => true).Count());
-        #pragma warning restore LIB001
+        #pragma warning restore LIB001, CA2252
         Console.WriteLine(new[] { 1, 2 }.Where(x => true).Count());
         """;
 
+    private const string Experimental = "System.Diagnostics.CodeAnalysis.Experimental(\"LIB001\")";
+
+    private const string Previewing = "System.Runtime.Versioning.RequiresPreviewFeatures";
+
     [Theory]
-    [InlineData("assembly")]
-    [InlineData("module")]
-    public void AChainOverATypeOfAnExperimentalReferenceIsIntercepted(string target)
+    [InlineData("assembly", Experimental)]
+    [InlineData("module", Experimental)]
+    [InlineData("assembly", Previewing)]
+    public void AChainOverATypeOfAnExperimentalReferenceIsIntercepted(string target, string attribute)
     {
         var directory = Directory.CreateTempSubdirectory("linqlite-library-").FullName;
         try
@@ -40,7 +45,7 @@ public sealed class ExperimentalReferenceTests
             File.WriteAllText(library, Library.Replace("{TFM}", "net" + Environment.Version.Major + ".0"));
             File.WriteAllText(
                 Path.Join(directory, "Preview.cs"),
-                "[" + target + ": System.Diagnostics.CodeAnalysis.Experimental(\"LIB001\")]\n\n"
+                "[" + target + ": " + attribute + "]\n\n"
                 + "namespace Lib;\n\npublic class Preview\n{\n}\n");
             File.WriteAllText(targets, Reference.Replace("{LIBRARY}", library));
 
