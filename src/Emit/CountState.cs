@@ -43,7 +43,6 @@ internal static class CountState
     private static bool KeepsUpper(ChainShape shape, PartitionGroup group) => ReadsUpper(shape, group)
         || group.Links.Any(link => !Skips(shape, link) && Narrows(shape, link));
 
-    // The terminal has the upper bound of a group only here; without it nothing but the lower bound can be tested.
     public static bool DeclaresUpper(ChainShape shape, PartitionGroup group) =>
         shape.AsWritten || ReadsUpper(shape, group);
 

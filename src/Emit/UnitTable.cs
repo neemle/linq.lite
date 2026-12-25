@@ -264,7 +264,6 @@ public static class UnitTable
         return refused is { } link ? FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link) : walked;
     }
 
-    // A Skip that counts nothing is dropped from a body of its own, so the state without it has to answer as well.
     private static bool AnsweredWithoutItsSkips(RootKind root, List<OperatorKind> links, TerminalKind terminal)
     {
         List<UnitState> states = [Start(root)];

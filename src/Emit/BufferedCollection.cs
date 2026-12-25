@@ -26,7 +26,6 @@ internal static class BufferedCollection
                 builder => Walked(shape, current => Stored(shape, builder, current)),
                 builder => exit.Answer(Collected(shape, builder)));
 
-    // DistinctIterator and UnionIterator copy their set, so where one of them is last no item goes to a builder too.
     private static string? Set(ChainShape shape)
     {
         var last = shape.Plan.Stages.Length - 1;

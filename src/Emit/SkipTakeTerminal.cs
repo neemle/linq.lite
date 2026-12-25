@@ -181,6 +181,5 @@ internal static class SkipTakeTerminal
 
     private static CsExpression Upper(ChainShape shape) => Cs.Id(Named(shape, SkipTakeBounds.Upper));
 
-    // Named after the outer group: the scan of an inner cut may stand in the same method.
     private static string Named(ChainShape shape, string stem) => shape.Groups[^1].Named(stem);
 }

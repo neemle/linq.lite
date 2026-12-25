@@ -414,7 +414,6 @@ internal sealed class ChainShape
         ? Without(Groups[^1].Links).Walked()
         : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]);
 
-    // The source of a cut is walked, not asked: without its state a window under a set link would be walked whole.
     private ChainShape Walked()
     {
         State ??= StateAt(Plan.Stages.Length);

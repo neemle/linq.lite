@@ -160,7 +160,6 @@ internal static class CarrierBuilder
         return Links(type, shape);
     }
 
-    // An item is held in exactly its element type: a '?' would make another type of a value element.
     private static TypeBuilder<FileBuilder> Held(TypeBuilder<FileBuilder> type, ChainShape shape, int stage)
     {
         var at = 0;
