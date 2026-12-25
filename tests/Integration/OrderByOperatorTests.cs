@@ -11,7 +11,7 @@ public sealed class OrderByOperatorTests
         Func<int, double> d = x => x == 2 ? double.NaN : x == 3 ? -0.0 : x == 4 ? 0.0 : x % 3;
         Func<int, (int, bool)> t = x => (x % 3, x % 2 == 0);
         Func<int, Weight> w = x => { Console.Write("w" + x + " "); return new Weight(x * 7 % 11); };
-        Func<int, Tag?> g = x => x % 3 == 0 ? null : new Tag(x % 2);
+        Func<int, Tag?> tag = x => x % 3 == 0 ? null : new Tag(x % 2);
         int[] many = new int[40];
         for (var at = 0; at < many.Length; at++) many[at] = at * 37 % 41;
         string[] words = { "b", "a", "C", "c", "B", "" };
@@ -70,8 +70,8 @@ public sealed class OrderByOperatorTests
     [InlineData("many.OrderBy(t)")]
     [InlineData("many.OrderBy(w)")]
     [InlineData("many.OrderByDescending(w)")]
-    [InlineData("a.OrderBy(g)")]
-    [InlineData("many.OrderByDescending(g)")]
+    [InlineData("a.OrderBy(tag)")]
+    [InlineData("many.OrderByDescending(tag)")]
     public void EveryTerminalCallsAndAnswersAsSystemLinqDoes(string source)
     {
         var chains = Terminals.Select(terminal => source + terminal);

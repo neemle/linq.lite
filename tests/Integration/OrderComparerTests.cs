@@ -8,6 +8,7 @@ public sealed class OrderComparerTests
     private const string Locals = """
         IComparer<int> logged = new Logged<int>(), usual = Comparer<int>.Default;
         IComparer<int>? absent = null;
+        _ = absent;
         var thrown = new Thrown();
         Func<int, int> k = x => { Console.Write("k" + x + " "); return x % 3; };
         Func<int, Weight> w = x => new Weight(x * 7 % 11);

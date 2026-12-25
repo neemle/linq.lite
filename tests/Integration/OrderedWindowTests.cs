@@ -11,6 +11,7 @@ public sealed class OrderedWindowTests
         Func<int, Weight> w = x => { Console.Write("w" + x + " "); return new Weight(x * 7 % 11); };
         int[] many = new int[40];
         for (var at = 0; at < many.Length; at++) many[at] = at * 37 % 41;
+        _ = (below, zero, one, two, six, seven, eight, most);
 
         """;
 
