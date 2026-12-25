@@ -14,7 +14,7 @@ jobs:
   channels:
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 5
     outputs:
       sdks: ${{ steps.probe.outputs.sdks }}
@@ -30,7 +30,7 @@ jobs:
   lint:
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -44,7 +44,7 @@ jobs:
     needs: lint
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -65,7 +65,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -84,7 +84,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
+      && fromJSON('["self-hosted", "linqlite-fast"]') || 'ubuntu-26.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
