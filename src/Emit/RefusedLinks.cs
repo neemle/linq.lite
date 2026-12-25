@@ -22,6 +22,9 @@ internal static class RefusedLinks
         OperatorKind.OfType,
     ];
 
+    private static readonly HashSet<OperatorKind> LocalFree =
+        [OperatorKind.Where, OperatorKind.Select, OperatorKind.Cast, OperatorKind.OfType];
+
     private static readonly HashSet<TerminalKind> Asked =
     [
         TerminalKind.Contains, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any,
@@ -69,6 +72,7 @@ internal static class RefusedLinks
         ?? AddedBehindHeld(links)
         ?? SecondZip(links)
         ?? RangedAndAdded(links)
+        ?? OrderedBehindWalked(links)
         ?? Unskipped(root, links, state);
 
     // Cast and OfType hand on no array, so a link or a terminal that asks its source for one is not beside them.
@@ -84,6 +88,14 @@ internal static class RefusedLinks
         return other >= 0 ? System.Math.Max(other, converting)
             : terminal == TerminalKind.SequenceEqual ? converting
             : null;
+    }
+
+    // The walk that collects the elements of an ordering declares no locals of the links ahead of it, so only
+    // the links that keep none may stand there.
+    private static int? OrderedBehindWalked(List<OperatorKind> links)
+    {
+        var ordered = links.FindIndex(OperatorTraits.Orders);
+        return ordered > 0 && !links.Take(ordered).All(LocalFree.Contains) ? ordered : null;
     }
 
     private static int? Compared(List<OperatorKind> links, TerminalKind terminal)
