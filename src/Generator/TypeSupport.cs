@@ -59,7 +59,6 @@ internal static class TypeSupport
     private static bool Is(AttributeData attribute, string name) =>
         attribute.AttributeClass?.ToDisplayString() == name;
 
-    // An anonymous type is read once: properties that share one would otherwise double the walk at every depth.
     private static bool IsBound(ITypeSymbol type, Compilation compilation, HashSet<ITypeSymbol> seen) => type switch
     {
         IArrayTypeSymbol array => IsBound(array.ElementType, compilation, seen),

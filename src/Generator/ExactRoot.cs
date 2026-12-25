@@ -10,7 +10,6 @@ namespace LinqLite.Generator;
 // The run-time type is the static one: an instance made at the call, or held where nothing else is ever stored.
 internal static class ExactRoot
 {
-    // The names a scope stores to, read once however many of its chains ask.
     private static readonly ConditionalWeakTable<SyntaxNode, ILookup<string, IdentifierNameSyntax>> Stores = new();
 
     public static bool Is(SemanticModel model, ExpressionSyntax expression, CancellationToken cancellationToken) =>

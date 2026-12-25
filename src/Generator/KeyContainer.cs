@@ -10,7 +10,6 @@ internal static class KeyContainer
 
     private const string Delayed = "System.Reflection.AssemblyDelaySignAttribute";
 
-    // The compilation is read only where the step is on.
     public static GeneratorSettings Applied(GeneratorSettings settings, Compilation compilation) =>
         settings.QueryRewrite && Signs(compilation) ? settings with { QueryRewrite = false } : settings;
 

@@ -13,7 +13,6 @@ public static class CallPatcher
 {
     public static PatchResult Patch(byte[] image, byte[]? symbols) => PatchFrom(image, () => symbols);
 
-    // The symbols are asked for only where the image has a record.
     public static PatchResult PatchFrom(byte[] image, Func<byte[]?> symbols)
     {
         using var file = new PEReader(new MemoryStream(image, false));

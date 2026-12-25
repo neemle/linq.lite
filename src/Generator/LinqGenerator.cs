@@ -40,7 +40,6 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
-        // A query is walked a second time only for a build whose patch step can take it.
         var rewriting = settings
             .Combine(context.CompilationProvider)
             .Select(static (pair, _) => pair.Left.Active && KeyContainer.Applied(pair.Left, pair.Right).QueryRewrite);

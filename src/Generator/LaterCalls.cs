@@ -81,7 +81,6 @@ internal static class LaterCalls
 
     private static readonly HashSet<string> Names = new(Rows.Keys.Select(key => key.Substring(0, key.IndexOf(':'))));
 
-    // Asked of every call name the walk does not know, so the offered methods are listed once.
     private static readonly HashSet<string> Offered =
         new(Rows.Values.Where(LaterOperators.Offered).Select(OperatorTraits.Method));
 

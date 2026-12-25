@@ -35,8 +35,7 @@ internal readonly record struct GeneratorSettings(
 
     public string? StandDownTarget => Enabled && !Embedded ? UnsupportedTarget : null;
 
-    // A reference without the build assets imports no property and enables no interceptor, so nothing is written:
-    // the compiler refuses an interceptor of a namespace the project has not named.
+    // Without the build assets no property is visible and no interceptor is enabled: then nothing may be written.
     public static IncrementalValueProvider<GeneratorSettings> Of(IncrementalGeneratorInitializationContext context) =>
         context.AnalyzerConfigOptionsProvider.Select(From)
             .Combine(context.ParseOptionsProvider.Select(static (options, _) => Intercepts(options)))
