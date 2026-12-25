@@ -97,11 +97,7 @@ internal static class OrderedSort
                 Cs.Id(OrderedSource.Buffer),
                 Cs.Literal(0),
                 total);
-            foreach (var statement in Alike(span, body.Plan.Levels[0].Descending))
-            {
-                yield return statement;
-            }
-
+            yield return Alike(body.Plan, span);
             yield break;
         }
 
@@ -135,14 +131,10 @@ internal static class OrderedSort
         yield return Cs.Statement(Spans("Sort", map, Cs.Id(Sorter).Member(OrderingType.Sorting).Call()));
     }
 
-    public static IEnumerable<CsStatement> Alike(CsExpression span, bool descending)
-    {
-        yield return Cs.Statement(Spans("Sort", span));
-        if (descending)
-        {
-            yield return Cs.Statement(Spans("Reverse", span));
-        }
-    }
+    public static CsStatement Alike(OrderedPlan plan, CsExpression span) => Cs.Statement(
+        plan.Levels[0].Descending
+            ? OrderingType.Qualifier(plan).Member(OrderingType.Descending).Call(span)
+            : Spans("Sort", span));
 
     public static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
         .TypeReference(Cs.Type("global::System.MemoryExtensions"))

@@ -37,6 +37,12 @@ internal static class OrderingType
 
     public const string Partial = "Partial";
 
+    public const string Descending = "Descending";
+
+    private const string Backwards = "Backwards";
+
+    private const string HeldBackwards = "s_backwards";
+
     private const string Compare = "Compare";
 
     private const string CompareDefault = "CompareDefault";
@@ -88,6 +94,7 @@ internal static class OrderingType
         type = plan.Unnamed is { } unnamed ? type.Generic(unnamed) : type;
         type = Fields(type, plan);
         type = plan.Levels.Count == 1 && plan.Levels[0].Identity ? Plainness(type, plan.Element) : type;
+        type = plan.Levels is [{ Identity: true, Descending: true }] ? Downwards(type, plan.Element) : type;
         type = Returning(Rooming(Taking(type, Self(plan))), plan);
         type = plan.Packed ? Masked(type, plan.Levels[0]) : type;
         type = Sorters(Comparing(type, plan), plan);
@@ -142,6 +149,37 @@ internal static class OrderingType
             .End()
             .Property(Cs.Type("bool"), Plain).Internal().Static().Get()
             .Initialize(NodeFactory.GenericName("IsPlain", [element]).Call()).End();
+    }
+
+    private static TypeBuilder<FileBuilder> Downwards(TypeBuilder<FileBuilder> type, CsType element)
+    {
+        var comparison = Cs.Generic("global::System.Comparison", element);
+        var span = Cs.Id("span");
+        var held = Cs.Id(HeldBackwards);
+        var none = Cs.Binary(CsOperator.Equal, held, Cs.Literal(null));
+        CsStatement[] compared =
+        [
+            Cs.If(none, Cs.Body(Cs.Statement(Cs.Assign(held, Cs.Id(Backwards))))),
+            Cs.Statement(OrderedSort.Spans("Sort", span, held)),
+        ];
+        CsStatement[] turned =
+        [
+            Cs.Statement(OrderedSort.Spans("Sort", span)),
+            Cs.Statement(OrderedSort.Spans("Reverse", span)),
+        ];
+        var order = Default(element).Member("Compare").Call(Cs.Id("second"), Cs.Id("first"));
+        return type.Field(Cs.Nullable(comparison), HeldBackwards).Private().Static().End()
+            .Method(Int, Backwards).Private().Static().Parameter(element, "first").Parameter(element, "second")
+            .Body(Cs.Return(order))
+            .End()
+            .Method(Cs.Type("bool"), "IsNamed").Private().Static().Generic("TElement")
+            .Body(Cs.Return(NodeFactory.TypeOf(Element).Member("IsEnum")))
+            .End()
+            .Method(Cs.Type("void"), Descending).Internal().Static()
+            .Parameter(Cs.Generic("global::System.Span", element), "span")
+            .Body(Cs.If(
+                NodeFactory.GenericName("IsNamed", [element]).Call(), Cs.Body(compared), Cs.Block(turned)))
+            .End();
     }
 
     private static TypeBuilder<FileBuilder> Masked(TypeBuilder<FileBuilder> type, OrderedLevel level)
