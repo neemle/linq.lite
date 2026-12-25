@@ -71,7 +71,7 @@ internal static class ItemArray
         var other = Wrapping.Other(shape);
         if (Wrapping.Appends(shape))
         {
-            var last = Cs.Binary(CsOperator.Subtract, array.Member("Length"), Cs.Literal(1));
+            var last = Arithmetic.Difference(array.Member("Length"), Cs.Literal(1));
             yield return Cs.Statement(copy(Cs.Literal(0)));
             yield return Cs.Statement(Cs.Assign(NodeFactory.Index(array, last), other));
         }

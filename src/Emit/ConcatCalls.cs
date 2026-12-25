@@ -152,7 +152,7 @@ internal static class ConcatCalls
                 Cs.Binary(CsOperator.LessThan, index, TextPart.Length(text)),
                 Cs.Body(Cs.Return(NodeFactory.Index(text, index)))),
             Cs.Statement(
-                Cs.Assign(index, Cs.Binary(CsOperator.Subtract, index, TextPart.Length(text)))));
+                Cs.Assign(index, Arithmetic.Difference(index, TextPart.Length(text)))));
 
     private static CsStatement Part(ChainShape shape, CsExpression index, string name, CsExpression source)
     {
@@ -160,12 +160,12 @@ internal static class ConcatCalls
         var inside = Cs.If(
             Cs.Binary(CsOperator.LessThan, index, size),
             Cs.Body(Cs.Return(Wrapping.Linq(shape, "ElementAt", source, index))));
-        var passed = Cs.Statement(Cs.Assign(index, Cs.Binary(CsOperator.Subtract, index, size)));
+        var passed = Cs.Statement(Cs.Assign(index, Arithmetic.Difference(index, size)));
         var enumerator = Cs.Id(FusedLoop.Enumerator);
         var hit = Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)),
             Cs.Body(Cs.Return(enumerator.Member("Current"))));
         var scan = Cs.While(
-            enumerator.Member("MoveNext").Call(), Cs.Body(hit, Cs.Statement(Cs.PostDecrement(index))));
+            enumerator.Member("MoveNext").Call(), Cs.Body(hit, Cs.Statement(Arithmetic.Previous(index))));
         return Cs.If(
             Known(shape, source, name),
             Cs.Body(inside, passed),

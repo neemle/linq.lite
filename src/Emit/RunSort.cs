@@ -132,7 +132,7 @@ internal static class RunSort
     {
         var key = Cs.Id(Key);
         var bits = Cs.Id(Bits);
-        var sum = Cs.Binary(CsOperator.Add, key, Cs.Literal(0d));
+        var sum = Arithmetic.Sum(key, Cs.Literal(0d));
         yield return Cs.Var(Bits, NodeFactory.TypeReference(Cs.Type("global::System.BitConverter"))
             .Member("DoubleToInt64Bits").Call(sum));
         var rest = Cs.Binary(

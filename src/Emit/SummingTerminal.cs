@@ -46,7 +46,7 @@ internal static class SummingTerminal
                 ReducingTerminal.Set(total, core == "decimal"
                     ? NodeFactory.Conditional(first, number, added)
                     : added),
-                ReducingTerminal.Set(tally, Cs.Binary(CsOperator.Add, tally, Cs.Literal(1))),
+                ReducingTerminal.Set(tally, Arithmetic.Sum(tally, Cs.Literal(1))),
             ];
         }
 
@@ -72,7 +72,7 @@ internal static class SummingTerminal
     {
         var total = Cs.Id(Total);
         var tally = Cs.Id(Tally);
-        var counted = ReducingTerminal.Set(tally, Cs.Binary(CsOperator.Add, tally, Cs.Literal(1)));
+        var counted = ReducingTerminal.Set(tally, Arithmetic.Sum(tally, Cs.Literal(1)));
         CsStatement[] First(CsExpression number) => [ReducingTerminal.Set(total, number), counted, Cs.Break()];
         CsStatement[] Next(CsExpression number) =>
         [

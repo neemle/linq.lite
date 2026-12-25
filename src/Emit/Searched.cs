@@ -34,7 +34,7 @@ internal static class Searched
     {
         var listed = Cs.Id(Listed);
         var count = Cs.Id(Held);
-        var at = Cs.Binary(CsOperator.Subtract, count, Cs.Literal(1));
+        var at = Arithmetic.Difference(count, Cs.Literal(1));
         CsStatement[] back =
         [
             Cs.Var(Held, listed.Member("Count")),

@@ -617,7 +617,7 @@ internal static class StagedRange
         var last = Between(shape, FusedLoop.Item, false, body, (stage, current) =>
             cuts.Contains(stage) ? Cs.If(Behind(stage), Cs.Body(Hit(stage, current))) : null);
         body.AddRange(Hit(shape.Stages, last));
-        yield return Cs.Var(Target, NodeFactory.Cast(Cs.Type("long"), index));
+        yield return Cs.Var(Target, Arithmetic.Converted("long", index));
         yield return Cs.Var(Span, Cs.Literal(long.MaxValue));
         foreach (var link in Partitions(shape))
         {
@@ -664,7 +664,7 @@ internal static class StagedRange
         Cs.Statement(Cs.Assign(Cs.Id(name), Cs.Literal(value)));
 
     private static CsExpression Clamped(CsExpression value) =>
-        NodeFactory.Cast(Cs.Type("int"), Math("Min", value, Cs.Literal((long)int.MaxValue)));
+        Arithmetic.Narrowed(Math("Min", value, Cs.Literal((long)int.MaxValue)));
 
     private static CsExpression Math(string method, CsExpression left, CsExpression right) =>
         NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member(method).Call(left, right);

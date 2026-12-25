@@ -72,6 +72,56 @@ public sealed class OverflowContextTests
         }
         """;
 
+    private const string Wrapped = """
+        using System.Collections.Generic;
+        using System.Linq;
+
+        static class Wrapped
+        {
+            public static void Main()
+            {
+            }
+
+            public static int Appended(int[] a, int x, int n, int m)
+            {
+                var s = a.Append(x).Skip(n).Count() + a.Append(x).Take(m).Count() + a.Prepend(x).Skip(n).Take(m).Count();
+                s += a.Append(x).Skip(n).First() + a.Prepend(x).Take(m).FirstOrDefault();
+                s += (a.Append(x).Skip(n).Any() ? 1 : 0) + a.Append(x).Skip(n).Take(m).ElementAt(n);
+                s += a.Prepend(x).Skip(n).ElementAtOrDefault(m) + a.Append(x).Skip(n).Last();
+                s += a.Append(x).Take(m).LastOrDefault() + a.Append(x).Skip(n).ToArray().Length;
+                s += a.Prepend(x).Take(m).ToList().Count + a.Append(x).Skip(n).Sum() + a.Append(x).Take(m).Max();
+                s += a.Append(x).Skip(n).Select(v => v + 1).Count() + a.Append(x).Skip(n).Select(v => v + 1).Last();
+                s += a.Append(x).Select(v => v + 1).Skip(n).ElementAt(m) + a.Append(x).Skip(n).Contains(x).GetHashCode();
+                return s + a.Append(x).Skip(n).Append(x).Take(m).Count();
+            }
+
+            public static int Joined(int[] a, int[] b, List<int> l, List<int> u, int n, int m)
+            {
+                var s = a.Concat(b).Skip(n).Count() + l.Concat(u).Take(m).Count() + a.Concat(l).Skip(n).Take(m).Sum();
+                s += a.Concat(b).Skip(n).First() + l.Concat(u).Take(m).FirstOrDefault() + a.Concat(u).Skip(n).Last();
+                s += a.Concat(b).Skip(n).ElementAt(m) + l.Concat(u).Skip(n).Take(m).ElementAtOrDefault(n);
+                s += l.Concat(b).Take(m).LastOrDefault() + a.Concat(b).Skip(n).ToArray().Length;
+                s += l.Concat(u).Skip(n).ToList().Count + (a.Concat(b).Take(m).Any() ? 1 : 0);
+                s += a.Concat(b).Skip(n).Select(v => v + 1).Sum() + a.Concat(b).Append(n).Skip(n).Take(m).Count();
+                s += a.Concat(b).ElementAt(n) + l.Concat(u).ElementAtOrDefault(n) + l.Append(n).ElementAt(m);
+                s += a.Concat(b).Prepend(n).Skip(m).Last() + l.Prepend(n).Take(m).Last(v => v > n);
+                return s + l.Append(n).Skip(n).Count() + l.Append(n).Skip(n).Last() + l.Prepend(n).Skip(n).ElementAt(m);
+            }
+
+            public static double Rest(int[] a, List<int> l, string w, double[] d, int[] b, int n)
+            {
+                double s = a.SequenceEqual(b) ? 1 : 0;
+                s += (a.Where(v => v > 1).SequenceEqual(l) ? 1 : 0) + (a.SequenceEqual(b.Select(v => v)) ? 1 : 0);
+                s += w.Count(c => c > 'a') + w.ElementAt(n) + w.Last() + w.Concat(w).ElementAt(n) + w.Append('a').Last();
+                s += a.Average() + d.Where(v => v > 1).Average() + a.Where(v => v > 1).Average() + d.Average(v => v);
+                s += a.GroupBy(v => v % 3).Count() + a.ToLookup(v => v % 3).Count + a.Chunk(n).Count();
+                s += a.OrderBy(v => v).ElementAt(n) + a.OrderBy(v => v).Skip(n).Take(n).Sum();
+                s += a.Select(v => v).Reverse().Skip(n).First() + l.LastOrDefault(v => v > n);
+                return s + a.Take(n..^n).Sum() + a.Where(v => v > 1).Take(^n..).ElementAt(n);
+            }
+        }
+        """;
+
     public static TheoryData<string> Inheriting => new(
         "i++", "--i", "a + b", "a - b", "a * b", "a += b", "-a", "(int)a", "f(unchecked(a) + b)");
 
@@ -106,6 +156,10 @@ public sealed class OverflowContextTests
     [Fact]
     public void TheGeneratedMethodsOfTheDemoCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
         TheSameCodeEitherWay(Harness.Generate(DemoProgram.Sources()));
+
+    [Fact]
+    public void TheGeneratedMethodsOverAWrapperCompileToTheSameCodeWithOverflowCheckingOnAndOff() =>
+        TheSameCodeEitherWay(Harness.Generate([Wrapped]));
 
     private static void TheSameCodeEitherWay(GeneratedRun run)
     {

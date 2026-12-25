@@ -25,7 +25,7 @@ internal static class CodeUnitTerminal
             Cs.Var(Unit, NodeFactory.Index(items, position)),
             Cs.If(replaces, Cs.Body(Cs.Statement(Cs.Assign(found, unit)))),
         ];
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var more = Cs.Binary(CsOperator.LessThan, position, length);
         yield return Cs.For(Cs.ForVar(Position, Cs.Literal(1)), more, step, Cs.Body(body));
         yield return Cs.Return(found);

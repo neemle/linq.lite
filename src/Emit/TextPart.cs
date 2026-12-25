@@ -20,7 +20,7 @@ internal static class TextPart
     public static CsExpression Front(CsExpression text) => NodeFactory.Index(text, Cs.Literal(0));
 
     public static CsExpression Back(CsExpression text) =>
-        NodeFactory.Index(text, Cs.Binary(CsOperator.Subtract, Length(text), Cs.Literal(1)));
+        NodeFactory.Index(text, Arithmetic.Difference(Length(text), Cs.Literal(1)));
 
     public static CsExpression Holds(CsExpression text, CsExpression at) => Cs.Binary(
         CsOperator.LessThan, NodeFactory.Unsigned(at), NodeFactory.Unsigned(Length(text)));

@@ -131,7 +131,7 @@ internal static class ItemCalls
         var hit = Cs.If(Cs.Binary(CsOperator.Equal, at, Cs.Literal(0)),
             Cs.Body(Cs.Return(enumerator.Member("Current"))));
         var scan = Cs.While(
-            enumerator.Member("MoveNext").Call(), Cs.Body(hit, Cs.Statement(Cs.PostDecrement(at))));
+            enumerator.Member("MoveNext").Call(), Cs.Body(hit, Cs.Statement(Arithmetic.Previous(at))));
         var walked = Cs.If(
             Cs.Binary(CsOperator.GreaterThanOrEqual, at, Cs.Literal(0)),
             Cs.Body(Searched.Enumerating(shape, Wrapping.Root(shape), scan)));
@@ -178,7 +178,7 @@ internal static class ItemCalls
         var read = Cs.Var(Current, enumerator.Member("Current"));
         var scan = Cs.While(
             enumerator.Member("MoveNext").Call(),
-            Cs.Body(read, hit, Cs.Statement(Cs.PostDecrement(index))));
+            Cs.Body(read, hit, Cs.Statement(Arithmetic.Previous(index))));
         yield return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, index, Cs.Literal(0)),
             Cs.Body(
