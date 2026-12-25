@@ -35,11 +35,19 @@ internal static class LaterOperatorPrograms
             {
                 null => "null",
                 System.Collections.IList list when value.GetType().GetProperty("Capacity") is { } capacity =>
-                    "L" + capacity.GetValue(value) + "[" + string.Join(",", list.Cast<object>()) + "]",
+                    "L" + capacity.GetValue(value) + "[" + string.Join(",", list.Cast<object>().Select(Item)) + "]",
                 string text => text,
-                System.Collections.IEnumerable all => "[" + string.Join(",", all.Cast<object>().Select(Text)) + "]",
+                System.Collections.IEnumerable all =>
+                    Key(all) + "[" + string.Join(",", all.Cast<object>().Select(Text)) + "]",
                 _ => value.ToString() ?? "",
             };
+
+            // A grouping's ToString names its type, which a generated grouping cannot share: its elements are compared.
+            private static object Item(object item) =>
+                item is System.Collections.IEnumerable && Key(item) != "" ? Text(item) : item;
+
+            private static string Key(object value) =>
+                value.GetType().GetProperty("Key") is { } key ? Text(key.GetValue(value)) + "=" : "";
         }
 
         """;

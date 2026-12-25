@@ -119,7 +119,7 @@ public sealed class GroupByOperatorTests
         ".Select(show).ToList()", ".Select(show).ToArray()", ".Select(show).First()", ".Select(show).Last()",
         ".Select(show).ElementAt(1)", ".Select(show).Any()", ".Select(show).Count()", ".Where(big).Count()",
         ".Where(big).Select(show).ToArray()", ".Where(big).ToList()", ".TakeWhile(big).Count()",
-        ".SkipWhile(big).ToList()", ".SelectMany(items).ToList()",
+        ".SkipWhile(big).ToList()", ".SelectMany(items).Sum()",
         ".ToDictionary(g => g.Key, g => g.Count())",
     ];
 
@@ -209,6 +209,7 @@ public sealed class GroupByOperatorTests
     [InlineData("a.GroupBy(x => x % 3).Take(2).ToList()")]
     [InlineData("a.GroupBy(x => x % 3).Append(null!).Count()")]
     [InlineData("a.GroupBy(x => x % 3).Reverse().ToList()")]
+    [InlineData("a.GroupBy(x => x % 3).SelectMany(g => g).ToList()")]
     [InlineData("a.GroupBy(x => x % 3).GroupBy(g => g.Key % 2).Count()")]
     [InlineData("a.Append(1).GroupBy(x => x % 3).Count()")]
     [InlineData("(from x in a group x by x % 2).Count()")]
