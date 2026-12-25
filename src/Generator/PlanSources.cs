@@ -43,8 +43,12 @@ internal static class PlanSources
         }
     }
 
-    public static EquatableArray<ChainPlan> Configured(EquatableArray<ChainPlan> plans, bool optimized) =>
-        optimized ? plans : EquatableArray.From(plans.Select(plan => plan with { Optimized = false }));
+    public static EquatableArray<ChainPlan> Configured(
+        EquatableArray<ChainPlan> plans,
+        bool optimized,
+        bool core = false) => optimized && !core
+        ? plans
+        : EquatableArray.From(plans.Select(plan => plan with { Optimized = optimized, Core = core }));
 
     public static IEnumerable<PlanDocument> Apart(PlanDocument document) => document.Sites.Select(
         (site, at) => new PlanDocument(HintNames.Site(document.Hint, at), EquatableArray.From(new[] { site })));

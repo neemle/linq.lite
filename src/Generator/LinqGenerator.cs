@@ -73,9 +73,10 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var optimized = context.CompilationProvider
             .Select(static (compilation, _) => compilation.Options.OptimizationLevel == OptimizationLevel.Release)
             .WithTrackingName(TrackingNames.Optimized);
+        var core = settings.Select(static (settings, _) => settings.Core);
         var configured = merged
-            .Combine(optimized)
-            .Select(static (pair, _) => PlanSources.Configured(pair.Left, pair.Right))
+            .Combine(optimized.Combine(core))
+            .Select(static (pair, _) => PlanSources.Configured(pair.Left, pair.Right.Left, pair.Right.Right))
             .WithTrackingName(TrackingNames.Configured);
         // Made here, so it lives as long as the pipeline of one driver: one project, from one edit to the next.
         var renderer = new DocumentRenderer(_fault);

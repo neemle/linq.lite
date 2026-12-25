@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using LinqLite.Emit.Core;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Builders;
 using Neemle.CSharpComposer.Model;
@@ -22,7 +23,7 @@ public static class Emitter
 
     private const string Header = Marked + Disabled;
 
-    private const string Annotated = Marked + "#nullable enable annotations\n" + Disabled;
+    internal const string Annotated = Marked + "#nullable enable annotations\n" + Disabled;
 
     private const string OlderHeader = Header + ", CS0436";
 
@@ -48,11 +49,17 @@ public static class Emitter
         return Emit(sites, shape, Scope(KeyHash(KeyOf(shape, sites[0]))));
     }
 
-    public static CsDocument Emit(IReadOnlyList<ChainPlan> sites, string scope) =>
-        Emit(sites, ShapeOf(sites[0]), scope);
+    public static CsDocument Emit(IReadOnlyList<ChainPlan> sites, string scope) => CoreEmitter.Renders(sites)
+        ? CoreEmitter.Emit(sites[0], scope)
+        : Emit(sites, ShapeOf(sites[0]), scope);
 
     public static string? ShareKey(ChainPlan plan)
     {
+        if (CoreEmitter.Renders([plan]))
+        {
+            return null;
+        }
+
         var shape = ShapeOf(plan);
         return shape.PerSite ? null : ShapeKey.Of(shape.Plan);
     }

@@ -9,6 +9,7 @@
     <CompilerVisibleProperty Include="LinqLiteEnabled" />
     <CompilerVisibleProperty Include="LinqLiteEmbedded" />
     <CompilerVisibleProperty Include="LinqLiteQueryRewrite" />
+    <CompilerVisibleProperty Include="LinqLiteCore" />
     <CompilerVisibleProperty Include="TargetFrameworkIdentifier" />
     <CompilerVisibleProperty Include="TargetFrameworkVersion" />
   </ItemGroup>
