@@ -72,7 +72,8 @@ internal static class LeftOutChains
             RefusalReason.TypeNotNameable, string.Empty),
         new("generic site: a chain with a Select past the length limit",
             "static int Go<T>(T[] s) => s"
-            + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", 66)) + ".Count(); "
+            + string.Concat(Enumerable.Range(0, 66).Select(link => ".Select(x => new N" + link + "())"))
+            + ".Count(); "
             + "Console.WriteLine(Go(a));",
             RefusalReason.ChainTooLong, string.Empty),
     ];
@@ -100,7 +101,8 @@ internal static class LeftOutChains
     ];
 
     public static string Source() => ChainPrograms.Wrap(
-        ChainPrograms.Array(5), string.Join('\n', All.Select(chain => chain.Line)));
+        ChainPrograms.Array(5), string.Join('\n', All.Select(chain => chain.Line)))
+        + string.Concat(Enumerable.Range(0, 66).Select(link => "sealed class N" + link + ";\n"));
 
     private static LeftOutChain Outside(string name, string method, string call) =>
         new(name, "Console.WriteLine(" + Kept + "." + call + ");", RefusalReason.LinkOutsideUnitTable, method);
