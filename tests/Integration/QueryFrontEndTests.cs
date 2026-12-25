@@ -129,7 +129,7 @@ public sealed class QueryFrontEndTests
         "a.Join(b, x => x, y => y, (x, y) => x).Count()", "LinkOutsideUnitTable", "Join")]
     [InlineData("(from x in a orderby x select x).Count()", "a.OrderBy(x => x).Count()",
         "LinkOutsideUnitTable", "OrderBy")]
-    [InlineData("(from x in a group x by x % 2).Count()", "a.GroupBy(x => x % 2).Count()",
+    [InlineData("(from x in a group x by x % 2).Count()", "a.Append(1).GroupBy(x => x % 2).Count()",
         "LinkOutsideUnitTable", "GroupBy")]
     [InlineData("Each(from x in a where P(x) select x)", "Each(a.Where(x => P(x)))", "NoTerminal", "")]
     public void AQueryIsRefusedAsItsMethodChain(string query, string twin, string reason, string link)
