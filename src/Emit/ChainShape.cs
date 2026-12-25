@@ -575,7 +575,7 @@ internal sealed class ChainShape
         .DefaultIfEmpty(Stages)
         .First();
 
-    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Size
+    public string LengthMember => Plan.Root == RootKind.Collection ? Plan.Collection!.Length
         : Plan.Root == RootKind.Array || OverGenerated || IteratesSpan ? "Length"
         : "Count";
 

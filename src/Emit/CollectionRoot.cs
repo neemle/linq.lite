@@ -26,6 +26,8 @@ public sealed record CollectionRoot(
 
     public bool IsOpen { get; init; }
 
+    public string Length => Walk == CollectionWalk.Disposed ? "Count" : Size;
+
     public bool NamesElement => Owner.Contains(ElementMark, StringComparison.Ordinal);
 
     public bool IsUnderstood(string element) => TypeText.IsUnderstood(OwnerText(element));

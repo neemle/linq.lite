@@ -43,7 +43,7 @@ internal static class StageBuilder
         var method = type.Method(shape.SignatureSequence(stage + 1), name).Public().Static();
         method = input is { } taken
             ? method.Parameter(taken.Type, taken.Name)
-            : ImmutableSource.Taken(shape, stage)
+            : ImmutableSource.Taken(shape, stage) && (asCalled || shape.PerSite)
                 ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
                 : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
         if (asCalled && shape.Plan.Stages[stage].Origin is not null)
