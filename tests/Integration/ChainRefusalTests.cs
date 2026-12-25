@@ -29,7 +29,9 @@ public sealed class ChainRefusalTests
     [InlineData("a.Select((x, i) => T.F(x) + i).Append(1).Skip(1).Sum()")]
     public void ChainTheTableTakesAroundAnIndexFormIsInterceptedAndAnswersAsSystemLinq(string chain)
     {
-        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), "Console.WriteLine(" + chain + ");"));
+        var statement = "Console.WriteLine(" + chain + ");";
+
+        var result = Parity.Intercepted(ChainPrograms.Wrap(ChainPrograms.Array(5), statement));
 
         Assert.Null(result.Failure);
         Assert.Equal(Parity.Links(chain), Parity.InterceptorCount(result));
