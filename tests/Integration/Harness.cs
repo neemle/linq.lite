@@ -89,6 +89,17 @@ public static class Harness
             [.. trees.Select(tree => Path.GetFileName(tree.FilePath))]);
     }
 
+    // A reference without the build assets: no property of the package and only the features the project states.
+    public static GeneratedRun Unimported(string source, params KeyValuePair<string, string>[] features)
+    {
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)
+            .WithFeatures(features);
+        var driver = Driver(new Dictionary<string, string>(), parseOptions)
+            .RunGeneratorsAndUpdateCompilation(Compile([source], parseOptions), out var output, out var diagnostics);
+        return new GeneratedRun(
+            output, diagnostics, [.. driver.GetRunResult().GeneratedTrees.Select(t => t.GetText().ToString())], []);
+    }
+
     public static GeneratedRun Compiled(IReadOnlyList<string> sources) =>
         new(Compile(sources, ParseOptions(Properties(null))), [], [], []);
 

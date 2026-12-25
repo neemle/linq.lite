@@ -46,9 +46,9 @@ public sealed class QueryRewriteTask : ITask
 
     private bool Rewritten()
     {
-        var symbols = Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null;
         var image = File.ReadAllBytes(Assembly);
-        var result = CallPatcher.Patch(image, symbols);
+        var result = CallPatcher.PatchFrom(image,
+            () => Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null);
         var left = false;
         foreach (var chain in result.Chains)
         {

@@ -9,10 +9,9 @@ internal static class QueryPlans
 {
     public static EquatableArray<ChainPlan> Merged(
         EquatableArray<ChainPlan> plans,
-        EquatableArray<ChainPlan> queries,
-        bool rewrite)
+        EquatableArray<ChainPlan> queries)
     {
-        if (!rewrite || queries.Length == 0)
+        if (queries.Length == 0)
         {
             return plans;
         }

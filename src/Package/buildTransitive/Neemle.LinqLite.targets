@@ -30,8 +30,11 @@
   <!-- On the intermediate assembly, so the copy, the trimmer, ReadyToRun and NativeAOT all read the patched one. -->
   <Target Name="LinqLiteRewriteQueries" AfterTargets="CoreCompile"
           Condition="'$(LinqLiteEnabled)' == 'true' And '$(LinqLiteQueryRewrite)' == 'true' And '$(DesignTimeBuild)' != 'true'"
-          Inputs="@(IntermediateAssembly)" Outputs="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp">
+          Inputs="@(IntermediateAssembly)"
+          Outputs="$(IntermediateOutputPath)$(MSBuildProjectFile).$(LinqLiteQueryRewriteStrict).LinqLiteQueries.stamp">
     <PropertyGroup>
+      <!-- One stamp a mode: a strict build runs the step again after a lenient one that left a chain. -->
+      <LinqLiteQueryStamp>$(IntermediateOutputPath)$(MSBuildProjectFile).$(LinqLiteQueryRewriteStrict).LinqLiteQueries.stamp</LinqLiteQueryStamp>
       <LinqLiteKeyFile Condition="'$(SignAssembly)' == 'true' And '$(PublicSign)' != 'true' And '$(DelaySign)' != 'true'
                                   And '$(AssemblyOriginatorKeyFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AssemblyOriginatorKeyFile)'))</LinqLiteKeyFile>
     </PropertyGroup>
@@ -41,9 +44,9 @@
         KeyFile="$(LinqLiteKeyFile)"
         ProjectDirectory="$(MSBuildProjectDirectory)"
         Strict="$(LinqLiteQueryRewriteStrict)" />
-    <Touch Files="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp" AlwaysCreate="true" />
+    <Touch Files="$(LinqLiteQueryStamp)" AlwaysCreate="true" />
     <ItemGroup>
-      <FileWrites Include="$(IntermediateOutputPath)$(MSBuildProjectFile).LinqLiteQueries.stamp" />
+      <FileWrites Include="$(LinqLiteQueryStamp)" />
     </ItemGroup>
   </Target>
 </Project>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,7 +11,10 @@ namespace LinqLite.Build;
 // Gives each query clause call the token of its generated method and opens the gate of its chain: all or none.
 public static class CallPatcher
 {
-    public static PatchResult Patch(byte[] image, byte[]? symbols)
+    public static PatchResult Patch(byte[] image, byte[]? symbols) => PatchFrom(image, () => symbols);
+
+    // The symbols are asked for only where the image has a record.
+    public static PatchResult PatchFrom(byte[] image, Func<byte[]?> symbols)
     {
         using var file = new PEReader(new MemoryStream(image, false));
         var reader = file.GetMetadataReader();
@@ -22,7 +26,7 @@ public static class CallPatcher
             return new PatchResult(image, false, chains);
         }
 
-        using var provider = Symbols.Open(file, symbols);
+        using var provider = Symbols.Open(file, symbols());
         var pdb = provider?.GetMetadataReader();
         if (pdb is null || !Symbols.Matches(file, pdb))
         {
