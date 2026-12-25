@@ -528,6 +528,7 @@ internal sealed class ChainShape
             || EmptyArray.Applies(this));
 
     public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime
+        || RightJoinForm.OutlivesAnEmptyArray(this)
         || Upstream is { TakesReturned: true }
         || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
 

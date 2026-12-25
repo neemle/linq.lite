@@ -34,7 +34,7 @@ internal static class LaterEdges
         OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.SelectManyResult,
         OperatorKind.SelectManyResultIndexed, OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy,
         OperatorKind.IntersectBy, OperatorKind.DistinctBy, OperatorKind.Join, OperatorKind.LeftJoin,
-        OperatorKind.GroupJoin, OperatorKind.UnionBy,
+        OperatorKind.GroupJoin, OperatorKind.UnionBy, OperatorKind.RightJoin,
     ];
 
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch

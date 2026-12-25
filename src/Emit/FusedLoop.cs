@@ -97,7 +97,7 @@ internal static class FusedLoop
         var counters = declared ? SkipTakeLoop.Counters(shape) : [];
         if (!ZipForm.HoldsCursors(locals))
         {
-            return [.. RangeBounds.AtThePull(shape), .. locals, .. counters, .. walk];
+            return RightJoinForm.Walked(shape, [.. RangeBounds.AtThePull(shape), .. locals, .. counters, .. walk]);
         }
 
         var first = ZipForm.LeadsList(shape) && walk[0].Text == Enumerator ? 1 : 0;

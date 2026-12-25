@@ -16,6 +16,10 @@ internal static class GroupingType
     public const string Count = "Count";
     public const string Next = "_next";
     public const string Trimmed = "Trimmed";
+    public const string Keep = "Keep";
+    public const string Find = "Find";
+    public const string Elements = "_elements";
+    public const string Size = "_count";
 
     private const string Group = "Grouping";
     private const string Enumerator = "GroupingEnumerator";
@@ -25,8 +29,6 @@ internal static class GroupingType
 
     private const string Stored = "_key";
     private const string Hash = "_hashCode";
-    private const string Elements = "_elements";
-    private const string Size = "_count";
     private const string Chain = "_hashNext";
     private const string Buckets = "_buckets";
     private const string Comparer = "_comparer";
@@ -43,10 +45,16 @@ internal static class GroupingType
 
     public static CsType LookupOf(CsType key, CsType element) => Cs.Generic(Lookup, key, element);
 
-    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape) =>
-        shape.Plan.Stages.Any(stage => GroupForm.Is(stage.Operator))
-            ? [Grouping(), Walker(), Table()]
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
+    {
+        var joined = shape.Plan.Stages.Any(stage => Joins(stage.Operator));
+        return joined || shape.Plan.Stages.Any(stage => GroupForm.Is(stage.Operator))
+            ? [Grouping(), Walker(), Table(joined)]
             : [];
+    }
+
+    private static bool Joins(OperatorKind op) => op
+        is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin or OperatorKind.RightJoin;
 
     private static CsType Grouped => Cs.Generic(Group, KeyType, Element);
 
@@ -218,7 +226,7 @@ internal static class GroupingType
         return type.End().Build().Types[0];
     }
 
-    private static CsTypeDeclaration Table()
+    private static CsTypeDeclaration Table(bool joined)
     {
         var type = Cs.Document(Emitter.Version).Class(Lookup).Modifier("file").Sealed()
             .Generic("TKey").Generic("TElement")
@@ -226,7 +234,53 @@ internal static class GroupingType
             .Field(Cs.Array(Cs.Nullable(Grouped)), Buckets).Private().End()
             .Field(Cs.Nullable(Grouped), Last).Internal().End()
             .Field(Cs.Type("int"), Count).Internal().End();
-        return Resizing(Found(Started(type))).End().Build().Types[0];
+        type = Resizing(Added(Started(type)));
+        return (joined ? Sought(Kept(type)) : type).End().Build().Types[0];
+    }
+
+    // As CreateForJoin fills it: an element whose key is null is left out, without hashing the key.
+    private static TypeBuilder<FileBuilder> Kept(TypeBuilder<FileBuilder> type)
+    {
+        var key = Cs.Id("key");
+        var added = Cs.Id(Get).Call(key).Member(Add).Call(Cs.Id("element"));
+        return type.Method(Cs.Type("void"), Keep).Internal()
+            .Parameter(KeyType, "key")
+            .Parameter(Element, "element")
+            .Body(Cs.If(Cs.Binary(CsOperator.NotEqual, key, Cs.Literal(null)), Cs.Body(Cs.Statement(added))))
+            .End();
+    }
+
+    private static TypeBuilder<FileBuilder> Sought(TypeBuilder<FileBuilder> type) =>
+        type.Method(Cs.Nullable(Grouped), Find).Internal().Parameter(KeyType, "key")
+            .Body([.. Searched(), Cs.Return(Cs.Literal(null))])
+            .End();
+
+    private static CsStatement[] Searched()
+    {
+        var key = Cs.Id("key");
+        var hash = Cs.Id("hash");
+        var group = Cs.Id("group");
+        var length = Cs.Id(Buckets).Member("Length");
+        var masked = Cs.Binary(
+            CsOperator.BitwiseAnd, Cs.Id(Comparer).Member("GetHashCode").Call(key), Cs.Literal(int.MaxValue));
+        var hashed = NodeFactory.Conditional(
+            Cs.Binary(CsOperator.Equal, key, Cs.Literal(null)), Cs.Literal(0), masked);
+        var slot = NodeFactory.Index(Cs.Id(Buckets), Cs.Binary(
+            CsOperator.Modulo, NodeFactory.Unsigned(hash), NodeFactory.Unsigned(length)));
+        var same = Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.Equal, group.Member(Hash), hash),
+            Cs.Id(Comparer).Member("Equals").Call(group.Member(Stored), key));
+        return
+        [
+            Cs.Local(Cs.Type("int"), "hash", hashed),
+            Cs.Local(Cs.Nullable(Grouped), "group", slot),
+            Cs.While(
+                Cs.Binary(CsOperator.NotEqual, group, Cs.Literal(null)),
+                Cs.Body(
+                    Cs.If(same, Cs.Body(Cs.Return(group))),
+                    Set(group, group.Member(Chain)))),
+        ];
     }
 
     private static TypeBuilder<FileBuilder> Started(TypeBuilder<FileBuilder> type)
@@ -243,25 +297,14 @@ internal static class GroupingType
             .End();
     }
 
-    private static TypeBuilder<FileBuilder> Found(TypeBuilder<FileBuilder> type)
+    private static TypeBuilder<FileBuilder> Added(TypeBuilder<FileBuilder> type)
     {
         var key = Cs.Id("key");
         var hash = Cs.Id("hash");
-        var group = Cs.Id("group");
         var added = Cs.Id("added");
         var last = Cs.Id(Last);
         var count = Cs.Id(Count);
         var length = Cs.Id(Buckets).Member("Length");
-        var masked = Cs.Binary(
-            CsOperator.BitwiseAnd, Cs.Id(Comparer).Member("GetHashCode").Call(key), Cs.Literal(int.MaxValue));
-        var hashed = NodeFactory.Conditional(
-            Cs.Binary(CsOperator.Equal, key, Cs.Literal(null)), Cs.Literal(0), masked);
-        var slot = NodeFactory.Index(Cs.Id(Buckets), Cs.Binary(
-            CsOperator.Modulo, NodeFactory.Unsigned(hash), NodeFactory.Unsigned(length)));
-        var same = Cs.Binary(
-            CsOperator.AndAlso,
-            Cs.Binary(CsOperator.Equal, group.Member(Hash), hash),
-            Cs.Id(Comparer).Member("Equals").Call(group.Member(Stored), key));
         var bucket = NodeFactory.Index(Cs.Id(Buckets), Cs.Id("bucket"));
         var chained = Cs.If(
             Cs.Binary(CsOperator.Equal, last, Cs.Literal(null)),
@@ -276,13 +319,7 @@ internal static class GroupingType
         return type.Method(Grouped, Get).Internal().Parameter(KeyType, "key")
             .Body(
             [
-                Cs.Local(Cs.Type("int"), "hash", hashed),
-                Cs.Local(Cs.Nullable(Grouped), "group", slot),
-                Cs.While(
-                    Cs.Binary(CsOperator.NotEqual, group, Cs.Literal(null)),
-                    Cs.Body(
-                        Cs.If(same, Cs.Body(Cs.Return(group))),
-                        Set(group, group.Member(Chain)))),
+                .. Searched(),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, length), Cs.Body(Cs.Statement(Cs.Id("Resize").Call()))),
                 Cs.Local(Cs.Type("int"), "bucket", Cs.Binary(CsOperator.Modulo, hash, length)),
                 Cs.Var("added", NodeFactory.New(Grouped, key, hash)),

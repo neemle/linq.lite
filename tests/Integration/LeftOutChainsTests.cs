@@ -80,6 +80,8 @@ public sealed class LeftOutChainsTests
         + "s.Where(p).Select(f).Aggregate(seed, g); "
         + "Console.WriteLine(Go(a, (x, i) => i > 0, x => T.F(x), 1, (t, x) => t + x));")]
     [InlineData("Console.WriteLine(new HashSet<int>(a).Append(1).Count());")]
+    [InlineData("Console.WriteLine(a.Where(x => T.P(x)).RightJoin(new[] { 1, 3 }, x => x, y => y, (x, y) => y)"
+        + ".Count());")]
     public void AChainThatLeftTheListIsInterceptedAndAnswersAsSystemLinq(string statement)
     {
         const string Print = "\nstatic void Print(IEnumerable<int> all)\n"

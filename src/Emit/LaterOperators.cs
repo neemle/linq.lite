@@ -15,7 +15,7 @@ public static class LaterOperators
         OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy, OperatorKind.IntersectBy,
         OperatorKind.DistinctBy, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.SelectManyResult,
         OperatorKind.SelectManyResultIndexed, OperatorKind.Join, OperatorKind.LeftJoin, OperatorKind.GroupJoin,
-        OperatorKind.Union, OperatorKind.UnionBy, OperatorKind.DistinctComparer,
+        OperatorKind.RightJoin, OperatorKind.Union, OperatorKind.UnionBy, OperatorKind.DistinctComparer,
         OperatorKind.Order, OperatorKind.OrderDescending, OperatorKind.OrderBy, OperatorKind.OrderByDescending,
         OperatorKind.ThenBy, OperatorKind.ThenByDescending,
         OperatorKind.OrderedSkip, OperatorKind.OrderedTake,

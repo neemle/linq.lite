@@ -35,6 +35,7 @@ internal static class StageForms
         { OperatorKind.Join, JoinForm.Inner },
         { OperatorKind.LeftJoin, JoinForm.Inner },
         { OperatorKind.GroupJoin, JoinForm.Grouped },
+        { OperatorKind.RightJoin, RightJoinForm.Instance },
         { OperatorKind.Union, UnionForm.Instance },
         { OperatorKind.UnionBy, UnionForm.Instance },
         { OperatorKind.Distinct, DistinctForm.Instance },
