@@ -135,7 +135,12 @@ internal static class PlanBuilder
             ElementSpelling.Respelled(types, consumed, made),
             !ElementSpelling.IsSame(model.Compilation, consumed, made),
             argument.OperandLocation);
-        var shaped = stage with { OperandShape = argument.Shape, ErasedKey = call != bound };
+        var shaped = stage with
+        {
+            OperandShape = argument.Shape,
+            ErasedKey = call != bound,
+            Inline = LambdaInlining.Of(model, link, stage, stages.Count, cancellationToken),
+        };
         stages.Add(Described(shaped, call, types, consumed, model));
         types.Add(result);
         return null;

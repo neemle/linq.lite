@@ -64,6 +64,7 @@ internal static class Commands
         new MeasureStackCommand(),
         new BuildCostsCommand(),
         new AotSmokeCommand(),
+        new DiagInlineCommand(),
     ];
 
     public static int Run(string[] args)

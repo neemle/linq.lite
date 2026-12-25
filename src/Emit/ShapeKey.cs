@@ -40,6 +40,7 @@ internal static class ShapeKey
             Reads(key, stage.Consumed);
             Later(key, stage);
             Line(key, stage.OperandShape.ToString());
+            Body(key, stage.Inline);
         }
 
         Line(key, plan.Terminal.Kind.ToString());
@@ -77,6 +78,15 @@ internal static class ShapeKey
         foreach (var argument in stage.Rest)
         {
             Line(key, argument.Kind + "|" + argument.ParamName + "|" + Canonical(argument.Type));
+        }
+    }
+
+    // Sites with different bodies take different methods. The body is kept as written: a string literal has spaces.
+    private static void Body(StringBuilder key, InlinedLambda? lambda)
+    {
+        if (lambda is not null)
+        {
+            Line(key, "inline " + lambda.Body);
         }
     }
 

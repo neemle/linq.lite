@@ -33,5 +33,7 @@ public sealed record Stage(
 
     public bool Upcast { get; init; }
 
+    public InlinedLambda? Inline { get; init; }
+
     public bool ErasedKey { get; init; }
 }
