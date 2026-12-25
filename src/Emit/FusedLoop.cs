@@ -169,8 +169,13 @@ internal static class FusedLoop
             : Cs.While(more, Cs.Body(Stepped(body)));
     }
 
-    private static bool OnlySteps(ChainShape shape) =>
-        shape.Plan.Stages.Length == 0 && shape.Plan.Terminal.Kind is TerminalKind.Count or TerminalKind.LongCount;
+    private static bool OnlySteps(ChainShape shape) => shape.Plan.Terminal.Kind switch
+    {
+        TerminalKind.Count => shape.Plan.Opening is null
+            && shape.Plan.Stages.All(stage => stage.ArgumentKind == ArgumentKind.Count),
+        TerminalKind.LongCount => shape.Plan.Stages.Length == 0,
+        _ => false,
+    };
 
     public static CsStatement Pulling(ChainShape shape, CsExpression part, CsExpression? left, List<CsStatement> body)
     {

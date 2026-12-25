@@ -28,8 +28,9 @@ public sealed class ContinuedTerminalRefusalTests
     {
         { "IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count().ToString());",
             "RootTypeNotSupported", "", "Where.Count" },
-        { "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).First());", "TypeNotNameable", "",
-            "Select.Select.First" },
+        // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
+        { "Console.WriteLine(Hidden(a)); static TUnwritten0 Hidden<TUnwritten0>(TUnwritten0[] s) => "
+            + "s.Select(x => new { V = x }).Select(y => y.V).First();", "TypeNotNameable", "", "Select.Select.First" },
         { "Console.WriteLine(a.First().ToString());", Outside, "First", "First" },
         { "Console.WriteLine(a.ToList().Count);", Outside, "ToList", "ToList" },
         { "Console.WriteLine(a.Where(x => T.P(x)).GetEnumerator().MoveNext());", "NoTerminal", "", "Where" },

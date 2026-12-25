@@ -122,11 +122,27 @@ public sealed class QueryFrontEndTests
         }
     }
 
+    // The front end takes where and select clauses alone, also where the method of another clause is taken.
     [Theory]
     [InlineData("(from x in a from y in b select x + y).Count()", "a.SelectMany(x => b, (x, y) => x + y).Count()",
-        "LinkOutsideUnitTable", "SelectMany")]
+        "SelectMany")]
     [InlineData("(from x in a join y in b on x equals y select x).Count()",
-        "a.Join(b, x => x, y => y, (x, y) => x).Count()", "LinkOutsideUnitTable", "Join")]
+        "a.Join(b, x => x, y => y, (x, y) => x).Count()", "Join")]
+    [InlineData("(from x in a orderby x select x).Count()", "a.OrderBy(x => x).Count()", "OrderBy")]
+    [InlineData("(from x in a group x by x % 2).Count()", "a.GroupBy(x => x % 2).Count()", "GroupBy")]
+    public void AQueryOfAClauseTheFrontEndDoesNotTakeIsRefusedWhereItsMethodChainIsTaken(
+        string query, string twin, string link)
+    {
+        var walked = Harness.Report(Program(query + ";"), Rewriting);
+
+        Assert.Contains(("LinkOutsideUnitTable", link),
+            ReportReader.Chains(walked.Report).Select(item => (item.Reason, item.Link)));
+        Assert.DoesNotContain(walked.Result.GeneratedSources,
+            text => text.Contains("QuerySite", StringComparison.Ordinal));
+        Assert.Equal((string.Empty, string.Empty), Assert.Single(Entries(twin + ";", Rewriting)));
+    }
+
+    [Theory]
     [InlineData("(from x in a group x by x % 2).Count()", "a.Append(1).GroupBy(x => x % 2).Count()",
         "LinkOutsideUnitTable", "GroupBy")]
     [InlineData("Each(from x in a where P(x) select x)", "Each(a.Where(x => P(x)))", "NoTerminal", "")]

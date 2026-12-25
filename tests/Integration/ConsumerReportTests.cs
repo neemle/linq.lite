@@ -15,6 +15,10 @@ public sealed class ConsumerReportTests
         Console.WriteLine(a.Where(x => x > 1).Cast<int>().Count());
         foreach (var v in a.Where(x => x > 1).Select(x => x * 2)) Console.WriteLine(v);
         Console.WriteLine((from x in a where x > 1 select x * 2).Count());
+        // The query above is taken by the query step; a hidden line has no place it can be recorded at.
+        #line hidden
+        Console.WriteLine((from x in a where x > 2 select x).Count());
+        #line default
         """;
 
     private static int Count(string log, string id) =>
@@ -27,7 +31,7 @@ public sealed class ConsumerReportTests
 
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
-        Assert.Equal(2, Count(result.ErrorLog, ReportDescriptors.InterceptedId));
+        Assert.Equal(3, Count(result.ErrorLog, ReportDescriptors.InterceptedId));
         Assert.Equal(5, Count(result.ErrorLog, ReportDescriptors.RefusedId));
         Assert.Equal(1, Count(result.ErrorLog, ReportDescriptors.SummaryId));
         Assert.Equal(2, result.ErrorLog.Split('\n')
@@ -47,7 +51,7 @@ public sealed class ConsumerReportTests
         File.WriteAllText(path, result.ErrorLog);
         try
         {
-            Assert.Equal("2", Grep("\"ruleId\": \"LQL0001\"", path));
+            Assert.Equal("3", Grep("\"ruleId\": \"LQL0001\"", path));
             Assert.Equal("5", Grep("\"ruleId\": \"LQL0002\"", path));
             Assert.Equal("1", Grep("Refused \\[NoTerminal\\]", path));
         }

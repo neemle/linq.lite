@@ -48,7 +48,7 @@ internal static class Handback
     }
 
     private static bool HandsAWindowBack(ChainShape shape, int stage) =>
-        shape.Plan.Stages[stage].OperandRoot == RootKind.Array
+        (shape.Plan.Stages[stage].OperandRoot == RootKind.Array || shape.IsGeneratedOperand(stage))
         && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList
         && shape.State is { IsWrapper: true, Window: not null };
 

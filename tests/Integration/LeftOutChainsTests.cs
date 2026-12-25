@@ -65,6 +65,35 @@ public sealed class LeftOutChainsTests
         Assert.Equal(LeftOutChains.RefusedCells.Order(), LeftOutChains.ListedCells.Order());
     }
 
+    // A chain that gets generated code leaves the list: these left it.
+    [Theory]
+    [InlineData("Print(a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Append(1).ToList());")]
+    [InlineData("Print(a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Prepend(1).ToList());")]
+    [InlineData("Print(a.Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Concat(new[] { 1, 3 }).ToList());")]
+    [InlineData("Print(new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Append(1).ToList());")]
+    [InlineData("Print(new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x)).Prepend(1).ToList());")]
+    [InlineData("Print(new List<int>(a).Select((x, i) => T.F(x) + i).Select(x => T.F(x))"
+        + ".Concat(new[] { 1, 3 }).ToList());")]
+    [InlineData("Console.WriteLine(new[] { \"a\" }.Skip(0).Where<object>(x => true).Count());")]
+    [InlineData("Console.WriteLine(a.Select(x => \"s\" + x).Aggregate<object>((t, x) => x));")]
+    [InlineData("static T Go<T>(T[] s, Func<T, int, bool> p, Func<T, T> f, T seed, Func<T, T, T> g) => "
+        + "s.Where(p).Select(f).Aggregate(seed, g); "
+        + "Console.WriteLine(Go(a, (x, i) => i > 0, x => T.F(x), 1, (t, x) => t + x));")]
+    [InlineData("Console.WriteLine(new HashSet<int>(a).Append(1).Count());")]
+    public void AChainThatLeftTheListIsInterceptedAndAnswersAsSystemLinq(string statement)
+    {
+        const string Print = "\nstatic void Print(IEnumerable<int> all)\n"
+            + "{\n    foreach (var v in all) Console.WriteLine(v);\n}";
+        var printer = statement.StartsWith("Print", StringComparison.Ordinal) ? Print : string.Empty;
+        var source = ChainPrograms.Wrap(ChainPrograms.Array(5), statement + printer);
+
+        var run = Harness.Report(source);
+
+        Assert.All(ReportReader.Chains(run.Report),
+            chain => Assert.Equal(ReportDescriptors.InterceptedId, chain.Id));
+        Parity.AssertIntercepted(Harness.Classic(source), run.Result);
+    }
+
     [Fact]
     public void EveryReasonAChainIsRefusedForHasAnEntry()
     {

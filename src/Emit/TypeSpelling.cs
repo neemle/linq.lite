@@ -22,6 +22,17 @@ internal static class TypeSpelling
         return ranks.Aggregate(Cs.Array(type), Cs.Array);
     }
 
+    public static string ArrayText(string element)
+    {
+        var at = element.Length;
+        while (at > 0 && element[at - 1] == ']')
+        {
+            at = element.LastIndexOf('[', at - 1);
+        }
+
+        return element.Insert(at, "[]");
+    }
+
     public static CsStatement ForEach(CsType type, string name, CsExpression over, CsBody body) =>
         body.Statements.Any(statement => ReadOnce.ByReference(statement, name))
             ? Cs.ForEach(Leading(type), Each, over, Cs.Body([Cs.Local(type, name, Cs.Id(Each)), .. body.Statements]))

@@ -84,11 +84,17 @@ internal static class WrappedWalk
         var second = Wrapping.Operand(shape).Member("GetEnumerator").Call();
         yield return Cs.Local(Wrapping.Of("IEnumerator", shape), FusedLoop.Enumerator, first);
         var walked = Cs.Body(
-            FusedLoop.Enumerated(shape, null, body),
+            Read(shape, enumerator, body),
             dispose,
             Cs.Statement(Cs.Assign(enumerator, second)),
-            FusedLoop.Enumerated(shape, null, body));
+            Read(shape, enumerator, body));
         var held = Cs.Binary(CsOperator.NotEqual, enumerator, Cs.Literal(null));
         yield return Cs.Try(walked, null, Cs.Body(Cs.If(held, Cs.Body(dispose))));
+    }
+
+    private static CsStatement Read(ChainShape shape, CsExpression enumerator, List<CsStatement> body)
+    {
+        var read = Cs.Local(Wrapping.Element(shape), FusedLoop.Item, enumerator.Member("Current"));
+        return Cs.While(enumerator.Member("MoveNext").Call(), Cs.Body([read, .. body]));
     }
 }

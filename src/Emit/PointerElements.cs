@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer.Model;
 
@@ -12,10 +13,20 @@ internal static class PointerElements
         plan.ElementType.Contains(Pointer)
         || plan.Collection?.Owner.Contains(Pointer) == true
         || plan.Opening?.Cell.Contains(Pointer) == true
-        || plan.Stages.Any(stage => stage.ArgumentType.Contains(Pointer) || stage.ResultElementType.Contains(Pointer))
+        || plan.Stages.SelectMany(Texts).Any(text => text.Contains(Pointer))
+        || plan.Terminal.SourceElement?.Contains(Pointer) == true
         || plan.Terminal.ResultType.Contains(Pointer)
         || plan.Terminal.Arguments.Any(argument => argument.TypeText.Contains(Pointer));
 
     public static CsTypeDeclaration Written(ChainPlan plan, CsTypeDeclaration type) =>
         In(plan) ? type with { Modifiers = new Values<string>([.. type.Modifiers, "unsafe"]) } : type;
+
+    private static IEnumerable<string> Texts(Stage stage) =>
+    [
+        stage.ArgumentType,
+        stage.ResultElementType,
+        stage.Consumed ?? string.Empty,
+        .. stage.TypeArguments,
+        .. stage.Rest.Select(argument => argument.Type),
+    ];
 }

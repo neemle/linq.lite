@@ -38,13 +38,15 @@ public sealed class ChainReportTests
         { "Append after a Take behind an indexed Where",
             "Console.WriteLine(a.Where((x, i) => T.P(x) && i >= 0).Select(" + F + ").Take(1).Append(2).Sum());",
             "LinkOutsideUnitTable", "Append" },
-        { "Skip after an Append", "Console.WriteLine(a.Select((x, i) => T.F(x) + i).Append(1).Skip(1).Sum());",
+        { "Skip after an Append over an index form behind an Append",
+            "Console.WriteLine(a.Append(1).Select((x, i) => T.F(x) + i).Append(2).Skip(1).Sum());",
             "LinkOutsideUnitTable", "Skip" },
         { "Count on the root", "Console.WriteLine(a.Count());", "LinkOutsideUnitTable", "Count" },
         { "predicate Count on the root", "Console.WriteLine(a.Count(" + Q + "));", "LinkOutsideUnitTable", "Count" },
         { "parenthesized conditional access",
             "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());", "RootTypeNotSupported", "" },
-        { "hidden anonymous type", "Console.WriteLine(a.Select(x => new { V = x }).Select(y => y.V).Count());",
+        { "pointer element",
+            "unsafe { var p = new int*[1][]; Console.WriteLine(p.Where(x => x != null).Count()); }",
             "TypeNotNameable", "" },
         { "terminal outside the table behind Skip", "Console.WriteLine(a.Skip(1).ToLookup(x => x).Count);",
             "LinkOutsideUnitTable", "ToLookup" },
@@ -104,7 +106,7 @@ public sealed class ChainReportTests
             chains.Select(chain => chain.Reason.Length == 0 ? chain.Outcome : chain.Reason));
         var statements = Fixture.Split('\n').Count(line => line.Contains("Console.WriteLine(")
             || line.Contains("foreach"));
-        var splits = Fixture.Split("Distinct()").Length - 1;
+        var splits = Fixture.Split("Cast<int>()").Length - 1;
         Assert.Equal(statements + splits, chains.Length);
         Assert.Equal(chains.Length, chains.Select(chain => (chain.Start, chain.Chain)).Distinct().Count());
     }
