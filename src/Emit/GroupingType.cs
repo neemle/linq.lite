@@ -238,7 +238,6 @@ internal static class GroupingType
         return (joined ? Sought(Kept(type)) : type).End().Build().Types[0];
     }
 
-    // As CreateForJoin fills it: an element whose key is null is left out, without hashing the key.
     private static TypeBuilder<FileBuilder> Kept(TypeBuilder<FileBuilder> type)
     {
         var key = Cs.Id("key");

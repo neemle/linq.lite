@@ -46,7 +46,6 @@ internal sealed class RightJoinForm : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    // Skip, Take and the other links System.Linq would answer over the grouped or the joined rows are not rebuilt.
     public static int? Refused(List<OperatorKind> links)
     {
         var joined = links.IndexOf(OperatorKind.RightJoin);
@@ -64,7 +63,6 @@ internal sealed class RightJoinForm : IStageForm
         return behind >= 0 ? behind : null;
     }
 
-    // An empty array a Take or a Range handed on still joins: a chain without a carrier is System.Linq's call.
     public static bool OutlivesAnEmptyArray(ChainShape shape) =>
         shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.RightJoin) && EmptyArray.Applies(shape);
 

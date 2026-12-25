@@ -52,7 +52,6 @@ internal sealed class JoinForm : IStageForm
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    // The matches of one element in their source order; without a group, an outer join makes its one default row.
     public static void Matched(
         ChainShape shape,
         int stage,
