@@ -18,6 +18,19 @@ internal static class EmptyStart
         && !shape.Layered
         && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
 
+    public static CsExpression[] Capacity(ChainShape shape)
+    {
+        var first = shape.FirstWrapper;
+        if (shape.Compact || first <= 0 || !Applies(shape, first)
+            || shape.Plan.Stages.Skip(first).Any(stage => stage.ArgumentKind != ArgumentKind.Item))
+        {
+            return [];
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, WrappedTerminal.Length(shape), Cs.Literal(0));
+        return [NodeFactory.Conditional(none, Cs.Literal(shape.Plan.Stages.Length - first), Cs.Literal(0))];
+    }
+
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var first = shape.FirstWrapper;

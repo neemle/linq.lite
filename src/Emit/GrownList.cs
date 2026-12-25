@@ -24,7 +24,8 @@ internal static class GrownList
         var filled = !part.HoldsItems ? source.Concat(links.Select(link => OperandBuilder.Appended(shape, link, list)))
             : links.Count == 1 ? One(shape, links[0], list, source)
             : Several(shape, links, list, source);
-        return filled.Prepend(Cs.Local(type, shape.Accumulator, NodeFactory.New(type))).Concat(exit.Answer(list));
+        var made = NodeFactory.New(type, EmptyStart.Capacity(shape));
+        return filled.Prepend(Cs.Local(type, shape.Accumulator, made)).Concat(exit.Answer(list));
     }
 
     private static IEnumerable<CsStatement> One(

@@ -47,7 +47,8 @@ public sealed class ConsumerReportTests
     public void ErrorLogOfTheConsumerBuildIsCountedByGrepOnOneFile()
     {
         var result = ConsumerBuild.Run(Program);
-        var path = Path.Join(Path.GetTempPath(), "linqlite-report-" + Guid.NewGuid().ToString("N") + ".sarif");
+        var directory = Directory.CreateTempSubdirectory("linqlite-report-").FullName;
+        var path = Path.Join(directory, "report.sarif");
         File.WriteAllText(path, result.ErrorLog);
         try
         {
@@ -57,7 +58,7 @@ public sealed class ConsumerReportTests
         }
         finally
         {
-            File.Delete(path);
+            Directory.Delete(directory, recursive: true);
         }
     }
 

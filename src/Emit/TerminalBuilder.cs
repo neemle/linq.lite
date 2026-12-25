@@ -274,7 +274,10 @@ internal static class TerminalBuilder
         && shape.Upstream is null
         && !Failures.Throws(shape.Plan.Terminal.Kind)
         && !(shape.Emission is { } emission && Unwalked.Contains(emission))
-        && !(shape.Cut == 0 && AnswersAtTheFirstElement(shape.Plan.Terminal.Kind));
+        && !((shape.Cut == 0 || MapsOnly(shape)) && AnswersAtTheFirstElement(shape.Plan.Terminal.Kind));
+
+    private static bool MapsOnly(ChainShape shape) =>
+        shape.Plan.Stages.All(stage => OperatorTraits.Maps(stage.Operator));
 
     private static bool AnswersAtTheFirstElement(TerminalKind kind) =>
         kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault;
