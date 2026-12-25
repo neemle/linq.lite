@@ -42,7 +42,9 @@ public sealed class ReportMessageTests
         {
             "ChainTooLong",
             "Run(a); static void Run<U>(U[] s) => Console.WriteLine(s"
-                + string.Concat(Enumerable.Repeat(".Select(x => new[] { x })", OverTheLimit)) + ".Count());",
+                + string.Concat(Enumerable.Range(0, OverTheLimit).Select(link => ".Select(x => new N" + link + "())"))
+                + ".Count());\n"
+                + string.Concat(Enumerable.Range(0, OverTheLimit).Select(link => "sealed class N" + link + ";\n")),
             "Refused [ChainTooLong] " + string.Concat(Enumerable.Repeat("Select.", OverTheLimit)) + "Count"
         },
     };

@@ -126,8 +126,8 @@ public sealed class StagesAfterWrapperTests
 
         var text = Emitter.Emit(plan).Render();
 
-        // The size-optimised call always stands; the arm that leaves writes the same call once more.
-        Assert.Equal(leaves ? 2 : 1, text.Split("Enumerable.Where<int>(source, predicate)").Length - 1);
+        // The size-optimised classes call alike here, so only the arm that leaves writes System.Linq's call.
+        Assert.Equal(leaves ? 1 : 0, text.Split("Enumerable.Where<int>(source, predicate)").Length - 1);
     }
 
     [Fact]

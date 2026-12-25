@@ -24,6 +24,8 @@ public sealed class ZipOperatorTests
             }
         }
 
+        _ = (Func<object[]>)(() => new object[] { two, many, Lazy() });
+
         """;
 
     private const string Enumerables = """
@@ -136,8 +138,10 @@ public sealed class ZipOperatorTests
     public void ACountBeforeTheLinkStaysSystemLinqs(string chain)
     {
         var source = LaterOperatorPrograms.Wrap([chain + ".Count()", chain + ".ToArray()"], Locals);
+        var classic = Harness.Classic(source);
 
-        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
+        Assert.Empty(classic.Diagnostics);
+        Parity.AssertSame(classic, Harness.Run(source));
     }
 
     [Fact]

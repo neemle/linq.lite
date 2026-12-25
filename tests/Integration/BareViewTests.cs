@@ -41,7 +41,15 @@ public sealed class BareViewTests
                 value is not System.Collections.IEnumerable items || value is string
                     ? value?.ToString() ?? "null"
                     : value.GetType() + " " + value.GetType().GetProperty("Capacity")?.GetValue(value) + "["
-                        + string.Join(";", items.Cast<object?>()) + "]";
+                        + Joined(items) + "]";
+
+            // No LINQ here: the report lists the calls under test only.
+            private static string Joined(System.Collections.IEnumerable items)
+            {
+                var held = new List<object?>();
+                foreach (var item in items) held.Add(item);
+                return string.Join(";", held);
+            }
         }
 
         class Derived : List<string>;

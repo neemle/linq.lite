@@ -23,7 +23,7 @@ internal sealed class PlanFold
             _states[stage + 1] = _states[stage]?.Edge(_steps[stage])?.Next;
         }
 
-        Groups = PartitionGroup.Of(plan);
+        Groups = PartitionGroup.Of(plan, new Dictionary<int, RangeForm>(), pulls);
         State = Read(_states[^1], plan.Terminal);
         _deadSkips = new Lazy<SkipTree?>(() => SkipTree.Of(start, _steps));
         _uniform = new Lazy<bool>(() => plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range)

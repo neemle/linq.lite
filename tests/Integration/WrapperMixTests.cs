@@ -175,9 +175,16 @@ public sealed class WrapperMixTests
     [InlineData("CPCA", TerminalKind.Sum, 0)]
     public void OnlyACountOfAnItemOverAConcatenationLeavesAtTheTerminal(string links, TerminalKind kind, int tests)
     {
-        var terminal = Method(links, kind, kind.ToString() + links.Length);
+        // The terminal's body is a method of its own, or stands in its interceptor: both are read.
+        var name = kind.ToString() + links.Length;
+        var bodies = Methods(links, kind)
+            .Where(method => method.Identifier.Text == name
+                || method.Identifier.Text.StartsWith(name + "_", StringComparison.Ordinal))
+            .ToList();
 
-        Assert.Equal(tests, terminal.Split("2147483647").Length - 1);
+        Assert.NotEmpty(bodies);
+        Assert.Equal(tests, string.Concat(bodies.Select(method => method.Body!.ToString()))
+            .Split("2147483647").Length - 1);
     }
 
     // The links are called again in their order; an item that a Count does not hold is rebuilt as its default.
@@ -193,9 +200,11 @@ public sealed class WrapperMixTests
     }
 
     private static string Method(string links, TerminalKind kind, string name) =>
+        Methods(links, kind).Single(method => method.Identifier.Text == name).Body!.ToString();
+
+    private static IEnumerable<MethodDeclarationSyntax> Methods(string links, TerminalKind kind) =>
         CSharpSyntaxTree.ParseText(Emitter.Emit(EmitterPlans.Build(links, kind)).Render()).GetRoot()
-            .DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Single(method => method.Identifier.Text == name).Body!.ToString();
+            .DescendantNodes().OfType<MethodDeclarationSyntax>();
 
     private static void AssertAllAccepted(string source)
     {

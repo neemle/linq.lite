@@ -74,7 +74,7 @@ internal sealed class JoinForm : IStageForm
     {
         var link = shape.Plan.Stages[stage];
         var types = link.TypeArguments.ToList();
-        var array = TypeSpelling.ArrayOf(TypeText.Parse(types[1]));
+        var array = TypeSpelling.ArrayOf(TypeText.ErasedType(types[1]));
         var empty = Cs.Binary(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.Equal, NodeFactory.NullForgiving(table).Member("Count"), Cs.Literal(0)),

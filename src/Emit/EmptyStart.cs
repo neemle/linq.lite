@@ -18,6 +18,23 @@ internal static class EmptyStart
         && !shape.Layered
         && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range);
 
+    public static CsExpression[] Capacity(ChainShape shape)
+    {
+        var first = shape.FirstWrapper;
+        if (shape.Compact || first <= 0 || !EmptyArray.OverArray(shape)
+            || !shape.Plan.Stages.Skip(first).All(Collected))
+        {
+            return [];
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, WrappedTerminal.Length(shape), Cs.Literal(0));
+        var added = WrappedTerminal.Total(shape, Cs.Literal(0), link => WrappedTerminal.OperandLength(shape, link));
+        return [NodeFactory.Conditional(none, added, Cs.Literal(0))];
+    }
+
+    private static bool Collected(Stage stage) => stage.ArgumentKind == ArgumentKind.Item
+        || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List };
+
     public static IEnumerable<CsStatement> Counted(ChainShape shape, TerminalExit exit)
     {
         var first = shape.FirstWrapper;
@@ -38,8 +55,10 @@ internal static class EmptyStart
             .Select(stage => shape.Plan.Stages[stage])
             .ToList();
         return after.Any(one => OperatorTraits.Maps(one.Operator))
-            && after.All(one => one.ArgumentKind == ArgumentKind.Item || OperatorTraits.Maps(one.Operator));
+            && after.All(one => one.ArgumentKind == ArgumentKind.Item || CountsCheaply(one.Operator));
     }
+
+    private static bool CountsCheaply(OperatorKind op) => OperatorTraits.Maps(op) && !OperatorTraits.Indexed(op);
 
     public static CsStatement Statement(
         ChainShape shape,
@@ -48,7 +67,7 @@ internal static class EmptyStart
         System.Func<CsExpression, CsExpression> shared)
     {
         var empty = Cs.Id(Empty);
-        var array = TypeSpelling.Leading(TypeSpelling.ArrayOf(TypeText.Parse(shape.SignatureText(stage))));
+        var array = TypeSpelling.Leading(TypeSpelling.ArrayOf(TypeText.ErasedType(shape.SignatureText(stage))));
         var source = Cs.Id(shape.SourceName(stage));
         var found = Cs.Binary(
             CsOperator.AndAlso,
@@ -76,12 +95,24 @@ internal static class EmptyStart
             }
         }
 
-        foreach (var link in Enumerable.Range(0, stage).Where(shape.Counted))
+        foreach (var statement in Uncut(shape, stage))
         {
-            var holder = Cs.Id(Named(shape.HolderLevel(link)));
-            var held = shape.Plan.Stages[link].Operator == OperatorKind.Take ? 1 : 0;
-            yield return Cs.Statement(Cs.Assign(holder.Member(shape.Field(link)), Cs.Literal(held)));
+            yield return statement;
         }
+    }
+
+    private static IEnumerable<CsStatement> Uncut(ChainShape shape, int stage)
+    {
+        CsExpression Holder(int level) => Cs.Id(Named(level));
+        if (!shape.AsWritten)
+        {
+            return CountState.Uncut(shape, stage, Holder);
+        }
+
+        return Enumerable.Range(0, stage).Where(link => shape.Counted(link) && shape.Holds(link))
+            .Select(link => Cs.Statement(Cs.Assign(
+                Holder(shape.HolderLevel(link)).Member(shape.Field(link)),
+                Cs.Literal(shape.Plan.Stages[link].Operator == OperatorKind.Take ? 1 : 0))));
     }
 
     private static IEnumerable<CsStatement> Linked(CsType carrier, int level)

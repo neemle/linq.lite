@@ -16,7 +16,16 @@ public sealed class GeneratedRootStateTests
         {
             var built = path.Aggregate(Called(root), Link);
 
-            Assert.Equal(state.ReferenceClass, built.GetType().Name.Split('`')[0]);
+            var name = built.GetType().Name.Split('`')[0];
+            if (state.Kind == UnitKind.OpaqueSequence)
+            {
+                Assert.Null(state.ReferenceClass);
+                Assert.StartsWith("<", name, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Equal(state.ReferenceClass, name);
+            }
         }
     }
 

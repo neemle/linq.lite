@@ -31,7 +31,7 @@ public sealed class QueryRecordEmissionTests
         Assert.Contains(record + plan.Stages[1].Location.Data + "\")]", mixed, StringComparison.Ordinal);
         Assert.Equal(Lines(Render(plan)).Count(line => line.Contains("[InterceptsLocation(")) - 2,
             Lines(mixed).Count(line => line.Contains("[InterceptsLocation(")));
-        Assert.Contains("file sealed class QuerySiteAttribute", mixed, StringComparison.Ordinal);
+        Assert.Contains("sealed file class QuerySiteAttribute", mixed, StringComparison.Ordinal);
     }
 
     [Fact]

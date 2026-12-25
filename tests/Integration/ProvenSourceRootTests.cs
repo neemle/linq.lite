@@ -84,6 +84,7 @@ public sealed class ProvenSourceRootTests
             TerminalArgumentForm.None => "",
             TerminalArgumentForm.Index => "1",
             TerminalArgumentForm.Value => "2",
+            TerminalArgumentForm.Second => "new[] { 2, 3 }",
             TerminalArgumentForm.Fold => "(x, y) => x - y",
             TerminalArgumentForm.SeededFold => "7, (x, y) => x - y",
             TerminalArgumentForm.SelectedFold => "7, (x, y) => x - y, x => x * 2",

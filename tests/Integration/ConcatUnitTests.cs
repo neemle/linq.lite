@@ -395,7 +395,7 @@ public sealed class ConcatUnitTests
     [Theory]
     [InlineData(RootKind.Array)]
     [InlineData(RootKind.List)]
-    public void EveryTerminalIsAnsweredAndNoCountLinkStandsAfter(RootKind root)
+    public void EveryTerminalIsAnsweredAndACountOrAnIndexLinkStandsAfter(RootKind root)
     {
         foreach (var terminal in TerminalForms.Tabled)
         {
@@ -404,12 +404,18 @@ public sealed class ConcatUnitTests
             Assert.Equal((true, -1), (fold.Accepted, fold.FailingLink));
         }
 
-        OperatorKind[] refused =
+        OperatorKind[] held =
             [OperatorKind.Skip, OperatorKind.Take, OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
-        foreach (var other in refused)
+        foreach (var other in held)
         {
-            var behind = OperatorTraits.Indexed(other) ? -1 : 1;
-            Assert.Equal(behind, UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count).FailingLink);
+            var fold = UnitTable.Fold(root, [OperatorKind.Concat, other], TerminalKind.Count);
+
+            Assert.Equal((true, -1), (fold.Accepted, fold.FailingLink));
+            if (!OperatorTraits.Indexed(other))
+            {
+                Assert.Equal(
+                    (UnitKind.IEnumerableSkipTake, UnitKind.Concat2), (fold.State!.Kind, fold.State.Source!.Kind));
+            }
         }
 
         // A wrapper and a range do not meet in one chain.

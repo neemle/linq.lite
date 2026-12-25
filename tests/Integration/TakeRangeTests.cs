@@ -370,7 +370,8 @@ public sealed class TakeRangeTests
     [InlineData("RWR")]
     public void AGenericCallSiteTakesARange(string chain)
     {
-        var plan = EmitterPlans.Build(chain, TerminalKind.Count);
+        var plan = EmitterPlans.Build("." + chain, TerminalKind.Count);
+        Assert.Contains(plan.Stages, stage => stage.Operator == OperatorKind.TakeRange);
         var generic = plan with { ElementType = "T", TypeParameters = [new TypeParameter("T")] };
 
         Assert.True(Emitter.Check(plan).Accepted);
