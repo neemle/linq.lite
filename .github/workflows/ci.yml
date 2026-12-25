@@ -161,7 +161,8 @@ jobs:
       && contains(fromJSON('["10.0.x 0/30", "10.0.x 1/30", "11.0.x 0/30", "11.0.x 1/30"]'),
       format('{0} {1}', matrix.sdk, matrix.shard))
       && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
-    timeout-minutes: 120
+    # Shard 8 builds every part of the records in one job, which has run past 120 minutes.
+    timeout-minutes: ${{ matrix.shard == '8/30' && 180 || 120 }}
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
