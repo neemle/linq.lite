@@ -151,7 +151,7 @@ public sealed class SteppedAggregateTests
         var list = root.Type.StartsWith("List", StringComparison.Ordinal);
         var type = string.Format(CultureInfo.InvariantCulture, root.Type, "int");
         var empty = list ? "new List<int>()" : "new int[0]";
-        var change = list ? "a.Add(x)" : "a[a.Length - 1] += x";
+        var change = list ? "if (a.Count < 9) a.Add(x)" : "a[a.Length - 1] += x";
         string Call(string a, string stages, string seed, string func, string selector)
         {
             var last = selects ? ", " + selector : string.Empty;

@@ -45,6 +45,8 @@ internal static class TableStates
         .. Selected(UnitTable.ListWhereSelect),
         .. Wrappers(UnitTable.ArrayRoot),
         .. Wrappers(UnitTable.ListRoot),
+        .. Items(UnitTable.ArrayRoot).Concat(Operands(UnitTable.ArrayRoot)).SelectMany(SkipTakes),
+        .. Items(UnitTable.ListRoot).Concat(Operands(UnitTable.ListRoot)).SelectMany(SkipTakes),
         .. Sources.SelectMany(source => Items(source).Concat(Operands(source))),
         .. Items(UnitTable.ArrayRoot).Concat(Operands(UnitTable.ArrayRoot)).SelectMany(Mapped),
         .. Items(UnitTable.ListRoot).Concat(Operands(UnitTable.ListRoot)).SelectMany(Mapped),

@@ -195,7 +195,7 @@ internal static class OperandBuilder
                 [],
                 Cs.Return(Cs.Id(Taken).Call().Member(RootItems.Rebuilt).Call())));
         return type
-            .Add(CarrierBuilder.Enumerator(Cs.Generic("IEnumerator", element), Cs.Generic("IEnumerable", element)))
+            .Add(CarrierBuilder.Enumerator(shape.ElementText(stage)))
             .Add(CarrierBuilder.Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")))
             .End().Build().Types[0];
     }

@@ -8,7 +8,13 @@ namespace LinqLite.Emit;
 
 internal static class CarrierBuilder
 {
-    public static CsTypeDeclaration Build(ChainShape shape)
+    public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
+    {
+        var under = Under(shape);
+        return [.. under.Select((element, level) => Level(shape, element, level)), Build(shape)];
+    }
+
+    private static CsTypeDeclaration Build(ChainShape shape)
     {
         var type = Fields(Header(shape), shape);
         if (!shape.Steps)
@@ -57,27 +63,65 @@ internal static class CarrierBuilder
             enumerable,
             Cs.Throw(NodeFactory.New(Cs.Type("NotSupportedException"))));
 
+    public static CsMethod Enumerator(string element, bool hides = false)
+    {
+        var item = TypeText.Parse(element);
+        var named = Enumerator(Cs.Generic("IEnumerator", item), Cs.Generic("IEnumerable", item));
+        return InterfaceName.Fits(element)
+            ? named
+            : named with
+            {
+                ExplicitInterface = null,
+                Modifiers = new Values<string>(hides ? ["public", "new"] : ["public"]),
+            };
+    }
+
+    // A class takes one public GetEnumerator: each sequence too long to be named, but the last, has a level under it.
+    private static IReadOnlyList<string> Under(ChainShape shape) => shape.Steps
+        ? []
+        : [.. shape.ImplementedTexts.Where(text => !InterfaceName.Fits(text)).SkipLast(1)];
+
+    private static CsTypeDeclaration Level(ChainShape shape, string element, int level)
+    {
+        var type = Declared(shape, LevelName(shape, level));
+        type = Below(shape, level).Aggregate(type, (header, parent) => header.Base(parent))
+            .Base(Cs.Generic("IEnumerable", TypeText.Parse(element)))
+            .Add(Enumerator(element, level > 0));
+        type = level > 0 ? type : type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
+        return type.End().Build().Types[0];
+    }
+
+    private static string LevelName(ChainShape shape, int level) => shape.ClassName + "Sequence" + level;
+
+    private static IEnumerable<CsType> Below(ChainShape shape, int levels)
+    {
+        if (levels == 0)
+        {
+            return shape.HoldsTheCursor ? [SteppedForm.EndType] : [];
+        }
+
+        var level = Cs.Type(LevelName(shape, levels - 1));
+        return [shape.Parameters.Count == 0 ? level : level.Generic([.. shape.Parameters.Select(Cs.TypeParameter)])];
+    }
+
     private static TypeBuilder<FileBuilder> Enumerators(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        foreach (var text in shape.ImplementedTexts)
-        {
-            var element = TypeText.Parse(text);
-            type = type.Add(Enumerator(Cs.Generic("IEnumerator", element), Cs.Generic("IEnumerable", element)));
-        }
+        var under = Under(shape);
+        type = shape.ImplementedTexts.Except(under)
+            .Aggregate(type, (declared, text) => declared.Add(Enumerator(text, under.Count > 0)));
 
         return type.Add(Enumerator(Cs.Type("IEnumerator"), Cs.Type("IEnumerable")));
     }
 
     private static TypeBuilder<FileBuilder> Header(ChainShape shape)
     {
-        var type = Cs.Document(Emitter.Version).Class(shape.ClassName).Modifier("file").Sealed();
-        foreach (var parameter in shape.Parameters)
-        {
-            type = type.Generic(parameter);
-        }
-
+        var type = Declared(shape, shape.ClassName).Sealed();
         return Parents(shape).Aggregate(type, (header, parent) => header.Base(parent));
     }
+
+    private static TypeBuilder<FileBuilder> Declared(ChainShape shape, string name) => shape.Parameters.Aggregate(
+        Cs.Document(Emitter.Version).Class(name).Modifier("file"),
+        (type, parameter) => type.Generic(parameter));
 
     private static IEnumerable<CsType> Parents(ChainShape shape) =>
     [
@@ -89,12 +133,16 @@ internal static class CarrierBuilder
         ? SteppedForm.StepType(shape)
         : StepClass.Type(shape);
 
-    private static IEnumerable<CsType> Implemented(ChainShape shape) =>
-    [
-        .. shape.HoldsTheCursor ? new[] { SteppedForm.EndType } : [],
-        .. shape.ImplementedTexts.Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text))),
-        .. shape.OrderedTexts.Select(ChainShape.OrderedSequence),
-    ];
+    private static IEnumerable<CsType> Implemented(ChainShape shape)
+    {
+        var under = Under(shape);
+        return
+        [
+            .. Below(shape, under.Count),
+            .. shape.ImplementedTexts.Except(under).Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text))),
+            .. shape.OrderedTexts.Select(ChainShape.OrderedSequence),
+        ];
+    }
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

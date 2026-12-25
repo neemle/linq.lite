@@ -139,7 +139,6 @@ public sealed class UnreadWorkTests
     [InlineData("WTS", TerminalKind.First, false)]
     [InlineData("WK", TerminalKind.Count, false)]
     [InlineData("TK", TerminalKind.First, true)]
-    [InlineData("WTK", TerminalKind.Any, true)]
     [InlineData("T", TerminalKind.Last, true)]
     [InlineData("TW", TerminalKind.First, true)]
     [InlineData("WT", TerminalKind.Count, true)]
@@ -149,9 +148,20 @@ public sealed class UnreadWorkTests
         Assert.Equal(kept, Render(chain, kind).Contains("_upper", StringComparison.Ordinal));
     }
 
+    // The size-optimised body of this Any takes the counts as written, so the terminal folds the bound and reads it.
+    [Fact]
+    public void AnUpperBoundOverCountsKeptAsWrittenIsReadAtTheTerminal()
+    {
+        var text = Render("WTK", TerminalKind.Any);
+
+        Assert.Contains("SkipTakeBounds.Take(lower, ref upper, take1);", text, StringComparison.Ordinal);
+        Assert.Contains("unchecked(upper - lower) + 1", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("TKT", TerminalKind.First, 1)]
-    [InlineData("XTKT", TerminalKind.Any, 1)]
+    [InlineData("TKT", TerminalKind.Any, 1)]
+    [InlineData("XTKT", TerminalKind.Any, 5)]
     [InlineData("WTKT", TerminalKind.Any, 5)]
     [InlineData("TKT", TerminalKind.Last, 2)]
     public void ATakeBehindTheLastSkipNarrowsOnlyForATerminalThatReadsTheEnd(

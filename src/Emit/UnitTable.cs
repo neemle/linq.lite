@@ -179,7 +179,7 @@ public static class UnitTable
         {
             var op = links[index].Operator;
             if (links[index].Viewed || CollectionLinks.Leaves(start, state, op)
-                || (index > 0 && Parts(links[index - 1].Operator, op, state)))
+                || (index > 0 && Parts(links, index, state)))
             {
                 return index;
             }
@@ -200,9 +200,13 @@ public static class UnitTable
         return null;
     }
 
-    private static bool Parts(OperatorKind before, OperatorKind op, UnitState state) =>
-        (RefusedLinks.Adds(before) && !OperatorTraits.Indexed(op))
-        || (RefusedLinks.Adds(op) && !IsSequence(state.Kind));
+    private static bool Parts(List<Stage> links, int index, UnitState state) =>
+        (RefusedLinks.Adds(links[index - 1].Operator) && !OperatorTraits.Indexed(links[index].Operator))
+        || (RefusedLinks.Adds(links[index].Operator) && !IsSequence(state.Kind) && !Ends(links, index));
+
+    private static bool Ends(List<Stage> links, int index) =>
+        links[index].Operator != OperatorKind.Concat
+        && links.Take(index).All(link => link.Operator is OperatorKind.Where or OperatorKind.Select);
 
     private static bool IsSequence(UnitKind kind) =>
         kind is UnitKind.ArrayOpaqueSequence or UnitKind.ListOpaqueSequence or UnitKind.OpaqueSequence;

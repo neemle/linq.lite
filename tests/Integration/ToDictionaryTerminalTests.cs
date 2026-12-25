@@ -69,9 +69,9 @@ public sealed class ToDictionaryTerminalTests
                     var map = make();
                     Console.WriteLine(string.Join(",", map) + " " + map.Count + " " + map.EnsureCapacity(0));
                 }
-                catch (ArgumentException e)
+                catch (Exception e)
                 {
-                    Console.WriteLine(e.GetType().Name + " " + e.ParamName);
+                    Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName);
                 }
             }
             """;

@@ -170,8 +170,8 @@ internal static class ListWalkPrograms
     // Append (A), Prepend (P) and Concat: C of the walked list itself, V of a one-item array. An item or operand is
     // taken at its link, after the source is read, and changes the list there as a lambda does. Only the terminals
     // with a unit are intercepted, never at a generic call site. One chain for every class of source a wrapper stands
-    // over, then one wrapper over another, Where and Select over each wrapper class, and the wrappers behind an index
-    // link (X).
+    // over, then one wrapper over another, Where and Select over each wrapper class, Skip and Take over a wrapper, and
+    // the wrappers behind an index link (X).
     private static readonly string[] Sources =
         ["", "W", "S", "WS", "SW", "SWS", "X", "XS", "K", "SK", "WK", "KW", "KWS", "WKS"];
 
@@ -187,12 +187,13 @@ internal static class ListWalkPrograms
     [
         .. Sources.SelectMany(source => Ends, (source, end) => source + end), .. Stacked,
         "V", "XV", "KXA", "KXP", "KXV",
+        "AK", "AT", "PK", "PT", "CK", "CT", "AAK", "AAT", "CCK", "CCT",
     ];
 
     private static readonly string[] Indexes =
         [
             "X", "XS", "KX", "KXS", "KXW", "KXWS", "SKX", "WKX", "WKSX", "AX", "VX", "XK", "XT", "XZ", "XKT", "XSK",
-            "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK",
+            "XST", "XSZ", "XZSK", "XSZSK", "XKW", "XWK", "KXK", "KXT", "AAX", "CCX",
         ];
 
     private static readonly Dictionary<char, string> Counts = new()
@@ -315,7 +316,9 @@ internal static class ListWalkPrograms
 
         var argument = Argument(kind, chain, current);
         expression.Append("." + TerminalForms.Method(kind) + "(" + argument + ")");
+        // A dictionary's key takes no null, so a generic site that keys by its element says so.
+        var constraint = generic && TerminalForms.Keys(kind) ? " where E : notnull" : "";
         return "static class S" + index + "\n{\n    public static string Run" + (generic ? "<E>" : "") + "(List<"
-            + element + "> a) =>\n        H.Show(" + expression + ");\n}\n";
+            + element + "> a)" + constraint + " =>\n        H.Show(" + expression + ");\n}\n";
     }
 }

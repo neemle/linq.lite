@@ -75,7 +75,7 @@ internal static class SkipTakeBounds
         {
             foreach (var (op, count) in RangeBounds.Steps(shape, link, held(link)))
             {
-                yield return Narrowed(shape, group, link, Narrow(group, op, count));
+                yield return Narrowed(shape, group, link, op, count);
                 if (nested && op == OperatorKind.Skip)
                 {
                     yield return Nearest(group);
@@ -84,8 +84,15 @@ internal static class SkipTakeBounds
         }
     }
 
-    private static CsStatement Narrowed(ChainShape shape, PartitionGroup group, int link, CsExpression narrowed) =>
-        shape.Tests(link)
+    private static CsStatement Narrowed(
+        ChainShape shape,
+        PartitionGroup group,
+        int link,
+        OperatorKind op,
+        CsExpression count)
+    {
+        var narrowed = Narrow(group, op, count);
+        return op == OperatorKind.Skip && shape.Tests(link)
             ? WindowBounds.Emptied(
                 narrowed,
                 Cs.Id(group.Named(Lower)),
@@ -93,6 +100,7 @@ internal static class SkipTakeBounds
                 Cs.Literal(1L),
                 Cs.Literal(0L))
             : Cs.Statement(narrowed);
+    }
 
     private static CsStatement Nearest(PartitionGroup group)
     {

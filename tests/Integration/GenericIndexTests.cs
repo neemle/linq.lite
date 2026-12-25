@@ -149,8 +149,11 @@ public sealed class GenericIndexTests
 
         Assert.Null(result.Failure);
         var chains = ReportReader.Chains(Harness.Report(Counted).Report);
-        Assert.Equal(2, chains.Length);
-        Assert.All(chains, chain => Assert.Equal(string.Empty, chain.Reason));
+        var generic = chains.Where(chain => chain.Chain != "Range").ToList();
+        Assert.Equal(2, generic.Count);
+        Assert.All(generic, chain => Assert.Equal(string.Empty, chain.Reason));
+        var root = Assert.Single(chains, chain => chain.Chain == "Range");
+        Assert.Equal("RootTypeNotSupported", root.Reason);
     }
 
     [Fact]

@@ -234,7 +234,7 @@ internal sealed class ChainShape
     {
         var copy = Copy();
         copy.Forms = new Dictionary<int, RangeForm>(Forms) { [link] = form };
-        copy.Groups = PartitionGroup.Of(Plan, copy.Forms);
+        copy.Groups = PartitionGroup.Of(Plan, copy.Forms, Upstream is not null);
         copy.State = copy.Folded();
         copy.DeadSkips = copy.Tree();
         return copy;
@@ -320,6 +320,7 @@ internal sealed class ChainShape
         copy._signatures = _signatures is null ? null : [.. _signatures.Where((_, place) => place != link + 1)];
         copy.DecidesBy(null);
         copy._asWritten = AsWritten ? true : null;
+        copy._open = [.. Enumerable.Range(0, kept.Count).Where(at => PartitionGroup.Partitions(copy.Plan.Stages[at]))];
         copy._fold = new PlanFold(copy.Plan, Upstream is not null);
         copy.Groups = copy._fold.Groups;
         copy.State = copy.Folded();

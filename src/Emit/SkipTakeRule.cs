@@ -64,7 +64,7 @@ internal sealed class SkipTakeRule : IUnitRule
 
     private static WalkForm Walked(UnitState state, TerminalKind named) => !state.Source!.HasWrapper
         ? state.Source.Walk(named)
-        : state.Root.Kind == UnitKind.ArrayRoot ? WalkForm.Array : WalkForm.Enumerator;
+        : EmissionWalks.OverArray(state) ? WalkForm.Array : WalkForm.Enumerator;
 
     private static TerminalEmission? Asked(UnitState state, TerminalKind terminal) =>
         (terminal != TerminalKind.Count || !Bounded(state)) && OverSource.TryGetValue(terminal, out var asked)

@@ -165,7 +165,7 @@ internal static class EmissionWalks
             ? new UnitAnswer(emission, walk)
             : throw new InvalidOperationException("The emission " + emission + " has no " + walk + " walk.");
 
-    private static bool OverArray(UnitState state) => state.Root.Kind == UnitKind.ArrayRoot
+    public static bool OverArray(UnitState state) => state.Root.Kind == UnitKind.ArrayRoot
         || state.Root.Cell(TerminalKind.Sum)?.Walk == WalkForm.Array;
 
     private static UnitAnswer? Parted(UnitState state, TerminalKind terminal)

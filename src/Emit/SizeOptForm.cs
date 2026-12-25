@@ -43,6 +43,7 @@ internal sealed record SizeOptForm(
             var next = built.Next(op, value);
             if (next.MovesBounds && RootTraits.Narrows(plan, stage))
             {
+                cut -= built.Kind == SizeOptKind.SizeOptIListSelect ? 1 : 0;
                 built = next;
                 continue;
             }

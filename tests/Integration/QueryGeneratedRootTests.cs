@@ -96,7 +96,8 @@ public sealed class QueryGeneratedRootTests
 
     private static string Calling(string query)
     {
-        var calls = Terminals.Select(terminal => "        Try(() => (" + query + ")." + terminal + ");");
+        var source = query.StartsWith("from ", StringComparison.Ordinal) ? "(" + query + ")" : query;
+        var calls = Terminals.Select(terminal => "        Try(() => " + source + "." + terminal + ");");
         return Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
     }
 }

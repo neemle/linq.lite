@@ -25,7 +25,7 @@ internal static class RangeShapes
     {
         yield return [Ranged];
         yield return [Ranged, Ranged];
-        foreach (var op in Enum.GetValues<OperatorKind>().Where(op => op != Ranged))
+        foreach (var op in CorpusOperators.All.Where(op => op != Ranged))
         {
             yield return [op, Ranged];
             yield return [Ranged, op];
