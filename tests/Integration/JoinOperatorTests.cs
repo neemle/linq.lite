@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -208,6 +209,32 @@ public sealed class JoinOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Join");
+    }
+
+    // System.Linq 11 grows a lookup to primes; code built against 10 asks the running one, at its first growth.
+    [Fact]
+    public void ALookupThatOutgrowsItsBucketsAnswersAndGrowsAsTheRunningSystemLinqDoes()
+    {
+        const string Wide = """
+            var wide = new int[5000];
+            for (var i = 0; i < wide.Length; i++) wide[i] = i * 31;
+
+            """;
+        string[] chains =
+        [
+            "wide.Join(wide, x => x, y => y, (x, y) => x - y + 1).Sum()",
+            "wide.GroupJoin(wide, x => x % 700, y => y % 700, (x, ys) => ys.Count()).Sum()",
+            "wide.RightJoin(wide, x => x % 40, y => y, (x, y) => x + y).Count()",
+        ];
+        var program = LaterOperatorPrograms.Wrap(chains, Wide);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(program, "Join");
+
+        var text = string.Concat(Harness.Generate(program, OptimizationLevel.Release).Sources);
+        Assert.Contains("Grown()", text, StringComparison.Ordinal);
+        Assert.Equal(
+            Environment.Version.Major < 11,
+            text.Contains("global::System.Environment.Version.Major", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -145,7 +145,7 @@ public static class Harness
         ImmutableArray<Diagnostic> errors =
         [
             .. diagnostics.Concat(output.Emit(image).Diagnostics)
-                .Where(d => d.Severity == DiagnosticSeverity.Error),
+                .Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == ReportDescriptors.ChainFailedId),
         ];
         return (errors, [.. driver.GetRunResult().GeneratedTrees.Select(tree => tree.GetText().ToString())]);
     }
@@ -198,6 +198,18 @@ public static class Harness
                 .Where(site => site.Location is not null)
                 .Select(site => new CallSite(site.Span, site.Location!.Data)),
         ];
+    }
+
+    // The program as an image, built with the generator on or off, for a caller that invokes its methods itself.
+    public static EmittedImage Image(string source, OptimizationLevel level, bool generated)
+    {
+        using var image = new MemoryStream();
+        var ((success, result), report) = generated
+            ? EmitGenerated([source], null, withReport: true, image, level)
+            : (Emit(At(Compile([source], CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)),
+                level), [], null, image), []);
+        return new EmittedImage(success ? image.ToArray() : [],
+            [.. result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)], report);
     }
 
     public static HarnessResult Classic(string source)
