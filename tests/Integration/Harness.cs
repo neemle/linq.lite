@@ -280,7 +280,9 @@ public static class Harness
         Emit(Compile([source], CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest)), [], null,
             image);
 
-    private static bool IsReport(Diagnostic diagnostic) => diagnostic.Id.StartsWith("LQL", StringComparison.Ordinal);
+    // A chain the generator failed on is a diagnostic of the build, not a report of it, so no parity check passes it.
+    private static bool IsReport(Diagnostic diagnostic) => diagnostic.Id.StartsWith("LQL", StringComparison.Ordinal)
+        && diagnostic.Id != ReportDescriptors.ChainFailedId;
 
     private static Dictionary<string, string> Properties(IReadOnlyDictionary<string, string>? buildProperties) =>
         buildProperties is null
