@@ -52,7 +52,7 @@ public sealed class LambdaTerminalLevelTests
 
             private static bool Second() => ++s_hits == 2 ? throw new InvalidOperationException() : true;
 
-            private static void Change(ROOT<int> a, int x) => CHANGE;
+            private static void Change(ROOT<int> a, int x) { CHANGE; }
 
             public static void Every(string name, Site site)
             {
@@ -163,7 +163,7 @@ public sealed class LambdaTerminalLevelTests
             .Replace("@METHODS@", methods.ToString(), StringComparison.Ordinal)
             .Replace("MADE", list ? "new() { 1, 2, 3, 4, 5 }" : "[1, 2, 3, 4, 5]", StringComparison.Ordinal)
             .Replace("EMPTY", list ? "new List<int>()" : "Array.Empty<int>()", StringComparison.Ordinal)
-            .Replace("CHANGE", list ? "a.Add(x)" : "a[^1] += x", StringComparison.Ordinal);
+            .Replace("CHANGE", list ? "if (a.Count < 9) a.Add(x)" : "a[^1] += x", StringComparison.Ordinal);
         return list
             ? source.Replace("ROOT<", "List<", StringComparison.Ordinal)
             : source.Replace("ROOT<int>", "int[]", StringComparison.Ordinal)
