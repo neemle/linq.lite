@@ -37,7 +37,6 @@ internal static class FirstElement
         return [.. mark.Phases.Select(Loop)];
     }
 
-    // Only a walk that is one loop by index or by enumerator over Where and Select; any other keeps its test.
     private static bool Applies(ChainShape shape) =>
         shape is { Compact: false, Stepped: false, AsksParts: false, IsStaged: false, Opened: false }
         && shape is { Segmented: false, Upstream: null, WalksWindow: false, Fed: null }

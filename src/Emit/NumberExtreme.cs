@@ -89,7 +89,6 @@ internal static class NumberExtreme
         return Strictly(shape, Flagged(shape, exit, core, Cs.Literal(0), Use));
     }
 
-    // Behind the first element only a strictly better one replaces, and nothing else is stored.
     private static TerminalParts Strictly(ChainShape shape, TerminalParts parts)
     {
         var extreme = Cs.Id(Extreme);

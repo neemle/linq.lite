@@ -68,7 +68,6 @@ internal static class SummingTerminal
         return core == "decimal" ? Seeded(shape, parts, nullable) : parts;
     }
 
-    // The reference seeds the decimal sum with the first number, so no later one asks whether it is the first.
     private static TerminalParts Seeded(ChainShape shape, TerminalParts parts, bool nullable)
     {
         var total = Cs.Id(Total);

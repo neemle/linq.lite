@@ -15,7 +15,6 @@ public static class ReportDescriptors
 
     public const string ChainTooLongId = "LQL0100";
 
-    // LQL0101 is the strict mode of the query rewrite step (src/Build).
     public const string ChainFailedId = "LQL0102";
 
     public const string OutcomeProperty = "Outcome";

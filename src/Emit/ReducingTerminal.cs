@@ -67,7 +67,6 @@ internal static class ReducingTerminal
         Func<CsExpression, CsStatement[]> use,
         CsStatement[] after) => new TerminalParts(before, Selected(shape, use), after);
 
-    // The first loop takes an element and breaks; the second, over what is left, is entered only when it did.
     public static TerminalParts Opened(
         ChainShape shape,
         TerminalParts parts,

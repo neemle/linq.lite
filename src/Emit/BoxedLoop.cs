@@ -38,7 +38,6 @@ internal static class BoxedLoop
         ];
     }
 
-    // The collection throws its own exception; the throw after it is for the compiler's null analysis.
     private static CsStatement[] Refused(ChainShape shape)
     {
         var sequence = Cs.Generic("global::System.Collections.Generic.IEnumerable", shape.Element(0));

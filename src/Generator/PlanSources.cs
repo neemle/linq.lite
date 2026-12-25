@@ -63,7 +63,6 @@ internal static class PlanSources
         }
     }
 
-    // One more file makes a new compilation, which has stored no warning for what the generator asked the old one.
     public static void Renew(SourceProductionContext context, bool doubled)
     {
         if (doubled)

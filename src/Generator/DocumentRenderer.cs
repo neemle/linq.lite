@@ -38,7 +38,6 @@ internal sealed class DocumentRenderer
         return sources.ToImmutable();
     }
 
-    // A document that cannot be rendered is left out whole, and each of its chains is named.
     private static SourceDocument Rendered(Dictionary<PlanDocument, string> known, PlanDocument document)
     {
         try

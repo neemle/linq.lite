@@ -110,7 +110,6 @@ internal static class OrderedExtreme
         return parts with { Phases = [.. Phased(shape, keyText, given, Keyed)] };
     }
 
-    // The first element; then, while its key is null, the first key that is not; then only comparisons.
     private static IEnumerable<ElementPhase> Phased(
         ChainShape shape,
         string keyText,

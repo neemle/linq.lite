@@ -55,7 +55,6 @@ internal static class ChainFinder
         }
     }
 
-    // A cancelled run is not a failure of the chain, so it stays cancelled.
     private static PlannedChain? Planned(
         Func<SemanticModel, InvocationExpressionSyntax, CancellationToken, ChainPlan?> planner,
         SemanticModel model,

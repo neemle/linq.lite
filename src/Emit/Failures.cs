@@ -167,7 +167,6 @@ internal static class Failures
         ChainShape shape,
         string name) => Kept(type, name + OverEmptyArray, ChosenOverAnEmptyArray(name, shape));
 
-    // The size-optimised iterator answers an index with the default text, an empty array with the indexer's.
     private static TypeBuilder<FileBuilder> EmptiedIndexFactory(TypeBuilder<FileBuilder> type)
     {
         var parameter = Cs.Literal(IndexParameter);
