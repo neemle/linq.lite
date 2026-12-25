@@ -49,6 +49,24 @@ public sealed class OracleFullRunTests
     }
 
     [Fact]
+    public void TheShardsOfAStreamedWalkHoldEveryRecordOnceAndARepeatedEntryIsRefused()
+    {
+        var families = FamilySelections.All(ChainWalk.TableShapes(), false)
+            .Select(family => family with { Shapes = [.. family.Shapes.Where((_, at) => at % 64 == 0)] })
+            .ToList();
+        var set = new OracleSet([.. Corpus.Entries], families);
+        var held = set.Chains().Select(chain => chain.Id).Order(StringComparer.Ordinal).ToList();
+
+        var shards = Enumerable.Range(0, 3).Select(at => OracleProgram.Build(set, new ShardSpec(at, 3))).ToList();
+
+        Assert.All(shards, shard => Assert.Equal(held.Count, shard.WholeRecords));
+        Assert.Equal(held, shards.SelectMany(shard => shard.Ids).Order(StringComparer.Ordinal));
+        var repeated = new OracleSet([.. Corpus.Entries, Corpus.Entries[0]], families);
+        var failure = Assert.Throws<InvalidOperationException>(() => OracleProgram.Build(repeated));
+        Assert.StartsWith("Chain ids repeat: ", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheGateOfOneShardPassesOnItsFiveArtifactsAloneAndNamesAnotherShardOrAChangedResult()
     {
         using var artifacts = new OracleArtifactFixture();

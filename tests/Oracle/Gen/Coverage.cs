@@ -8,7 +8,7 @@ public static class Coverage
     {
         var set = OracleSet.Of(droppedEntries);
         var required = Required(OracleSet.Of([]));
-        var reached = ReachedBranches.From(set.Chains());
+        var reached = ReachedBranches.From(set.Walk());
         return [.. required.Where(branch => !reached.Contains(branch))];
     }
 

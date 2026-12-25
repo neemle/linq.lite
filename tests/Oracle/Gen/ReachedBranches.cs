@@ -9,18 +9,23 @@ internal static class ReachedBranches
         var branches = new HashSet<string>();
         foreach (var chain in chains)
         {
-            if (chain.Family == ChainFamily.Table)
-            {
-                AddTable(branches, chain);
-                AddOperands(branches, chain);
-            }
-            else
-            {
-                AddFamily(branches, chain);
-            }
+            Add(branches, chain);
         }
 
         return branches;
+    }
+
+    public static void Add(HashSet<string> branches, ChainSpec chain)
+    {
+        if (chain.Family == ChainFamily.Table)
+        {
+            AddTable(branches, chain);
+            AddOperands(branches, chain);
+        }
+        else
+        {
+            AddFamily(branches, chain);
+        }
     }
 
     private static void AddTable(HashSet<string> branches, ChainSpec chain)

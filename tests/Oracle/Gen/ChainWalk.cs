@@ -4,17 +4,16 @@ namespace LinqLite.Oracle;
 
 internal static class ChainWalk
 {
-    public static IReadOnlyList<ChainSpec> All(OracleSet set)
+    public static IEnumerable<ChainSpec> All(OracleSet set)
     {
-        var chains = new List<ChainSpec>();
         foreach (var root in CorpusRoots.All)
         {
             var paths = StatePaths.From(UnitTable.Start(root));
             foreach (var state in StatePaths.Rows(root))
             {
-                foreach (var entry in set.Corpus)
+                foreach (var chain in set.Corpus.SelectMany(entry => Chains(root, state, paths, entry)))
                 {
-                    chains.AddRange(Chains(root, state, paths, entry));
+                    yield return chain;
                 }
             }
         }
@@ -27,12 +26,10 @@ internal static class ChainWalk
                 {
                     var id = FamilyId(selection.Family, shape, entry);
                     var group = selection.Family + shape.Root.ToString();
-                    chains.Add(new ChainSpec(id, group, selection.Family, shape, entry));
+                    yield return new ChainSpec(id, group, selection.Family, shape, entry);
                 }
             }
         }
-
-        return chains;
     }
 
     public static IReadOnlyList<Shape> TableShapes()
