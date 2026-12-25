@@ -16,6 +16,7 @@ internal static class SequenceEqualTerminal
     private const string Listed = "paired";
     private const string Size = "capacity";
     private const string Position = "position";
+    private const string Moved = "moved";
     private const string Generics = "global::System.Collections.Generic.";
 
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
@@ -26,7 +27,7 @@ internal static class SequenceEqualTerminal
             yield return Indexed(shape, element, exit);
         }
 
-        var walked = SegmentWalk.Over(shape, shape.Stages, false, current => [Matched(shape, current, exit)]);
+        var walked = SegmentWalk.Over(shape, shape.Stages, false, current => Matched(shape, current, exit));
         var last = Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call());
         CsStatement[] body = [.. Defaulted(shape, element), .. walked, .. exit.Answer(last)];
         foreach (var statement in HeldWalk.Around(shape, Pulled(shape, element, Others, body)))
@@ -71,12 +72,19 @@ internal static class SequenceEqualTerminal
         yield return Cs.Try(Cs.Body(body), null, Cs.Body(disposed));
     }
 
-    private static CsStatement Matched(ChainShape shape, string current, TerminalExit exit)
+    private static IEnumerable<CsStatement> Matched(ChainShape shape, string current, TerminalExit exit)
     {
         var others = Cs.Id(Others);
         var equal = Comparer(shape).Member("Equals").Call(Cs.Id(current), others.Member("Current"));
-        var same = Cs.Binary(CsOperator.AndAlso, others.Member("MoveNext").Call(), equal);
-        return Cs.If(Cs.Unary(CsOperator.Not, same), Cs.Body([.. exit.Answer(Cs.Literal(false))]));
+        CsExpression moved = others.Member("MoveNext").Call();
+        if (shape.Plan.Stages.Length > 0 && current == FusedLoop.Item)
+        {
+            yield return Cs.Var(Moved, moved);
+            moved = Cs.Id(Moved);
+        }
+
+        var same = Cs.Binary(CsOperator.AndAlso, moved, equal);
+        yield return Cs.If(Cs.Unary(CsOperator.Not, same), Cs.Body([.. exit.Answer(Cs.Literal(false))]));
     }
 
     private static CsStatement Indexed(ChainShape shape, CsType element, TerminalExit exit)
