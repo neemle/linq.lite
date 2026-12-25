@@ -101,7 +101,7 @@ internal static class Failures
 
         if (TerminalForms.TestsNulls(kind))
         {
-            type = NullTest(type);
+            type = Absent(type, shape.Plan.Optimized);
         }
 
         yield return type.End().Build().Types[0];
@@ -110,11 +110,11 @@ internal static class Failures
     public static CsExpression IsNull(CsType type, CsExpression value) =>
         NodeFactory.Generic(ClassName, NullName, type).Call(value);
 
-    private static TypeBuilder<FileBuilder> NullTest(TypeBuilder<FileBuilder> type) =>
+    private static TypeBuilder<FileBuilder> Absent(TypeBuilder<FileBuilder> type, bool optimized) =>
         type.Method(Cs.Type("bool"), NullName).Public().Static().Generic("TValue")
             .Attribute(SiteBuilder.Impl("AggressiveInlining", "AggressiveOptimization"))
             .Parameter(Cs.TypeParameter("TValue"), "value")
-            .Body(Cs.Return(Cs.Binary(CsOperator.Equal, Cs.Id("value"), Cs.Literal(null)))).End();
+            .Body(Cs.Return(NullTest.Of(optimized, Cs.TypeParameter("TValue"), Cs.Id("value")))).End();
 
     internal static CsStatement Thrown(string factory) =>
         Cs.Throw(Cs.Id(ClassName).Member(factory).Call());
