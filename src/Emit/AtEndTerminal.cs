@@ -23,7 +23,7 @@ internal static class AtEndTerminal
     {
         var length = Cs.Id(Length);
         var held = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
-        if (NeverEmpty(shape))
+        if (ReadsUnchecked(shape))
         {
             var end = Arithmetic.Difference(held, Cs.Literal(1));
             foreach (var statement in Answered(shape, end, exit.Answer))
@@ -43,7 +43,10 @@ internal static class AtEndTerminal
         }
     }
 
-    private static bool NeverEmpty(ChainShape shape) => shape.Plan.Stages.Length > 0 && EmptyArray.OverArray(shape);
+    // An empty array is taken not to come here: the last element is read with no test of the length.
+    public static bool ReadsUnchecked(ChainShape shape) =>
+        shape.Emission is TerminalEmission.LastAtEnd or TerminalEmission.LastOrDefaultAtEnd
+        && shape.Plan.Stages.Length > 0 && EmptyArray.OverArray(shape);
 
     private static CsStatement Read(
         ChainShape shape,
