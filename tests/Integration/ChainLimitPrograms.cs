@@ -103,8 +103,8 @@ internal static class ChainLimitPrograms
             .Select(calls => new ChainLimitSite(shape, calls))),
         new(new("KT", false, false, ChainLimitEnd.Terminal), Limit + 1),
         new(new("KT", true, false, ChainLimitEnd.Terminal), Far),
-        new(new("N", false, true, ChainLimitEnd.Terminal), Limit + 1),
-        new(new("N", true, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("D", false, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("D", true, true, ChainLimitEnd.Terminal), Limit + 1),
     ];
 
     public static string Matrix()
@@ -118,7 +118,7 @@ internal static class ChainLimitPrograms
             methods.Append(Method(name, index, Sites[index]));
         }
 
-        return run + Others() + "static class Chains\n{\n" + methods + "}\n\n" + Support + Named();
+        return run + Others() + "static class Chains\n{\n" + methods + "}\n\n" + Support;
     }
 
     public static string Single(string before, string link = "N") =>
