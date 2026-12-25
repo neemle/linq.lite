@@ -27,9 +27,8 @@ public sealed class CollectionRootAllocationTests
         "Contains<int>(3)",
     ];
 
-    // Terminals that build nothing, with delegates that capture nothing: over a string each answers with no byte.
-    // Behind Append, Prepend or Concat only those are listed that the generated code answers without System.Linq: a
-    // terminal it answers by a call on the string still takes the enumerator System.Linq takes (LINQ-425).
+    // Terminals that build nothing, with delegates that capture nothing: over a string each answers with no byte, also
+    // behind Append, Prepend or Concat of a string.
     private static readonly string[] TextCalls =
     [
         "Count()", "LongCount()", "Any()", "Any(x => x > 'c')", "All(x => x > 'c')", "Count(x => x > 'c')",
@@ -39,13 +38,22 @@ public sealed class CollectionRootAllocationTests
         "Select(x => (int)x).LastOrDefault()", "Skip(1).Take(3).Count()", "Concat(\"xy\").LongCount()",
         "Concat(\"xy\").Sum(x => (int)x)", "Append('z').LongCount()", "Append('z').Any()",
         "Append('z').LastOrDefault()", "Append('z').Sum(x => (int)x)", "Prepend('a').FirstOrDefault()",
+        "Append('z').Count()", "Append('z').FirstOrDefault()", "Append('z').Contains('d')",
+        "Append('z').ElementAtOrDefault(2)", "Append('z').ElementAtOrDefault(20)", "Prepend('a').Count()",
+        "Prepend('a').Any()", "Prepend('a').LastOrDefault()", "Prepend('a').Contains('d')",
+        "Prepend('a').ElementAtOrDefault(2)", "Prepend('a').ElementAtOrDefault(20)", "Concat(\"xy\").Count()",
+        "Concat(\"xy\").Any()", "Concat(\"xy\").FirstOrDefault()", "Concat(\"xy\").LastOrDefault()",
+        "Concat(\"xy\").Contains('d')", "Concat(\"xy\").ElementAtOrDefault(2)",
+        "Concat(\"\").FirstOrDefault()", "Concat(\"\").LastOrDefault()", "Concat(\"\").Any()",
     ];
 
     // These have no answer over an empty string.
     private static readonly string[] FilledTextCalls =
     [
         "First()", "First(x => x == 'd')", "Last()", "Last(x => x == 'd')", "ElementAt(0)", "Min()", "Max()",
-        "Aggregate((t, x) => x)",
+        "Aggregate((t, x) => x)", "Append('z').First()", "Append('z').ElementAt(1)", "Prepend('a').Last()",
+        "Prepend('a').ElementAt(1)", "Concat(\"xy\").First()", "Concat(\"xy\").Last()",
+        "Concat(\"xy\").ElementAt(1)",
     ];
 
     // The first is the one string of one char.
