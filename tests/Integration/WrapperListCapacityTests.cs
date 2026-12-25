@@ -70,6 +70,52 @@ public sealed class WrapperListCapacityTests
         static void Show(List<int> values) => Console.WriteLine(string.Join(",", values) + " of " + values.Capacity);
         """;
 
+    private const string GenericSite = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        foreach (var items in new[] { new int[0], new[] { 3 }, new[] { 1, 2, 3, 4, 5 } })
+        {
+            G.Show(items, x => x * 2, 6);
+            G.Show(items, x => "" + x, "6");
+        }
+
+        static class G
+        {
+            public static void Show<T, TResult>(T[] array, Func<T, TResult> selector, TResult value)
+            {
+                var list = new List<T>(array);
+                Write(array.Select(selector).Append(value).ToList());
+                Write(array.Select(selector).Prepend(value).ToList());
+                Write(list.Select(selector).Append(value).ToList());
+                Write(list.Select(selector).Prepend(value).ToList());
+                Write(array.Select(selector).Select(x => x).Append(value).ToList());
+                Write(array.Where(x => true).Select(selector).Append(value).ToList());
+                Write(array.Select(selector).Where(x => true).Prepend(value).ToList());
+                Write(list.Where(x => true).Append(array.Length > 0 ? array[0] : default!).ToList());
+            }
+
+            private static void Write<T>(List<T> values) =>
+                Console.WriteLine(string.Join(",", values) + " of " + values.Capacity);
+        }
+        """;
+
+    [Fact]
+    public void AValueAddedAtAGenericSiteGivesTheCapacityOfSystemLinq()
+    {
+        Parity.Intercepted(GenericSite);
+
+        var entries = ReportReader.Chains(Harness.Report(GenericSite).Report);
+        string[] written =
+        [
+            "Select.Append.ToList", "Select.Prepend.ToList", "Select.Select.Append.ToList",
+            "Where.Select.Append.ToList", "Select.Where.Prepend.ToList", "Where.Append.ToList",
+        ];
+        Assert.All(written, chain => Assert.Contains(entries, entry => entry.Chain == chain));
+        Assert.All(entries.Where(entry => written.Contains(entry.Chain)), entry => Assert.Empty(entry.Reason));
+    }
+
     [Fact]
     public void TheElementsAndTheCapacityAreThoseOfSystemLinq()
     {
