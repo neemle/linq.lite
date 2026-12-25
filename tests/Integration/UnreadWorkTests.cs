@@ -160,6 +160,7 @@ public sealed class UnreadWorkTests
 
     [Theory]
     [InlineData("TKT", TerminalKind.First, 1)]
+    [InlineData("TKT", TerminalKind.Any, 1)]
     [InlineData("XTKT", TerminalKind.Any, 5)]
     [InlineData("WTKT", TerminalKind.Any, 5)]
     [InlineData("TKT", TerminalKind.Last, 2)]
