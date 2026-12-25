@@ -130,7 +130,7 @@ internal static class SegmentWalk
         var at = Cs.Id(AtName + link);
         var inside = Cs.Binary(CsOperator.LessThan, at, operand.Member("Length"));
         var element = Cs.Local(shape.Element(link), FusedLoop.Item, NodeFactory.Index(operand, at));
-        var next = new Values<CsExpression>([Cs.PostIncrement(at)]);
+        var next = new Values<CsExpression>([Arithmetic.Next(at)]);
         return Cs.For(
             Cs.ForVar(AtName + link, Cs.Literal(0)),
             Cs.Binary(CsOperator.AndAlso, left, inside),

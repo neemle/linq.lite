@@ -103,7 +103,7 @@ internal static class SequenceEqualTerminal
             Cs.If(differs, Cs.Body([.. exit.Answer(Cs.Literal(false))])),
         ];
         var more = Cs.Binary(CsOperator.LessThan, position, size);
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var isList = NodeFactory.Is(held, Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
         var (counting, whole) = CheapCount.Of(shape);
         var counted = Cs.Block([.. counting, Cs.Statement(Cs.Assign(size, whole))]);

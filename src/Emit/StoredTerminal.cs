@@ -154,7 +154,7 @@ internal static class StoredTerminal
             CsOperator.Not,
             Comparer(shape, element).Member("Equals").Call(item, NodeFactory.Index(listed, position)));
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Size));
-        var step = new Values<CsExpression>([Cs.PostIncrement(position)]);
+        var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var isList = NodeFactory.Is(
             Cs.Id(Held), Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed));
         yield return Cs.If(
@@ -186,7 +186,7 @@ internal static class StoredTerminal
             : Cs.For(
                 Cs.ForVar(Position, Cs.Literal(0)),
                 Cs.Binary(CsOperator.LessThan, position, Length(shape)),
-                new Values<CsExpression>([Cs.PostIncrement(position)]),
+                new Values<CsExpression>([Arithmetic.Next(position)]),
                 body);
     }
 

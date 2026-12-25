@@ -8,7 +8,7 @@ using Parameters = Neemle.CSharpComposer.Model.Values<Neemle.CSharpComposer.Mode
 
 namespace LinqLite.Emit;
 
-// The document for C# 7.3 to 10: no file type, nullable, scoped or static local; a plain ref stays borrowed.
+// The document for C# 7.3 to 10: no file type, nullable or static local.
 internal sealed class OlderSyntax
 {
     private readonly List<CsMember> _hoisted = [];
@@ -84,7 +84,6 @@ internal sealed class OlderSyntax
 
     private static CsParameter Parameter(CsParameter parameter) => parameter with
     {
-        Modifier = parameter.Modifier == "scoped ref" ? "ref" : parameter.Modifier,
         Type = Optional(parameter.Type, Type),
     };
 

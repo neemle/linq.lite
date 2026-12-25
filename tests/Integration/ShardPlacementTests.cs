@@ -7,12 +7,14 @@ public sealed class ShardPlacementTests
 {
     private const string Sharing = "LinqLite.Integration.Tests.OracleSharingTests.M";
 
+    private const string Documents = "LinqLite.Integration.Tests.OracleDocumentsTests.M";
+
     private static readonly List<TestCase> Listing =
     [
         new("sharing", Sharing),
         new("reader0", "N.R.First") { Fixture = "OracleRecords" },
         new("reader1", "N.R.Second") { Fixture = "OracleRecords" },
-        new("documents", "N.D.First") { Fixture = "OracleDocuments" },
+        new("documents", Documents),
         .. Enumerable.Range(0, 7).Select(turn => new TestCase("part" + turn, "N.P.M(" + turn + ")") { Turn = turn }),
         .. Enumerable.Range(0, 9).Select(plain => new TestCase("plain" + plain, "N.C.M" + plain)),
     ];
@@ -40,8 +42,8 @@ public sealed class ShardPlacementTests
         var shards = Shards(Listing, 6);
 
         Assert.Equal(["sharing"], shards[0].Select(test => test.Id));
-        Assert.Equal(["reader0", "reader1"], shards[1].Select(test => test.Id));
-        Assert.Equal(["documents"], shards[2].Select(test => test.Id));
+        Assert.Equal(["documents"], shards[1].Select(test => test.Id));
+        Assert.Equal(["reader0", "reader1"], shards[2].Select(test => test.Id));
     }
 
     [Theory]
@@ -87,9 +89,30 @@ public sealed class ShardPlacementTests
     }
 
     [Fact]
+    public void TheSharingAndDocumentsCasesTakeShardsOfTheirOwnByTheirTurn()
+    {
+        List<TestCase> parts =
+        [
+            .. Enumerable.Range(0, 32).Select(part => new TestCase("part" + part, Sharing) { Turn = part % 16 }),
+            .. Enumerable.Range(0, 32).Select(part => new TestCase("tree" + part, Documents) { Turn = part }),
+        ];
+
+        var shards = Shards([.. parts, new("plain", "N.C.M")], 9);
+
+        Assert.All(shards.Take(4), (shard, lane) => Assert.Equal(
+            Enumerable.Range(0, 4).SelectMany(turn => new[] { lane + (4 * turn), lane + (4 * turn) }),
+            shard.Select(test => test.Turn!.Value).Order()));
+        Assert.All(shards.Skip(4).Take(4), (shard, lane) => Assert.Equal(
+            Enumerable.Range(0, 8).Select(turn => lane + (4 * turn)),
+            shard.Select(test => test.Turn!.Value).Order()));
+        Assert.Equal(["plain"], shards[8].Select(test => test.Id));
+    }
+
+    [Fact]
     public void TheListingGivesEveryPartBuildItsOwnTurn()
     {
-        var turns = OwnListing.Cases.Select(test => test.Turn).OfType<int>().Order().ToList();
+        var turns = OwnListing.Cases.Where(test => !ShardApart.Owns(test)).Select(test => test.Turn).OfType<int>()
+            .Order().ToList();
 
         Assert.Equal(OracleParts.Indexes, turns);
     }

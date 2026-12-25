@@ -46,7 +46,7 @@ internal sealed class ChunkForm : IStageForm
         var size = Size(shape, stage);
         var element = shape.Element(stage);
         var array = TypeSpelling.ArrayOf(element);
-        var doubled = Cs.Binary(CsOperator.Multiply, Cs.Literal(2), Unsigned(part.Member("Length")));
+        var doubled = Arithmetic.Product(Cs.Literal(2), Unsigned(part.Member("Length")));
         body.Add(Cs.If(
             Cs.Binary(CsOperator.Equal, part, Cs.Literal(null)),
             Cs.Body(Cs.Statement(Cs.Assign(part, NodeFactory.NewArray(element, capacity))))));
@@ -54,7 +54,7 @@ internal sealed class ChunkForm : IStageForm
             Cs.Binary(CsOperator.Equal, filled, part.Member("Length")),
             Cs.Body(
                 Cs.Statement(Cs.Assign(capacity,
-                    NodeFactory.Cast(Cs.Type("int"), Least(Unsigned(size), doubled)))),
+                    Arithmetic.Narrowed(Least(Unsigned(size), doubled)))),
                 Resized(part, capacity))));
         body.Add(Cs.Statement(Cs.Assign(NodeFactory.Index(part, filled), Cs.Id(current))));
         body.Add(Cs.Statement(Arithmetic.Next(filled)));

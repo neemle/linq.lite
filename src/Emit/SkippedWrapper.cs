@@ -99,9 +99,9 @@ internal static class SkippedWrapper
         {
             Answer = count =>
             {
-                var past = Cs.Binary(CsOperator.Subtract, count, Lower(shape));
+                var past = Arithmetic.Difference(count, Lower(shape));
                 var left = math.Member("Max").Call(past, Cs.Literal(0L));
-                return exit.Answer(NodeFactory.Cast(Cs.Type("int"), left));
+                return exit.Answer(Arithmetic.Narrowed(left));
             },
         };
         CsStatement[] held = counting.KeepsRoot ? [] : [DeadSkip.Items(counting, Cs.Id(DeadSkip.Root))];
@@ -125,11 +125,11 @@ internal static class SkippedWrapper
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));
         var lower = Lower(shape);
-        var place = Cs.Binary(CsOperator.Add, lower, index);
+        var place = Arithmetic.Sum(lower, index);
         var inside = Cs.Binary(
             CsOperator.AndAlso,
             Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
-            Cs.Binary(CsOperator.LessThanOrEqual, index, Cs.Binary(CsOperator.Subtract, Upper(shape), lower)));
+            Cs.Binary(CsOperator.LessThanOrEqual, index, Arithmetic.Difference(Upper(shape), lower)));
         var guard = Cs.Binary(
             CsOperator.AndAlso, inside, Cs.Binary(CsOperator.LessThanOrEqual, place, Cs.Literal(int.MaxValue)));
         return Placed(shape, guard, place, exit);
@@ -145,7 +145,7 @@ internal static class SkippedWrapper
         var name = Named(shape, Target);
         var tried = PartPlaces.At(
             bare, position, Cs.Id(name), value => Mapped(bare, position, value, exit.Answer));
-        var target = Cs.Var(name, NodeFactory.Cast(Cs.Type("int"), place));
+        var target = Cs.Var(name, Arithmetic.Narrowed(place));
         yield return Cs.If(guard, Cs.Body([target, .. tried.Statements]));
         foreach (var statement in exit.Missing)
         {
@@ -192,7 +192,7 @@ internal static class SkippedWrapper
         IEnumerable<CsStatement> Answered(CsExpression value) => Mapped(bare, position, value, exit.Answer);
         var last = Finished(PartEnds.Last(bare, position, Answered), exit);
         var name = Named(shape, Target);
-        var target = Cs.Var(name, NodeFactory.Cast(Cs.Type("int"), upper));
+        var target = Cs.Var(name, Arithmetic.Narrowed(upper));
         var at = Finished(PartPlaces.At(bare, position, Cs.Id(name), Answered), exit);
         var all = Cs.Binary(CsOperator.LessThanOrEqual, total, upper);
         CsStatement[] sized = [.. counting];

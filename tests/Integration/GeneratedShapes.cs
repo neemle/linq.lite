@@ -47,6 +47,7 @@ internal static partial class GeneratedShapes
                 .SelectMany(entry => Links(
                     calls[entry.Location.SourceSpan],
                     entry.Properties[Generator.ReportDescriptors.ChainProperty]!.Split('.').Length))
+                .SelectMany(Intercepted)
                 .Select(call => sites[call.Span])
                 .Order(StringComparer.Ordinal),
         ];
@@ -89,6 +90,24 @@ internal static partial class GeneratedShapes
             {
                 one = wrapped.Expression;
             }
+        }
+    }
+
+    // A link of a reported chain, with the Range or Repeat call it concatenates, which the report counts as its part.
+    private static IEnumerable<InvocationExpressionSyntax> Intercepted(InvocationExpressionSyntax link)
+    {
+        yield return link;
+        if (link.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Concat" }
+            && link.ArgumentList.Arguments[^1].Expression is InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax
+                {
+                    Expression: IdentifierNameSyntax { Identifier.ValueText: "Enumerable" },
+                    Name.Identifier.ValueText: "Range" or "Repeat",
+                },
+            } operand)
+        {
+            yield return operand;
         }
     }
 
