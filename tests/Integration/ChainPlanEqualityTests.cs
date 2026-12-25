@@ -61,6 +61,8 @@ public sealed class ChainPlanEqualityTests
         "Stage.SortKey",
         "Stage.SignedKey",
         "Stage.Origin",
+        "Stage.Upcast",
+        "Stage.ErasedKey",
         "Stage.OperandLocation",
         "Stage.Consumed",
         "Stage.Viewed",
@@ -83,6 +85,7 @@ public sealed class ChainPlanEqualityTests
         "TypeParameter.Carried",
         "RootLocation",
         "ThroughSequence",
+        "Unwritten",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -100,6 +103,7 @@ public sealed class ChainPlanEqualityTests
         ["ElementType"] = plan => plan with { ElementType = "long" },
         ["Optimized"] = plan => plan with { Optimized = false },
         ["ThroughSequence"] = plan => plan with { ThroughSequence = true },
+        ["Unwritten"] = plan => plan with { Unwritten = "TUnnamed" },
         ["Language"] = plan => plan with { Language = plan.Language == default ? (LanguageForm)1 : default },
         ["Collection"] = plan => plan with
         {
@@ -125,6 +129,8 @@ public sealed class ChainPlanEqualityTests
         ["Stage.SortKey"] = plan => WithStage(plan, stage => stage with { SortKey = SortKey.Signed }),
         ["Stage.SignedKey"] = plan => WithStage(plan, stage => stage with { SignedKey = true }),
         ["Stage.Origin"] = plan => WithStage(plan, stage => stage with { Origin = OperatorKind.TakeLast }),
+        ["Stage.Upcast"] = plan => WithStage(plan, stage => stage with { Upcast = true }),
+        ["Stage.ErasedKey"] = plan => WithStage(plan, stage => stage with { ErasedKey = true }),
         ["Stage.SourceName"] = plan => WithStage(plan, stage => stage with { SourceName = "other" }),
         ["Stage.TypeArguments"] = plan => WithStage(plan, stage => stage with { TypeArguments = ["long"] }),
         ["Stage.Rest"] = plan => WithStage(
@@ -199,11 +205,12 @@ public sealed class ChainPlanEqualityTests
     [InlineData(
         typeof(ChainPlan),
         "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language,"
-        + "ThroughSequence")]
+        + "ThroughSequence,Unwritten")]
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
-        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,Origin")]
+        + "OperandShape,ParamName,SourceName,TypeArguments,Rest,Quiet,Width,SortKey,SignedKey,Origin,"
+        + "Upcast,ErasedKey")]
     [InlineData(typeof(Terminal), "Kind,ResultType,Location,Arguments,SourceElement,LinqMajor,Viewed")]
     [InlineData(typeof(TerminalArgument), "Name,TypeText")]
     [InlineData(typeof(Location), "Version,Data,Display,Kind")]
