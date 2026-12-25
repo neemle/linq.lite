@@ -18,6 +18,9 @@ public sealed class LeftOutChainsTests
     private static readonly RefusalReason[] OfAPlanAlone =
         [RefusalReason.RootElementNotSupported, RefusalReason.TypeTextNotSupported];
 
+    // Only a defect of the emitter gives this one, so no program is refused for it; ModelCheckTests proves the check.
+    private static readonly RefusalReason[] OfADefect = [RefusalReason.GeneratedCodeNotSound];
+
     [Fact]
     public void EveryLeftOutChainIsReportedRefusedWithItsReasonAndBehavesAsSystemLinq()
     {
@@ -102,7 +105,8 @@ public sealed class LeftOutChainsTests
     {
         var reasons = LeftOutChains.All.Select(entry => entry.Reason);
 
-        Assert.Empty(Enum.GetValues<RefusalReason>().Except(OfTheProject).Except(OfAPlanAlone).Except(reasons));
+        Assert.Empty(Enum.GetValues<RefusalReason>().Except(OfTheProject).Except(OfAPlanAlone)
+            .Except(OfADefect).Except(reasons));
     }
 
     private static bool IsRefused(LeftOutChain entry, IEnumerable<ReportItem> chains) =>
