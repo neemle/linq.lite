@@ -25,7 +25,7 @@ internal static class SkipForms
         return [.. reached.Values.OrderByDescending(form => form.Id)];
     }
 
-    private static UnitState Settled(UnitState state) => state.Kind switch
+    internal static UnitState Settled(UnitState state) => state.Kind switch
     {
         UnitKind.IEnumerableWhere => UnitTable.WhereOver(Bottom(state.Source!)),
         UnitKind.IEnumerableWhereSelect => UnitTable.WhereSelectOver(Bottom(state.Source!)),

@@ -71,7 +71,7 @@ public sealed class UnitState
     internal bool OverACollection => Source?.OverACollection ?? Kind
         is UnitKind.CollectionRoot or UnitKind.CollectionSelect or UnitKind.IndexedRoot or UnitKind.IndexedSelect;
 
-    private bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
+    internal bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
         && !SkipsAWrapper && Kind != UnitKind.Ordered
         && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
 
