@@ -16,13 +16,22 @@ internal static class RootBuilder
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
         int site,
-        Location location,
+        ChainPlan plan,
         CsExpression slot) =>
         Signature(type, shape, Name(shape) + "_" + site)
-            .Attribute(LocationAttribute.Usage(location))
+            .Attribute(LocationAttribute.Usage(plan.RootLocation!))
             .Attribute(SiteBuilder.Inlined())
-            .Body([.. Checked(shape), Cs.Return(Cs.Id(Name(shape)).Call(Cs.Id(First(shape)), Cs.Id(Count), slot))])
+            .Body(
+            [
+                .. QueryGate.Before(plan, plan.RootLocation!, site, Linq(shape.Plan.Root, Cs.Id(First(shape)))),
+                .. Checked(shape),
+                Cs.Return(Cs.Id(Name(shape)).Call(Cs.Id(First(shape)), Cs.Id(Count), slot)),
+            ])
             .End();
+
+    // System.Linq's own call over the same two arguments.
+    public static CsStatement Linq(RootKind kind, CsExpression first) =>
+        Cs.Return(ForeignList.Linq(kind.ToString()).Call(first, Cs.Id(Count)));
 
     public static TypeBuilder<FileBuilder> AddTo(TypeBuilder<FileBuilder> type, ChainShape shape)
     {

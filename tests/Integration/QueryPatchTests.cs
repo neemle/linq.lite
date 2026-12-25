@@ -212,6 +212,19 @@ public sealed class QueryPatchTests
     }
 
     [Fact]
+    public void AGateThatSharesItsBodyWithAnotherMethodLeavesItsChain()
+    {
+        // An optimised image that is not deterministic holds one body for the gate and for Off (LINQ-601).
+        var (image, symbols) = QuerySites.Emit(
+            Program(Places["method"] + "\npublic static bool Off() => false;"), deterministic: false);
+
+        var result = CallPatcher.Patch(image, symbols);
+
+        Assert.Equal(image, result.Image);
+        Assert.Equal("the gate of the chain shares its body with another method", Assert.Single(result.Chains).Reason);
+    }
+
+    [Fact]
     public void WithoutAPdbEveryChainIsLeft()
     {
         var (image, _) = QuerySites.Emit(Program(Places["method"]));

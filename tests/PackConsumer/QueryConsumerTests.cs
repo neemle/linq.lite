@@ -12,6 +12,24 @@ public sealed class QueryConsumerTests(Candidate candidate)
         </Target>
         """;
 
+    private const string OwnMembers = """
+        using System;
+        using System.Linq;
+
+        int[] a = { 1, 2, 3 };
+        Console.WriteLine((from x in a where x > 1 select x).Count());
+        Console.WriteLine(Mine.Off() + " " + new Mine().Closed + " " + Mine.Zero());
+
+        public sealed class Mine
+        {
+            public bool Closed => false;
+
+            public static bool Off() => false;
+
+            public static int Zero() => 0;
+        }
+        """;
+
     [Fact]
     public void AStrictBuildTakesTheQueriesAndTheProgramAnswersAsWithTheGeneratorOff()
     {
@@ -29,6 +47,18 @@ public sealed class QueryConsumerTests(Candidate candidate)
             .First(file => !file.Contains(Path.DirectorySeparatorChar + "ref", StringComparison.Ordinal)));
         Assert.DoesNotContain(CallTokens.Of(image, "Queries", "Count"), call => call.Framework);
         Assert.DoesNotContain(CallTokens.Of(image, "Queries", "Sum"), call => call.Framework);
+    }
+
+    [Fact]
+    public void AnOptimisedBuildThatIsNotDeterministicKeepsTheAnswersOfTheConsumersOwnMembers()
+    {
+        string[] build = ["-p:Configuration=Release", "-p:Deterministic=false"];
+
+        var off = OffAndOn.Once(candidate, Own, Consumer.App, [.. build, OffAndOn.Off]);
+        var written = OffAndOn.Once(candidate, Own, Consumer.App, build);
+
+        Assert.Equal(off.Output, written.Output);
+        static void Own(Consumer consumer) => consumer.WriteApp(OwnMembers);
     }
 
     [Fact]
@@ -51,6 +81,7 @@ public sealed class QueryConsumerTests(Candidate candidate)
     [InlineData("-p:LinqLiteQueryRewrite=false")]
     [InlineData("-p:LinqLiteEnabled=false")]
     [InlineData("-p:DebugType=none")]
+    [InlineData("-p:Deterministic=false")]
     public void WhereTheStepCannotWorkNothingIsGeneratedForAQueryAndTheStepDoesNotRun(string property)
     {
         using var consumer = new Consumer(candidate);

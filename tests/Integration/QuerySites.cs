@@ -39,10 +39,12 @@ internal static class QuerySites
         OutputKind kind = OutputKind.DynamicallyLinkedLibrary,
         bool embedded = false,
         bool doubled = false,
-        bool gated = true)
+        bool gated = true,
+        bool deterministic = true)
     {
         var tree = Parsed(program, "File0.cs");
         var compilation = Compilation([tree], level, kind);
+        compilation = compilation.WithOptions(compilation.Options.WithDeterministic(deterministic));
         if (doubled)
         {
             compilation = compilation.AddSyntaxTrees(Parsed(program, "File1.cs", "SECOND"));

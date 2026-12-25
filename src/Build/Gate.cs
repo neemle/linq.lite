@@ -14,6 +14,7 @@ internal static class Gate
         PEHeaders headers,
         MetadataReader reader,
         IReadOnlyList<MethodDefinitionHandle> gates,
+        ILookup<int, MethodDefinitionHandle> bodies,
         List<int> closed)
     {
         if (gates.Count != 1)
@@ -21,7 +22,14 @@ internal static class Gate
             return "the chain has " + gates.Count + " gates";
         }
 
-        var constants = MethodCode.Of(image, headers, reader.GetMethodDefinition(gates[0]))
+        // A build that is not deterministic stores identical small methods as one body: a write would change them all.
+        var gate = reader.GetMethodDefinition(gates[0]);
+        if (bodies[gate.RelativeVirtualAddress].Skip(1).Any())
+        {
+            return "the gate of the chain shares its body with another method";
+        }
+
+        var constants = MethodCode.Of(image, headers, gate)
             .Where(instruction => instruction.Code == OpCodes.Ldc_I4_0.Value
                 || instruction.Code == OpCodes.Ldc_I4_1.Value)
             .ToList();

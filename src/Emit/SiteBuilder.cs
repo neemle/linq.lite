@@ -45,13 +45,12 @@ internal static class SiteBuilder
             if (shape.OverGenerated)
             {
                 var taken = shape.IsGeneric ? RootSlot(shape, site) : Slot(shape, site, SlotStripes.Take);
-                type = RootBuilder.AddSiteTo(type, shape, site, sites[site].RootLocation!, taken);
+                type = RootBuilder.AddSiteTo(type, shape, site, sites[site], taken);
             }
 
             foreach (var operand in OperandBuilder.Stages(shape))
             {
-                var made = sites[site].Stages[operand].OperandLocation!;
-                type = OperandBuilder.AddSiteTo(type, shape, site, operand, made);
+                type = OperandBuilder.AddSiteTo(type, shape, site, operand, sites[site]);
             }
 
             type = OpeningCall.AddTo(type, sites[site], site);
