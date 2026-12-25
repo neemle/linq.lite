@@ -40,14 +40,16 @@ public sealed class RunSortAllocationTests(ITestOutputHelper output)
         }
         """;
 
+    // Each side is a consumer in a process of its own. Inside the test host System.Linq has already paid what a first
+    // use takes, and a generated assembly loaded there pays it on whichever of its sorts runs first.
     [Fact]
     public void ASortByAWideQuietKeyAllocatesNoMoreThanSystemLinqAtEverySize()
     {
-        var classic = Harness.Classic(Program());
-        var result = Harness.Run(Program());
+        var classic = Built(enabled: false);
+        var result = Built(enabled: true);
 
-        Assert.Empty(result.Diagnostics);
-        Assert.Null(result.Failure);
+        Assert.Empty(classic.GeneratedFiles);
+        Assert.Contains(result.GeneratedFiles, text => text.Contains("class Ordering", StringComparison.Ordinal));
         var allowed = Bytes(classic.Output);
         var taken = Bytes(result.Output);
         Assert.Equal(allowed.Keys, taken.Keys);
@@ -60,6 +62,15 @@ public sealed class RunSortAllocationTests(ITestOutputHelper output)
         Assert.All(taken, row => Assert.True(
             row.Value.First <= allowed[row.Key].First + FirstCallSlack && row.Value.Later <= allowed[row.Key].Later,
             row.Key + ": " + row.Value + " over " + allowed[row.Key]));
+    }
+
+    private static ConsumerResult Built(bool enabled)
+    {
+        var built = ConsumerBuild.Run(
+            Program(), "-p:LinqLiteEnabled=" + enabled, "-p:ConcurrentGarbageCollection=false");
+
+        Assert.True(built.ExitCode == 0, built.BuildLog + built.Output);
+        return built;
     }
 
     private static Dictionary<string, (long First, long Later)> Bytes(string text) => text
