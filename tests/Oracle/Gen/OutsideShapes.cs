@@ -25,7 +25,7 @@ internal static class OutsideShapes
     ];
 
     private static Shape Cut(RootKind root, OperatorKind[] before, (OperatorKind[] Tail, TerminalKind Terminal) tail) =>
-        new(root, [.. before, .. tail.Tail], tail.Terminal, Outside: new Outside(OutsideLink.Order, before.Length));
+        new(root, [.. before, .. tail.Tail], tail.Terminal, Outside: new Outside(OutsideLink.Cast, before.Length));
 
     private static IEnumerable<Shape> Typed(RootKind root) =>
         new[] { TerminalKind.Count, TerminalKind.ToList }.Select(terminal => new Shape(
@@ -33,5 +33,5 @@ internal static class OutsideShapes
             [Select],
             terminal,
             [Domain.Int, Domain.Text],
-            Outside: new Outside(OutsideLink.Order, 1)));
+            Outside: new Outside(OutsideLink.Cast, 1)));
 }

@@ -43,4 +43,5 @@ public enum UnitKind
     SelectManySelect,
     DefaultedSequence,
     ReversedSequence,
+    Ordered,
 }

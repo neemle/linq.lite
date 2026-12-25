@@ -39,6 +39,8 @@ public static class OperatorTraits
         { OperatorKind.GroupByElement, nameof(OperatorKind.GroupBy) },
         { OperatorKind.GroupByResult, nameof(OperatorKind.GroupBy) },
         { OperatorKind.GroupByElementResult, nameof(OperatorKind.GroupBy) },
+        { OperatorKind.OrderedSkip, nameof(OperatorKind.Skip) },
+        { OperatorKind.OrderedTake, nameof(OperatorKind.Take) },
     };
 
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);
@@ -52,6 +54,14 @@ public static class OperatorTraits
     public static bool TakesPosition(OperatorKind op) => Indexed(op) || Positioned.Contains(op);
 
     public static bool Later(OperatorKind op) => op > OperatorKind.TakeRange;
+
+    public static bool Orders(OperatorKind op) => Refines(op) || op
+        is OperatorKind.Order or OperatorKind.OrderDescending or OperatorKind.OrderBy
+        or OperatorKind.OrderByDescending;
+
+    public static bool Refines(OperatorKind op) => op is OperatorKind.ThenBy or OperatorKind.ThenByDescending;
+
+    public static bool Windows(OperatorKind op) => op is OperatorKind.OrderedSkip or OperatorKind.OrderedTake;
 
     public static bool ReadsASecond(OperatorKind op) => op
         is OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy

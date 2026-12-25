@@ -36,23 +36,23 @@ public sealed class OracleRefusalTests
     }
 
     [Theory]
-    [InlineData("Order")]
-    [InlineData("Where.Order")]
-    [InlineData("Select.Order")]
-    [InlineData("Where.Select.Order")]
-    public void AnOrderLinkIsExpectedRefusedAtTheOrderLinkWithTheTableReason(string chain)
+    [InlineData("Cast")]
+    [InlineData("Where.Cast")]
+    [InlineData("Select.Cast")]
+    [InlineData("Where.Select.Cast")]
+    public void ACastLinkIsExpectedRefusedAtTheCastLinkWithTheTableReason(string chain)
     {
         var shapes = Shapes(ChainFamily.Distinct).Count(shape => Before(shape) == chain);
 
         Assert.NotEqual(0, shapes);
-        Assert.Contains("LinkOutsideUnitTable " + chain + " Order " + shapes, Program.Refusals);
+        Assert.Contains("LinkOutsideUnitTable " + chain + " Cast " + shapes, Program.Refusals);
     }
 
     [Theory]
     [InlineData("Count")]
     [InlineData("ToList")]
     [InlineData("Select.Sum")]
-    public void TheRestOfAChainAfterAnOrderLinkIsAnotherReportEntryOverAnEnumerableRoot(string rest)
+    public void TheRestOfAChainAfterACastLinkIsAnotherReportEntryOverAnEnumerableRoot(string rest)
     {
         var shapes = Shapes(ChainFamily.Distinct).Count(shape => After(shape) == rest);
         var sites = Chains(ChainFamily.Distinct).First(chain => chain.Shape.Operators.Count == 2).Sites.ToList();
@@ -60,21 +60,21 @@ public sealed class OracleRefusalTests
         Assert.NotEqual(0, shapes);
         Assert.Contains("RootTypeNotSupported " + rest + " - " + shapes, Program.Refusals);
         Assert.Equal(
-            [(RefusalReason.LinkOutsideUnitTable, "Order"), (RefusalReason.RootTypeNotSupported, string.Empty)],
+            [(RefusalReason.LinkOutsideUnitTable, "Cast"), (RefusalReason.RootTypeNotSupported, string.Empty)],
             sites.Select(site => (site.Refusal!.Value, site.Link)));
     }
 
     [Fact]
-    public void TheChainsWriteTheOrderCallBeforeTheirTerminal()
+    public void TheChainsWriteTheCastCallBeforeTheirTerminal()
     {
         var source = Program.Source;
 
-        Assert.Contains(source, chunk => chunk.Contains(".Order().Count()", StringComparison.Ordinal));
-        Assert.Contains(source, chunk => chunk.Contains(".Order().Select(", StringComparison.Ordinal));
+        Assert.Contains(source, chunk => chunk.Contains(".Cast<int>().Count()", StringComparison.Ordinal));
+        Assert.Contains(source, chunk => chunk.Contains(".Cast<int>().Select(", StringComparison.Ordinal));
         Assert.Contains(source, chunk => chunk.Contains(".Select(", StringComparison.Ordinal));
         var ids = OracleRowIds.In(source).ToHashSet();
-        Assert.Contains("Distinct.List.Select.Order.ToList.n5", ids);
-        Assert.Contains("Distinct.Array.int-string.Select.Order.ToList.n5", ids);
+        Assert.Contains("Distinct.List.Select.Cast.ToList.n5", ids);
+        Assert.Contains("Distinct.Array.int-string.Select.Cast.ToList.n5", ids);
     }
 
     [Fact]

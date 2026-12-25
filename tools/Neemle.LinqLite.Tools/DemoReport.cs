@@ -78,8 +78,8 @@ internal sealed class DemoReport(string root, TextWriter error)
         if (on != parts - refusals || refused != refusals)
         {
             Fail($"demo report: {name} ({scenario.At}): {on} intercepted, {refused} refused, expected "
-                + $"{parts - refusals} and {refusals} (Order parts are refused, and so are the parts after an "
-                + "Order)");
+                + $"{parts - refusals} and {refusals} (Shuffle parts are refused, and so are the parts after a "
+                + "Shuffle)");
         }
 
         return (parts, calls);
@@ -95,10 +95,10 @@ internal sealed class DemoReport(string root, TextWriter error)
             return false;
         }
 
-        if (!scenario.Refused && scenario.Calls.Contains("Order"))
+        if (!scenario.Refused && scenario.Calls.Contains("Shuffle"))
         {
-            Fail($"demo report: scenario {scenario.Name} has an Order, and Order parts are refused, as are the "
-                + "parts after an Order; name such a scenario refused-");
+            Fail($"demo report: scenario {scenario.Name} has a Shuffle, and Shuffle parts are refused, as are the "
+                + "parts after a Shuffle; name such a scenario refused-");
             return false;
         }
 

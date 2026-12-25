@@ -65,6 +65,8 @@ public static class UnitTable
 
     private static readonly ComposedRule Composed = new();
 
+    private static readonly OrderRule Order = new();
+
     private static readonly RangeRule Range = new();
 
     private static readonly RepeatRule Repeat = new();
@@ -130,6 +132,9 @@ public static class UnitTable
     internal static UnitState ReversedOver(UnitState source) =>
         Interner.Intern(UnitKind.ReversedSequence, Composed, source);
 
+    internal static UnitState OrderedOver(UnitState source, int phase, int keys) =>
+        Interner.Intern(UnitKind.Ordered, Order, source, OrderRule.InPhase(phase), OrderRule.Keyed(keys));
+
     internal static UnitState SelectedOver(UnitState source) => source.Kind switch
     {
         UnitKind.SelectManySequence => Interner.Intern(UnitKind.SelectManySelect, Walked, source.Source!),
@@ -158,7 +163,7 @@ public static class UnitTable
     };
 
     internal static UnitState? Viewed(UnitState state) =>
-        state.Kind == UnitKind.ArrayRoot ? null
+        state.Kind is UnitKind.ArrayRoot or UnitKind.Ordered ? null
         : state.Source is not null ? OpaqueOver(state)
         : Of(OverArrays.Contains(state.Kind) ? UnitKind.ArrayOpaqueSequence : UnitKind.ListOpaqueSequence);
 

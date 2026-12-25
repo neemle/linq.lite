@@ -110,9 +110,9 @@ internal static class ChainText
 
     private static void AppendOutside(StringBuilder text, Shape shape, int position)
     {
-        if (shape.Outside is { Link: OutsideLink.Order } cut && cut.At == position)
+        if (shape.Outside is { Link: OutsideLink.Cast } cut && cut.At == position)
         {
-            text.Append(".Order()");
+            text.Append(".Cast<").Append(shape.At(position).Type).Append(">()");
         }
     }
 }

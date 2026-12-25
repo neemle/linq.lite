@@ -83,7 +83,7 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
-        var call = Bound(model, link, cancellationToken);
+        var call = Linked(Bound(model, link, cancellationToken), types, stages);
         if (call?.Operator is not { } op)
         {
             return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
@@ -130,6 +130,26 @@ internal static class PlanBuilder
         return null;
     }
 
+    private static LinqCall? Linked(LinqCall? call, PlanTypes types, ImmutableArray<Stage>.Builder stages)
+    {
+        if (call?.Operator is not { } bound)
+        {
+            return null;
+        }
+
+        var op = Ordered(bound, stages);
+        return IsLeftSort(call, op, types) ? null : call with { Operator = op };
+    }
+
+    private static OperatorKind Ordered(OperatorKind op, ImmutableArray<Stage>.Builder stages) =>
+        op is OperatorKind.Skip or OperatorKind.Take && stages.Any(stage => OperatorTraits.Orders(stage.Operator))
+            ? op == OperatorKind.Skip ? OperatorKind.OrderedSkip : OperatorKind.OrderedTake
+            : op;
+
+    private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types) =>
+        (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))
+        && types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last);
+
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
         HasNullableKeys(op, method) ? null
         : OperatorTraits.Later(op) ? Yielded(method)
@@ -141,7 +161,12 @@ internal static class PlanBuilder
         PlanTypes types,
         ITypeSymbol consumed,
         SemanticModel model) =>
-        OperatorTraits.Later(stage.Operator) ? Quieted(Named(stage, call, types), consumed, model) : stage;
+        OperatorTraits.Later(stage.Operator)
+            ? Quieted(Named(stage, call, types), Told(stage.Operator, call, consumed), model)
+            : stage;
+
+    private static ITypeSymbol Told(OperatorKind op, LinqCall call, ITypeSymbol consumed) =>
+        OperatorTraits.Orders(op) ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1] : consumed;
 
     private static PlanAttempt? AddFromEnd(
         Compilation compilation,

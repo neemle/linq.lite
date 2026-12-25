@@ -10,7 +10,7 @@ public sealed class UpstreamBuildTests : IDisposable
         int[] a = [1, 2, 3, 4, 5];
         Console.WriteLine(a.Where(x => x % 2 == 1).Select(x => x * 3).Sum());
         Console.WriteLine(a.Where(x => x > 1).Where(x => x < 5).Count());
-        Console.WriteLine(a.Where(x => x > 1).Order().Count());
+        Console.WriteLine(a.Where(x => x > 1).Cast<int>().Count());
         Console.WriteLine((from x in a where x > 1 select x * 2).Count());
         """;
 

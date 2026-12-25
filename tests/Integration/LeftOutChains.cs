@@ -26,10 +26,6 @@ internal static class LeftOutChains
         ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
         ("GroupBy", "GroupBy(x => x % 2).Count()"),
         ("OfType", "OfType<int>().Count()"),
-        ("Order", "Order().First()"),
-        ("OrderBy", "OrderBy(x => -x).First()"),
-        ("OrderByDescending", "OrderByDescending(x => x).First()"),
-        ("OrderDescending", "OrderDescending().First()"),
         ("RightJoin", "RightJoin(" + Inner + ", " + Keys + ", (x, y) => y).Count()"),
         ("Shuffle", "Shuffle().Count()"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),
@@ -105,10 +101,6 @@ internal static class LeftOutChains
     [
         .. Methods.Where(row => typeof(Enumerable).GetMethods().Any(method => method.Name == row.Method))
             .Select(row => Outside(row.Method, row.Method, row.Call)),
-        new("ThenBy", "Console.WriteLine(" + Kept + ".OrderBy(x => x % 2).ThenBy(" + F + ").First());",
-            RefusalReason.LinkOutsideUnitTable, "OrderBy"),
-        new("ThenByDescending", "Console.WriteLine(" + Kept + ".OrderBy(x => x % 2).ThenByDescending(" + F
-            + ").First());", RefusalReason.LinkOutsideUnitTable, "OrderBy"),
         .. Forms,
         .. CorpusRoots.All.SelectMany(CellChains),
     ];

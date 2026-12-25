@@ -13,7 +13,9 @@ internal static class LaterEdges
     ];
 
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
-        state.OverACollection || Adds(state) || state.IsComposed ? null : To(state, op);
+        state.Kind == UnitKind.Ordered || OperatorTraits.Orders(op) ? OrderRule.Opened(state, op)
+        : state.OverACollection || Adds(state) || state.IsComposed ? null
+        : To(state, op);
 
     private static bool Adds(UnitState state) => state.IsWrapper || (state.Source is { } source && Adds(source));
 

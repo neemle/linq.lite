@@ -55,4 +55,6 @@ public enum OperatorKind
     GroupJoin,
     LeftJoin,
     RightJoin,
+    OrderedSkip,
+    OrderedTake,
 }

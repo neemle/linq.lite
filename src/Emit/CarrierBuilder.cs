@@ -33,8 +33,21 @@ internal static class CarrierBuilder
             type = CarrierRelease.AddTo(type, shape);
         }
 
+        type = shape.OrderedTexts.Aggregate(type, Refusing);
         type = CarrierBounds.AddTo(type, shape);
         return type.End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> Refusing(TypeBuilder<FileBuilder> type, string text)
+    {
+        var key = Cs.TypeParameter("TKey");
+        var comparer = Cs.Generic("global::System.Collections.Generic.IComparer", key);
+        return type.Method(ChainShape.OrderedSequence(text), "CreateOrderedEnumerable").Public().Generic("TKey")
+            .Parameter(Cs.Generic("global::System.Func", TypeText.Parse(text), key), "keySelector")
+            .Parameter(Cs.Nullable(comparer), "comparer")
+            .Parameter(Cs.Type("bool"), "descending")
+            .Body(Cs.Throw(NodeFactory.New(Cs.Type("global::System.NotSupportedException"))))
+            .End();
     }
 
     public static CsMethod Enumerator(CsType enumerator, CsType enumerable) =>
@@ -80,6 +93,7 @@ internal static class CarrierBuilder
     [
         .. shape.HoldsTheCursor ? new[] { SteppedForm.EndType } : [],
         .. shape.ImplementedTexts.Select(text => Cs.Generic("IEnumerable", TypeText.Parse(text))),
+        .. shape.OrderedTexts.Select(ChainShape.OrderedSequence),
     ];
 
     private static TypeBuilder<FileBuilder> Fields(TypeBuilder<FileBuilder> type, ChainShape shape)

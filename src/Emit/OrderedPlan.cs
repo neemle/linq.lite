@@ -1,0 +1,78 @@
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// The links of an ordered chain: before the ordering they make its buffer, behind it they read the sorted ones.
+internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<OrderedLevel> Levels)
+{
+    public static OrderedPlan? Of(ChainShape shape)
+    {
+        var stages = shape.Plan.Stages.ToList();
+        var first = stages.FindIndex(stage => OperatorTraits.Orders(stage.Operator));
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var levels = stages.Skip(first).TakeWhile(stage => OperatorTraits.Orders(stage.Operator))
+            .Select((stage, at) => Level(shape, stage, first + at, shape.ElementText(first)));
+        List<OrderedLevel> keys = [.. levels];
+        var windows = stages.Skip(first + keys.Count).TakeWhile(stage => OperatorTraits.Windows(stage.Operator))
+            .Count();
+        return new OrderedPlan(shape, first, keys) { Windows = windows };
+    }
+
+    public int Windows { get; init; }
+
+    public bool IsWindowed => Windows > 0;
+
+    public IEnumerable<int> Narrowing => Enumerable.Range(First + Levels.Count, Windows);
+
+    public CsType Element => Shape.Element(First);
+
+    public CsType Result => Shape.Element(Shape.TerminalIndex);
+
+    public bool FiltersBefore => Enumerable.Range(0, First).Any(Filtering);
+
+    public bool SelectsBehind => Behind.Any(stage => OperatorTraits.Maps(Shape.Plan.Stages[stage].Operator));
+
+    public bool FiltersBehind => Behind.Any(Filtering);
+
+    public int Past => First + Levels.Count + Windows;
+
+    public bool Packed => Levels.Count == 1 && Levels[0].Bits > 0;
+
+    public bool OverAnArray => Shape.Plan.Root == RootKind.Array;
+
+    public CsExpression RootSize => Cs.Id(ChainShape.ItemsName).Member(OverAnArray ? "Length" : "Count");
+
+    private IEnumerable<int> Behind => Enumerable.Range(Past, Shape.Stages - Past);
+
+    private static int Bits(QuietWidth width) => width switch
+    {
+        QuietWidth.Bits8 => 8,
+        QuietWidth.Bits16 => 16,
+        QuietWidth.Bits32 => 32,
+        _ => 0,
+    };
+
+    private bool Filtering(int stage) => OperatorTraits.Filters(Shape.Plan.Stages[stage].Operator);
+
+    private static string? Given(ChainShape shape, Stage stage, int at) =>
+        stage.ArgumentKind == ArgumentKind.Comparer ? shape.Local(at)
+        : stage.Rest.Any(argument => argument.Kind == ArgumentKind.Comparer) ? shape.RestLocal(at, 0)
+        : null;
+
+    private static OrderedLevel Level(ChainShape shape, Stage stage, int at, string element)
+    {
+        var identity = stage.Operator is OperatorKind.Order or OperatorKind.OrderDescending;
+        var descending = stage.Operator
+            is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
+        var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
+        var key = identity ? element : stage.TypeArguments[1];
+        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at));
+    }
+}

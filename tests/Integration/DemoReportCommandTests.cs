@@ -12,12 +12,12 @@ public sealed class DemoReportCommandTests
             new("counted", () => values.Count(x => x > 2) + Run(
                 values.Where(x => x > 1).Count(x => x > 2))),
             new("summed", () => values.Where((x, i) => x > i).Sum(x => x)),
-            new("refused-order", () => values.Order().Count()),
+            new("refused-shuffle", () => values.Shuffle().Count()),
             new("folded", () => values.Aggregate(0, (a, x) => a + x)),
         }
         """;
 
-    private const string Expected = "plain: 1\ncounted: 1\nsummed: 6\nrefused-order: 2\nfolded: 3\n";
+    private const string Expected = "plain: 1\ncounted: 1\nsummed: 6\nrefused-shuffle: 2\nfolded: 3\n";
 
     private static readonly (string Rule, string File, int Line)[] Seen =
     [
@@ -94,7 +94,7 @@ public sealed class DemoReportCommandTests
 
     [Theory]
     [InlineData(".Prepend(4)", ".Reverse()", "scenario line Scenarios.cs:3 has an unexpected call Reverse")]
-    [InlineData("\"refused-order\"", "\"order\"", "scenario order has an Order")]
+    [InlineData("\"refused-shuffle\"", "\"shuffle\"", "scenario shuffle has a Shuffle")]
     [InlineData("new(\"folded\",", "new(\"renamed\",", "scenario folded is not in a source of samples/Demo")]
     [InlineData(".Skip(1)", "", "Skip of the unit table occurs in no scenario")]
     [InlineData(".Concat(more)", "", "Concat of the unit table occurs in no scenario")]
@@ -104,8 +104,8 @@ public sealed class DemoReportCommandTests
     public void AScenarioThatBreaksARuleFails(string from, string to, string problem)
     {
         var source = Source.Replace(from, to, StringComparison.Ordinal);
-        var expected = from == "\"refused-order\""
-            ? Expected.Replace("refused-order", "order", StringComparison.Ordinal)
+        var expected = from == "\"refused-shuffle\""
+            ? Expected.Replace("refused-shuffle", "shuffle", StringComparison.Ordinal)
             : Expected;
 
         var (code, _, error) = Run(source, expected, Seen, [], 12);

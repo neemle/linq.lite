@@ -72,7 +72,7 @@ public sealed class UnitState
         is UnitKind.CollectionRoot or UnitKind.CollectionSelect or UnitKind.IndexedRoot or UnitKind.IndexedSelect;
 
     private bool Wrappable => !OverACollection && Kind != UnitKind.OpaqueSequence && Source?.Wrappable != false
-        && !SkipsAWrapper
+        && !SkipsAWrapper && Kind != UnitKind.Ordered
         && !(Kind == UnitKind.IEnumerableSkipTake && Source!.BehindAnIndex);
 
     internal bool BehindAnIndex => Source?.BehindAnIndex == true || Kind
