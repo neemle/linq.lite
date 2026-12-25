@@ -178,6 +178,17 @@ internal static class Support
 
             public static int Key(int value) => value;
 
+            public static int Total(IEnumerable<int> values)
+            {
+                var total = 0;
+                foreach (var value in values)
+                {
+                    total = total * 7 + value;
+                }
+
+                return total;
+            }
+
             public static string Snapshot<T>(IEnumerable<T>? source) =>
                 source is null ? string.Empty : string.Join(",", source);
 

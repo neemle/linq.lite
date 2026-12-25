@@ -65,6 +65,16 @@ public sealed class LaterOperatorAllocationTests
         ("order-by-list", "d.Orders.OrderByDescending(o => o.Total).ToList()"),
         ("order-then-first", "d.Orders.OrderBy(o => o.UserId).ThenBy(o => o.Total).FirstOrDefault()"),
         ("order-page", "d.Orders.OrderBy(o => o.Total).Skip(10).Take(5).ToList()"),
+        ("order-descending-first", "d.Ints.OrderDescending().FirstOrDefault()"),
+        ("skip-while-index", "d.List.SkipWhile((x, i) => i < 90).Sum()"),
+        ("many-indexed", "d.Orders.SelectMany((o, i) => o.Items).Sum()"),
+        ("many-indexed-result", "d.Orders.SelectMany((o, i) => o.Items, (o, x) => x).ToArray()"),
+        ("zip-three", "d.Ints.Zip(d.Other, d.List).Count()"),
+        ("distinct-comparer", "d.Words.Distinct(StringComparer.OrdinalIgnoreCase).Count()"),
+        ("group-comparer", "d.Words.GroupBy(w => w, StringComparer.OrdinalIgnoreCase).Count()"),
+        ("group-element-result", "d.Orders.GroupBy(o => o.UserId, o => o.Total, (k, g) => k).ToArray()"),
+        ("join-comparer",
+            "d.Users.Join(d.Orders, u => u.Id, o => o.UserId, (u, o) => o.Id, EqualityComparer<int>.Default).Count()"),
     ];
 
     private const string Driver = """

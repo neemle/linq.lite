@@ -101,8 +101,7 @@ internal static class CarrierScratch
         var size = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
             .Member("SizeOf") with
         { TypeArguments = new Values<CsType>([Element]) };
-        var bytes = Cs.Binary(
-            CsOperator.Multiply, NodeFactory.Cast(Cs.Type("long"), held.Member("Length")), size.Call());
+        var bytes = Arithmetic.Product(Arithmetic.Converted("long", held.Member("Length")), size.Call());
         return type.Method(Cs.Type("void"), Release).Internal().Static().Generic("T")
             .Parameter(Cs.Nullable(array), Kept, "ref").Parameter(Cs.Type("int"), Used)
             .Body(

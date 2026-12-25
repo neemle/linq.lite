@@ -99,7 +99,7 @@ internal sealed class ChunkForm : IStageForm
         [
             Cs.Local(TypeSpelling.ArrayOf(element), "value0", span.Member("ToArray").Call()),
             Cs.Statement(Cs.Assign(start,
-                Cs.Binary(CsOperator.Add, start, value.Member("Length")))),
+                Arithmetic.Sum(start, value.Member("Length")))),
             .. body,
         ];
         return
@@ -133,7 +133,7 @@ internal sealed class ChunkForm : IStageForm
             Cs.Local(TypeSpelling.ArrayOf(element), "value0", NodeFactory.NewArray(element, Least(size, left))),
             Cs.Statement(Cs.Assign(NodeFactory.Index(value, Cs.Literal(0)), enumerator.Member("Current"))),
             filling,
-            Cs.Statement(Cs.Assign(taken, Cs.Binary(CsOperator.Add, taken, value.Member("Length")))),
+            Cs.Statement(Cs.Assign(taken, Arithmetic.Sum(taken, value.Member("Length")))),
             Cs.Statement(Cs.Assign(more, Cs.Binary(CsOperator.Equal, value.Member("Length"), size))),
             .. body,
         ];

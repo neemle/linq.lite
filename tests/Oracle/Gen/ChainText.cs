@@ -31,6 +31,11 @@ internal static class ChainText
         string prefix,
         ExpressionOptions options)
     {
+        if (shape.Calls is { } calls)
+        {
+            return source + string.Concat(calls);
+        }
+
         var called = RootTraits.Generated(shape.Root);
         var text = new StringBuilder(called ? RootCorpus.Call(shape.Root, shape.At(0), source) : source);
         var seen = new Dictionary<OperatorKind, int>();

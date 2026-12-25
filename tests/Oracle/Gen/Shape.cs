@@ -11,6 +11,8 @@ internal sealed record Shape(
     Outside? Outside = null,
     IReadOnlyList<RootKind>? Operands = null)
 {
+    public IReadOnlyList<string>? Calls { get; init; }
+
     // The names the report gives: an index overload is written as its method. Text keeps the forms apart.
     public IReadOnlyList<string> Links =>
         Names(TerminalForms.Method(Terminal), (op, _) => OperatorTraits.Method(op));
