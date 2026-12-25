@@ -11,17 +11,17 @@ internal static class AnonymousKey
 
     private const int Key = 2;
 
-    public static LinqCall? Erased(Compilation compilation, LinqCall call)
+    public static LinqCall? Erased(Compilation compilation, LinqCall? call)
     {
-        var method = call.Method;
-        if (call.Operator is not { } op
+        if (call?.Operator is not { } op
             || !OperatorTraits.Pairs(op)
             || call.Parameters.Length != Uncompared
-            || method.TypeArguments[Key] is not INamedTypeSymbol { IsAnonymousType: true })
+            || call.Method.TypeArguments[Key] is not INamedTypeSymbol { IsAnonymousType: true })
         {
             return null;
         }
 
+        var method = call.Method;
         var key = compilation.GetSpecialType(SpecialType.System_Object);
         var erased = method.ConstructedFrom.Construct(
             method.TypeArguments.SetItem(Key, key), method.TypeArgumentNullableAnnotations);

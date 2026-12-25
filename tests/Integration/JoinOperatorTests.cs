@@ -293,7 +293,7 @@ public sealed class JoinOperatorTests
     [InlineData("a", "GroupJoin(ids, ak, bk, group)")]
     [InlineData("l.Where(p)", "RightJoin(Lazy(\"j\", 5), ak, bk, pair)")]
     [InlineData("a", "LeftJoin(ids, x => x % 2 == 0 ? null : new { x }, y => y % 3 == 0 ? null : new { x = y }, pair)")]
-    [InlineData("l", "RightJoin(ids, x => x % 2 == 0 ? null : new { x }, y => y % 3 == 0 ? null : new { x = y }, pair)")]
+    [InlineData("l", "RightJoin(ids, x => x % 2 > 0 ? new { x } : null, y => y % 3 > 0 ? new { x = y } : null, pair)")]
     public void TheJoinsOverAnonymousCompositeKeysAnswerAsSystemLinqDoes(string source, string link)
     {
         var chains = Terminals.Select(terminal => source + "." + link + terminal);

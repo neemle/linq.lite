@@ -87,7 +87,7 @@ internal static class PlanBuilder
     {
         var name = LinkName.Of(link);
         var bound = Linked(Bound(model, link, cancellationToken), types, stages);
-        var erased = bound is null ? null : AnonymousKey.Erased(model.Compilation, bound);
+        var erased = AnonymousKey.Erased(model.Compilation, bound);
         var call = erased ?? bound;
         if (call?.Operator is not { } op)
         {

@@ -116,7 +116,8 @@ public sealed class OrderByOperatorTests
         [
             ".Where(p).Select(f).Last()", ".Where(p).Select(f).LastOrDefault()", ".Where(p).Select(f).ElementAt(1)",
             ".Where(p).Select(f).ElementAtOrDefault(99)", ".Where(p).Select(f).Select(f).Last()",
-            ".Where(p).Select(f).Where(q).Select(f).ElementAt(0)", ".Where(x => x > 0).Select(x => 10 / (x - 1)).Last()",
+            ".Where(p).Select(f).Where(q).Select(f).ElementAt(0)",
+            ".Where(x => x > 0).Select(x => 10 / (x - 1)).Last()",
             ".Where(x => x > 0).Select(x => 10 / (x - 1)).ElementAt(2)", ".Where(x => x > 9).Select(f).Last()",
         ];
 
