@@ -31,7 +31,10 @@ public sealed class GeneratorSourceHygieneTests
             .Order(StringComparer.Ordinal);
 
         Assert.Equal(
-            ["ChainFinder.cs" + Contained, "DocumentRenderer.cs" + Contained, "PlanSources.cs" + Contained],
+            [
+                "ChainClassifier.cs" + Contained, "ChainFinder.cs" + Contained, "DocumentRenderer.cs" + Contained,
+                "PlanSources.cs" + Contained,
+            ],
             caught);
     }
 
