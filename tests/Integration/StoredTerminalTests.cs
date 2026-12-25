@@ -22,11 +22,12 @@ public sealed class StoredTerminalTests
         "ToDictionary(x => T.K(x), x => T.S(x), T.C)",
         "SequenceEqual(T.Y(values))",
         "SequenceEqual(T.Y(values), T.C)",
-        "SequenceEqual(values)",
+        // Read as sequences: over an array, C# binds the comparison of two arrays to MemoryExtensions.
+        "SequenceEqual((IEnumerable<int>)values)",
         "SequenceEqual(new List<int>(values), T.C)",
         "SequenceEqual(new HashSet<int>(values))",
-        "SequenceEqual(new[] { 4 }, T.C)",
-        "SequenceEqual(Array.Empty<int>())",
+        "SequenceEqual((IEnumerable<int>)new[] { 4 }, T.C)",
+        "SequenceEqual((IEnumerable<int>)Array.Empty<int>())",
     ];
 
     [Theory]
@@ -60,6 +61,34 @@ public sealed class StoredTerminalTests
 
         Assert.Null(result.Failure);
         Assert.Equal(8, Parity.InterceptorCount(result));
+    }
+
+    [Fact]
+    public void AnObjectArrayHoldingStringsAnswersToDictionaryAsSystemLinqDoes()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            object[] viewed = new string[] { "b", "a", "c" };
+            Show(() => viewed.ToDictionary(x => x));
+            Show(() => viewed.ToDictionary(x => (string)x, StringComparer.OrdinalIgnoreCase));
+            Show(() => viewed.ToDictionary(x => (string)x, x => x.GetType().Name));
+            Show(() => viewed.ToDictionary(x => x, x => x, null));
+
+            static void Show<TKey, TValue>(Func<Dictionary<TKey, TValue>> make) where TKey : notnull
+            {
+                var map = make();
+                Console.WriteLine(map.GetType() + " " + string.Join(",", map) + " " + map.Comparer.GetType().Name
+                    + " " + map.EnsureCapacity(0));
+            }
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(4, Parity.InterceptorCount(result));
     }
 
     [Fact]

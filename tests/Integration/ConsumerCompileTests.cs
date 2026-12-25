@@ -115,6 +115,67 @@ public sealed class ConsumerCompileTests
         }
         """;
 
+    private const string KeptOverLists = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        List<Local> locals = Lists.Of<Local>(new(7), new(8));
+        var pairs = Lists.Of(new { V = 4 }, new { V = 5 });
+        var text = Rows.Run();
+        foreach (var one in locals.Select(x => x).ToArray())
+        {
+            text += one.V;
+        }
+
+        foreach (var one in locals.Select(x => x).ToList())
+        {
+            text += one.V;
+        }
+
+        foreach (var one in pairs.Select(x => x).ToArray())
+        {
+            text += one.V;
+        }
+
+        foreach (var one in pairs.Select(x => x).ToList())
+        {
+            text += one.V;
+        }
+
+        Console.WriteLine(text);
+
+        static class Lists
+        {
+            public static List<T> Of<T>(params T[] items) => new(items);
+        }
+
+        static class Rows
+        {
+            public static string Run()
+            {
+                Hidden[] a = { new(1), new(2), new(3) };
+                var text = string.Empty;
+                foreach (var one in a.Select(x => x).ToList())
+                {
+                    text += one.V;
+                }
+
+                return text;
+            }
+
+            private sealed class Hidden(int v)
+            {
+                public int V => v;
+            }
+        }
+
+        file sealed class Local(int v)
+        {
+            public int V => v;
+        }
+        """;
+
     private const string Placeholder = """
         using System;
         using System.Linq;
@@ -157,6 +218,15 @@ public sealed class ConsumerCompileTests
         var result = Parity.Intercepted(Kept);
 
         Assert.Equal("1231231232345027878", result.Output.Trim());
+    }
+
+    [Fact]
+    public void ASelectThatKeepsACarriedTypeFillsOverAListRootAndAnArrayToo()
+    {
+        var result = Parity.Intercepted(KeptOverLists);
+
+        Assert.Equal("12378784545", result.Output.Trim());
+        Assert.Equal(10, Parity.InterceptorCount(result));
     }
 
     [Theory]
