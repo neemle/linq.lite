@@ -60,6 +60,7 @@ public sealed class StandDownTests
                 Assert.Equal(replaced.ReducedFrom!.OriginalDefinition, target.OriginalDefinition,
                     SymbolEqualityComparer.Default);
                 Assert.Equal(Types(interceptor), Types(target));
+                Assert.True(SameSymbols(interceptor, target), interceptor + " leaves to " + target);
                 reached.Add((target.Name, target.Parameters.Length));
             }
         }
@@ -194,15 +195,28 @@ public sealed class StandDownTests
     {
         var method = (MethodDeclarationSyntax)interceptor.DeclaringSyntaxReferences.Single().GetSyntax();
         var model = run.Output.GetSemanticModel(method.SyntaxTree);
-        var bodies = Returned(method).Where(made => !IsSystemLinq(made))
-            .Select(made => model.GetSymbolInfo(made, TestContext.Current.CancellationToken).Symbol)
-            .SelectMany(symbol => symbol?.OriginalDefinition.DeclaringSyntaxReferences ?? [])
-            .Select(reference => (MethodDeclarationSyntax)reference.GetSyntax());
+        var names = method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).ToList();
+        var bodies = new List<MethodDeclarationSyntax>();
+        foreach (var made in Returned(method).Where(made => !IsSystemLinq(made)))
+        {
+            var symbol = model.GetSymbolInfo(made, TestContext.Current.CancellationToken).Symbol;
+            foreach (var reference in symbol?.OriginalDefinition.DeclaringSyntaxReferences ?? [])
+            {
+                var body = (MethodDeclarationSyntax)reference.GetSyntax();
+                if (Returned(body).Any(IsSystemLinq))
+                {
+                    Assert.Equal(names, Written(made).Take(names.Count));
+                    Assert.Equal(names,
+                        body.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).Take(names.Count));
+                }
+
+                bodies.Add(body);
+            }
+        }
+
         foreach (var call in bodies.Prepend(method).SelectMany(Returned).Where(IsSystemLinq))
         {
-            Assert.Equal(
-                method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text),
-                call.ArgumentList.Arguments.Select(argument => argument.ToString().TrimEnd('!')));
+            Assert.Equal(names, Written(call));
             yield return (IMethodSymbol)run.Output.GetSemanticModel(call.SyntaxTree)
                 .GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
         }
@@ -215,8 +229,33 @@ public sealed class StandDownTests
     private static bool IsSystemLinq(InvocationExpressionSyntax made) =>
         made.Expression.ToString().StartsWith(SystemLinq, StringComparison.Ordinal);
 
-    // By name: the type parameters of a body are not the symbols of those of its interceptor.
+    private static IEnumerable<string> Written(InvocationExpressionSyntax call) =>
+        call.ArgumentList.Arguments.Select(argument => argument.ToString().TrimEnd('!'));
+
+    private static IEnumerable<ITypeSymbol> Signature(IMethodSymbol method) =>
+        method.Parameters.Select(parameter => parameter.Type).Append(method.ReturnType);
+
     private static IEnumerable<string> Types(IMethodSymbol method) =>
-        method.Parameters.Select(parameter => parameter.Type).Append(method.ReturnType)
-            .Select(type => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+        Signature(method).Select(type => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
+
+    // The type parameters of a body are not the symbols of those of its interceptor: each stands for one of them.
+    private static bool SameSymbols(IMethodSymbol interceptor, IMethodSymbol target)
+    {
+        var stands = new Dictionary<ISymbol, ISymbol>(SymbolEqualityComparer.Default);
+        return Signature(interceptor).Count() == Signature(target).Count()
+            && Signature(interceptor).Zip(Signature(target)).All(pair => Same(pair.First, pair.Second, stands));
+    }
+
+    private static bool Same(ITypeSymbol one, ITypeSymbol other, Dictionary<ISymbol, ISymbol> stands) =>
+        (one, other) switch
+        {
+            (ITypeParameterSymbol, ITypeParameterSymbol) =>
+                stands.TryAdd(one, other) || SymbolEqualityComparer.Default.Equals(stands[one], other),
+            (IArrayTypeSymbol array, IArrayTypeSymbol to) =>
+                array.Rank == to.Rank && Same(array.ElementType, to.ElementType, stands),
+            (INamedTypeSymbol named, INamedTypeSymbol to) =>
+                SymbolEqualityComparer.Default.Equals(named.OriginalDefinition, to.OriginalDefinition)
+                && named.TypeArguments.Zip(to.TypeArguments).All(pair => Same(pair.First, pair.Second, stands)),
+            _ => false,
+        };
 }

@@ -74,7 +74,7 @@ internal static class WrappedTerminal
         var items = part.End - part.Start;
         return shape.Plan.Stages.Take(part.Start).Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
             ? NodeFactory.Checked(Cs.Binary(CsOperator.Add, held, Cs.Literal(items)))
-            : More(held, items, items > ItemsThatAlwaysFit && ForeignList.ChecksItemCounts(shape));
+            : More(held, items, Overflows(shape, items));
     }
 
     private static CsExpression Sum(IEnumerable<CsExpression> parts) =>
@@ -291,7 +291,7 @@ internal static class WrappedTerminal
 
         if (operands.Count == 0)
         {
-            return More(total, items, items > ItemsThatAlwaysFit && ForeignList.ChecksItemCounts(shape));
+            return More(total, items, Overflows(shape, items));
         }
 
         return NodeFactory.Checked(items > 0 ? Cs.Binary(CsOperator.Add, total, Cs.Literal(items)) : total);
@@ -307,6 +307,9 @@ internal static class WrappedTerminal
 
     public static CsExpression OperandLength(ChainShape shape, int link) => Cs.Id(shape.Local(link))
         .Member(shape.Plan.Stages[link].OperandRoot == RootKind.List ? "Count" : "Length");
+
+    public static bool Overflows(ChainShape shape, int items) =>
+        (shape.OverGenerated || items > ItemsThatAlwaysFit) && ForeignList.ChecksItemCounts(shape);
 
     public static CsExpression More(CsExpression length, int items, bool overflows)
     {

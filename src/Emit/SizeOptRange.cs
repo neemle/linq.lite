@@ -14,6 +14,12 @@ internal static class SizeOptRange
         TerminalKind.AnyPredicate, TerminalKind.AllPredicate,
     ];
 
+    private static readonly HashSet<TerminalKind> Spanned =
+    [
+        TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+    ];
+
     public static bool Alike(ChainPlan plan)
     {
         var stages = plan.Stages.ToArray();
@@ -38,7 +44,13 @@ internal static class SizeOptRange
 
     private static bool Walks(ChainPlan plan, Stage[] stages) => !Filtered(stages)
         || (plan.Terminal.Kind != TerminalKind.ToList
-            && (plan.Terminal.Kind != TerminalKind.Count || plan.Root == RootKind.Array));
+            && (plan.Terminal.Kind != TerminalKind.Count || plan.Root == RootKind.Array)
+            && !ScansAChangedList(plan, stages));
+
+    private static bool ScansAChangedList(ChainPlan plan, Stage[] stages) => plan.Root == RootKind.List
+        && Spanned.Contains(plan.Terminal.Kind) && Filtered([.. stages.TakeWhile(IsNotACount)]);
+
+    private static bool IsNotACount(Stage stage) => !PartitionGroup.Partitions(stage);
 
     private static bool Filtered(Stage[] stages) => stages.Any(stage => stage.Operator == OperatorKind.Where);
 }

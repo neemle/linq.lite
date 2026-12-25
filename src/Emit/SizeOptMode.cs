@@ -13,8 +13,6 @@ internal sealed class SizeOptMode
 
     private static readonly SizeOptMode Wrapped = new(true, false, null, []);
 
-    private static readonly SizeOptMode Sized = new(true, false, null, []) { SizesItsList = true };
-
     private static readonly HashSet<TerminalKind> Enumerating =
     [
         TerminalKind.Any, TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Contains, TerminalKind.ToArray,
@@ -105,12 +103,9 @@ internal sealed class SizeOptMode
             return Left;
         }
 
-        if (!shape.Plan.Stages.All(PartitionGroup.Partitions))
-        {
-            return new SizeOptMode(true, GuardsAList(shape), null, []);
-        }
-
-        return shape.Plan.Terminal.Kind == TerminalKind.ToList ? Sized : Wrapped;
+        var sized = shape.Plan.Terminal.Kind == TerminalKind.ToList
+            && shape.Plan.Stages.All(PartitionGroup.Partitions);
+        return new SizeOptMode(true, GuardsAList(shape), null, []) { SizesItsList = sized };
     }
 
     private static bool GuardsAList(ChainShape shape) =>
@@ -307,6 +302,7 @@ internal sealed class SizeOptMode
 
     private static bool SameEnds(ChainShape shape, ChainShape other) => shape.Plan.Terminal.Kind switch
     {
+        _ when WindowTerminal.AsksAgain(other) => false,
         TerminalKind.ToArray =>
             BufferedCollection.Needed(shape) || shape.Emission != TerminalEmission.FusedToArray,
         TerminalKind.ToList when shape.Emission == TerminalEmission.WindowToList => false,

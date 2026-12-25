@@ -38,6 +38,12 @@ internal static class WindowTerminal
         { TerminalEmission.MappedWindowContains, MappedWindow.Contains },
     };
 
+    private static readonly HashSet<TerminalEmission> Reasked =
+    [
+        TerminalEmission.WindowToList, TerminalEmission.WindowToArray, TerminalEmission.FirstFound,
+        TerminalEmission.FirstOrDefaultFound,
+    ];
+
     public static IEnumerable<CsStatement> Statements(
         ChainShape shape,
         TerminalExit exit,
@@ -70,15 +76,21 @@ internal static class WindowTerminal
 
     public static CsExpression LastIndex(CsExpression length) => Smaller(End(length), Cs.Id(WindowBounds.Max));
 
-    public static IEnumerable<CsStatement> Counting(ChainShape shape)
+    public static IEnumerable<CsStatement> Counting(ChainShape shape) => Counting(shape, Size, Count);
+
+    public static IEnumerable<CsStatement> Counting(ChainShape shape, string length, string width)
     {
-        var size = Cs.Id(Size);
+        var size = Cs.Id(length);
         var min = Cs.Id(WindowBounds.Min);
         var held = Arithmetic.Sum(Arithmetic.Difference(LastIndex(size), min), Cs.Literal(1));
         var none = Cs.Binary(CsOperator.LessThanOrEqual, size, min);
-        yield return NodeFactory.Int(Size, Length(shape));
-        yield return NodeFactory.Int(Count, NodeFactory.Conditional(none, Cs.Literal(0), held));
+        yield return NodeFactory.Int(length, Length(shape));
+        yield return NodeFactory.Int(width, NodeFactory.Conditional(none, Cs.Literal(0), held));
     }
+
+    public static bool AsksAgain(ChainShape shape) =>
+        shape is { Compact: true, IsWindow: true, IsSelectWindow: false, Plan.Root: RootKind.Listed }
+        && shape.Emission is { } emission && Reasked.Contains(emission);
 
     public static CsExpression Element(CsExpression index) => NodeFactory.Index(Cs.Id(ChainShape.ItemsName), index);
 
@@ -100,9 +112,10 @@ internal static class WindowTerminal
     public static CsStatement Front(ChainShape shape, Func<CsExpression, IEnumerable<CsStatement>> answer)
     {
         var min = Cs.Id(WindowBounds.Min);
+        CsStatement[] indexed = AsksAgain(shape) ? [.. Recounted(shape, Cs.Literal(0))] : [];
         return Cs.If(
             Cs.Binary(CsOperator.GreaterThan, Length(shape), min),
-            Cs.Body(Mapped(shape, min, false, answer)));
+            Cs.Body([.. indexed, .. Mapped(shape, min, false, answer)]));
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit) =>

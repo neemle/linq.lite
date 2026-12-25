@@ -30,7 +30,8 @@ internal static class GrownToListTerminal
             && (shape.Plan.Root is RootKind.Array or RootKind.List || shape.OverGenerated)
             && added.Count > 0 && added.All(one => Adds(one.Operator));
         return counted
-            ? [WrappedTerminal.More(WrappedTerminal.Length(shape), added.Count, false)]
+            ? [WrappedTerminal.More(
+                WrappedTerminal.Length(shape), added.Count, WrappedTerminal.Overflows(shape, added.Count))]
             : EmptyStart.Capacity(shape);
     }
 
