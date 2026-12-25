@@ -9,7 +9,7 @@ internal static class AccumulatingTerminal
 {
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
-        if (Counts(shape) && shape.OnlyMaps && shape.Plan.Root != RootKind.Collection)
+        if (Counts(shape) && shape.OnlyMaps && ReadsTheLengthFirst(shape))
         {
             return Mapped(shape, exit);
         }
@@ -18,6 +18,10 @@ internal static class AccumulatingTerminal
         var parts = taken is null ? Parts(shape, exit) : Counted(shape, Parts(shape, exit), taken);
         return parts.Fused(shape, Counts(shape), link => Whole(shape, link));
     }
+
+    // The compact Select over an IList<T> counts what it enumerates, not what the list holds after its selectors.
+    private static bool ReadsTheLengthFirst(ChainShape shape) => shape.Plan.Root != RootKind.Collection
+        && !(shape.Compact && shape.Plan.Root == RootKind.Listed);
 
     private static TerminalParts Counted(ChainShape shape, TerminalParts parts, PartitionGroup taken) => parts with
     {
