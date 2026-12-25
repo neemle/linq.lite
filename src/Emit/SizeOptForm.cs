@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// What the size-optimised System.Linq builds for a chain once the questions of SizeOptTree are answered.
+// What the size-optimised System.Linq builds; a Select over cut Range or Repeat bounds reads one place.
 internal sealed record SizeOptForm(
     SizeOptObject Built,
     int Cut,
@@ -92,7 +92,6 @@ internal sealed record SizeOptForm(
             return Answer(root, TerminalKind.Aggregate) with { Emission = TerminalEmission.FusedReduce };
         }
 
-        // A select behind cut Range or Repeat bounds reads one place, as the select over the root does.
         if (Built.OverMoved && ByPlace.Contains(terminal))
         {
             return RootAnswers.Mapped(terminal)!.Value;

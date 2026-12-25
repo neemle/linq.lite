@@ -2,8 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// DefaultIfEmpty and Reverse over a where or select state: each terminal is one of the source's, or a plain walk.
-// Behind Reverse a walking terminal walks the source's array backward; over a bare root it is ReversedRoot's.
+// DefaultIfEmpty and Reverse over a where or select: the source's terminals, or a walk, backward over arrays.
 internal sealed class ComposedRule : IUnitRule
 {
     private static readonly HashSet<TerminalKind> Defaulted =

@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// Consumed is the element text the link reads, where it differs from what is made; Viewed, where the type is wider.
+// Consumed is the element text read where it differs; Viewed where wider; OverArray for the T[] overload.
 public sealed record Stage(
     OperatorKind Operator,
     ArgumentKind ArgumentKind,
@@ -35,6 +35,5 @@ public sealed record Stage(
 
     public bool ErasedKey { get; init; }
 
-    // The link was bound to the overload over T[], so its interceptor takes T[] as the call does.
     public bool OverArray { get; init; }
 }

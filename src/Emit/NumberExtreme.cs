@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Min and Max of a number type: an integer is seeded at the far end; float and double at NaN, one compare each.
+// Min and Max of numbers: integers seeded at the far end, floats at NaN; named in full for C# 7.3 to 10.
 internal static class NumberExtreme
 {
     private const string Found = "found";
@@ -30,7 +30,6 @@ internal static class NumberExtreme
         return nullable ? OverNullable(shape, exit, core) : OverValue(shape, exit, core);
     }
 
-    // Named in full: the document for C# 7.3 to 10 drops the ? of a type, which there means an annotation only.
     private static CsType Held(string core) => Cs.Generic("global::System.Nullable", Cs.Type(core));
 
     private static bool Least(ChainShape shape) =>

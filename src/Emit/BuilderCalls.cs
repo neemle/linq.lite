@@ -4,8 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The segmented builder as the reference uses it: over a scratch buffer on the stack, filled one Add at a time.
-// The rented segments are held in a local of the method: a local is zero already, so nothing clears it again.
+// The reference's segmented builder: a stack scratch filled one Add at a time; a local is zero already.
 internal static class BuilderCalls
 {
     private const string Held = "heldItem";

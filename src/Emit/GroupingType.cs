@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// System.Linq's Lookup and Grouping, which are internal to it: the same objects, hashing and calls, the same growth.
+// System.Linq's Lookup and Grouping: same hashing, calls and growth, primes from .NET 11, asked once.
 internal static class GroupingType
 {
     public const string Get = "Get";
@@ -27,7 +27,6 @@ internal static class GroupingType
 
     private const int FirstSize = 7;
 
-    // From .NET 11 on Lookup grows to HashHelpers.ExpandPrime(count), before that to count * 2 + 1.
     private const int PrimeMajor = 11;
 
     private const int LargestPrime = 2147483587;
@@ -35,7 +34,6 @@ internal static class GroupingType
     private const string Grown = "Grown";
     private const string Running = "s_runtimeMajor";
 
-    // ExpandPrime's sizes from FirstSize on: a lookup resizes only when full, so it takes no other size.
     private static readonly int[] Primes =
     [
         17, 37, 89, 197, 431, 919, 1931, 4049, 8419, 17519, 36353, 75431, 156437, 324449, 672827, 1395263, 2893249,
@@ -376,8 +374,6 @@ internal static class GroupingType
         CsStatement[] asked = [];
         if (major < PrimeMajor)
         {
-            // Code built for an older framework can run on a newer one. Asked once, at the first growth:
-            // Environment.Version makes an object.
             var running = Cs.Id(Running);
             var unread = Cs.Binary(CsOperator.Equal, running, Cs.Literal(0));
             asked = [Cs.If(unread, Cs.Body(Set(running, ForeignList.RunningMajor)))];

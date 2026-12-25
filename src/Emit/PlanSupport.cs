@@ -2,7 +2,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// A run-time root also emits array and list chains; from the end System.Linq asks both sources for a count.
+// Which plans are emitted: run-time roots, counts from the end; Reverse and added values only where walked.
 internal static class PlanSupport
 {
     private const int Root = -1;
@@ -205,12 +205,10 @@ internal static class PlanSupport
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
 
-    // Behind Reverse the walk is written for the types of the plain walk, whichever cell the source answers with.
     private static bool MisreadsBackward(UnitState state, ChainPlan plan) =>
         state.Kind == UnitKind.ReversedSequence && BackwardWalk.Walks(plan.Terminal.Kind)
         && !EmissionRequirements.Met(UnitRows.Enumerated[plan.Terminal.Kind], plan);
 
-    // A generic site with a link ahead of its added values walks them, and holds only what that walk answers.
     private static bool UnwalkedParts(UnitState state, ChainPlan plan) =>
         state.IsWrapper && !state.OverACollection && plan.TypeParameters.Length > 0 && plan.Stages.Length > 1
         && EmissionWalks.Opened(state, plan.Terminal.Kind) is null;

@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Beside the source and two lambdas, two int counts fit 48 bytes of carrier and bounds in long do not.
+// A chain as its carrier holds it: counts within 48 bytes, folded for a stepped walk, unnamed types as object.
 internal sealed class ChainShape
 {
     public const string CarrierName = "Carrier";
@@ -196,7 +196,6 @@ internal sealed class ChainShape
 
     public bool Ranged => Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Range);
 
-    // A stepped walk reads its bounds from the fields only folded counts have, over a generated root too.
     public bool AsWritten => _asWritten ??= Compact || Ranged || (OverGenerated && !Stepped)
         || SkipTakeTerminal.MayNest(this) || (HasCounts && CountsApart) || CountsAreSmaller;
 
@@ -768,7 +767,6 @@ internal sealed class ChainShape
         : HasAnUnreadKey(stage) ? [Plan.Unwritten!, "TKey"]
         : [Plan.Unwritten!];
 
-    // An ordering of an unnamed result has its key as a second type parameter, which no parameter of it reads.
     public bool HasAnUnreadKey(int stage) => Names(ElementText(stage + 1))
         && OperatorTraits.Orders(Plan.Stages[stage].Operator);
 
@@ -780,7 +778,6 @@ internal sealed class ChainShape
     public bool Names(string text) =>
         Plan.Unwritten is { } unwritten && text.Contains(unwritten, StringComparison.Ordinal);
 
-    // The same chain as the carrier holds it: its class is not generic, so the unnamed type is object there.
     public ChainShape Held()
     {
         if (Plan.Unwritten is not { } unwritten)

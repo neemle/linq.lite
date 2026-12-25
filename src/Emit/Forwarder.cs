@@ -6,8 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A call with a type the generated file cannot write is intercepted over its own type parameters and handed on:
-// an anonymous join key as object (LINQ-552), an unnamed result as the one parameter the method takes (LINQ-382).
+// A call with an unwritable type is intercepted over type parameters and forwarded (LINQ-382, LINQ-552).
 internal static class Forwarder
 {
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
@@ -28,7 +27,6 @@ internal static class Forwarder
 
     public static string Forwarded(string name) => name + "_keyed";
 
-    // A link that only reads the unnamed type has the arity of its System.Linq method already.
     public static bool Applies(ChainShape shape, ChainPlan plan, int stage) =>
         plan.Stages[stage].ErasedKey
         || (shape.Names(shape.ElementText(stage + 1)) && !shape.Names(shape.ElementText(stage)));
@@ -69,7 +67,6 @@ internal static class Forwarder
             .End();
     }
 
-    // The type parameters and the parameters of the System.Linq method, as many of the latter as the call has.
     private static (string[] Generics, CsType[] Open) Declared(OperatorKind op, CsType made, string result)
     {
         var source = Cs.TypeParameter(Source);

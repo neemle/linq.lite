@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Count and ToList of the one join over a list of a derived element read an array of one as the wider array.
+// The state table: a join reads a derived array as the wider one; LostLink finds a skip path no plan holds.
 public static class UnitTable
 {
     public const int DeadSkipBound = 2;
@@ -288,7 +288,6 @@ public static class UnitTable
         return states.All(state => state.Answer(terminal) is not null);
     }
 
-    // The link a path with a skip left out cannot take, though the path with every skip can: no plan holds it.
     internal static int? LostLink(RootKind root, IEnumerable<OperatorKind> operators)
     {
         var whole = Start(root);

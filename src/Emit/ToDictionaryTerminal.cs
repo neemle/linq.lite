@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A Dictionary of the cheap count, unwalked at zero; over pairs only an ICollection<T> says a count, and 0 is walked.
+// A Dictionary of the cheap count, asked as System.Linq asks: ICollection over pairs, none beside an item.
 internal static class ToDictionaryTerminal
 {
     private const string Capacity = "capacity";
@@ -50,7 +50,6 @@ internal static class ToDictionaryTerminal
             [.. exit.Answer(map)]);
     }
 
-    // What declares the capacity ahead of the map, and leaves with the empty map; nothing where no count is read.
     private static (bool Counted, IEnumerable<CsStatement> Finding) Sizing(
         ChainShape shape,
         TerminalExit exit,
@@ -97,8 +96,6 @@ internal static class ToDictionaryTerminal
                 Cs.If(none, Cs.Body([.. exit.Answer(empty)]))));
     }
 
-    // The wrapper over another collection counts before it walks. TryGetNonEnumeratedCount makes its calls, but beside
-    // an item it would also read the Count of a collection that is no ICollection<T>, which the wrapper does not.
     private static IEnumerable<CsStatement> Summed(ChainShape shape, TerminalExit exit, CsExpression empty)
     {
         var capacity = Cs.Id(Capacity);

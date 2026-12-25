@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The links of an ordered chain: before the ordering they make its buffer, behind it they read the sorted ones.
+// An ordered chain: links before the sort fill its buffer (a GroupBy table counts it), later links read it.
 internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<OrderedLevel> Levels)
 {
     public static OrderedPlan? Of(ChainShape shape)
@@ -35,13 +35,11 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     public CsType Result => Shape.Element(Shape.TerminalIndex);
 
-    // The GroupBy whose groups the ordering gathers; -1 where it orders what the source holds.
     public int Grouped => Enumerable.Range(0, First)
         .Where(stage => GroupForm.Is(Shape.Plan.Stages[stage].Operator))
         .DefaultIfEmpty(-1)
         .First();
 
-    // Whether the count to order is known only after the walk; behind a GroupBy the table counts it otherwise.
     public bool FiltersBefore => Enumerable.Range(Grouped + 1, First - Grouped - 1).Any(Filtering);
 
     public bool CountedByTheRoot => Grouped < 0 && !FiltersBefore;

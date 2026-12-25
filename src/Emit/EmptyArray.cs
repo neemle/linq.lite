@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An empty array takes no carrier (LINQ-235 D7 19, LINQ-244), unless a link of the chain has no such shortcut.
+// An empty array takes no carrier (LINQ-235 D7 19, 244, 552) unless a link has no shortcut; raised in place.
 internal static class EmptyArray
 {
     private const string Source = "source";
@@ -27,7 +27,6 @@ internal static class EmptyArray
     public static bool Applies(ChainShape shape) =>
         OverArray(shape) || shape.HasCounts || shape.OverGenerated || TakesBehindAJoin(shape);
 
-    // Such a Take of nothing hands on an empty array where the carrier is expected (LINQ-552).
     private static bool TakesBehindAJoin(ChainShape? shape) => shape is not null
         && (shape.Plan.Stages.Any(stage => stage.Operator == OperatorKind.FannedTake)
             || TakesBehindAJoin(shape.Upstream));
@@ -105,8 +104,6 @@ internal static class EmptyArray
         && Failures.Throws(shape.Plan.Terminal.Kind)
         && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
 
-    // Concat over an empty array answers the other side, an array or a list: what raises over an empty one, or selects
-    // from the seed, does so in the interceptor.
     public static IEnumerable<CsStatement> OverNoOperands(ChainShape shape) => AnswersOverNoOperands(shape)
         ? Raised(shape, HandsAList(shape) ? NoList(shape) : null)
         : [];
@@ -120,7 +117,6 @@ internal static class EmptyArray
     private static bool HandsAList(ChainShape shape) => shape.Plan.Root == RootKind.List
         || shape.Plan.Stages.Any(stage => stage.OperandRoot == RootKind.List);
 
-    // Exactly a List<T>: a subclass may enumerate otherwise than it counts.
     private static CsExpression NoList(ChainShape shape)
     {
         var source = Cs.Id(Source);

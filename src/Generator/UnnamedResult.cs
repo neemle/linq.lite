@@ -6,7 +6,7 @@ using Terminal = LinqLite.Emit.Terminal;
 
 namespace LinqLite.Generator;
 
-// An anonymous or private result of a link is planned with a placeholder where its lambda returns it (LINQ-382).
+// An anonymous or private result is planned as a placeholder, carried by Where and ordering links (LINQ-382).
 internal static class UnnamedResult
 {
     private static readonly HashSet<OperatorKind> Making =
@@ -21,7 +21,6 @@ internal static class UnnamedResult
         TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
     ];
 
-    // Each takes a predicate and, like the ones above, the element type alone as its type argument.
     private static readonly HashSet<TerminalKind> Tested =
     [
         TerminalKind.CountPredicate, TerminalKind.AnyPredicate, TerminalKind.AllPredicate,
@@ -51,8 +50,6 @@ internal static class UnnamedResult
         Names(stage.ResultElementType, name) || Names(stage.Consumed, name)
         || Parameters(stage).Any(type => Names(type, name));
 
-    // The first link that reads the type makes it; behind it stand Where links, and behind a GroupBy also the
-    // links that order what it made and take from that order.
     private static bool Carries(IReadOnlyList<Stage> stages, string name)
     {
         var made = stages.TakeWhile(stage => !Reads(stage, name)).Count();

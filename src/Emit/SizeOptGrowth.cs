@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// Follows a chain through the classes of the size-optimised System.Linq and splits where a call decides the class.
+// Follows a chain through size-optimised classes, splitting where a call decides the class or when it selects.
 internal sealed class SizeOptGrowth(ChainPlan plan)
 {
     private const int GrowthBound = 64;
@@ -61,7 +61,6 @@ internal sealed class SizeOptGrowth(ChainPlan plan)
         return new SizeOptTree(SizeOptForm.Of(plan, idle, toValue));
     }
 
-    // Over an enumerated source the two also differ in when the kept element is selected: after the Dispose or before.
     private bool Differs(SizeOptObject value, SizeOptObject reference) =>
         !value.ReadsAs(reference) || SelectsLate(value) != SelectsLate(reference);
 

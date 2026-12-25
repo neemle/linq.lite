@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The terminals an AppendPrepend1Iterator answers itself, by the calls it makes on its source and its item.
+// The terminals an AppendPrepend1Iterator answers by calls on its source, taking the item where it has none.
 internal static class ItemCalls
 {
     private const string Held = "held";
@@ -65,7 +65,6 @@ internal static class ItemCalls
         ? [Cs.Return(Wrapping.Other(shape))]
         : [Cs.Return(OrItem(shape, "LastOrDefault", TextPart.Back))];
 
-    // The source's own element at that end, or the item when the source has none.
     private static CsExpression OrItem(ChainShape shape, string method, Func<CsExpression, CsExpression> read)
     {
         var other = Wrapping.Other(shape);

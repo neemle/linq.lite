@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// Behind a partition a counted link hands every element on; no count moves across a link that runs the maps in front.
+// No count moves across a link that runs the maps in front; Order and OrderDescending have no key selector.
 public static class OperatorTraits
 {
     private static readonly HashSet<OperatorKind> Filtering = [OperatorKind.Where, OperatorKind.WhereIndexed];
@@ -64,7 +64,6 @@ public static class OperatorTraits
 
     public static bool Refines(OperatorKind op) => op is OperatorKind.ThenBy or OperatorKind.ThenByDescending;
 
-    // An ordering with a key selector: Order and OrderDescending compare the elements themselves.
     public static bool OrdersByKey(OperatorKind op) => Orders(op)
         && op is not (OperatorKind.Order or OperatorKind.OrderDescending);
 
@@ -79,7 +78,6 @@ public static class OperatorTraits
     public static bool Joins(OperatorKind op) =>
         op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
-    // The operators that pair two sequences by their keys.
     public static bool Pairs(OperatorKind op) => op
         is OperatorKind.Join or OperatorKind.LeftJoin or OperatorKind.GroupJoin or OperatorKind.RightJoin;
 

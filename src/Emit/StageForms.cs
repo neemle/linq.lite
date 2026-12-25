@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The form of each link; leaving the walk is a break, with a flag where an inner loop stands around it.
+// Each link's form; leaving is a break, flagged under an inner loop; a later walk over groups has not left.
 internal static class StageForms
 {
     public const string Left = "walkLeft";
@@ -84,7 +84,6 @@ internal static class StageForms
             : locals;
     }
 
-    // A walk that follows the first one, over groups or the last chunk, has not been left.
     public static IEnumerable<CsStatement> Rewalk(ChainShape shape) =>
         Flagged(shape) ? [Cs.Statement(Cs.Assign(Cs.Id(Left), Cs.Literal(false)))] : [];
 

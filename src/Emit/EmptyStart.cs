@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Append or Prepend behind a filter or a cut gets the empty array System.Linq passed on: the carrier starts there.
+// Append or Prepend behind a filter starts a carrier on the empty array, counted cheaply, through Select too.
 internal static class EmptyStart
 {
     private const string Empty = "empty";
@@ -19,7 +19,6 @@ internal static class EmptyStart
         && !shape.Plan.Stages.Any(one => one.ArgumentKind is ArgumentKind.Sequence or ArgumentKind.Range)
         && !EndsUnselected(shape, stage);
 
-    // Over nothing System.Linq counts the added items cheaply, so such a Last takes one without selecting the rest.
     private static bool EndsUnselected(ChainShape shape, int first)
     {
         var after = shape.Plan.Stages.Skip(first).ToList();
@@ -43,7 +42,6 @@ internal static class EmptyStart
         return [NodeFactory.Conditional(none, added, Cs.Literal(0))];
     }
 
-    // System.Linq keeps the count through a plain Select, so the added items are counted behind it too.
     private static bool Collected(Stage stage) => stage.ArgumentKind == ArgumentKind.Item
         || stage is { ArgumentKind: ArgumentKind.Sequence, OperandRoot: RootKind.Array or RootKind.List }
         || CountsCheaply(stage.Operator);

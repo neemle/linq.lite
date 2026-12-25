@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// One terminal body of an ordered chain; Stable is the sort System.Linq runs where equal elements are alike.
+// One terminal body of an ordered chain: Stable where alike elements allow; Kept starts the answer's Selects.
 internal sealed record OrderedBody(OrderedPlan Plan, TerminalExit Exit, bool Stable)
 {
     public bool Windowed { get; init; }
@@ -18,7 +18,6 @@ internal sealed record OrderedBody(OrderedPlan Plan, TerminalExit Exit, bool Sta
     public CsExpression Key(OrderedLevel level, CsExpression element) =>
         level.Identity ? element : Cs.Id(Shape.Local(level.Stage)).Call(element);
 
-    // Where the Selects at the end of the chain start: System.Linq runs them on the one element it answers with.
     public int Kept
     {
         get

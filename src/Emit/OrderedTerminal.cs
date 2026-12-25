@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The terminal of an ordered chain: which answer of the ordered iterator, or of a walk over it, it takes.
+// The terminal of an ordered chain; GroupBy of an empty array hands one on, so no lookup is made there.
 internal static class OrderedTerminal
 {
     private static readonly Dictionary<TerminalKind, Func<OrderedBody, IEnumerable<CsStatement>>> Answers = new()
@@ -38,7 +38,6 @@ internal static class OrderedTerminal
             : Whole(plan, exit),
     ];
 
-    // GroupBy hands an empty array on for an empty one, so System.Linq makes no lookup there.
     private static IEnumerable<CsStatement> NoGroups(OrderedPlan plan, TerminalExit exit)
     {
         if (plan.Grouped < 0 || !plan.OverAnArray)

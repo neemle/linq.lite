@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A span copy over exactly T[] or List<T>, else element reads; the compact library asks Count again in CopyTo.
+// A span copy over exactly T[] or List<T>, else reads; compact asks Count again; past the end, the version.
 internal static class WindowCopy
 {
     private const string Count = "count";
@@ -47,7 +47,6 @@ internal static class WindowCopy
 
     private static CsStatement Some(CsStatement[] body) => Cs.If(Any(), Cs.Body(body));
 
-    // An empty slice matters only past the end, where it throws: the running version, an object a read, is asked there.
     private static CsStatement SomeOrOlder(CsStatement[] body)
     {
         var past = Cs.Binary(CsOperator.LessThan, Cs.Id(WindowTerminal.Size), Cs.Id(WindowBounds.Min));

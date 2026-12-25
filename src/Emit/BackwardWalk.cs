@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A terminal behind Reverse that walks: the elements from the last stored to the first, as the iterator gives them.
+// A terminal behind Reverse walks from the last stored element to the first, testing every one as Linq does.
 internal static class BackwardWalk
 {
     private const string At = "back";
@@ -42,7 +42,6 @@ internal static class BackwardWalk
         var kind = shape.Plan.Terminal.Kind;
         if (IsExtreme(kind))
         {
-            // The smallest and the largest of integers are the same in either order.
             return exit.Answer(ForeignList.Linq(TerminalForms.Method(kind)).Call(items));
         }
 
@@ -99,7 +98,6 @@ internal static class BackwardWalk
         .. exit.Missing,
     ];
 
-    // Every element is tested, the ones past the first match too, as System.Linq does over a sequence.
     private static IEnumerable<CsStatement> Last(ChainShape shape, Loop loop, TerminalExit exit)
     {
         var element = shape.Element(shape.TerminalIndex);

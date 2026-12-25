@@ -6,13 +6,13 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
+// The carrier's terminal interface: accumulators closed at the site; keys, values, seeds bound by delegates.
 internal static class TerminalInterface
 {
     public static string Name(ChainShape shape) => "IFused" + shape.Plan.Terminal.Kind;
 
     public static string Method(ChainShape shape) => shape.Plan.Terminal.Kind + shape.Suffix;
 
-    // The interface as the carrier has it: an accumulator that is closed at the site has its own type there.
     public static CsType Type(ChainShape shape) => shape.Stepped ? SteppedForm.Type(shape) : Of(shape, Bound(shape));
 
     public static CsType Called(ChainShape shape) => Of(shape, Free(shape));
@@ -72,7 +72,6 @@ internal static class TerminalInterface
         ? []
         : FormSignatures.Of(TerminalForms.Argument(shape.Plan.Terminal.Kind)).TypeParameters;
 
-    // A key or selected value is accumulated by what its delegate returns, a seeded fold by its seed.
     private static IEnumerable<string> Bound(ChainShape shape) => shape.Plan.Terminal.Arguments
         .Take(1)
         .Select(_ => Reductions.Accumulated(shape.Plan.Terminal))

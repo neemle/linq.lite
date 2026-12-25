@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// The link from which a chain the state walk accepts stays System.Linq's: the walk cannot keep its effects there.
+// The link from which a chain stays System.Linq's: a converted source, or a walk without the links' locals.
 internal static class RefusedLinks
 {
     private static readonly HashSet<OperatorKind> Holding =
@@ -75,7 +75,6 @@ internal static class RefusedLinks
         ?? OrderedBehindWalked(links)
         ?? Unskipped(root, links, state);
 
-    // Cast and OfType hand on no array, so a link or a terminal that asks its source for one is not beside them.
     private static int? Converted(List<OperatorKind> links, TerminalKind terminal)
     {
         var converting = links.FindIndex(OperatorTraits.Converts);
@@ -90,8 +89,6 @@ internal static class RefusedLinks
             : null;
     }
 
-    // The walk that collects the elements of an ordering declares no locals of the links ahead of it, so only
-    // the links that keep none may stand there, and GroupBy, whose lookup the gathering walk declares.
     private static int? OrderedBehindWalked(List<OperatorKind> links)
     {
         var ordered = links.FindIndex(OperatorTraits.Orders);

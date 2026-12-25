@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit;
 
-// A flat state over an array is its own root, with no ArrayRoot below it: its walk tells that it reads an array.
+// The walk per terminal: a wrapper goes part by part as System.Linq does, by a cheap count or a filter's span.
 internal static class EmissionWalks
 {
     private static readonly WalkForm[] Looped =
@@ -38,7 +38,6 @@ internal static class EmissionWalks
         { TerminalKind.Contains, TerminalEmission.WrappedContains },
     };
 
-    // Every part is enumerated in its order, or as far as the answer, whatever the wrapper is over.
     private static readonly HashSet<TerminalKind> InOrder =
     [
         TerminalKind.Count,
@@ -66,7 +65,6 @@ internal static class EmissionWalks
         TerminalKind.AggregateSelector,
     ];
 
-    // The same only where the source has no cheap count: System.Linq asks a counted source for it instead.
     private static readonly HashSet<TerminalKind> Uncounted =
     [
         TerminalKind.Any,
@@ -224,8 +222,6 @@ internal static class EmissionWalks
         : state.IsOpen ? Opened(state, terminal)
         : Closed(state, terminal);
 
-    // An opened wrapper is walked part by part, where that walk is what System.Linq does. Over a source it counts
-    // cheaply System.Linq answers Any from that count, as at a closed site.
     public static UnitAnswer? Opened(UnitState state, TerminalKind terminal)
     {
         if (InOrder.Contains(terminal) || (!state.CheapCount && Uncounted.Contains(terminal)))
@@ -237,7 +233,6 @@ internal static class EmissionWalks
         return state.CheapCount && terminal == TerminalKind.Any ? Closed(state, terminal) : null;
     }
 
-    // System.Linq counts under an added element or a Concat by the count of the filter itself, over the list's span.
     private static WalkForm Counted(UnitState state) => state.IsWrapper
         ? Counted(state.Source!)
         : state.Walk(TerminalKind.Count);
