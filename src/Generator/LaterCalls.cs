@@ -81,8 +81,10 @@ internal static class LaterCalls
 
     private static readonly HashSet<string> Names = new(Rows.Keys.Select(key => key.Substring(0, key.IndexOf(':'))));
 
-    public static bool Named(string name) =>
-        Rows.Any(row => LaterOperators.Offered(row.Value) && OperatorTraits.Method(row.Value) == name);
+    private static readonly HashSet<string> Offered =
+        new(Rows.Values.Where(LaterOperators.Offered).Select(OperatorTraits.Method));
+
+    public static bool Named(string name) => Offered.Contains(name);
 
     public static OperatorKind? Of(IMethodSymbol declared)
     {

@@ -114,6 +114,16 @@ internal static class OrderedSort
             yield break;
         }
 
+        if (body.Plan.Runs)
+        {
+            foreach (var statement in RunSort.Statements(body))
+            {
+                yield return statement;
+            }
+
+            yield break;
+        }
+
         foreach (var statement in Prepared(body))
         {
             yield return statement;
@@ -133,7 +143,7 @@ internal static class OrderedSort
         }
     }
 
-    private static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
+    public static CsExpression Spans(string method, params CsExpression[] arguments) => NodeFactory
         .TypeReference(Cs.Type("global::System.MemoryExtensions"))
         .Member(method)
         .Call(arguments);
@@ -196,7 +206,7 @@ internal static class OrderedSort
         var total = Cs.Id(OrderedSource.Count);
         var position = Cs.Id(Position);
         var key = Cs.Id(Key);
-        var word = Cs.Type(level.Bits == 8 ? "byte" : level.Bits == 16 ? "ushort" : "uint");
+        var word = Cs.Type("uint");
         var bits = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
             .Member("As") with
         { TypeArguments = new Values<CsType>([level.Type, word]) };

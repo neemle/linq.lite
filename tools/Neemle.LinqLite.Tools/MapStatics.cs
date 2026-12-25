@@ -13,7 +13,7 @@ internal static class MapStatics
         var all = 0;
         var wide = 0;
         var far = 0;
-        using var reader = XmlReader.Create(map);
+        using var reader = new XmlTextReader(map) { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         while (reader.Read())
         {
             if (reader.NodeType != XmlNodeType.Element || !reader.Name.Contains("Statics", StringComparison.Ordinal))

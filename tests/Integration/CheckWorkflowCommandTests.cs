@@ -17,11 +17,15 @@ public sealed class CheckWorkflowCommandTests
             needs: [oracle-leg, channels]
             if: ${{ !cancelled() }}
           oracle-aot-leg:
-            runs-on: x
+            runs-on: ubuntu-26.04
           oracle-aot:
             needs: [oracle, oracle-aot-leg, channels]
             if: ${{ !cancelled() }}
           demo-aot:
+            strategy:
+              matrix:
+                arch: [x64, arm64]
+          demo-compact:
             strategy:
               matrix:
                 arch: [x64, arm64]
@@ -54,7 +58,7 @@ public sealed class CheckWorkflowCommandTests
             continue-on-error: true
           history:
             needs: [instr-leg, measure, measure-leg, oracle,
-        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot]";
+        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot, demo-compact]";
 
     private const string Gate = "does not fail unless every job it needs succeeded";
 
@@ -81,7 +85,7 @@ public sealed class CheckWorkflowCommandTests
     [InlineData("needs: [instr-leg,", "needs: [ghost, instr-leg,", "not a job [ghost]")]
     [InlineData("retention-days: 7", "fetch-depth: 0", "upload-artifact without retention-days: 7 at line 5")]
     [InlineData("retention-days: 7", "retention-days: 9", "line 7 of")]
-    [InlineData("runs-on: x", "env:\n      WINDOW_DAYS: \"1\"", "the window of prune-runs is 7 days")]
+    [InlineData("runs-on: ubuntu-26.04", "env:\n      WINDOW_DAYS: \"1\"", "the window of prune-runs is 7 days")]
     [InlineData("continue-on-error: true", "timeout-minutes: 1", "job units-table is missing")]
     [InlineData("needs: [oracle-leg, channels]", "needs: [channels]", "job oracle is missing")]
     [InlineData("needs: [oracle, oracle-aot-leg, channels]", "needs: [oracle-aot-leg, channels]", "job oracle-aot is")]
@@ -115,6 +119,7 @@ public sealed class CheckWorkflowCommandTests
 
     [Theory]
     [InlineData("demo-aot")]
+    [InlineData("demo-compact")]
     [InlineData("measure-leg")]
     [InlineData("instr-leg")]
     [InlineData("stack")]
@@ -195,6 +200,69 @@ public sealed class CheckWorkflowCommandTests
     public void ADotnetHookAndExecFormImageStepsPass(string path, string content)
     {
         Assert.Equal((0, ""), Check(Good, path, content));
+    }
+
+    private const string Fork = "github.event.pull_request.head.repo.full_name == github.repository";
+
+    private const string Own = "fromJSON('[\"self-hosted\", \"a\"]')";
+
+    private const string Unguarded = "lacks the fork guard";
+
+    [Theory]
+    [InlineData("runs-on: ubuntu-24.04-arm")]
+    [InlineData("runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: ${{ (github.event_name == 'push' || " + Fork + ") && " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: >-\n      ${{ (github.event_name == 'push' || " + Fork + ")\n      && matrix.a == 'b' && "
+        + Own + " || 'ubuntu-26.04' }}")]
+    public void AJobThatKeepsAForkOffTheOwnRunnersPasses(string runner)
+    {
+        Assert.Equal((0, ""), Check(Good.Replace("runs-on: ubuntu-26.04", runner)));
+    }
+
+    [Theory]
+    [InlineData("runs-on: self-hosted")]
+    [InlineData("runs-on: linqlite")]
+    [InlineData("runs-on: [self-hosted, linux]")]
+    [InlineData("runs-on:\n      - self-hosted")]
+    [InlineData("runs-on:\n      group: Default")]
+    [InlineData("runs-on: ${{ matrix.runner }}")]
+    [InlineData("runs-on: ${{ " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: ${{ github.event_name == 'push' && " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: ${{ (github.event_name == 'push' || " + Fork + ") || " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: ${{ (github.event_name == 'push' || " + Fork + ") && a || " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("runs-on: ${{ (github.event_name == 'push' || true) && " + Own + " || 'ubuntu-26.04' }}")]
+    [InlineData("uses: other/repository/.github/workflows/a.yml@abc")]
+    public void AJobThatMayUseAnOwnRunnerWithoutTheForkGuardExitsOne(string runner)
+    {
+        var (code, error) = Check(Good.Replace("runs-on: ubuntu-26.04", runner));
+
+        Assert.Equal(1, code);
+        Assert.Contains(Unguarded, error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("jobs:\n  a:\n    runs-on: self-hosted\n")]
+    [InlineData("jobs:\n  a: { runs-on: self-hosted }\n")]
+    public void EveryWorkflowFileKeepsTheForkGuard(string workflow)
+    {
+        var (code, error) = Check(Good, ".github/workflows/other.yml", workflow);
+
+        Assert.Equal(1, code);
+        Assert.Contains("of .github/workflows/other.yml: a job that may use", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("run: dotnet test ${{ matrix.sdk }}")]
+    [InlineData("run: dotnet test \"${{ matrix.leg.branch }}\"")]
+    [InlineData("run: dotnet test ${{ needs.a.outputs.b }}")]
+    [InlineData("run: dotnet test ${{ format('{0}', steps.a.outputs.b) }}")]
+    [InlineData("run: >-\n          dotnet test\n          ${{ github.head_ref }}")]
+    public void ACommandThatExpandsAValueMadeElsewhereExitsOne(string step)
+    {
+        var (code, error) = Check(Good.Replace(Step, step));
+
+        Assert.Equal(1, code);
+        Assert.Contains("through env, never as an expression", error, StringComparison.Ordinal);
     }
 
     [Fact]

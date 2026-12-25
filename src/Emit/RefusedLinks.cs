@@ -11,7 +11,7 @@ internal static class RefusedLinks
         OperatorKind.Zip, OperatorKind.ZipSelector, OperatorKind.Zip3, OperatorKind.Chunk, OperatorKind.SelectMany,
         OperatorKind.SelectManyIndexed, OperatorKind.SelectManyResult, OperatorKind.SelectManyResultIndexed,
         OperatorKind.Distinct, OperatorKind.DistinctComparer, OperatorKind.DistinctBy, OperatorKind.Join,
-        OperatorKind.LeftJoin, OperatorKind.GroupJoin,
+        OperatorKind.LeftJoin, OperatorKind.GroupJoin, OperatorKind.RightJoin,
     ];
 
     private static readonly HashSet<TerminalKind> Asked =
@@ -50,6 +50,7 @@ internal static class RefusedLinks
     private static int? Unshared(RootKind root, List<OperatorKind> links, TerminalKind terminal) =>
         BesideAUnion(root, links, terminal)
         ?? Compared(links, terminal)
+        ?? RightJoinForm.Refused(links)
         ?? BesideAZip(root, links)
         ?? BesideASecond(links);
 

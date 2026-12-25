@@ -87,6 +87,92 @@ public sealed class OrderAllocationTests
             row.Value <= allowed[row.Key], row.Key + ": " + row.Value + " over " + allowed[row.Key]));
     }
 
+    // A key of one or two bytes, at sizes under and over what the sorter keeps between calls, under either library.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASortByAKeyOfOneOrTwoBytesAllocatesNoMoreThanSystemLinq(bool sizeOptimised)
+    {
+        var library = "-p:UseSizeOptimizedLinq=" + sizeOptimised;
+
+        var classic = ConsumerBuild.Run(Narrow, library, "-p:LinqLiteEnabled=false");
+        var generated = ConsumerBuild.Run(Narrow, library, "-p:LinqLiteEnabled=true");
+
+        Assert.True(classic.ExitCode == 0, classic.BuildLog + classic.Output);
+        Assert.True(generated.ExitCode == 0, generated.BuildLog + generated.Output);
+        Assert.Empty(classic.GeneratedFiles);
+        Assert.Contains(generated.GeneratedFiles, text => text.Contains("class Ordering", StringComparison.Ordinal));
+        var allowed = Bytes(classic.Output);
+        var taken = Bytes(generated.Output);
+        Assert.Equal(8 * 3 * 4, taken.Count);
+        Assert.Equal(allowed.Keys, taken.Keys);
+        Assert.All(taken, row => Assert.True(
+            row.Value <= allowed[row.Key], row.Key + ": " + row.Value + " over " + allowed[row.Key]));
+    }
+
+    private const string Narrow = """
+        foreach (var n in new[] { 3, 17, 1000, 20000 })
+        {
+            var rows = Enumerable.Range(0, n).Select(i => new Row(i)).ToArray();
+            var list = new List<Row>(rows);
+            M.Measure("bool-array/" + n, n, () => rows.OrderBy(r => r.Flag).ToArray());
+            M.Measure("bool-list/" + n, n, () => list.OrderByDescending(r => r.Flag).ToList());
+            M.Measure("bool-count/" + n, n, () => rows.OrderBy(r => r.Flag).Where(r => r.Id > -1).Count());
+            M.Measure("byte-array/" + n, n, () => rows.OrderBy(r => r.Tiny).ToArray());
+            M.Measure("byte-list/" + n, n, () => list.OrderByDescending(r => r.Tiny).ToList());
+            M.Measure("byte-count/" + n, n, () => rows.OrderBy(r => r.Tiny).Where(r => r.Id > -1).Count());
+            M.Measure("sbyte-array/" + n, n, () => rows.OrderBy(r => r.Signed).ToArray());
+            M.Measure("sbyte-list/" + n, n, () => list.OrderByDescending(r => r.Signed).ToList());
+            M.Measure("sbyte-count/" + n, n, () => rows.OrderBy(r => r.Signed).Where(r => r.Id > -1).Count());
+            M.Measure("char-array/" + n, n, () => rows.OrderBy(r => r.Letter).ToArray());
+            M.Measure("char-list/" + n, n, () => list.OrderByDescending(r => r.Letter).ToList());
+            M.Measure("char-count/" + n, n, () => rows.OrderBy(r => r.Letter).Where(r => r.Id > -1).Count());
+            M.Measure("short-array/" + n, n, () => rows.OrderBy(r => r.Small).ToArray());
+            M.Measure("short-list/" + n, n, () => list.OrderByDescending(r => r.Small).ToList());
+            M.Measure("short-count/" + n, n, () => rows.OrderBy(r => r.Small).Where(r => r.Id > -1).Count());
+            M.Measure("ushort-array/" + n, n, () => rows.OrderBy(r => r.Unsigned).ToArray());
+            M.Measure("ushort-list/" + n, n, () => list.OrderByDescending(r => r.Unsigned).ToList());
+            M.Measure("ushort-count/" + n, n, () => rows.OrderBy(r => r.Unsigned).Where(r => r.Id > -1).Count());
+            M.Measure("mode-array/" + n, n, () => rows.OrderBy(r => r.Mode).ToArray());
+            M.Measure("mode-list/" + n, n, () => list.OrderByDescending(r => r.Mode).ToList());
+            M.Measure("mode-count/" + n, n, () => rows.OrderBy(r => r.Mode).Where(r => r.Id > -1).Count());
+            M.Measure("level-array/" + n, n, () => rows.OrderBy(r => r.Level).ToArray());
+            M.Measure("level-list/" + n, n, () => list.OrderByDescending(r => r.Level).ToList());
+            M.Measure("level-count/" + n, n, () => rows.OrderBy(r => r.Level).Where(r => r.Id > -1).Count());
+        }
+
+        enum Mode : byte { Off, Slow, Fast }
+
+        enum Level : short { Low = -1, None = 0, High = 1 }
+
+        sealed class Row(int id)
+        {
+            public int Id => id;
+            public bool Flag => id % 3 == 0;
+            public byte Tiny => (byte)id;
+            public sbyte Signed => (sbyte)id;
+            public char Letter => (char)id;
+            public short Small => (short)id;
+            public ushort Unsigned => (ushort)id;
+            public Mode Mode => (Mode)(id % 3);
+            public Level Level => (Level)(id % 3 - 1);
+        }
+
+        static class M
+        {
+            public static object? Sink;
+
+            public static void Measure(string name, int size, Func<object> call)
+            {
+                var (warm, calls) = size > 1000 ? (40, 10) : (500, 200);
+                for (var n = 0; n < warm; n++) Sink = call();
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var n = 0; n < calls; n++) Sink = call();
+                Console.WriteLine(name + " " + (GC.GetAllocatedBytesForCurrentThread() - before) / calls);
+            }
+        }
+        """;
+
     private static Dictionary<string, long> Bytes(string output) => output
         .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
         .Select(line => line.Split(' '))

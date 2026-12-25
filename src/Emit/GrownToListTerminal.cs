@@ -27,7 +27,7 @@ internal static class GrownToListTerminal
     {
         var added = shape.Plan.Stages.SkipWhile(one => one.Operator == OperatorKind.Select).ToList();
         var counted = !shape.Compact && shape.Upstream is null && shape.Plan.TypeParameters.Length > 0
-            && shape.Plan.Root is RootKind.Array or RootKind.List
+            && (shape.Plan.Root is RootKind.Array or RootKind.List || shape.OverGenerated)
             && added.Count > 0 && added.All(one => Adds(one.Operator));
         return counted
             ? [WrappedTerminal.More(WrappedTerminal.Length(shape), added.Count, false)]

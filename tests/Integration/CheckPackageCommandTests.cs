@@ -11,11 +11,12 @@ public sealed class CheckPackageCommandTests
     private const string Composer = "analyzers/dotnet/cs/Neemle.CSharpComposer.dll";
     private const string Task = "tasks/netstandard2.0/Neemle.LinqLite.Build.dll";
     private const string Props = "buildTransitive/Neemle.LinqLite.props";
+    private const string Targets = "buildTransitive/Neemle.LinqLite.targets";
 
     [Fact]
     public void ThePackageLayoutPasses()
     {
-        var path = Package(Generator, Emit, Composer, Task, Props);
+        var path = Package(Generator, Emit, Composer, Task, Props, Targets);
 
         var (code, output, error) = Run(path);
 
@@ -23,16 +24,18 @@ public sealed class CheckPackageCommandTests
     }
 
     [Theory]
-    [InlineData("missing: generator assembly under analyzers/dotnet/cs", Emit, Composer, Task, Props)]
-    [InlineData("missing: Emit assembly under analyzers/dotnet/cs", Generator, Composer, Task, Props)]
-    [InlineData("missing: Neemle.CSharpComposer.dll under analyzers/dotnet/cs", Generator, Emit, Task, Props)]
-    [InlineData("missing: build task assembly under tasks/netstandard2.0", Generator, Emit, Composer, Props)]
-    [InlineData("expected one props file under buildTransitive, found 0", Generator, Emit, Composer, Task)]
+    [InlineData("missing: generator assembly under analyzers/dotnet/cs", Emit, Composer, Task, Props, Targets)]
+    [InlineData("missing: Emit assembly under analyzers/dotnet/cs", Generator, Composer, Task, Props, Targets)]
+    [InlineData(
+        "missing: Neemle.CSharpComposer.dll under analyzers/dotnet/cs", Generator, Emit, Task, Props, Targets)]
+    [InlineData("missing: build task assembly under tasks/netstandard2.0", Generator, Emit, Composer, Props, Targets)]
+    [InlineData("missing: Neemle.LinqLite.targets under buildTransitive", Generator, Emit, Composer, Task, Props)]
+    [InlineData("expected one props file under buildTransitive, found 0", Generator, Emit, Composer, Task, Targets)]
     [InlineData(
         "expected one props file under buildTransitive, found 2",
-        Generator, Emit, Composer, Task, Props, "buildTransitive/Other.props")]
-    [InlineData("unexpected entry under lib/", Generator, Emit, Composer, Task, Props, "lib/net10.0/A.dll")]
-    [InlineData("unexpected entry under ref/", Generator, Emit, Composer, Task, Props, "ref/net10.0/A.dll")]
+        Generator, Emit, Composer, Task, Props, Targets, "buildTransitive/Other.props")]
+    [InlineData("unexpected entry under lib/", Generator, Emit, Composer, Task, Props, Targets, "lib/net10.0/A.dll")]
+    [InlineData("unexpected entry under ref/", Generator, Emit, Composer, Task, Props, Targets, "ref/net10.0/A.dll")]
     public void AWrongLayoutExitsOneAndNamesTheProblem(string problem, params string[] entries)
     {
         var (code, output, error) = Run(Package(entries));
@@ -43,7 +46,7 @@ public sealed class CheckPackageCommandTests
     [Fact]
     public void NoFileOrMoreThanOneIsAUsageError()
     {
-        var path = Package(Generator, Emit, Composer, Task, Props);
+        var path = Package(Generator, Emit, Composer, Task, Props, Targets);
 
         Assert.Equal(2, Run(path + ".absent").Code);
         Assert.Equal(2, Run().Code);

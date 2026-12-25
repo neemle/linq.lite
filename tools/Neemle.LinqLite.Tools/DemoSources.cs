@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -14,7 +16,7 @@ internal sealed class DemoSources
     {
         files = Directory.GetFiles(folder, "*.cs")
             .Order(StringComparer.Ordinal)
-            .Select(path => (Path.GetFileName(path), File.ReadAllLines(path)))
+            .Select(path => (Path.GetFileName(path), Uncommented(File.ReadAllText(path))))
             .ToList();
     }
 
@@ -43,6 +45,29 @@ internal sealed class DemoSources
         }
 
         return null;
+    }
+
+    // The lines of a source with its comments blanked: a call named in a comment is not a call the demo makes.
+    private static string[] Uncommented(string text)
+    {
+        var code = text.ToCharArray();
+        foreach (var comment in CSharpSyntaxTree.ParseText(text).GetRoot().DescendantTrivia().Where(IsComment))
+        {
+            for (var at = comment.FullSpan.Start; at < comment.FullSpan.End; at++)
+            {
+                code[at] = char.IsControl(code[at]) ? code[at] : ' ';
+            }
+        }
+
+        var whole = new string(code).ReplaceLineEndings("\n").Split('\n');
+        var lines = whole.Select(line => line.TrimEnd(' ')).ToList();
+        return [.. lines[^1].Length == 0 ? lines.Take(lines.Count - 1) : lines];
+    }
+
+    private static bool IsComment(SyntaxTrivia trivia)
+    {
+        return trivia.Kind() is SyntaxKind.SingleLineCommentTrivia or SyntaxKind.MultiLineCommentTrivia
+            or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia;
     }
 
     // The chain is the body of the scenario's lambda: on the line of its arrow, or on the line behind it.

@@ -46,9 +46,9 @@ public sealed class QueryRewriteTask : ITask
 
     private bool Rewritten()
     {
-        var symbols = Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null;
         var image = File.ReadAllBytes(Assembly);
-        var result = CallPatcher.Patch(image, symbols);
+        var result = CallPatcher.PatchFrom(image,
+            () => Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null);
         var left = false;
         foreach (var chain in result.Chains)
         {
@@ -62,13 +62,13 @@ public sealed class QueryRewriteTask : ITask
         if (result.Changed && !Written(image, result.Image))
         {
             left = true;
-            Report("The queries of " + Assembly + " stay on System.Linq: it is signed and no private key can be read");
+            Report("The queries of " + Assembly + " stay on System.Linq: it is signed and its key is not found");
         }
 
         return !(Strict && left);
     }
 
-    // A signature is computed again over the patched image; without the key the signed image stays as it was.
+    // A signature is computed again over the patched image; without its own key the signed image stays as it was.
     private bool Written(byte[] image, byte[] patched)
     {
         if (StrongName.IsSigned(image))
@@ -77,12 +77,10 @@ public sealed class QueryRewriteTask : ITask
                 ? KeyFile
                 : KeyFileAttribute.Find(image, ProjectDirectory, Path.GetDirectoryName(Assembly) ?? string.Empty);
             var key = File.Exists(file) ? SnkKey.Read(File.ReadAllBytes(file)) : null;
-            if (key is not { } found)
+            if (key is not { } found || !StrongName.Sign(image, patched, found))
             {
                 return false;
             }
-
-            StrongName.Sign(patched, found);
         }
 
         File.WriteAllBytes(Assembly + Suffix, patched);

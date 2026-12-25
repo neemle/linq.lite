@@ -18,7 +18,7 @@ internal static class EmptyArray
         OperatorKind.DefaultIfEmptyValue, OperatorKind.Except, OperatorKind.Intersect, OperatorKind.ExceptBy,
         OperatorKind.IntersectBy, OperatorKind.Union, OperatorKind.UnionBy, OperatorKind.Order,
         OperatorKind.OrderDescending, OperatorKind.OrderBy, OperatorKind.OrderByDescending, OperatorKind.ThenBy,
-        OperatorKind.ThenByDescending,
+        OperatorKind.ThenByDescending, OperatorKind.RightJoin,
     ];
 
     public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0

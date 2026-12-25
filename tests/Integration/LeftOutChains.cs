@@ -25,7 +25,6 @@ internal static class LeftOutChains
         ("CountBy", "CountBy(x => x % 2).Count()"),
         ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
         ("OfType", "OfType<int>().Count()"),
-        ("RightJoin", "RightJoin(" + Inner + ", " + Keys + ", (x, y) => y).Count()"),
         ("Shuffle", "Shuffle().Count()"),
         ("ToLookup", "ToLookup(x => x % 2).Count"),
         ("TryGetNonEnumeratedCount", "TryGetNonEnumeratedCount(out _)"),

@@ -72,9 +72,10 @@ internal static class TerminalInterface
         ? []
         : FormSignatures.Of(TerminalForms.Argument(shape.Plan.Terminal.Kind)).TypeParameters;
 
+    // A key or selected value is accumulated by what its delegate returns, a seeded fold by its seed.
     private static IEnumerable<string> Bound(ChainShape shape) => shape.Plan.Terminal.Arguments
         .Take(1)
-        .Select(argument => argument.TypeText)
+        .Select(_ => Reductions.Accumulated(shape.Plan.Terminal))
         .Append(shape.Plan.Terminal.ResultType)
         .Take(Free(shape).Count());
 }

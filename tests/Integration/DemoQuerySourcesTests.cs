@@ -12,6 +12,7 @@ public sealed class DemoQuerySourcesTests
     [InlineData("(from x in data where x > 2 where x < 9 select x).ToList()", "Where,Where,ToList")]
     [InlineData("(from x in data select x).Count()", "Select,Count")]
     [InlineData("data.Where(x => x > 2).Count()", "Where,Count")]
+    [InlineData("data.Where(x => x > 2) /* .Skip(1) */.Count() // then .Take(1)\n", "Where,Count")]
     public void TheCallsOfAScenarioLineIncludeTheClausesOfItsQuery(string chain, string calls)
     {
         var folder = Directory.CreateTempSubdirectory("demo").FullName;

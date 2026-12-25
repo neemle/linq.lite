@@ -85,6 +85,20 @@ public sealed class ChunkOperatorTests
     }
 
     [Fact]
+    public void AWalkLeftEarlyBeforeTheChunksLeavesTheLastOneWhole()
+    {
+        const string Doubled = "a.SelectMany(x => new[] { 2 * x, 2 * x + 1 }).TakeWhile(x => x < 8).Chunk(4)";
+        string[] chains =
+        [
+            Doubled + ".SelectMany(c => c).Sum()",
+            Doubled + ".SelectMany(c => c).TakeWhile(x => x < 7).Sum()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals), "Chunk");
+    }
+
+    [Fact]
     public void TheLinkFailsAndSeesWritesWhereSystemLinqDoes()
     {
         string[] chains =

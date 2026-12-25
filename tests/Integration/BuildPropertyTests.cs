@@ -22,6 +22,21 @@ public sealed class BuildPropertyTests
     }
 
     [Theory]
+    [InlineData("", false)]
+    [InlineData("Own.Generated", false)]
+    [InlineData("Own.Generated;Neemle.LinqLite.Generated", true)]
+    [InlineData("Neemle", true)]
+    public void AReferenceWithoutTheBuildAssetsWritesOnlyWhatTheProjectCanCompile(string namespaces, bool written)
+    {
+        var run = Harness.Unimported(Source, new KeyValuePair<string, string>("InterceptorsNamespaces", namespaces));
+
+        Assert.Equal(written, run.Sources.Length > 0);
+        Assert.DoesNotContain(
+            run.Output.GetDiagnostics(TestContext.Current.CancellationToken),
+            diagnostic => diagnostic.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error);
+    }
+
+    [Theory]
     [MemberData(nameof(EnabledOn))]
     public void EnabledTrueInAnyCaseGeneratesTheInterceptors(string value)
     {

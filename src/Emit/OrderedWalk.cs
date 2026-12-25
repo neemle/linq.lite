@@ -20,6 +20,8 @@ internal static class OrderedWalk
 
     private const string Left = "left";
 
+    private const string Kept = "kept";
+
     private static readonly Dictionary<TerminalKind, Func<OrderedBody, IEnumerable<CsStatement>>> Read = new()
     {
         { TerminalKind.Count, Counting },
@@ -37,12 +39,18 @@ internal static class OrderedWalk
     public static IEnumerable<CsStatement> Statements(OrderedBody body) =>
         Read.TryGetValue(body.Kind, out var read) ? read(body) : Leaving(body);
 
-    private static CsStatement Walked(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> action)
+    private static CsStatement Walked(OrderedBody body, Func<CsExpression, IEnumerable<CsStatement>> action) =>
+        Walked(body, body.Shape.Stages, action);
+
+    private static CsStatement Walked(
+        OrderedBody body,
+        int end,
+        Func<CsExpression, IEnumerable<CsStatement>> action)
     {
         var loop = OrderedSort.Sorted(body, rank =>
         [
             Cs.Local(body.Plan.Element, FusedLoop.Item, OrderedSort.At(body, rank)),
-            .. body.Selected(FusedLoop.Item, action),
+            .. body.Selected(body.Plan.Past..end, FusedLoop.Item, action),
         ]);
         return OrderedSort.Sorting([.. OrderedSort.Collected(body.Plan), loop]);
     }
@@ -99,15 +107,17 @@ internal static class OrderedWalk
     {
         var seen = Cs.Id(Seen);
         var best = Cs.Id(Best);
+        var kept = predicate is null ? body.Kept : body.Shape.Stages;
+        var held = body.Shape.Element(kept);
         yield return Cs.Var(Seen, Cs.Literal(false));
-        yield return Cs.Local(body.Plan.Result, Best, NodeFactory.NullForgiving(NodeFactory.Default()));
-        yield return Walked(body, value =>
+        yield return Cs.Local(held, Best, NodeFactory.NullForgiving(NodeFactory.Default()));
+        yield return Walked(body, kept, value =>
         [
             .. Guarded(predicate, value),
             Cs.Statement(Cs.Assign(seen, Cs.Literal(true))),
             Cs.Statement(Cs.Assign(best, value)),
         ]);
-        yield return Cs.If(seen, Cs.Body([.. body.Exit.Answer(best)]));
+        yield return Cs.If(seen, Cs.Body([.. body.Selected(kept..body.Shape.Stages, Best, body.Exit.Answer)]));
         foreach (var statement in body.Exit.Missing)
         {
             yield return statement;
@@ -117,9 +127,17 @@ internal static class OrderedWalk
     private static IEnumerable<CsStatement> At(OrderedBody body)
     {
         var left = Cs.Id(Left);
-        var walked = Walked(body, value =>
+        var kept = body.Kept;
+        IEnumerable<CsStatement> Answered(CsExpression value) => kept == body.Shape.Stages
+            ? body.Exit.Answer(value)
+            :
+            [
+                Cs.Local(body.Shape.Element(kept), Kept, value),
+                .. body.Selected(kept..body.Shape.Stages, Kept, body.Exit.Answer),
+            ];
+        var walked = Walked(body, kept, value =>
         [
-            Cs.If(Cs.Binary(CsOperator.Equal, left, Cs.Literal(0)), Cs.Body([.. body.Exit.Answer(value)])),
+            Cs.If(Cs.Binary(CsOperator.Equal, left, Cs.Literal(0)), Cs.Body([.. Answered(value)])),
             Cs.Statement(Arithmetic.Previous(left)),
         ]);
         var asked = Cs.Binary(CsOperator.GreaterThanOrEqual, body.Argument, Cs.Literal(0));

@@ -5,14 +5,10 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The joins over keys that are never null: ToLookup at the first outer element is the lookup their iterators make.
+// Join, LeftJoin, GroupJoin: the inner side is grouped as CreateForJoin groups it, at the first outer element.
 internal sealed class JoinForm : IStageForm
 {
-    private const string Lookup = "global::System.Linq.ILookup";
-
-    private const string Listed = "global::System.Collections.Generic.IList";
-
-    private const string Equality = "global::System.Collections.Generic.EqualityComparer";
+    private const string Sequence = "global::System.Linq.Enumerable";
 
     public static readonly JoinForm Inner = new(StageKind.FanOut);
 
@@ -28,99 +24,67 @@ internal sealed class JoinForm : IStageForm
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
     {
         var link = shape.Plan.Stages[stage];
-        var table = Cs.Id(Name(stage));
-        body.Add(Made(shape, stage, table));
+        body.Add(Made(shape, stage));
+        var found = Cs.Id("found" + stage);
         var key = Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current));
-        if (link.Operator != OperatorKind.Join)
-        {
-            var sought = "sought" + stage;
-            body.Add(Cs.Var(sought, key));
-            key = Cs.Id(sought);
-            body.Add(Hashed(shape, stage, table, key));
-        }
-
-        var matching = NodeFactory.Index(NodeFactory.NullForgiving(table), key);
+        var sought = NodeFactory.NullForgiving(Cs.Id(Name(stage))).Member(GroupingType.Find).Call(key);
+        body.Add(Cs.Var("found" + stage, sought));
         var value = "value" + stage;
         if (link.Operator == OperatorKind.GroupJoin)
         {
-            var grouped = Cs.Id(shape.RestLocal(stage, 2)).Call(Cs.Id(current), matching);
+            var none = NodeFactory.Generic(Sequence, "Empty", TypeText.Parse(link.TypeArguments[1])).Call();
+            var members = Cs.Binary(CsOperator.Coalesce, found, none);
+            var grouped = Cs.Id(shape.RestLocal(stage, 2)).Call(Cs.Id(current), members);
             body.Add(Cs.Local(shape.Element(stage + 1), value, grouped));
             return value;
         }
 
-        Fanned(shape, stage, current, matching, body);
+        if (link.Operator == OperatorKind.Join)
+        {
+            body.Add(Cs.If(Cs.Binary(CsOperator.Equal, found, Cs.Literal(null)), Cs.Body(Cs.Continue())));
+        }
+
+        CsExpression Paired(CsExpression matched) =>
+            Cs.Id(shape.RestLocal(stage, 2)).Call(Cs.Id(current), matched);
+        Matched(shape, stage, link.Operator == OperatorKind.LeftJoin, Paired, body);
         return value;
     }
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
-    private static CsStatement Made(ChainShape shape, int stage, CsExpression table)
-    {
-        var link = shape.Plan.Stages[stage];
-        CsExpression comparer = link.Rest.Length > 3 ? Cs.Id(shape.RestLocal(stage, 3)) : Cs.Literal(null);
-        var made = ForeignList.Linq("ToLookup")
-            .Call(Cs.Id(shape.Local(stage)), Cs.Id(shape.RestLocal(stage, 1)), comparer);
-        List<CsStatement> body = [Cs.Statement(Cs.Assign(table, made))];
-        if (link.Operator == OperatorKind.Join)
-        {
-            var none = Cs.Binary(CsOperator.Equal, table.Member("Count"), Cs.Literal(0));
-            body.Add(Cs.If(none, Cs.Body([.. StageForms.LeaveWalk(shape, stage)])));
-        }
-
-        return Cs.If(Cs.Binary(CsOperator.Equal, table, Cs.Literal(null)), Cs.Body([.. body]));
-    }
-
-    private static CsStatement Hashed(ChainShape shape, int stage, CsExpression table, CsExpression key)
-    {
-        var link = shape.Plan.Stages[stage];
-        var types = link.TypeArguments.ToList();
-        var array = TypeSpelling.ArrayOf(TypeText.ErasedType(types[1]));
-        var empty = Cs.Binary(
-            CsOperator.AndAlso,
-            Cs.Binary(CsOperator.Equal, NodeFactory.NullForgiving(table).Member("Count"), Cs.Literal(0)),
-            NodeFactory.Is(Cs.Id(shape.Local(stage)), Cs.DeclarationPattern(array, "emptied" + stage)));
-        var keys = Cs.Generic(Equality, TypeText.Parse(types[2]));
-        CsExpression comparer = NodeFactory.TypeReference(keys).Member("Default");
-        if (link.Rest.Length > 3)
-        {
-            comparer = Cs.Binary(CsOperator.Coalesce, Cs.Id(shape.RestLocal(stage, 3)), comparer);
-        }
-
-        var hashing = "hashing" + stage;
-        var hashed = Cs.Statement(Cs.Id(hashing).Member("GetHashCode").Call(key));
-        return Cs.If(empty, Cs.Body(Cs.Var(hashing, comparer), hashed));
-    }
-
-    private static void Fanned(
+    public static void Matched(
         ChainShape shape,
         int stage,
-        string current,
-        CsExpression matching,
+        bool outer,
+        System.Func<CsExpression, CsExpression> paired,
         List<CsStatement> body)
     {
-        var link = shape.Plan.Stages[stage];
-        var element = TypeText.Parse(link.TypeArguments[1]);
-        var matches = Cs.Id("matches" + stage);
+        var found = Cs.Id("found" + stage);
+        var elements = Cs.Id("matches" + stage);
         var count = Cs.Id("matched" + stage);
         var at = Cs.Id("at" + stage);
-        var listed = Cs.Generic(Listed, element);
-        body.Add(Cs.Local(listed, "matches" + stage, NodeFactory.Cast(listed, matching)));
-        body.Add(Cs.Local(Cs.Type("int"), "matched" + stage, matches.Member("Count")));
-        var left = link.Operator == OperatorKind.LeftJoin;
-        var none = Cs.Binary(CsOperator.Equal, count, Cs.Literal(0));
-        CsExpression read = NodeFactory.Index(matches, at);
-        if (left)
+        var missed = Cs.Binary(CsOperator.Equal, found, Cs.Literal(null));
+        var held = NodeFactory.NullForgiving(found);
+        CsExpression array = held.Member(GroupingType.Elements);
+        CsExpression size = held.Member(GroupingType.Size);
+        CsExpression read = NodeFactory.Index(elements, at);
+        if (outer)
         {
-            read = NodeFactory.Conditional(none, NodeFactory.NullForgiving(NodeFactory.Default()), read);
+            array = NodeFactory.Conditional(missed, Cs.Literal(null), found.Member(GroupingType.Elements));
+            size = NodeFactory.Conditional(missed, Cs.Literal(1), size);
+            var none = NodeFactory.NullForgiving(NodeFactory.Default());
+            var empty = Cs.Binary(CsOperator.Equal, elements, Cs.Literal(null));
+            read = NodeFactory.Conditional(empty, none, read);
         }
 
-        var passes = left ? NodeFactory.Conditional(none, Cs.Literal(1), count) : (CsExpression)count;
-        var made = Cs.Id(shape.RestLocal(stage, 2)).Call(Cs.Id(current), read);
+        body.Add(Cs.Var("matches" + stage, array));
+        body.Add(Cs.Local(Cs.Type("int"), "matched" + stage, size));
+        var made = paired(read);
         var flagged = StageForms.Flagged(shape);
         LoopScopes.Open(body, rest =>
         {
             CsStatement[] walked = [Cs.Local(shape.Element(stage + 1), "value" + stage, made), .. rest];
-            var more = Cs.Binary(CsOperator.LessThan, at, passes);
+            var more = Cs.Binary(CsOperator.LessThan, at, count);
             var step = new Values<CsExpression>([Arithmetic.Next(at)]);
             var counter = NodeFactory.Counter("at" + stage, Cs.Literal(0));
             List<CsStatement> inner = [Cs.For(counter, more, step, Cs.Body(walked))];
@@ -133,10 +97,38 @@ internal sealed class JoinForm : IStageForm
         });
     }
 
+    private static CsStatement Made(ChainShape shape, int stage)
+    {
+        var link = shape.Plan.Stages[stage];
+        var table = Cs.Id(Name(stage));
+        var made = Cs.Id("made" + stage);
+        var element = Cs.Id("member" + stage);
+        var key = Cs.Id(shape.RestLocal(stage, 1)).Call(element);
+        var kept = Cs.Statement(made.Member(GroupingType.Keep).Call(key, element));
+        var walked = TypeSpelling.ForEach(
+            TypeText.Parse(link.TypeArguments[1]), "member" + stage, Cs.Id(shape.Local(stage)), Cs.Body(kept));
+        List<CsStatement> body =
+        [
+            Cs.Var("made" + stage, NodeFactory.New(Held(shape, stage), Comparer(shape, stage))),
+            walked,
+            Cs.Statement(Cs.Assign(table, made)),
+        ];
+        if (link.Operator == OperatorKind.Join)
+        {
+            var none = Cs.Binary(CsOperator.Equal, made.Member(GroupingType.Count), Cs.Literal(0));
+            body.Add(Cs.If(none, Cs.Body([.. StageForms.LeaveWalk(shape, stage)])));
+        }
+
+        return Cs.If(Cs.Binary(CsOperator.Equal, table, Cs.Literal(null)), Cs.Body([.. body]));
+    }
+
+    public static CsExpression Comparer(ChainShape shape, int stage) =>
+        shape.Plan.Stages[stage].Rest.Length > 3 ? Cs.Id(shape.RestLocal(stage, 3)) : Cs.Literal(null);
+
     private static CsType Held(ChainShape shape, int stage)
     {
         var arguments = shape.Plan.Stages[stage].TypeArguments.ToList();
-        return Cs.Generic(Lookup, TypeText.Parse(arguments[2]), TypeText.Parse(arguments[1]));
+        return GroupingType.LookupOf(TypeText.Parse(arguments[2]), TypeText.Parse(arguments[1]));
     }
 
     private static string Name(int stage) => "table" + stage;

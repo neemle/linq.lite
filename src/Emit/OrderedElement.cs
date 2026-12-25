@@ -20,13 +20,13 @@ internal static class OrderedElement
             return body.Exit.Answer(plan.RootSize);
         }
 
+        var counted = Cs.Id(Counted);
         if (!plan.FiltersBefore)
         {
             var walked = OrderedSource.Walk(plan, TerminalKind.Count, true, _ => []);
-            return [walked, .. body.Exit.Answer(plan.RootSize)];
+            return [Cs.Var(Counted, plan.RootSize), walked, .. body.Exit.Answer(counted)];
         }
 
-        var counted = Cs.Id(Counted);
         var more = NodeFactory.Checked(Cs.Binary(CsOperator.Add, counted, Cs.Literal(1)));
         var counting = OrderedSource.Walk(
             plan, TerminalKind.Count, true, _ => [Cs.Statement(Cs.Assign(counted, more))]);

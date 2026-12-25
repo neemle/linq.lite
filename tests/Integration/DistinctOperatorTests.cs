@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -80,6 +81,37 @@ public sealed class DistinctOperatorTests
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Locals) + Types + Comparer, "Distinct");
+    }
+
+    // More kept elements than the builder's first segment, so that the copy out of the set is what is read.
+    [Fact]
+    public void TheArraysAndListsCopiedOutOfTheSetAreSystemLinqs()
+    {
+        string[] chains =
+        [
+            "many.Distinct().ToArray()",
+            "many.Distinct().ToList()",
+            "many.Where(p).Distinct().ToArray()",
+            "many.Select(f).Distinct().ToList()",
+            "many.Skip(3).Take(30).Distinct().ToArray()",
+            "many.Distinct(new Logged()).ToArray()",
+            "many.Union(a).ToArray()",
+            "a.Where(q).Union(many).ToList()",
+            "many.Union(l, new Logged()).ToList()",
+            "none.Union(none).ToArray()",
+            "none.Where(p).Distinct().ToArray()",
+            "ln.Distinct().ToList()",
+            "many.Where(boom).Distinct().ToArray()",
+        ];
+        const string locals = """
+            int[] many = new int[60];
+            for (var i = 0; i < many.Length; i++) many[i] = (i * 7) % 41;
+
+            """;
+        var source = LaterOperatorPrograms.Wrap(chains, Locals + locals) + Types + Comparer;
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(source, "To");
+        Parity.AssertSame(Harness.Classic(source), Harness.Run(source, OptimizationLevel.Release));
     }
 
     [Fact]

@@ -16,6 +16,15 @@ public sealed class DirectSiteThrowComparisonTests
 
     [Theory]
     [InlineData(true, "-p:Configuration=Debug")]
+    [InlineData(true, "-p:Configuration=Release")]
+    [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]
+    public void NoThrowOfADirectSiteWithAnotherLinkCostsMoreThanTheSameSystemLinqCall(
+        bool unoptimised,
+        params string[] properties) =>
+        ThrowComparison.Holds([.. DirectSiteShape.Added().Select(shape => shape.Row(unoptimised))], properties);
+
+    [Theory]
+    [InlineData(true, "-p:Configuration=Debug")]
     [InlineData(false, "-p:Configuration=Release")]
     [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]
     public void NoThrowBehindASelectAtAGenericSiteCostsMoreThanTheSameSystemLinqCall(
