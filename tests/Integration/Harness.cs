@@ -27,6 +27,10 @@ public static class Harness
     public static HarnessResult Run(string source, OptimizationLevel level) =>
         Execute([source], null, withReport: false, level: level).Result;
 
+    public static HarnessResult Run(string source, IReadOnlyDictionary<string, string> buildProperties,
+        OptimizationLevel level) =>
+        Execute([source], buildProperties, withReport: false, level: level).Result;
+
     public static HarnessResult Run(IReadOnlyList<string> sources,
         IReadOnlyDictionary<string, string>? buildProperties = null) =>
         Execute(sources, buildProperties, withReport: false).Result;

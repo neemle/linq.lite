@@ -42,8 +42,21 @@ internal static class PlanSources
         }
     }
 
-    public static EquatableArray<ChainPlan> Configured(EquatableArray<ChainPlan> plans, bool optimized) =>
-        optimized ? plans : EquatableArray.From(plans.Select(plan => plan with { Optimized = false }));
+    // A debug build keeps the delegate call, so that a breakpoint inside the lambda is still hit.
+    public static EquatableArray<ChainPlan> Configured(
+        EquatableArray<ChainPlan> plans,
+        bool optimized,
+        bool inlines = false)
+    {
+        var kept = inlines && optimized
+            ? plans
+            : EquatableArray.From(plans.Select(Delegating));
+        return optimized ? kept : EquatableArray.From(kept.Select(plan => plan with { Optimized = false }));
+    }
+
+    private static ChainPlan Delegating(ChainPlan plan) => plan.Stages.All(stage => stage.Inline is null)
+        ? plan
+        : plan with { Stages = EquatableArray.From(plan.Stages.Select(stage => stage with { Inline = null })) };
 
     public static string Render(PlanDocument document) =>
         Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint)).Render();

@@ -33,6 +33,8 @@ public sealed record Stage(
 
     public bool Upcast { get; init; }
 
+    public InlinedLambda? Inline { get; init; }
+
     public bool ErasedKey { get; init; }
 
     // The link was bound to the overload over T[], so its interceptor takes T[] as the call does.
