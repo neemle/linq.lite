@@ -25,7 +25,9 @@ internal static class Handback
         var second = Cs.Id(argument);
         var listed = shape.Plan.Stages[stage].OperandRoot == RootKind.List;
         var unshown = !shape.ShowsParts && !HandsAWindowBack(shape, stage);
-        if (!listed && (unshown || EmptyOperand.Walked(shape, stage) || EmptyOperand.Chooses(shape, stage)))
+        if (!listed
+            && (unshown || Deferred(shape, stage) || EmptyOperand.Walked(shape, stage)
+                || EmptyOperand.Chooses(shape, stage)))
         {
             yield break;
         }
@@ -47,10 +49,15 @@ internal static class Handback
             ]));
     }
 
-    private static bool HandsAWindowBack(ChainShape shape, int stage) =>
+    public static bool HandsAWindowBack(ChainShape shape, int stage) =>
         (shape.Plan.Stages[stage].OperandRoot == RootKind.Array || shape.IsGeneratedOperand(stage))
         && shape.Plan.Terminal.Kind is TerminalKind.ToArray or TerminalKind.ToList
         && shape.State is { IsWrapper: true, Window: not null };
+
+    private static bool Deferred(ChainShape shape, int stage) => shape.Plan.Stages[stage].OperandRoot == RootKind.Array
+        && HandsAWindowBack(shape, stage) && shape.Plan.Opening is null
+        && shape is { Compact: false, Stepped: false, Layered: false, SizeOptimised.Terminal: null }
+        && !EmptyOperand.Walked(shape, stage) && !EmptyOperand.Chooses(shape, stage);
 
     public static IEnumerable<CsStatement> Terminal(
         ChainShape shape,
@@ -69,24 +76,40 @@ internal static class Handback
                 ]);
         }
 
-        if (!shape.AsksParts || !MayPassTheRange(shape))
+        var tests = shape.AsksParts ? Leaving(shape) : [];
+        if (tests.Count == 0)
         {
             yield break;
         }
 
-        var root = Arithmetic.Converted("long", DeadSkip.RootLength(shape));
-        var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
-        var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
-            .Append(Cs.Literal(stages.Count(shape.IsItem)));
-        var most = parts.Aggregate(root, Arithmetic.Sum);
         yield return Cs.If(
-            Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)),
+            tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one)),
             Cs.Body(
             [
                 Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder)),
                 .. released,
                 Cs.Return(StandDown.Called(shape, Cs.Id(Prefix))),
             ]));
+    }
+
+    private static List<CsExpression> Leaving(ChainShape shape)
+    {
+        var stages = Enumerable.Range(0, shape.TerminalIndex).ToList();
+        List<CsExpression> tests =
+        [
+            .. stages.Where(link => shape.IsSequence(link) && Deferred(shape, link)).Select(link => Cs.Binary(
+                CsOperator.Equal, Cs.Id(shape.Local(link)).Member("Length"), Cs.Literal(0))),
+        ];
+        if (MayPassTheRange(shape))
+        {
+            var root = Arithmetic.Converted("long", DeadSkip.RootLength(shape));
+            var parts = stages.Where(shape.IsSequence).Select(link => WrappedTerminal.OperandLength(shape, link))
+                .Append(Cs.Literal(stages.Count(shape.IsItem)));
+            var most = parts.Aggregate(root, Arithmetic.Sum);
+            tests.Add(Cs.Binary(CsOperator.GreaterThan, most, Cs.Literal(int.MaxValue)));
+        }
+
+        return tests;
     }
 
     public static IEnumerable<CsStatement> Bare(ChainShape shape) => shape.Plan.Opening is { } opening

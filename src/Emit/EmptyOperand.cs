@@ -92,19 +92,20 @@ internal static class EmptyOperand
     public static int? Chosen(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
         .Where(link => Chooses(shape, link)).Select(link => (int?)link).FirstOrDefault();
 
-    public static bool Chooses(ChainShape shape, int link) => Choosable(shape) && Lone(shape, link)
+    public static bool Chooses(ChainShape shape, int link) => Choosable(shape, link) && Lone(shape, link)
         && (!Walked(shape, link) || Unsized(shape, link))
         && Answers(shape, shape.Excluding(link));
 
     public static IEnumerable<ChainShape> Arms(ChainShape shape) =>
         Chosen(shape) is { } link ? [shape, shape.Excluding(link)] : [shape];
 
-    private static bool Choosable(ChainShape shape) => shape is
+    private static bool Choosable(ChainShape shape, int link) => shape is
     {
         Compact: false, Ranged: false, Layered: false, Pulled: false, Stepped: false, ThroughInterface: false,
         Opened: false, Segmented: false, Upstream: null, Plan.Root: RootKind.Array or RootKind.List,
     }
-        && !shape.DropsLinks && !shape.HasGeneratedOperands && shape.ShowsParts;
+        && !shape.DropsLinks && !shape.HasGeneratedOperands
+        && (shape.ShowsParts || Handback.HandsAWindowBack(shape, link));
 
     private static bool Lone(ChainShape shape, int link) => (link > 0 || shape.RunsLambdas)
         && IsArray(shape.Plan.Stages[link])
