@@ -59,7 +59,7 @@ public sealed class StandDownTests
             {
                 Assert.Equal(replaced.ReducedFrom!.OriginalDefinition, target.OriginalDefinition,
                     SymbolEqualityComparer.Default);
-                Assert.Equal(Types(interceptor), Types(target), SymbolEqualityComparer.Default);
+                Assert.Equal(Types(interceptor), Types(target));
                 reached.Add((target.Name, target.Parameters.Length));
             }
         }
@@ -137,11 +137,14 @@ public sealed class StandDownTests
                     CLOSED
                 }
 
+                // The key of a ToDictionary is a T that may be null: the warning is of this program, not of the output.
+            #pragma warning disable CS8714
                 static void Open<T>(T[] a, List<T> list, Func<T, bool> p, Func<T, T> s, Func<T, T, T> f, T v)
                 {
                     OPEN
                     _ = a.Select(x => 1).Sum();
                 }
+            #pragma warning restore CS8714
 
                 static void Main() { }
             }
@@ -186,22 +189,34 @@ public sealed class StandDownTests
         return model.GetTypeInfo(root, TestContext.Current.CancellationToken).Type;
     }
 
+    // An interceptor leaves from its own body or from the body of its link that it returns.
     private static IEnumerable<IMethodSymbol> Targets(GeneratedRun run, IMethodSymbol interceptor)
     {
         var method = (MethodDeclarationSyntax)interceptor.DeclaringSyntaxReferences.Single().GetSyntax();
         var model = run.Output.GetSemanticModel(method.SyntaxTree);
-        var calls = method.DescendantNodes().OfType<ReturnStatementSyntax>()
-            .Select(statement => statement.Expression).OfType<InvocationExpressionSyntax>()
-            .Where(made => made.Expression.ToString().StartsWith(SystemLinq, StringComparison.Ordinal));
-        foreach (var call in calls)
+        var bodies = Returned(method).Where(made => !IsSystemLinq(made))
+            .Select(made => model.GetSymbolInfo(made, TestContext.Current.CancellationToken).Symbol)
+            .SelectMany(symbol => symbol?.OriginalDefinition.DeclaringSyntaxReferences ?? [])
+            .Select(reference => (MethodDeclarationSyntax)reference.GetSyntax());
+        foreach (var call in bodies.Prepend(method).SelectMany(Returned).Where(IsSystemLinq))
         {
             Assert.Equal(
                 method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text),
                 call.ArgumentList.Arguments.Select(argument => argument.ToString().TrimEnd('!')));
-            yield return (IMethodSymbol)model.GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
+            yield return (IMethodSymbol)run.Output.GetSemanticModel(call.SyntaxTree)
+                .GetSymbolInfo(call, TestContext.Current.CancellationToken).Symbol!;
         }
     }
 
-    private static IEnumerable<ITypeSymbol> Types(IMethodSymbol method) =>
-        method.Parameters.Select(parameter => parameter.Type).Append(method.ReturnType);
+    private static IEnumerable<InvocationExpressionSyntax> Returned(MethodDeclarationSyntax method) =>
+        method.DescendantNodes().OfType<ReturnStatementSyntax>().Select(statement => statement.Expression)
+            .OfType<InvocationExpressionSyntax>();
+
+    private static bool IsSystemLinq(InvocationExpressionSyntax made) =>
+        made.Expression.ToString().StartsWith(SystemLinq, StringComparison.Ordinal);
+
+    // By name: the type parameters of a body are not the symbols of those of its interceptor.
+    private static IEnumerable<string> Types(IMethodSymbol method) =>
+        method.Parameters.Select(parameter => parameter.Type).Append(method.ReturnType)
+            .Select(type => type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
 }

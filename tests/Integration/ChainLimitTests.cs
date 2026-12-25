@@ -122,8 +122,9 @@ public sealed class ChainLimitTests
 
         Assert.All(
             ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Within), line => AssertEntry(log, line, null));
-        AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Query).Single(),
-            RefusalReason.QuerySyntax);
+        // A consumer build patches query calls, so a query is a root like any other and its select is a link of it.
+        var query = AssertEntry(log, ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Query).Single(), null);
+        Assert.StartsWith("Intercepted Select.Where.", query.Message, StringComparison.Ordinal);
         Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.Foreign),
             line => AssertEntry(log, line, RefusalReason.LinkOutsideUnitTable));
         Assert.All(ChainLimitPrograms.LinesMarked(program, ChainLimitPrograms.ForeignRoot),
@@ -140,12 +141,13 @@ public sealed class ChainLimitTests
         _ => null,
     };
 
-    private static void AssertEntry(IReadOnlyList<BuildDiagnostic> log, int line, RefusalReason? reason)
+    private static BuildDiagnostic AssertEntry(IReadOnlyList<BuildDiagnostic> log, int line, RefusalReason? reason)
     {
         var entry = Assert.Single(log, d => d.Line == line
             && d.Id is ReportDescriptors.InterceptedId or ReportDescriptors.RefusedId);
 
         Assert.StartsWith(reason is null ? "Intercepted " : "Refused [" + reason + "] ", entry.Message,
             StringComparison.Ordinal);
+        return entry;
     }
 }
