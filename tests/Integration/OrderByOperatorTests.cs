@@ -104,7 +104,6 @@ public sealed class OrderByOperatorTests
     }
 
     [Theory]
-    [InlineData("a.OrderBy(x => x, Comparer<int>.Default).First()")]
     [InlineData("a.OrderByDescending(x => x).OrderBy(x => x).First()")]
     [InlineData("a.OrderBy(x => x).Sum()")]
     [InlineData("new[] { \"a\" }.OrderBy<object, int>(x => 1).First()")]

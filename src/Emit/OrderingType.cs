@@ -59,7 +59,12 @@ internal static class OrderingType
 
     public static string Comparer(int level) => "comparer" + level;
 
-    public static bool Holds(OrderedLevel level) => level.IsText;
+    public static bool Holds(OrderedLevel level) => level.IsText || level.Given is not null;
+
+    // The local of the comparer a level reads with: the one given, or the default where null was given.
+    public static string By(int level) => "by" + level;
+
+    public static CsType ComparerOf(CsType key) => Cs.Generic("global::System.Collections.Generic.IComparer", key);
 
     public static CsExpression Default(CsType key) => NodeFactory
         .TypeReference(Cs.Generic("global::System.Collections.Generic.Comparer", key))
@@ -106,8 +111,6 @@ internal static class OrderingType
     }
 
     private static CsType Comparison => Cs.Generic("global::System.Comparison", Int);
-
-    private static CsType ComparerOf(CsType key) => Cs.Generic("global::System.Collections.Generic.IComparer", key);
 
     private static TypeBuilder<FileBuilder> Plainness(TypeBuilder<FileBuilder> type, CsType element)
     {
@@ -315,7 +318,10 @@ internal static class OrderingType
         var body = new List<CsStatement>();
         if (plan.Levels.Count == 1)
         {
-            var value = NodeFactory.GenericName("IsValue", [plan.Levels[0].Type]).Call();
+            var level = plan.Levels[0];
+            CsExpression value = NodeFactory.GenericName("IsValue", [level.Type]).Call();
+            // System.Linq compares the other way round only for the default comparer itself.
+            value = level.Given is null ? value : Cs.Binary(CsOperator.AndAlso, value, IsDefault(level));
             body.Add(Cs.If(value, Cs.Body([.. Made("primitive", CompareDefault)])));
             type = type.Method(Cs.Type("bool"), "IsValue").Private().Static().Generic("TElement")
                 .Body(Cs.Return(NodeFactory.TypeOf(Element).Member("IsValueType")))
@@ -325,6 +331,10 @@ internal static class OrderingType
         body.AddRange(Made("general", Compare));
         return type.Method(Comparison, Sorting).Internal().Body([.. body]).End();
     }
+
+    private static CsExpression IsDefault(OrderedLevel level) => NodeFactory.TypeReference(Cs.Type("object"))
+        .Member("ReferenceEquals")
+        .Call(NodeFactory.This().Member(Comparer(0)), Default(level.Type));
 
     // The delegate of a comparison, made once for a sorter.
     private static IEnumerable<CsStatement> Made(string field, string method)

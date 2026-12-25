@@ -18,7 +18,7 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
         }
 
         var levels = stages.Skip(first).TakeWhile(stage => OperatorTraits.Orders(stage.Operator))
-            .Select((stage, at) => Level(stage, first + at, shape.ElementText(first)));
+            .Select((stage, at) => Level(shape, stage, first + at, shape.ElementText(first)));
         List<OrderedLevel> keys = [.. levels];
         var windows = stages.Skip(first + keys.Count).TakeWhile(stage => OperatorTraits.Windows(stage.Operator))
             .Count();
@@ -63,12 +63,18 @@ internal sealed record OrderedPlan(ChainShape Shape, int First, IReadOnlyList<Or
 
     private bool Filtering(int stage) => OperatorTraits.Filters(Shape.Plan.Stages[stage].Operator);
 
-    private static OrderedLevel Level(Stage stage, int at, string element)
+    private static string? Given(ChainShape shape, Stage stage, int at) =>
+        stage.ArgumentKind == ArgumentKind.Comparer ? shape.Local(at)
+        : stage.Rest.Any(argument => argument.Kind == ArgumentKind.Comparer) ? shape.RestLocal(at, 0)
+        : null;
+
+    private static OrderedLevel Level(ChainShape shape, Stage stage, int at, string element)
     {
         var identity = stage.Operator is OperatorKind.Order or OperatorKind.OrderDescending;
         var descending = stage.Operator
             is OperatorKind.OrderDescending or OperatorKind.OrderByDescending or OperatorKind.ThenByDescending;
         var bits = identity || !stage.Quiet ? 0 : Bits(stage.Width);
-        return new OrderedLevel(at, descending, identity, identity ? element : stage.TypeArguments[1], bits);
+        var key = identity ? element : stage.TypeArguments[1];
+        return new OrderedLevel(at, descending, identity, key, bits, Given(shape, stage, at));
     }
 }

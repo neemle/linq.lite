@@ -130,8 +130,8 @@ internal static class PlanBuilder
         return null;
     }
 
-    // A Skip or a Take behind an ordering is a link of the ordered iterator (LINQ-544). An ordering under a comparer
-    // the caller gives is System.Linq's (LINQ-545), as is a sort or its window of another element type than it reads.
+    // A Skip or a Take behind an ordering is a link of the ordered iterator (LINQ-544). A sort or its window of another
+    // element type than it reads is System.Linq's.
     private static LinqCall? Linked(LinqCall? call, PlanTypes types, ImmutableArray<Stage>.Builder stages)
     {
         if (call?.Operator is not { } bound)
@@ -148,12 +148,9 @@ internal static class PlanBuilder
             ? op == OperatorKind.Skip ? OperatorKind.OrderedSkip : OperatorKind.OrderedTake
             : op;
 
-    private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types)
-    {
-        var compared = call.Argument == ArgumentKind.Comparer || call.Parameters.Length > 1;
-        return (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))
-            && (compared || types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last));
-    }
+    private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types) =>
+        (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))
+        && types.Text(call.Method.TypeArguments[0]) != types.Text(types.Last);
 
     private static ITypeSymbol? Produced(OperatorKind op, IMethodSymbol method) =>
         HasNullableKeys(op, method) ? null

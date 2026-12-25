@@ -41,6 +41,26 @@ internal static class OrderedSort
     public static IEnumerable<CsStatement> Collected(OrderedPlan plan) =>
         OrderedSource.Collected(plan, length => Room(OrderingType.Items, length));
 
+    // For text System.Linq's sorter puts the current culture in the place of the default comparer.
+    private static CsExpression Sorting(OrderedLevel level, int at)
+    {
+        var culture = NodeFactory.TypeReference(Cs.Type("global::System.StringComparer")).Member("CurrentCulture");
+        if (level.Given is null)
+        {
+            return culture;
+        }
+
+        var by = Cs.Id(OrderingType.By(at));
+        if (!level.IsText)
+        {
+            return by;
+        }
+
+        var given = NodeFactory.TypeReference(Cs.Type("object")).Member("ReferenceEquals")
+            .Call(by, OrderingType.Default(level.Type));
+        return NodeFactory.Conditional(given, culture, by);
+    }
+
     public static IEnumerable<CsStatement> Prepared(OrderedBody body)
     {
         var levels = body.Plan.Levels;
@@ -48,9 +68,8 @@ internal static class OrderedSort
         {
             if (OrderingType.Holds(levels[at]))
             {
-                var culture = NodeFactory.TypeReference(Cs.Type("global::System.StringComparer"))
-                    .Member("CurrentCulture");
-                yield return Cs.Statement(Cs.Assign(Cs.Id(Sorter).Member(OrderingType.Comparer(at)), culture));
+                var held = Cs.Id(Sorter).Member(OrderingType.Comparer(at));
+                yield return Cs.Statement(Cs.Assign(held, Sorting(levels[at], at)));
             }
         }
 

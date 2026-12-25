@@ -156,7 +156,6 @@ public sealed class OrderOperatorTests
     [InlineData("a.Order().ElementAt(^1)")]
     [InlineData("a.Skip(1).Order().First()")]
     [InlineData("new HashSet<int>(a).Order().First()")]
-    [InlineData("a.Order(Comparer<int>.Default).First()")]
     public void AnOrderingOutsideTheTableStaysOnSystemLinq(string chain)
     {
         var source = LaterOperatorPrograms.Wrap([chain]);

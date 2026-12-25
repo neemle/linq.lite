@@ -91,7 +91,6 @@ public sealed class ThenByOperatorTests
     }
 
     [Theory]
-    [InlineData("a.OrderBy(x => x).ThenBy(x => x, Comparer<int>.Default).First()")]
     [InlineData("a.Order().ThenBy(x => x).ThenBy(x => x).ThenBy(x => x).ThenBy(x => x).First()")]
     public void AFurtherKeyOutsideTheTableStaysOnSystemLinq(string chain)
     {

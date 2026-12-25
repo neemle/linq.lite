@@ -139,8 +139,14 @@ internal static class OrderedScan
         ];
     }
 
-    private static CsExpression Compared(OrderedBody body, int at, CsExpression left, CsExpression right) =>
-        OrderingType.Default(body.Plan.Levels[at].Type).Member("Compare").Call(left, right);
+    private static CsExpression Compared(OrderedBody body, int at, CsExpression left, CsExpression right)
+    {
+        var level = body.Plan.Levels[at];
+        var comparer = body.Stable || level.Given is null
+            ? OrderingType.Default(level.Type)
+            : Cs.Id(OrderingType.By(at));
+        return comparer.Member("Compare").Call(left, right);
+    }
 
     // Over a bare array or list System.Linq asks Min or Max for an element type whose equal values are alike.
     private static IEnumerable<CsStatement> Extreme(
