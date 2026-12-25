@@ -35,6 +35,10 @@ public sealed class CurrentReadTests
         T.Write(() => c.Take(3).Single());
         T.Write(() => c.Take(1).SingleOrDefault());
         T.Write(() => c.Select(x => x + 1).Single());
+        T.Write(() => c.Concat(new Four()).Single());
+        T.Write(() => c.Concat(new Four()).SingleOrDefault(9));
+        T.Write(() => c.Concat(new Four()).LongCount());
+        T.Write(() => c.Concat(new Four()).SequenceEqual(new int[1]));
 
         sealed class Four : IEnumerable<int>
         {

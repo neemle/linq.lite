@@ -169,13 +169,15 @@ internal static class ForeignList
 
     private static CsExpression Wraps(CsExpression count, int items)
     {
-        var major = NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("Version").Member("Major");
         var fits = items == 1
             ? Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(int.MaxValue))
             : Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(int.MaxValue - items));
         return Cs.Binary(
-            CsOperator.OrElse, fits, Cs.Binary(CsOperator.LessThan, major, Cs.Literal(CheckedCountMajor)));
+            CsOperator.OrElse, fits, Cs.Binary(CsOperator.LessThan, RunningMajor, Cs.Literal(CheckedCountMajor)));
     }
+
+    public static CsExpression RunningMajor =>
+        NodeFactory.TypeReference(Cs.Type("global::System.Environment")).Member("Version").Member("Major");
 
     public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
 

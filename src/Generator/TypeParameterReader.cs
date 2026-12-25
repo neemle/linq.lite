@@ -8,7 +8,10 @@ namespace LinqLite.Generator;
 
 internal static class TypeParameterReader
 {
-    public static ImmutableArray<TypeParameter> Read(IEnumerable<ITypeSymbol> types)
+    public static ImmutableArray<TypeParameter> Read(IEnumerable<ITypeSymbol> types) =>
+        [.. Symbols(types).Select(parameter => new TypeParameter(parameter.Name))];
+
+    public static IReadOnlyList<ITypeParameterSymbol> Symbols(IEnumerable<ITypeSymbol> types)
     {
         var found = new List<ITypeParameterSymbol>();
         foreach (var type in types)
@@ -16,7 +19,7 @@ internal static class TypeParameterReader
             Collect(type, found);
         }
 
-        return [.. found.Select(parameter => new TypeParameter(parameter.Name))];
+        return found;
     }
 
     private static void Collect(ITypeSymbol type, List<ITypeParameterSymbol> found)
