@@ -134,11 +134,12 @@ jobs:
         # Shards 0 to 3: each root of the sharing test, the records' readers, the documents test; part builds the rest.
         shard: ["0/16", "1/16", "2/16", "3/16", "4/16", "5/16", "6/16", "7/16", "8/16", "9/16", "10/16", "11/16",
           "12/16", "13/16", "14/16", "15/16"]
-    # The project's own runners take the 11.0.x shards and the two large compilations of 10.0.x. A fork's job keeps
+    # The project's own runners take the heavy shards: 0 to 3 of 11.0.x, 0 and 1 of 10.0.x. A fork's job keeps
     # a GitHub runner; a fork that edits this file is held by the approval its runs need in the repository settings.
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-      && (matrix.sdk == '11.0.x' || matrix.shard == '0/16' || matrix.shard == '1/16')
+      && contains(fromJSON('["10.0.x 0/16", "10.0.x 1/16", "11.0.x 0/16", "11.0.x 1/16", "11.0.x 2/16", "11.0.x 3/16"]'),
+      format('{0} {1}', matrix.sdk, matrix.shard))
       && fromJSON('["self-hosted", "linqlite"]') || 'ubuntu-26.04' }}
     timeout-minutes: 120
     steps:
