@@ -30,6 +30,9 @@ internal static class NumberExtreme
         return nullable ? OverNullable(shape, exit, core) : OverValue(shape, exit, core);
     }
 
+    // Named in full: the document for C# 7.3 to 10 drops the ? of a type, which there means an annotation only.
+    private static CsType Held(string core) => Cs.Generic("global::System.Nullable", Cs.Type(core));
+
     private static bool Least(ChainShape shape) =>
         shape.Plan.Terminal.Kind is TerminalKind.MinNumber or TerminalKind.MinSelector;
 
@@ -63,7 +66,7 @@ internal static class NumberExtreme
         return ReducingTerminal.Over(
             shape,
             [
-                Cs.Local(Cs.Nullable(Cs.Type(core)), Extreme, Cs.Literal(null)),
+                Cs.Local(Held(core), Extreme, Cs.Literal(null)),
                 Cs.Local(Cs.Type(core), Bound, Farthest(shape, core)),
             ],
             Use,
@@ -116,7 +119,7 @@ internal static class NumberExtreme
 
         var parts = ReducingTerminal.Over(
             shape,
-            [Cs.Local(Cs.Nullable(Cs.Type(core)), Extreme, Cs.Literal(null))],
+            [Cs.Local(Held(core), Extreme, Cs.Literal(null))],
             Use,
             [.. exit.Answer(extreme)]);
         return ReducingTerminal.Opened(
@@ -170,7 +173,7 @@ internal static class NumberExtreme
         return ReducingTerminal.Over(
             shape,
             [
-                Cs.Local(Cs.Nullable(Cs.Type(core)), Extreme, Cs.Literal(null)),
+                Cs.Local(Held(core), Extreme, Cs.Literal(null)),
                 Cs.Local(Cs.Type(core), Bound, NotANumber(core)),
             ],
             Use,
