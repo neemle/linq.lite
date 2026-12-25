@@ -31,7 +31,8 @@ internal sealed class CheckWorkflowCommand(TextWriter? error = null) : ICommand
         }
 
         var problems = WorkflowRules.Problems(Workflow, File.ReadAllLines(path))
-            .Concat(Steps(root))
+            .Concat(Workflows(root, ShellRules.Steps))
+            .Concat(Workflows(root, RunnerRules.Problems))
             .Concat(Images(root))
             .Concat(ShellRules.Scripts(root))
             .ToList();
@@ -39,11 +40,11 @@ internal sealed class CheckWorkflowCommand(TextWriter? error = null) : ICommand
         return problems.Count == 0 ? 0 : 1;
     }
 
-    private static IEnumerable<string> Steps(string root)
+    private static IEnumerable<string> Workflows(string root, Func<string, string[], IEnumerable<string>> rule)
     {
         return SourceFiles.List(root, ".github")
             .Where(file => Path.GetExtension(file) is ".yml" or ".yaml")
-            .SelectMany(file => ShellRules.Steps(file, File.ReadAllLines(Path.Join(root, file))));
+            .SelectMany(file => rule(file, File.ReadAllLines(Path.Join(root, file))));
     }
 
     private static IEnumerable<string> Images(string root)

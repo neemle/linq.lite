@@ -31,6 +31,9 @@ jobs:
     name: ${{ matrix.leg.branch }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    # A value another job made reaches a command through env only, so the shell never reads it as code.
+    env:
+      LINQLITE_SDK: ${{ matrix.leg.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -38,7 +41,7 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: ${{ matrix.leg.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk ${{ matrix.leg.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet pack src/Package -c Release -o artifacts
       - env:
           BRANCH: ${{ matrix.leg.branch }}
