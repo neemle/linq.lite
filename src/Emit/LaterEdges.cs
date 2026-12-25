@@ -40,11 +40,16 @@ internal static class LaterEdges
     private static UnitEdge? To(UnitState state, OperatorKind op) => op switch
     {
         _ when Yielding.Contains(op) => Yielded(state),
+        OperatorKind.Cast => MayBeACollection(state) ? null : Yielded(state),
+        OperatorKind.OfType => new UnitEdge(UnitTable.WhereOver(state)),
         OperatorKind.SelectMany or OperatorKind.SelectManyIndexed => new UnitEdge(UnitTable.SelectManyOver(state)),
         OperatorKind.Distinct or OperatorKind.DistinctComparer => new UnitEdge(UnitTable.DistinctOver(state)),
         OperatorKind.Union => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
         _ => Filtered.Contains(state.Kind) ? Composed(state, op) : null,
     };
+
+    // Over an ICollection Cast is another iterator, which counts without converting.
+    private static bool MayBeACollection(UnitState state) => state.IsCollection || state.Kind == UnitKind.RangeSelect;
 
     private static UnitEdge? Composed(UnitState state, OperatorKind op) => op switch
     {

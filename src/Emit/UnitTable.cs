@@ -235,7 +235,8 @@ public static class UnitTable
         for (var index = 0; index < links.Count; index++)
         {
             wider |= links[index].Viewed;
-            var held = !wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate);
+            var held = !OperatorTraits.Converts(links[index].Operator)
+                && (!wider || (plain && links[index].ArgumentKind == ArgumentKind.Delegate));
             if (!held || state.Edge(LinkStep.Of(links[index])) is not { } edge)
             {
                 return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, index);

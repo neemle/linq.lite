@@ -86,6 +86,12 @@ internal static class PlanBuilder
         CancellationToken cancellationToken)
     {
         var name = LinkName.Of(link);
+        if (link is InvocationExpressionSyntax invoked
+            && ConvertingLink.Of(model, invoked, cancellationToken) is { } converting)
+        {
+            return AddConversion(model, invoked, converting, types, stages);
+        }
+
         var call = Linked(Bound(model, link, cancellationToken), types, stages);
         if (call?.Operator is not { } op)
         {
@@ -130,6 +136,35 @@ internal static class PlanBuilder
             argument.OperandLocation);
         stages.Add(Described(stage with { OperandShape = argument.Shape }, call, types, consumed, model));
         types.Add(result);
+        return null;
+    }
+
+    private static PlanAttempt? AddConversion(
+        SemanticModel model,
+        InvocationExpressionSyntax link,
+        ConvertingLink converting,
+        PlanTypes types,
+        ImmutableArray<Stage>.Builder stages)
+    {
+        var name = LinkName.Of(link);
+        if (!ElementSpelling.IsSame(model.Compilation, converting.Consumed, types.Last))
+        {
+            return PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name);
+        }
+
+        if (LinkLocation.Of(model, link, default) is not { } location)
+        {
+            return PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, name);
+        }
+
+        types.Add(converting.Result);
+        var result = types.Text(converting.Result);
+        stages.Add(new Stage(converting.Operator, ArgumentKind.None, result, result, location)
+        {
+            SourceName = "source",
+            TypeArguments = EquatableArray.From(new[] { result }),
+            Upcast = converting.Upcast,
+        });
         return null;
     }
 

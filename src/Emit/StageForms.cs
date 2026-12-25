@@ -27,6 +27,8 @@ internal static class StageForms
         { OperatorKind.SkipWhile, WhileForm.Skipping },
         { OperatorKind.SkipWhileIndexed, WhileForm.Skipping },
         { OperatorKind.Index, IndexForm.Instance },
+        { OperatorKind.Cast, ConversionForm.Converting },
+        { OperatorKind.OfType, ConversionForm.Testing },
         { OperatorKind.Zip, ZipForm.Instance },
         { OperatorKind.ZipSelector, ZipForm.Instance },
         { OperatorKind.Zip3, ZipForm.Instance },

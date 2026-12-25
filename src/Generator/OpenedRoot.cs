@@ -105,7 +105,7 @@ internal static class OpenedRoot
     private static bool IsTested(Conversion conversion, bool kept, ITypeSymbol element) =>
         (kept || conversion.IsReference || conversion.IsUnboxing) && IsWritableInATest(element);
 
-    private static bool IsWritableInATest(ITypeSymbol type) =>
+    internal static bool IsWritableInATest(ITypeSymbol type) =>
         type is not IArrayTypeSymbol { ElementType: var inner }
         || (IsPlainlyNamed(inner) && IsWritableInATest(inner));
 
