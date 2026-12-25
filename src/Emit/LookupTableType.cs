@@ -195,7 +195,7 @@ internal static class LookupTableType
         type = type.Method(Cs.Type("void"), Release).Internal()
             .Body(
             [
-                Cleared(Cs.Id(Keys), Cs.Id(Count)),
+                Cs.If(ListBuilderNames.HoldsReferences(Element), Cs.Body(Cleared(Cs.Id(Keys), Cs.Id(Count)))),
                 Set(Cs.Id(Count), Cs.Literal(0)),
                 Set(Cs.Id(Comparer), Cs.Literal(null)),
                 Cs.If(large, Cs.Body(dropped)),
