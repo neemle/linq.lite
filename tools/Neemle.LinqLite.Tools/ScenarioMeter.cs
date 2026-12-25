@@ -26,7 +26,7 @@ internal static class ScenarioMeter
         var distinct = lines.Distinct(StringComparer.Ordinal).ToList();
         if (distinct.Count != 1)
         {
-            throw new ToolFailure($"{name}: the four runs printed different results\n{string.Join('\n', lines)}");
+            throw new ToolFailure($"{name}: the runs printed different results\n{string.Join('\n', lines)}");
         }
 
         var fields = distinct[0].Split(' ');

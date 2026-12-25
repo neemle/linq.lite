@@ -1,3 +1,5 @@
+using LinqLite.Emit;
+
 namespace LinqLite.Oracle;
 
 internal sealed record OracleSet(IReadOnlyList<CorpusEntry> Corpus, IReadOnlyList<FamilySelection> Families)
@@ -12,6 +14,11 @@ internal sealed record OracleSet(IReadOnlyList<CorpusEntry> Corpus, IReadOnlyLis
         var kept = LinqLite.Oracle.Corpus.Entries.Where(entry => !droppedEntries.Contains(entry.Name));
         return new OracleSet([.. kept], FamilySelections.All(table));
     }
+
+    public IEnumerable<CorpusEntry> EntriesOf(FamilySelection selection, Shape shape) =>
+        selection.Family == ChainFamily.Later ? LaterCorpus.Of(shape)
+        : RootTraits.Generated(shape.Root) ? RootCorpus.Of(shape)
+        : Corpus.Where(selection.Applies);
 
     public IReadOnlyList<ChainSpec> Chains() => ChainWalk.All(this);
 }

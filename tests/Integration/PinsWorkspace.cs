@@ -10,10 +10,10 @@ internal sealed class PinsWorkspace : IDisposable
     public PinsWorkspace(string floor, params string[] stages)
     {
         Root = Directory.CreateTempSubdirectory("linqlite-pins-").FullName;
-        Directory.CreateDirectory(Path.Combine(Root, "docker"));
-        dockerfile = Path.Combine(Root, "docker", "demo-aot.Dockerfile");
+        Directory.CreateDirectory(Path.Join(Root, "docker"));
+        dockerfile = Path.Join(Root, "docker", "demo-aot.Dockerfile");
         File.WriteAllText(dockerfile, "ARG CHANNEL\n" + string.Join('\n', stages) + "\nFROM sdk-10.0 AS sdk-10.0.x\n");
-        File.WriteAllText(Path.Combine(Root, "global.json"), "{\"sdk\":{\"version\":\"" + floor + "\"}}");
+        File.WriteAllText(Path.Join(Root, "global.json"), "{\"sdk\":{\"version\":\"" + floor + "\"}}");
     }
 
     public string Root { get; }

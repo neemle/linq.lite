@@ -3,15 +3,17 @@ using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Oracle;
 
+// Source is the program in pieces that end at a line end, written anew at each reading: no string can hold the whole.
 public sealed record OracleProgram(
-    string Source,
+    IEnumerable<string> Source,
     int Chains,
     int Interceptors,
     int Intercepted,
     int Refused,
     IReadOnlyList<string> Modes,
     IReadOnlyList<string> Refusals,
-    int Records)
+    int Records,
+    IReadOnlyList<string> Ids)
 {
     public static OracleProgram Build() => Build(OracleSet.Default);
 
@@ -23,11 +25,11 @@ public sealed record OracleProgram(
         CheckChains(set, all);
         var split = all.ToLookup(chain => shard.Owns(chain.Shape.Key));
         var chains = split[true].ToList();
-        var source = ProgramWriter.Write(chains);
+        var source = ProgramWriter.Chunks(chains);
         CheckMethods(set, split[false], source);
         var sites = ChainGroups.From(chains).SelectMany(group => group.Sites).ToList();
         var accepted = sites.Where(site => site.Accepted).ToList();
-        var interceptors = accepted.Sum(site => site.Operators + 1);
+        var interceptors = accepted.Sum(site => site.Interceptors);
         return new OracleProgram(
             source,
             sites.Count,
@@ -36,7 +38,8 @@ public sealed record OracleProgram(
             sites.Count - accepted.Count,
             ModeLines(set),
             RefusalLines(sites),
-            chains.Count);
+            chains.Count,
+            chains.Select(chain => chain.Id).ToList());
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)
@@ -64,9 +67,9 @@ public sealed record OracleProgram(
         }
     }
 
-    private static void CheckMethods(OracleSet set, IEnumerable<ChainSpec> otherShards, string source)
+    private static void CheckMethods(OracleSet set, IEnumerable<ChainSpec> otherShards, IEnumerable<string> source)
     {
-        var methods = source.Split("private static string C").Length - 1;
+        var methods = source.Sum(chunk => chunk.Split("private static string C").Length - 1);
         var expected = ExpectedCount.Methods(set) - ChainGroups.From(otherShards).Count;
         if (methods != expected)
         {

@@ -14,6 +14,7 @@
     <PackageReference Include="Neemle.CSharpComposer" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Build\Build.csproj" />
     <ProjectReference Include="..\..\src\Generator\Generator.csproj" />
     <ProjectReference Include="..\Oracle\Gen\Gen.csproj" />
     <ProjectReference Include="..\..\tools\Neemle.LinqLite.Tools\Neemle.LinqLite.Tools.csproj" />

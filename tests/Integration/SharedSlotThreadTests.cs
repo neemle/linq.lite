@@ -15,7 +15,8 @@ public sealed class SharedSlotThreadTests
         for (var t = 0; t < 8; t++)
         {
             var index = t;
-            var items = Enumerable.Range(t, 6).ToArray();
+            var items = new int[6];
+            for (var i = 0; i < items.Length; i++) items[i] = index + i;
             threads[t] = new Thread(() =>
             {
                 start.SignalAndWait();

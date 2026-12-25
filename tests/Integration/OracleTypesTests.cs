@@ -4,9 +4,10 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleTypesTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));
@@ -36,9 +37,9 @@ public sealed class OracleTypesTests
     {
         var program = DefaultOracle.Program.Source;
 
-        Assert.Contains("Row<" + type + ">[] R", program, StringComparison.Ordinal);
-        Assert.Contains(type + " source = row.Source;", program, StringComparison.Ordinal);
-        Assert.Contains("\", " + source, program, StringComparison.Ordinal);
+        Assert.Contains(program, chunk => chunk.Contains("Row<" + type + ">[] R", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains(type + " source = row.Source;", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains("\", " + source, StringComparison.Ordinal));
     }
 
     [Fact]

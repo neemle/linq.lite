@@ -19,8 +19,9 @@ internal static class OracleJitGate
         OracleGateChecks.Require(Prefixed(shards, OracleGateChecks.Files));
         OracleGateChecks.Require(Prefixed(shards, OracleShardCoverage.Label));
         OracleGateChecks.Require(Prefixed(shards, Lines));
+        OracleGateChecks.Require(Prefixed(shards, OracleGateChecks.OffEqualsOn));
         OracleShardSums.Require(input.WholeGen, shards);
-        OracleShardCoverage.Require(shards);
+        OracleShardCoverage.Require(shards, OracleRecordIds.Whole(input));
         publish(Summary(input.Channel, shards));
     }
 
@@ -50,7 +51,8 @@ internal static class OracleJitGate
             text.Append($"  shard {shard}: generator counts {counts[i]}\n");
         }
 
-        text.Append($"oracle {channel.Safe()}: every shard is present and their counts add up to the whole program\n");
+        text.Append($"oracle {channel.Safe()}: every shard is present and their counts add up to the whole program, "
+            + "off equals on\n");
         return text.ToString();
     }
 }
