@@ -11,7 +11,7 @@ public sealed class ReportEditorConfigTests
 {
     private const string Chains =
         "using System;\nusing System.Linq;\n\nConsole.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Count());\n"
-            + "Console.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Distinct().Count());\n";
+            + "Console.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Reverse().Where(x => x > 1).Count());\n";
 
     private static readonly string[] All =
         [ReportDescriptors.InterceptedId, ReportDescriptors.RefusedId, ReportDescriptors.SummaryId];
