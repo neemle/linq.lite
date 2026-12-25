@@ -26,7 +26,7 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var active = settings
             .Select(static (settings, _) => settings.Active)
             .WithTrackingName(TrackingNames.Active);
-        var plans = context.SyntaxProvider
+        var planned = context.SyntaxProvider
             .CreateSyntaxProvider(ChainFinder.IsCandidate,
                 static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
             .Combine(active)
@@ -35,12 +35,13 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Combine(context.CompilationProvider)
             .SelectMany((pair, cancellationToken) =>
-                ChainFinder.FindAll(pair.Right, pair.Left, _planner, cancellationToken))
+                ChainFinder.FindAll(pair.Right, pair.Left, _planner, cancellationToken));
+        var plans = ChainFailures.Reported(context, planned)
             .WithTrackingName(TrackingNames.Plans)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
-        var queries = context.SyntaxProvider
+        var walked = context.SyntaxProvider
             .CreateSyntaxProvider(ChainFinder.IsQueryCandidate,
                 static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
             .Combine(active)
@@ -49,7 +50,8 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Combine(context.CompilationProvider)
             .SelectMany(static (pair, cancellationToken) =>
-                ChainFinder.FindAll(pair.Right, pair.Left, ChainFinder.FindQuery, cancellationToken))
+                ChainFinder.FindAll(pair.Right, pair.Left, ChainFinder.FindQuery, cancellationToken));
+        var queries = ChainFailures.Reported(context, walked)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Queries);

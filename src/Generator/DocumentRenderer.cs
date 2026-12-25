@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -19,9 +20,13 @@ internal sealed class DocumentRenderer
         foreach (var document in PlanSources.Group(plans))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document);
-            next[document] = text;
-            sources.Add(new SourceDocument(document.Hint, text));
+            var source = Rendered(known, document);
+            if (source.Failures.Length == 0)
+            {
+                next[document] = source.Text;
+            }
+
+            sources.Add(source);
         }
 
         if (plans.Any(plan => plan.Language == LanguageForm.Older))
@@ -31,5 +36,20 @@ internal sealed class DocumentRenderer
 
         Volatile.Write(ref _texts, next);
         return sources.ToImmutable();
+    }
+
+    // A document that cannot be rendered is left out whole, and each of its chains is named.
+    private static SourceDocument Rendered(Dictionary<PlanDocument, string> known, PlanDocument document)
+    {
+        try
+        {
+            var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document);
+            return new SourceDocument(document.Hint, text);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            var failures = document.Sites.Select(site => ChainFailure.Of(site.Terminal.Location.Display, error));
+            return new SourceDocument(document.Hint, string.Empty) { Failures = EquatableArray.From(failures) };
+        }
     }
 }

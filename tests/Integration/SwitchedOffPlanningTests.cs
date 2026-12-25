@@ -36,7 +36,12 @@ public sealed class SwitchedOffPlanningTests
     {
         var run = Harness.Switched(Chains, Failing, On())[0];
 
-        Assert.IsType<InvalidOperationException>(run.Exception);
+        // The planner's exception is contained and reported since LINQ-575.
+        Assert.Null(run.Exception);
+        var failure = Assert.Single(run.Diagnostics);
+        Assert.Equal(ReportDescriptors.ChainFailedId, failure.Id);
+        Assert.Contains("InvalidOperationException: Planned while standing down.",
+            failure.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     [Theory]
