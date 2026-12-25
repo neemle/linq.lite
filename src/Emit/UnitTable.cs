@@ -283,6 +283,32 @@ public static class UnitTable
         return states.All(state => state.Answer(terminal) is not null);
     }
 
+    // The link a path with a skip left out cannot take, though the path with every skip can: no plan holds it.
+    internal static int? LostLink(RootKind root, IEnumerable<OperatorKind> operators)
+    {
+        var whole = Start(root);
+        List<UnitState> states = [whole];
+        var index = 0;
+        foreach (var op in operators)
+        {
+            if (whole.Edge(new LinkStep(op)) is not { } edge)
+            {
+                return null;
+            }
+
+            if (states.Exists(state => state.Edge(new LinkStep(op)) is null))
+            {
+                return index;
+            }
+
+            states = [.. states.SelectMany(state => Reached(state, op)).Distinct()];
+            whole = edge.Next;
+            index++;
+        }
+
+        return null;
+    }
+
     private static IEnumerable<UnitState> Reached(UnitState state, OperatorKind op)
     {
         if (op == OperatorKind.TakeRange)
