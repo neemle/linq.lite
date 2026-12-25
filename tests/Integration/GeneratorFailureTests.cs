@@ -57,6 +57,7 @@ public sealed class GeneratorFailureTests
         Assert.Null(run.Exception);
         var failure = Assert.Single(run.Diagnostics);
         Assert.Equal(ReportDescriptors.ChainFailedId, failure.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, failure.DefaultSeverity);
         var generated = Assert.Single(run.GeneratedSources).SourceText.ToString();
         Assert.Contains("Count", generated, StringComparison.Ordinal);
         Assert.DoesNotContain("Sum", generated, StringComparison.Ordinal);
