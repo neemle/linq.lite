@@ -31,6 +31,19 @@ internal static class InstrSummary
         return text.ToString();
     }
 
+    public static string NotStrictlyBetter(
+        string sdk, IEnumerable<ScenarioMeasure> rows, long calls, string? architecture)
+    {
+        var jit = NotBetter.Platform("JIT", architecture);
+        var aot = NotBetter.Platform("NativeAOT", architecture);
+        var pairs = rows.SelectMany(row => new ShapePair[]
+        {
+            new(row.Name, jit, row.NetOf(InstrBinaries.OffJit), row.NetOf(InstrBinaries.OnJit), calls),
+            new(row.Name, aot, row.NetOf(InstrBinaries.OffAot), row.NetOf(InstrBinaries.OnAot), calls),
+        });
+        return NotBetter.Instructions(sdk, pairs);
+    }
+
     public static string Row(ScenarioMeasure row, long calls)
     {
         var cells = string.Join(" | ", row.Runs.Select(r => FixedFormat.Format(r.Net / (double)calls, 1)));

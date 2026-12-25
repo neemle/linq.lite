@@ -42,7 +42,12 @@ public sealed class MeasureCompactCommandTests
         Assert.EndsWith(
             "### 10.0.x: compact System.Linq, static NativeAOT, bytes per call\n\n"
             + "| scenario | off | gate | on |\n|---|---|---|---|\n"
-            + $"| a | 40 | zero | 40 |\n| b | 80 | nomore | 72 |\n| {Control} | 88 | info | 96 |\n",
+            + $"| a | 40 | zero | 40 |\n| b | 80 | nomore | 72 |\n| {Control} | 88 | info | 96 |\n"
+            + "\n#### Not strictly better: 10.0.x, compact System.Linq, bytes per call\n\n"
+            + "Not listed: fewer bytes with the generator on than off. This list fails no run.\n\n"
+            + "Listed: 2 of 3 shapes. Rows: 1 worse; 1 equal. Refused shapes among them: 0.\n\n"
+            + "| scenario | platform | off | on | verdict |\n|---|---|---|---|---|\n"
+            + $"| {Control} | NativeAOT | 88 | 96 | worse |\n| a | NativeAOT | 40 | 40 | equal |\n",
             _output.ToString(),
             StringComparison.Ordinal);
         Assert.Contains("MSBUILD_EXTRA=-p:UseSizeOptimizedLinq=true", _docker.Calls[0].Arguments);

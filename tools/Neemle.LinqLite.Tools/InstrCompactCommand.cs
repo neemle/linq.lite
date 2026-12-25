@@ -38,7 +38,7 @@ internal sealed class InstrCompactCommand(ToolContext? context = null) : IComman
         }
     }
 
-    private static int Gate(string sdk, IReadOnlyList<ScenarioMeasure> rows, long calls, ToolContext tool)
+    internal static int Gate(string sdk, IReadOnlyList<ScenarioMeasure> rows, long calls, ToolContext tool)
     {
         var text = new StringBuilder(
             $"### {sdk.Safe()}: compact System.Linq, NativeAOT instructions per call, net, N={calls} calls\n\n"
@@ -49,6 +49,10 @@ internal sealed class InstrCompactCommand(ToolContext? context = null) : IComman
             text.Append($"| {row.Name} | {row.Mark} | {cells} |\n");
         }
 
+        var platform = NotBetter.Platform("NativeAOT", tool.Variable("RUNNER_ARCH"));
+        var pairs = rows.Select(row => new ShapePair(
+            row.Name, platform, row.NetOf(InstrBinaries.OffAot), row.NetOf(InstrBinaries.OnAot), calls));
+        text.Append(NotBetter.Instructions($"{sdk.Safe()}, compact System.Linq", pairs));
         StepSummary.Publish(text.ToString(), tool);
         var failures = NativeAotRule.Failures(rows).ToList();
         failures.ForEach(tool.Output.WriteLine);
