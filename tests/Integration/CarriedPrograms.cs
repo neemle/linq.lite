@@ -101,8 +101,8 @@ internal static class CarriedPrograms
             }
         """;
 
-    // The runtime keeps a slot for each static reference of every loaded type in one table of the process, which grows
-    // in steps of tens of kilobytes, billed to whichever call fills it: a row, chosen by what the process loaded before.
+    // The runtime keeps a slot for each static reference of every loaded type in one table of the process. It grows in
+    // steps of tens of kilobytes, billed to whichever call fills it: a row chosen by what the process loaded before.
     // So types of one static each are initialised until one pays a step, which leaves the rows a fresh one.
     private const string Measuring = """
             public static void Reserve()
