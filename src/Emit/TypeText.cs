@@ -97,26 +97,33 @@ internal sealed partial class TypeText
                 type = type.Pointer();
                 _height++;
             }
-            else if (_spelled && Peek() == '[')
-            {
-                // A group behind an annotation is the outer one, so without the annotation it is written first.
-                erased.InsertRange(0, ReadRanks());
-            }
             else if (Peek() == '[')
             {
-                var ranks = ReadRanks();
-                if (_runTime)
-                {
-                    ranks.Reverse();
-                }
-
-                type = Arrayed(type, ranks);
+                type = Ranked(type, erased);
             }
             else
             {
                 return Arrayed(type, erased);
             }
         }
+    }
+
+    // A group behind an annotation is the outer one, so with the annotation erased it is written first.
+    private CsType Ranked(CsType element, List<int> erased)
+    {
+        var ranks = ReadRanks();
+        if (_spelled)
+        {
+            erased.InsertRange(0, ranks);
+            return element;
+        }
+
+        if (_runTime)
+        {
+            ranks.Reverse();
+        }
+
+        return Arrayed(element, ranks);
     }
 
     private static CsType Arrayed(CsType element, List<int> ranks) =>
