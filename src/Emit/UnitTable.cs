@@ -282,7 +282,7 @@ public static class UnitTable
         List<UnitState> states = [Start(root)];
         foreach (var op in links)
         {
-            states = [.. states.SelectMany(state => Reached(state, op)).Distinct()];
+            states = Alike(states.SelectMany(state => Reached(state, op)));
         }
 
         return states.All(state => state.Answer(terminal) is not null);
@@ -305,13 +305,20 @@ public static class UnitTable
                 return index;
             }
 
-            states = [.. states.SelectMany(state => Reached(state, op)).Distinct()];
+            states = Alike(states.SelectMany(state => Reached(state, op)));
             whole = edge.Next;
             index++;
         }
 
         return null;
     }
+
+    // One state of each that answers and links alike: kept as they come, they double at every Skip that can be dropped.
+    private static List<UnitState> Alike(IEnumerable<UnitState> states) =>
+    [
+        .. states.DistinctBy(state =>
+            (SkipForms.Settled(state), state.Wrappable, state.HasWrapper, state.BehindAnIndex)),
+    ];
 
     private static IEnumerable<UnitState> Reached(UnitState state, OperatorKind op)
     {

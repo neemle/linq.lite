@@ -52,7 +52,7 @@ public sealed class ShardRunTests : IDisposable
     [Theory]
     [InlineData(3)]
     [InlineData(7)]
-    [InlineData(22)]
+    [InlineData(30)]
     public void EachLeadingShardTakesItsShareOfTheCasesThatRunApartAndNothingElse(int count)
     {
         var listing = OwnListing.Cases;

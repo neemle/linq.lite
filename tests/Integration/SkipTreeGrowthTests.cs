@@ -30,6 +30,13 @@ public sealed class SkipTreeGrowthTests
         Assert.True(UnitTable.Fold(root, chain, TerminalKind.Sum).Accepted);
     }
 
+    [Theory]
+    [InlineData(OperatorKind.Append)]
+    [InlineData(OperatorKind.Prepend)]
+    [InlineData(OperatorKind.Concat)]
+    public void AWrapperBehindARangeAndASkipIsLostAtItsLink(OperatorKind added) => Assert.Equal(
+        3, UnitTable.LostLink(RootKind.Array, [OperatorKind.TakeRange, OperatorKind.Where, OperatorKind.Skip, added]));
+
     private static int Size(OperatorKind[] chain)
     {
         var seen = new HashSet<SkipTree>(ReferenceEqualityComparer.Instance);
