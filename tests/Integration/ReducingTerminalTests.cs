@@ -185,4 +185,119 @@ public sealed class ReducingTerminalTests
 
         Parity.Intercepted(source);
     }
+
+    // The first element has a loop of its own: every shape of the walk, and no MoveNext behind the one that ended it.
+    [Fact]
+    public void TheLoopOfTheFirstElementAnswersCallsAndEnumeratesAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Collections.ObjectModel;
+            using System.Linq;
+
+            var sets = new[]
+            {
+                new int[0], new[] { 7 }, new[] { 5 }, new[] { 5, 5 }, new[] { int.MaxValue, int.MaxValue },
+                new[] { int.MinValue, int.MinValue }, new[] { 5, 2, 9, 2, 9 }, new[] { 2, 5, 5, 8, 3, 1 },
+            };
+            foreach (var array in sets)
+            {
+                var list = new List<int>(array);
+                var noisy = new Noisy();
+                foreach (var one in array)
+                {
+                    noisy.Add(one);
+                }
+
+                Collection<int> seen = noisy;
+                Show(() => array.Min(x => Traced(x)));
+                Show(() => array.Max(x => (long)Traced(x)));
+                Show(() => list.Min(x => x % 2 == 0 ? 1.0m : 1.00m));
+                Show(() => list.Max(x => x % 2 == 0 ? 1.0m : 1.00m));
+                Show(() => array.Min(x => x == 5 ? (decimal?)null : Traced(x)));
+                Show(() => array.Max(x => (float)Traced(x)));
+                Show(() => list.Min(x => x == 2 ? double.NaN : Traced(x)));
+                Show(() => list.Max(x => x > 2 ? Traced(x).ToString() : null));
+                Show(() => array.MinBy(x => Traced(x) % 3));
+                Show(() => list.MaxBy(x => Traced(x) % 3));
+                Show(() => array.MinBy(x => x == 5 || x == 2 ? null : (int?)Traced(x)));
+                Show(() => list.MaxBy(x => x > 6 ? Traced(x).ToString() : null));
+                Show(() => Bits(array.Average(x => x == 5 ? -0.0m : Traced(x) % 2 * 0.0m)));
+                Show(() => list.Average(x => x == 5 ? (decimal?)null : Traced(x)));
+
+                Show(() => seen.Min(x => Traced(x)));
+                Show(() => seen.Max(x => (decimal)Traced(x)));
+                Show(() => seen.Min(x => x == 5 ? (decimal?)null : Traced(x)));
+                Show(() => seen.MaxBy(x => x == 5 ? null : (int?)Traced(x)));
+                Show(() => seen.MinBy(x => Traced(x) % 3));
+                Show(() => seen.Average(x => (decimal)Traced(x)));
+
+                Show(() => array.Where(x => Traced(x) != 9).Min(x => x));
+                Show(() => list.Where(x => Traced(x) > 100).Max(x => (decimal)x));
+                Show(() => array.Where(x => x != 7).Select(x => Traced(x)).MaxBy(x => -x));
+                Show(() => seen.Where((x, i) => i > 0).Average(x => (decimal)Traced(x)));
+                Show(() => array.Where(x => x > 2).Min(new Reversed()));
+                Show(() => seen.Where(x => x > 2).MaxBy(x => x % 4, new Reversed()));
+                Show(() => list.Where(x => x > 2).MinBy(x => x % 4, (IComparer<int>?)null));
+            }
+
+            static int Traced(int x)
+            {
+                Console.Write(x + " ");
+                return x;
+            }
+
+            static string Bits(decimal value) => string.Join(",", decimal.GetBits(value));
+
+            static void Show<T>(Func<T> answer)
+            {
+                try
+                {
+                    Console.WriteLine("= " + (answer()?.ToString() ?? "null"));
+                }
+                catch (InvalidOperationException) { Console.WriteLine("empty"); }
+            }
+
+            sealed class Reversed : IComparer<int>
+            {
+                public int Compare(int x, int y)
+                {
+                    Console.Write(x + "~" + y + " ");
+                    return y.CompareTo(x);
+                }
+            }
+
+            sealed class Noisy : Collection<int>, IEnumerable<int>
+            {
+                IEnumerator<int> IEnumerable<int>.GetEnumerator()
+                {
+                    Console.Write("got ");
+                    return new Steps(this);
+                }
+            }
+
+            sealed class Steps(Collection<int> items) : IEnumerator<int>
+            {
+                private int _at = -1;
+
+                public int Current => items[_at];
+
+                object IEnumerator.Current => Current;
+
+                public bool MoveNext()
+                {
+                    Console.Write("next ");
+                    return ++_at < items.Count;
+                }
+
+                public void Reset() => throw new NotSupportedException();
+
+                public void Dispose() => Console.Write("done ");
+            }
+            """;
+
+        Parity.Intercepted(source);
+    }
 }

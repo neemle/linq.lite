@@ -162,7 +162,11 @@ internal static class FusedLoop
         }
 
         var read = Cs.Local(shape.Element(0), Item, enumerator.Member("Current"));
-        return Cs.While(more, Cs.Body(ReadOnce.Stepping(read, body, shape.SkipTakeGroups.Any())));
+        CsStatement[] Stepped(List<CsStatement> walked) =>
+            ReadOnce.Stepping(read, walked, shape.SkipTakeGroups.Any());
+        return FirstElement.Loops(more, body, Stepped) is { } phases
+            ? Cs.Block([.. phases])
+            : Cs.While(more, Cs.Body(Stepped(body)));
     }
 
     private static bool OnlySteps(ChainShape shape) =>
@@ -199,6 +203,12 @@ internal static class FusedLoop
         }
 
         var more = Cs.Binary(CsOperator.LessThan, position, end);
+        var taken = Read(shape, Arithmetic.Taken(position));
+        if (FirstElement.Loops(more, body, walk => ZipForm.Read(taken, walk)) is { } phases)
+        {
+            return Cs.Block([NodeFactory.Int(Position, Cs.Literal(0)), .. phases]);
+        }
+
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         var walked = Cs.Body(ZipForm.Read(Read(shape, position), body));
         return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, walked);
