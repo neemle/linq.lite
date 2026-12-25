@@ -22,6 +22,13 @@ internal static class OrderedExtreme
 
     private const string Comparer = "global::System.Collections.Generic.Comparer";
 
+    // The element types Min and Max of System.Linq compare with the operator under the default comparer.
+    private static readonly HashSet<string> Operated =
+    [
+        "byte", "sbyte", "short", "ushort", "char", "int", "uint", "long", "ulong", "nint", "nuint",
+        "global::System.Int128", "global::System.UInt128",
+    ];
+
     public static TerminalParts OfValue(ChainShape shape, TerminalExit exit) => Value(
         shape, exit, shape.Plan.Terminal.Kind is TerminalKind.MinComparer or TerminalKind.MaxComparer);
 
@@ -58,7 +65,7 @@ internal static class OrderedExtreme
         CsStatement[] Use(CsExpression candidate)
         {
             var value = NodeFactory.NullForgiving(candidate);
-            var replaces = Cs.Binary(CsOperator.OrElse, none, Beats(shape, type, given, value, extreme));
+            var replaces = Cs.Binary(CsOperator.OrElse, none, Better(shape, text, given, value, extreme));
             return Present(value, Cs.If(replaces, Cs.Body(Keep(value))));
         }
 
@@ -71,7 +78,7 @@ internal static class OrderedExtreme
         CsStatement[] Rest(CsExpression candidate)
         {
             var value = NodeFactory.NullForgiving(candidate);
-            var beats = Beats(shape, type, given, value, extreme);
+            var beats = Better(shape, text, given, value, extreme);
             return Present(value, Cs.If(beats, Cs.Body(ReducingTerminal.Set(extreme, value))));
         }
 
@@ -203,6 +210,24 @@ internal static class OrderedExtreme
         ]
         : [];
 
+    private static CsExpression Better(
+        ChainShape shape,
+        string text,
+        bool given,
+        CsExpression candidate,
+        CsExpression held)
+    {
+        if (given || !Operated.Contains(text))
+        {
+            return Beats(shape, TypeText.Parse(text), given, candidate, held);
+        }
+
+        return Cs.Binary(Least(shape) ? CsOperator.LessThan : CsOperator.GreaterThan, candidate, held);
+    }
+
+    private static bool Least(ChainShape shape) =>
+        TerminalForms.Method(shape.Plan.Terminal.Kind).StartsWith("Min", StringComparison.Ordinal);
+
     private static CsExpression Beats(
         ChainShape shape,
         CsType type,
@@ -212,8 +237,7 @@ internal static class OrderedExtreme
     {
         var order = given ? Cs.Id(Order) : Default(type);
         var compared = order.Member("Compare").Call(candidate, held);
-        var least = TerminalForms.Method(shape.Plan.Terminal.Kind).StartsWith("Min", StringComparison.Ordinal);
-        return Cs.Binary(least ? CsOperator.LessThan : CsOperator.GreaterThan, compared, Cs.Literal(0));
+        return Cs.Binary(Least(shape) ? CsOperator.LessThan : CsOperator.GreaterThan, compared, Cs.Literal(0));
     }
 
     private static CsExpression Default(CsType type) => NodeFactory
