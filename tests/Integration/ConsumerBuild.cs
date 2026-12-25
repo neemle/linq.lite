@@ -1,4 +1,5 @@
 // Builds and runs a real consumer project that imports the package props and loads the generator as an analyzer.
+// The targets are read from the source tree, so the task they load is the one built beside the tests.
 using System.Diagnostics;
 using System.Text;
 using LinqLite.Generator;
@@ -24,6 +25,7 @@ internal static class ConsumerBuild
             <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
             <CompilerGeneratedFilesOutputPath>generated</CompilerGeneratedFilesOutputPath>
             <ErrorLog>$(MSBuildProjectDirectory)/build.sarif</ErrorLog>
+            <LinqLiteBuildAssembly>{BIN}Neemle.LinqLite.Build.dll</LinqLiteBuildAssembly>
           </PropertyGroup>
           <Import Project="Body.props" Condition="Exists('Body.props')" />
           <ItemGroup Condition="'$(ReportOn)' != 'false'">

@@ -52,6 +52,7 @@
     <Compile Include="..\Integration\ConsumerResult.cs" Link="Shared\ConsumerResult.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Build\Build.csproj" />
     <ProjectReference Include="..\..\src\Generator\Generator.csproj" />
   </ItemGroup>
 </Project>
