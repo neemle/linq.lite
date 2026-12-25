@@ -13,7 +13,8 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
 
     public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan) => Of(plan, new Dictionary<int, RangeForm>());
 
-    public static IReadOnlyList<PartitionGroup> Of(ChainPlan plan, IReadOnlyDictionary<int, RangeForm> forms)
+    public static IReadOnlyList<PartitionGroup> Of(
+        ChainPlan plan, IReadOnlyDictionary<int, RangeForm> forms, bool pulls = false)
     {
         var cuts = 0;
         var links = new List<(int Link, int Cuts)>();
@@ -35,9 +36,11 @@ internal sealed record PartitionGroup(int Number, IReadOnlyList<int> Links, bool
                 .Select((group, number) => new PartitionGroup(
                     number,
                     [.. group],
-                    number == 0 && group.Key == 0 && plan.Root != RootKind.Collection)),
+                    number == 0 && group.Key == 0 && Positioned(plan, pulls))),
         ];
     }
+
+    private static bool Positioned(ChainPlan plan, bool pulls) => !pulls && plan.Root != RootKind.Collection;
 
     private static bool Separates(Stage stage) => stage.ArgumentKind is ArgumentKind.Item or ArgumentKind.Sequence
         || OperatorTraits.Bars(stage.Operator);
