@@ -45,7 +45,7 @@ internal static class StageBuilder
             ? method.Parameter(taken.Type, taken.Name)
             : ImmutableSource.Taken(shape, stage)
                 ? method.Parameter(shape.Plan.Collection!.Type(shape.SignatureText(0)), ImmutableSource.Name, "this")
-                : method.Parameter(shape.ConsumedSequence(stage), shape.SourceName(stage), "this");
+                : method.Parameter(shape.Taken(stage), shape.SourceName(stage), "this");
         if (asCalled && shape.Plan.Stages[stage].Origin is not null)
         {
             method = method.Parameter(Cs.Type("int"), FromEndLink.Count);

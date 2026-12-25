@@ -56,9 +56,11 @@ public static class OperatorTraits
     public static bool Later(OperatorKind op) => op > OperatorKind.TakeRange;
 
     // A link that sorts the elements it is given, and the ThenBy that adds a key to that sort.
-    public static bool Orders(OperatorKind op) => op
+    public static bool Orders(OperatorKind op) => Refines(op) || op
         is OperatorKind.Order or OperatorKind.OrderDescending or OperatorKind.OrderBy
         or OperatorKind.OrderByDescending;
+
+    public static bool Refines(OperatorKind op) => op is OperatorKind.ThenBy or OperatorKind.ThenByDescending;
 
     public static bool ReadsASecond(OperatorKind op) => op
         is OperatorKind.Except or OperatorKind.Intersect or OperatorKind.ExceptBy or OperatorKind.IntersectBy

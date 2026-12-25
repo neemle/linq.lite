@@ -132,8 +132,8 @@ public static class UnitTable
     internal static UnitState ReversedOver(UnitState source) =>
         Interner.Intern(UnitKind.ReversedSequence, Composed, source);
 
-    internal static UnitState OrderedOver(UnitState source, int phase) =>
-        Interner.Intern(UnitKind.Ordered, Order, source, OrderRule.InPhase(phase));
+    internal static UnitState OrderedOver(UnitState source, int phase, int keys) =>
+        Interner.Intern(UnitKind.Ordered, Order, source, OrderRule.InPhase(phase), OrderRule.Keyed(keys));
 
     internal static UnitState SelectedOver(UnitState source) => source.Kind switch
     {

@@ -697,6 +697,11 @@ internal sealed class ChainShape
         ? OrderedSequence(SignatureText(stage + 1))
         : SignatureSequence(stage + 1);
 
+    // What a link takes: a further key takes the ordered interface.
+    public CsType Taken(int stage) => OperatorTraits.Refines(Plan.Stages[stage].Operator)
+        ? OrderedSequence(ConsumedText(stage))
+        : ConsumedSequence(stage);
+
     public IEnumerable<string> OrderedTexts => Enumerable.Range(FirstStage, Stages - FirstStage)
         .Where(stage => OperatorTraits.Orders(Plan.Stages[stage].Operator))
         .Select(stage => ElementText(stage + 1))

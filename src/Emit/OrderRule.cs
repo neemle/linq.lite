@@ -13,6 +13,10 @@ internal sealed class OrderRule : IUnitRule
 
     private const string Phase = "phase";
 
+    private const string Keys = "keys";
+
+    private const int MostKeys = 4;
+
     private static readonly HashSet<UnitKind> Arrays =
     [
         UnitKind.ArrayRoot, UnitKind.ArrayWhere, UnitKind.ArraySelect, UnitKind.ArrayWhereSelect,
@@ -35,13 +39,24 @@ internal sealed class OrderRule : IUnitRule
     ];
 
     public static UnitEdge? Opened(UnitState state, OperatorKind op) =>
-        OperatorTraits.Orders(op) && (Arrays.Contains(state.Kind) || Lists.Contains(state.Kind))
-            ? new UnitEdge(UnitTable.OrderedOver(state, Sorted))
+        OperatorTraits.Refines(op) ? Refined(state)
+        : OperatorTraits.Orders(op) && (Arrays.Contains(state.Kind) || Lists.Contains(state.Kind))
+            ? new UnitEdge(UnitTable.OrderedOver(state, Sorted, 1))
             : null;
 
     public static UnitParameter InPhase(int phase) => new(Phase, phase);
 
+    public static UnitParameter Keyed(int keys) => new(Keys, keys);
+
     public static int PhaseOf(UnitState state) => state.Parameters[0].Value;
+
+    private static int KeysOf(UnitState state) => state.Parameters[1].Value;
+
+    // A further key refines an ordering nothing was read from yet; the scans of its levels grow with their number.
+    private static UnitEdge? Refined(UnitState state) =>
+        state.Kind == UnitKind.Ordered && PhaseOf(state) == Sorted && KeysOf(state) < MostKeys
+            ? new UnitEdge(UnitTable.OrderedOver(state.Source!, Sorted, KeysOf(state) + 1))
+            : null;
 
     public string? ReferenceClass(UnitState state) => PhaseOf(state) switch
     {
@@ -52,9 +67,9 @@ internal sealed class OrderRule : IUnitRule
 
     public UnitEdge? Next(UnitState state, OperatorKind op) => op switch
     {
-        OperatorKind.Where => new UnitEdge(UnitTable.OrderedOver(state.Source!, Filtered)),
+        OperatorKind.Where => new UnitEdge(UnitTable.OrderedOver(state.Source!, Filtered, KeysOf(state))),
         OperatorKind.Select => new UnitEdge(UnitTable.OrderedOver(
-            state.Source!, PhaseOf(state) == Filtered ? Filtered : Selected)),
+            state.Source!, PhaseOf(state) == Filtered ? Filtered : Selected, KeysOf(state))),
         _ => null,
     };
 
