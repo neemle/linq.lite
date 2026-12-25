@@ -79,8 +79,8 @@ internal static class SkipTakeLoop
         && Holds(shape, last, OperatorKind.Take)
         && shape.Places(last).Count == 1
         && last.Position < shape.Stages
-        && !Enumerable.Range(last.Position, shape.Stages - last.Position)
-            .Any(stage => OperatorTraits.Filters(shape.Plan.Stages[stage].Operator))
+        && Enumerable.Range(last.Position, shape.Stages - last.Position)
+            .All(stage => OperatorTraits.KeepsTheCount(shape.Plan.Stages[stage].Operator))
             ? last
             : null;
 
