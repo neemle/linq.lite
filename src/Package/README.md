@@ -63,6 +63,7 @@ A chain is rewritten when its source and every operator are supported, in the or
 - An anonymous or private result type made by a join or by `GroupBy` (a result selector, or a `Select` after it), unless that call is followed directly by `Count`, `Any`, `First`, `Last`, `FirstOrDefault`, `LastOrDefault`, `ToList` or `ToArray` without an argument. An anonymous join key is fine.
 - Most calls made directly on an array or a `List<T>`, such as `array.Sum()` or `array.First()`. The exceptions are `LongCount`, `MinBy`, `MaxBy`, `ToHashSet`, `ToDictionary`, `SequenceEqual`, `ElementAt` counted from the end, and `Sum`, `Average`, `Min` and `Max` with a selector.
 - `Reverse` or `DefaultIfEmpty` followed by another operator.
+- `Order`, `OrderDescending`, `OrderBy` or `OrderByDescending` behind any operator other than `Where`, `Select`, `Cast` and `OfType`. A `Where` or `Select` with an index counts as another operator.
 - Some other combinations, mostly around `Zip`, `Chunk`, `GroupBy`, joins, the set operators, `Take` with a range, and `Append`, `Prepend` or `Concat`. Over sources other than arrays and `List<T>` there are more of them.
 - Chains inside expression trees, and some chains behind `?.`.
 - Very long chains in generic code (warning LQL0100).
