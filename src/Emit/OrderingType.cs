@@ -141,12 +141,10 @@ internal static class OrderingType
         var word = Cs.Type("uint");
         var code = Cs.Id("code");
         var typeCode = NodeFactory.TypeReference(Cs.Type("global::System.TypeCode"));
-        var signed = new[] { "SByte", "Int16", "Int32" }
-            .Select(name => (CsExpression)Cs.Binary(CsOperator.Equal, code, typeCode.Member(name)))
-            .Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
+        var signed = Cs.Binary(CsOperator.Equal, code, typeCode.Member("Int32"));
         var sign = NodeFactory.Conditional(
             signed,
-            Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(level.Bits - 1)),
+            Cs.Binary(CsOperator.LeftShift, NodeFactory.Cast(word, Cs.Literal(1)), Cs.Literal(31)),
             NodeFactory.Cast(word, Cs.Literal(0)));
         CsExpression turned = level.Descending
             ? Cs.Binary(CsOperator.ExclusiveOr, NodeFactory.TypeReference(word).Member("MaxValue"), Cs.Id("sign"))

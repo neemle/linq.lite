@@ -196,7 +196,7 @@ internal static class OrderedSort
         var total = Cs.Id(OrderedSource.Count);
         var position = Cs.Id(Position);
         var key = Cs.Id(Key);
-        var word = Cs.Type(level.Bits == 8 ? "byte" : level.Bits == 16 ? "ushort" : "uint");
+        var word = Cs.Type("uint");
         var bits = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
             .Member("As") with
         { TypeArguments = new Values<CsType>([level.Type, word]) };
