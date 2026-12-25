@@ -372,7 +372,7 @@ internal static class OrderingType
         CsStatement[] pass =
         [
             .. Partitioned(),
-            Cs.If(Cs.Binary(CsOperator.LessThanOrEqual, i, index), Cs.Body(after), before),
+            Cs.If(Cs.Binary(CsOperator.LessThanOrEqual, i, index), Cs.Body(after), Cs.Block(before)),
             narrowed,
         ];
         return type.Method(Int, Selected).Internal().Parameter(Int, "right").Parameter(Int, "index")
