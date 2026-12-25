@@ -880,6 +880,94 @@ jobs:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- build-costs "$RUNNER_TEMP/costs"
+  # The strict bar: every shape of tests/Strict takes fewer bytes (or none, where System.Linq takes none) and fewer
+  # instructions with the generator on. Report only until the repository variable STRICT_GATE is "required": then
+  # ledger-check and strict-report exit 1 and the jobs fail the run.
+  strict-leg:
+    needs: [pack, test, channels]
+    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    continue-on-error: ${{ vars.STRICT_GATE != 'required' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+        arch: [x64, arm64]
+        leg: ["0/4", "1/4", "2/4", "3/4"]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 60
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nupkg-${{ matrix.sdk }}
+          path: artifacts
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
+      - run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release --
+          strict-leg ${{ matrix.leg }} "$RUNNER_TEMP/strict"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: strict-leg-${{ matrix.sdk }}-${{ matrix.arch }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/strict/strict-*.json
+          retention-days: 7
+          if-no-files-found: error
+  strict:
+    needs: [strict-leg, channels]
+    if: ${{ !cancelled() }}
+    continue-on-error: ${{ vars.STRICT_GATE != 'required' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      LINQLITE_SDK: ${{ matrix.sdk }}
+      STRICT_GATE: ${{ vars.STRICT_GATE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- ledger-check
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ !cancelled() }}
+        with:
+          pattern: strict-leg-${{ matrix.sdk }}-x64-*
+          path: ${{ runner.temp }}/strict-legs/x64
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ !cancelled() }}
+        with:
+          pattern: strict-leg-${{ matrix.sdk }}-arm64-*
+          path: ${{ runner.temp }}/strict-legs/arm64
+          merge-multiple: true
+      - if: ${{ !cancelled() }}
+        run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release --
+          strict-report "$LINQLITE_SDK" "$RUNNER_TEMP/strict-legs/x64" x86-64 "$RUNNER_TEMP/strict-report"
+      - if: ${{ !cancelled() }}
+        run: >-
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release --
+          strict-report "$LINQLITE_SDK" "$RUNNER_TEMP/strict-legs/arm64" ARM64 "$RUNNER_TEMP/strict-report"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: strict-report-${{ matrix.sdk }}
+          path: ${{ runner.temp }}/strict-report/*.tsv
+          retention-days: 7
+          if-no-files-found: error
   units-table:
     continue-on-error: true
     runs-on: ubuntu-26.04
@@ -913,7 +1001,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: "1"
   history:
-    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, test-matrix, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, stack, build-costs, units-table, history-plan]
+    needs: [channels, lint, style, build, pack, test, test-alloc, test-shard, test-matrix, consumer, demo-jit, oracle-leg, oracle, demo-aot, oracle-aot-leg, oracle-aot, measure, measure-leg, instr, instr-leg, demo-compact, verdict, demo-aot-extra, run-time, startup, overlap, stack, build-costs, strict, strict-leg, units-table, history-plan]
     if: always() && github.event_name != 'pull_request'
     continue-on-error: true
     permissions:

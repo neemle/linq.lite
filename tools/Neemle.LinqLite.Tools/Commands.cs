@@ -64,6 +64,9 @@ internal static class Commands
         new MeasureStackCommand(),
         new BuildCostsCommand(),
         new AotSmokeCommand(),
+        new StrictLegCommand(),
+        new StrictReportCommand(),
+        new LedgerCheckCommand(),
     ];
 
     public static int Run(string[] args)
