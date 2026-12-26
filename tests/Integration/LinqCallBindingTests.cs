@@ -314,15 +314,42 @@ public sealed class LinqCallBindingTests
     }
 
     [Theory]
-    [InlineData("a.ExceptBy(b, x => x, eq)", "a.ExceptBy(comparer: eq, keySelector: x => x, second: b)")]
-    [InlineData("a.UnionBy(b, x => x)", "a.UnionBy(keySelector: x => x, second: b)")]
-    [InlineData("a.Zip(b, (x, y) => x)", "a.Zip(resultSelector: (int x, int y) => x, second: b)")]
+    [InlineData("a.ExceptBy(l, x => x, eq)", "a.ExceptBy(comparer: eq, keySelector: x => x, second: l)")]
+    [InlineData("a.IntersectBy(l, x => x)", "a.IntersectBy(keySelector: x => x, second: l)")]
+    [InlineData("a.UnionBy(l, x => x)", "a.UnionBy(keySelector: x => x, second: l)")]
+    [InlineData("a.Union(l, eq)", "a.Union(comparer: eq, second: l)")]
+    [InlineData("a.Except(l, eq)", "a.Except(comparer: eq, second: l)")]
+    [InlineData("a.Intersect(l, eq)", "a.Intersect(comparer: eq, second: l)")]
+    [InlineData("a.Zip(l, (x, y) => x)", "a.Zip(resultSelector: (int x, int y) => x, second: l)")]
+    [InlineData("a.Zip(l, s)", "a.Zip(third: s, second: l)")]
+    [InlineData("a.Zip(l, s)", "Enumerable.Zip(third: s, second: l, first: a)")]
+    [InlineData("a.Concat(l)", "Enumerable.Concat(second: l, first: a)")]
+    [InlineData("a.Union(l)", "Enumerable.Union(second: l, first: a)")]
+    [InlineData(
+        "a.Join(l, x => x, y => y, (x, y) => x)",
+        "a.Join(resultSelector: (int x, int y) => x, innerKeySelector: y => y, outerKeySelector: x => x, inner: l)")]
+    [InlineData(
+        "a.GroupJoin(l, x => x, y => y, (x, ys) => x)",
+        "a.GroupJoin(resultSelector: (int x, IEnumerable<int> ys) => x, innerKeySelector: y => y, "
+            + "outerKeySelector: x => x, inner: l)")]
+    [InlineData(
+        "a.LeftJoin(l, x => x, y => y, (x, y) => x)",
+        "a.LeftJoin(resultSelector: (int x, int y) => x, innerKeySelector: y => y, outerKeySelector: x => x, "
+            + "inner: l)")]
+    [InlineData(
+        "a.RightJoin(l, x => x, y => y, (x, y) => y)",
+        "a.RightJoin(resultSelector: (int x, int y) => y, innerKeySelector: y => y, outerKeySelector: x => x, "
+            + "inner: l)")]
     [InlineData("a.OrderBy(x => x, by)", "a.OrderBy(comparer: by, keySelector: x => x)")]
-    public void NamedAndReorderedArgumentsAreHeldInTheDeclaredOrder(string written, string reordered)
+    public void NamedAndReorderedArgumentsMakeTheStageOfTheDeclaredOrder(string written, string reordered)
     {
         var (first, second) = Pair(written + ".ToArray()", reordered + ".ToArray()");
 
-        Assert.Equal(Told(first.Stages[0]), Told(second.Stages[0]));
+        var stage = first.Stages[0];
+        Assert.Equal(Told(stage), Told(second.Stages[0]));
+        Assert.Equal(stage.OperandRoot, second.Stages[0].OperandRoot);
+        Assert.Equal(stage, second.Stages[0] with { Location = stage.Location });
+        Assert.Equal(Emitter.ShareKey(first), Emitter.ShareKey(second));
     }
 
     // The arguments print as they are evaluated, in the order written; the chain then answers from the declared one.
