@@ -7,9 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Neemle.LinqLite.Tools;
 
-// The '| Reference class |' table of a document. An Overrides cell holds entries separated by <br>. An entry starts
-// with its override name, or names separated by commas, and they end at the first ':' or '('. An entry that starts
-// with "no " is a note and "-" stands for none; neither names an override.
+// The '| Reference class |' table: Overrides entries split at <br>, names end at ':' or '('; "no " and "-" name none.
 internal static partial class OverrideTable
 {
     private const string Header = "| Reference class |";

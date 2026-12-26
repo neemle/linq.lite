@@ -15,6 +15,8 @@ public sealed class FrameworkShadowTests
         global::System.Console.WriteLine(values.Where(x => x > 0).ToList().Count);
         global::System.Console.WriteLine(values.Append(4).ToList().Count);
         global::System.Console.WriteLine(values.Prepend(0).ToList().Count);
+        global::System.Console.WriteLine(
+            new global::System.Collections.Generic.HashSet<int>(values).Append(4).ToDictionary(x => x).Count);
         global::System.Console.WriteLine(values.Select(x => x + 1).Skip(1).Take(1).ToList().Count);
         global::System.Console.WriteLine(values.Where(x => x > 1).First());
         global::System.Console.WriteLine(values.Select(x => x + 1).Contains(2));

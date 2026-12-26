@@ -87,6 +87,16 @@ internal sealed record CarriedRow(RootKind Root, string Chain)
         }
         select new CarriedRow(root, "Select(x => (int)x.V)." + link + call);
 
+    public static IEnumerable<CarriedRow> Stored =>
+        from root in new[] { RootKind.Array, RootKind.List }
+        from path in new[] { string.Empty, "Where(x => H.Hit(x.V != 2)).", "Skip(1)." }
+        from call in new[]
+        {
+            "ToHashSet()", "ToDictionary(x => x.V)", "ToDictionary(x => x.V, x => x)", "SequenceEqual(H.Seen(all))",
+            "SequenceEqual(H.Listed(all))",
+        }
+        select new CarriedRow(root, path + call);
+
     public static IEnumerable<CarriedRow> Behind(string path) =>
         from root in new[] { RootKind.Array, RootKind.List }
         from call in Numbers

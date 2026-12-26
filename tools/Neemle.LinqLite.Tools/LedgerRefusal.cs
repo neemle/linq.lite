@@ -2,8 +2,7 @@ using System.Collections.Generic;
 
 namespace Neemle.LinqLite.Tools;
 
-// Cells that are refused for a reason of the fixed list: those of the named families ("*" is every family) that
-// have every dimension of Where with one of its values.
+// Cells refused for a fixed reason: of the named families ("*" is all), with every dimension of Where met.
 internal sealed record LedgerRefusal(
     IReadOnlyList<string> Families,
     IReadOnlyDictionary<string, IReadOnlyList<string>> Where,

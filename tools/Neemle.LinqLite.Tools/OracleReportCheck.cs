@@ -10,7 +10,7 @@ internal sealed class OracleReportCheck(TextWriter output, TextWriter error)
 {
     private const string Refused = "\"message\": \"Refused ";
 
-    // The method of a Range or Repeat call, root or operand: an attribute, no body between, then its name.
+    // The report names a chain's links; a Range or Repeat call, root or operand, has an interceptor of its own.
     private const string SourceCall =
         @"InterceptsLocation\([^\r\n]*[^{;]*?\b(Range|Repeat|Sourced[0-9]+)(_[0-9]+)?(<[^<>()]*>)?\(";
 
@@ -27,7 +27,6 @@ internal sealed class OracleReportCheck(TextWriter output, TextWriter error)
                 .Select(File.ReadAllText).ToList()
             : [];
 
-        // The report names the links of a chain; a call that makes a source has an interceptor of its own.
         var sources = texts.Sum(text => Regex.Count(text, SourceCall));
         if (listed != expected.Intercepted || refusals != expected.Refused
             || links + sources != expected.Interceptors)

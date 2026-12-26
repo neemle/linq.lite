@@ -23,7 +23,7 @@ internal sealed class DemoSources
     public IReadOnlyList<string> Scenarios =>
         files.SelectMany(file => file.Lines.Where(IsScenario)).ToList();
 
-    // Every scenario from its first line to the end of its chain, where the calls it covers are written.
+    // The demo's sources as the report gate reads them: comments blanked, a scenario's chain at the body of its lambda.
     public string Written => string.Join('\n', files.SelectMany(file => file.Lines
         .Index()
         .Where(line => IsScenario(line.Item))
@@ -47,7 +47,6 @@ internal sealed class DemoSources
         return null;
     }
 
-    // The lines of a source with its comments blanked: a call named in a comment is not a call the demo makes.
     private static string[] Uncommented(string text)
     {
         var code = text.ToCharArray();
@@ -70,7 +69,6 @@ internal sealed class DemoSources
             or SyntaxKind.SingleLineDocumentationCommentTrivia or SyntaxKind.MultiLineDocumentationCommentTrivia;
     }
 
-    // The chain is the body of the scenario's lambda: on the line of its arrow, or on the line behind it.
     private static int Chain(string[] lines, int site)
     {
         var arrow = Array.FindIndex(
@@ -102,13 +100,12 @@ internal sealed class DemoSources
         }
 
         return Continued(lines, chain)
-            .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)\(")
+            .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)(?:<[^()]*>)?\(")
                 .Select(match => match.Groups[1].Value)))
             .Where(call => call.Length > 0)
             .ToList();
     }
 
-    // The calls of a query of one from, where clauses and a select, which the compiler elides after a where.
     private static IEnumerable<string> Clauses(string line)
     {
         var query = Regex.Match(line, @"\bfrom (\w+) in ");
