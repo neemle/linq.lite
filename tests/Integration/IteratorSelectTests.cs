@@ -252,7 +252,7 @@ public sealed class IteratorSelectTests
     [Fact]
     public void ASkipOfZeroOrLessBeforeTheSelectRunsItOnlyWhereSystemLinqDoes()
     {
-        var result = Parity.Intercepted(Skips);
+        var result = Parity.Intercepted(Skips, links: 209);
 
         Assert.Contains("= 400 p4 g4\n", result.Output, StringComparison.Ordinal);
         Assert.Contains("= 400 p1 g1 p2 g2 p3 g3 p4 g4\n", result.Output, StringComparison.Ordinal);
@@ -262,12 +262,13 @@ public sealed class IteratorSelectTests
     }
 
     [Fact]
-    public void EveryTerminalAndEveryLinkBehindTheSelectAnswersAsSystemLinqDoes() => Parity.Intercepted(Terminals);
+    public void EveryTerminalAndEveryLinkBehindTheSelectAnswersAsSystemLinqDoes() =>
+        Parity.Intercepted(Terminals, links: 171);
 
     [Fact]
     public void TheSelectorRunsOnDeliveredElementsOnlyAndAnEmptiedChainCallsNothing()
     {
-        var result = Parity.Intercepted(Limit);
+        var result = Parity.Intercepted(Limit, links: 113);
 
         Assert.DoesNotContain("NotSupportedException", result.Output, StringComparison.Ordinal);
         Assert.Contains("! ArgumentNullException selector", result.Output, StringComparison.Ordinal);
@@ -276,5 +277,5 @@ public sealed class IteratorSelectTests
 
     [Fact]
     public void CountsAroundTheSelectThatAddUpAboveIntMaxValueAnswerAsSystemLinqDoes() =>
-        Parity.Intercepted(Overflow);
+        Parity.Intercepted(Overflow, links: 36);
 }

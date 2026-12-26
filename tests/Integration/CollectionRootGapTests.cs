@@ -32,7 +32,13 @@ public sealed class CollectionRootGapTests
             {
                 public Own(IEnumerable<int> items) : base(items) { }
             }
-            """);
+            """,
+            left:
+            [
+                "Select.Skip.Count LinkOutsideUnitTable",
+                "Select.Skip.Take.Sum LinkOutsideUnitTable",
+                "Select.Skip.ToArray LinkOutsideUnitTable",
+            ]);
 
         Assert.Null(result.Failure);
     }
@@ -63,7 +69,15 @@ public sealed class CollectionRootGapTests
                     Console.WriteLine(kept.Keys.Select(x => x.ToString()).ToList().Count);
                 }
             }
-            """);
+            """,
+            left:
+            [
+                "Count RootTypeNotSupported",
+                "Count RootTypeNotSupported",
+                "Select.ToList RootTypeNotSupported",
+                "ToArray RootTypeNotSupported",
+                "Where.Count RootTypeNotSupported",
+            ]);
 
         Assert.Null(result.Failure);
     }
@@ -103,7 +117,8 @@ public sealed class CollectionRootGapTests
 
                 IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
             }
-            """);
+            """,
+            left: ["Count LinkOutsideUnitTable"]);
 
         Assert.Null(result.Failure);
     }
@@ -169,7 +184,12 @@ public sealed class CollectionRootGapTests
             Console.WriteLine(string.Join(",", maybes.OfType<int?>().ToArray()));
             Console.WriteLine(maybes.OfType<int?>().Where(x => x > 1).Count());
             Console.WriteLine(maybes.OfType<int>().Sum());
-            """);
+            """,
+            left:
+            [
+                "Count RootTypeNotSupported",
+                "ToArray RootTypeNotSupported",
+            ]);
 
         Assert.Null(result.Failure);
     }

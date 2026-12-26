@@ -119,7 +119,9 @@ public sealed class DistinctOperatorTests
     {
         var source = LaterOperatorPrograms.Wrap(["a.Distinct(new Logged()).Contains(2)"], Locals) + Types + Comparer;
 
-        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
+        Parity.Untouched(source);
+        var reported = ReportReader.Chains(Harness.Report(source).Report);
+        Assert.Contains(reported, chain => chain is { Chain: "Distinct.Contains", Reason: "LinkOutsideUnitTable" });
     }
 
     [Fact]
