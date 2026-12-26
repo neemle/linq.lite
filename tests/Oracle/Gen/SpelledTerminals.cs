@@ -7,9 +7,8 @@ internal static class SpelledTerminals
 {
     public static string Argument(Shape shape, SpelledKind kind, SpelledLinks links) => shape.Terminal switch
     {
-        TerminalKind.ElementAt => kind.Index,
-        TerminalKind.ElementAtOrDefault => kind.Beyond,
-        TerminalKind.Contains => links.Element("3"),
+        TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault or TerminalKind.Contains =>
+            Sought(shape.Terminal, kind, links),
         TerminalKind.Aggregate => Fold(links),
         TerminalKind.AggregateSeed => Seeded(kind, links),
         TerminalKind.AggregateSelector => Seeded(kind, links) + ", " + Selector(kind, links),
@@ -18,8 +17,18 @@ internal static class SpelledTerminals
             + Keys(links, "elements", "row.NullsResult"),
         TerminalKind.SequenceEqual =>
             "Trace.Projected(source, row.NullsTerminal, " + links.Projection() + ")",
-        _ => TerminalForms.TakesPredicate(shape.Terminal) ? Predicate(shape.Terminal, links) : string.Empty,
+        _ => Otherwise(shape.Terminal, links),
     };
+
+    private static string Sought(TerminalKind terminal, SpelledKind kind, SpelledLinks links) => terminal switch
+    {
+        TerminalKind.ElementAt => kind.Index,
+        TerminalKind.ElementAtOrDefault => kind.Beyond,
+        _ => links.Element("3"),
+    };
+
+    private static string Otherwise(TerminalKind terminal, SpelledLinks links) =>
+        TerminalForms.TakesPredicate(terminal) ? Predicate(terminal, links) : string.Empty;
 
     private static string Predicate(TerminalKind terminal, SpelledLinks links)
     {

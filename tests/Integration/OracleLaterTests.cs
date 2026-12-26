@@ -33,11 +33,12 @@ public sealed class OracleLaterTests
         AssertNulled(records, "nullSelector", link => link == "Select", link => "selector");
     }
 
+    private static readonly string[] Outer = ["Join", "LeftJoin", "RightJoin", "GroupJoin"];
+    private static readonly string[] First =
+        ["Union", "UnionBy", "Except", "ExceptBy", "Intersect", "IntersectBy", "Zip", "ZipSelector"];
+
     private static string SourceName(string link) =>
-        link is "Join" or "LeftJoin" or "RightJoin" or "GroupJoin" ? "outer"
-        : link is "Union" or "UnionBy" or "Except" or "ExceptBy" or "Intersect" or "IntersectBy" or "Zip"
-            or "ZipSelector" ? "first"
-        : "source";
+        Outer.Contains(link) ? "outer" : First.Contains(link) ? "first" : "source";
 
     // The rule the outcome tests hold every family to: the argument of its link fails, before any lambda runs.
     private static void AssertNulled(

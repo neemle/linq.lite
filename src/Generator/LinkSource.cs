@@ -39,8 +39,6 @@ internal static class LinkSource
             : named?.Expression;
     }
 
-    // The argument bound to the parameter behind the source: by its name, else by its place, where C# keeps every
-    // argument without a name and every named one that others follow.
     public static ExpressionSyntax Operand(InvocationExpressionSyntax call, IMethodSymbol method)
     {
         var place = method.ReducedFrom is null ? 1 : 0;
