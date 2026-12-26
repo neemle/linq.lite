@@ -185,6 +185,34 @@ public sealed class CarriedTypeTests
         Assert.Equal(2, Parity.InterceptorCount(Parity.Intercepted(source)));
     }
 
+    [Theory]
+    [InlineData("Where(x => x.V > 1).Count()")]
+    [InlineData("Where(x => x.V > 1).ToList()")]
+    [InlineData("Select(x => x).First(x => x.V > 1)")]
+    [InlineData("Select(x => x.V).Sum()")]
+    public void ATypeWhoseFullNameTwoReferencesDeclareIsInterceptedAndTheConsumerBuilds(string chain)
+    {
+        const string row = "namespace Shared { public sealed class Row { public int V => 3; } }";
+        var holder = Harness.Library(
+            row + " namespace Holder { public static class Rows { "
+                + "public static Shared.Row[] Array() => new[] { new Shared.Row() }; "
+                + "public static System.Collections.Generic.List<Shared.Row> List() => new() { new Shared.Row() }; } }",
+            "HolderLibrary");
+        var other = Harness.Library(row, "OtherLibrary");
+
+        foreach (var root in new[] { "Array", "List" })
+        {
+            var source = "using System.Linq;\n\nSystem.Console.WriteLine(Holder.Rows." + root + "()." + chain + ");\n";
+
+            var sites = Harness.Reported(source, holder, other)
+                .Where(diagnostic => diagnostic.Id != ReportDescriptors.SummaryId).ToList();
+
+            Assert.Equal(ReportDescriptors.InterceptedId, Assert.Single(sites).Id);
+            Assert.Empty(Harness.Build(source, generatorsOn: false, holder, other));
+            Assert.Empty(Harness.Build(source, generatorsOn: true, holder, other));
+        }
+    }
+
     [Fact]
     public void ACarrierTheTerminalNamesNeedsNoInterface()
     {
