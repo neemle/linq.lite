@@ -3,9 +3,7 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The differential of one variant of the AOT smoke. A line that starts with "literal|" raises with a text the
-// generated code carries, so its last field, the message, is not compared; its type and ParamName are. The first
-// line says which System.Linq the binary runs.
+// The differential of one AOT smoke variant; a literal| line is compared without its message, the generated code's.
 internal static class AotSmokeOutput
 {
     private const string Literal = "literal|";
@@ -47,7 +45,6 @@ internal static class AotSmokeOutput
         }
     }
 
-    // Two variants whose rows are the same: the property that sets them apart did not reach the publish.
     public static void Differ(string plain, string changed, string property)
     {
         if (Rows(plain).SequenceEqual(Rows(changed)))

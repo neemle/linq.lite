@@ -7,8 +7,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Neemle.LinqLite.Tools;
 
-// The override methods each class declares, the parts of a partial class joined by name, with the branches that
-// have each one. Clone, MoveNext and Dispose answer no operator or terminal and are left out.
+// Each class's override methods, partial parts joined, with their branches; Clone, MoveNext and Dispose left out.
 internal static class UpstreamOverrides
 {
     private static readonly string[] Plumbing = ["Clone", "MoveNext", "Dispose"];

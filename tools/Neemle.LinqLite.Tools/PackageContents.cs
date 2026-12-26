@@ -8,8 +8,7 @@ using System.Xml.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The package and every dll in it, read from the nupkg alone: an own assembly takes the version and licence of the
-// nuspec, a bundled one the version and licence the third-party notice of the package states.
+// The package and its dlls from the nupkg alone; a bundled one takes version and licence from the notice's entry.
 internal static class PackageContents
 {
     private const string Notice = "THIRD-PARTY-NOTICES.txt";
@@ -90,8 +89,6 @@ internal static class PackageContents
             : new PackageComponent(name, notice[at][(name.Length + 1)..], licence, hash);
     }
 
-    // An entry is its name line, its project line and its licence line: any other line there ends the search, so
-    // the licence of the next entry is never taken.
     private static string? LicenceOfEntry(List<string> notice, int at)
     {
         var line = notice.Skip(at + 1)

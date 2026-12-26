@@ -4,14 +4,13 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The first line of /proc/stat: ticks since boot summed over all processors.
+// The first line of /proc/stat: ticks since boot; guest ticks are part of user and nice, so eight fields count.
 internal readonly record struct CpuTimes(long Idle, long Total)
 {
     private const int IdleField = 3;
 
     private const int WaitField = 4;
 
-    // user, nice, system, idle, iowait, irq, softirq, steal; the guest fields after them are part of user and nice.
     private const int Fields = 8;
 
     public static CpuTimes? Parse(string text)

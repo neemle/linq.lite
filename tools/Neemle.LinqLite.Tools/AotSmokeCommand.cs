@@ -5,9 +5,7 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The NativeAOT smoke of the one nupkg in artifacts. tests/AotSmoke is published through docker/demo-aot.Dockerfile,
-// which fails on a warning, an IL2xxx or IL3xxx line, a binary that is not static and generated sources in the wrong
-// mode; every binary is run and the generator-on output is compared with the generator-off one.
+// The NativeAOT smoke of the one nupkg in artifacts: generator on against generator off, three variants.
 internal sealed class AotSmokeCommand(
     Func<ProcessCall, ProcessResult>? run = null,
     ToolContext? context = null,
@@ -15,8 +13,6 @@ internal sealed class AotSmokeCommand(
 {
     private const string Project = "tests/AotSmoke";
 
-    // Each with the default optimisation, not size. The third takes the size-optimised System.Linq; the others pass
-    // nothing about it, so the package decides.
     private static readonly (string Name, string Properties, bool SizeOptimized)[] Variants =
     [
         ("default", "", false),
@@ -52,7 +48,6 @@ internal sealed class AotSmokeCommand(
         return 0;
     }
 
-    // The version of the one nupkg; refused unless the hash recorded beside it is the hash of the file.
     private string Candidate(string artifacts)
     {
         var found = Directory.Exists(artifacts) ? Directory.GetFiles(artifacts, "*.nupkg") : [];
@@ -74,7 +69,6 @@ internal sealed class AotSmokeCommand(
         return package.Version;
     }
 
-    // The generator-off output of a variant, after the generator-on output was found equal to it.
     private (string Variant, string Output) Compare(
         string root,
         string channel,

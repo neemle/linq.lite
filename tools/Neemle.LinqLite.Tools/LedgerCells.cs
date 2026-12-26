@@ -5,7 +5,7 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class LedgerCells
 {
-    // Every cell of a family: the product of its dimensions, without the positions no chain can have.
+    // Every cell of a family or a shape; a name the ledger does not know stays in it, for the checker to name.
     public static IEnumerable<LedgerCell> Of(Ledger ledger, LedgerFamily family)
     {
         IEnumerable<Dictionary<string, string>> cells = [new Dictionary<string, string>()];
@@ -18,7 +18,6 @@ internal static class LedgerCells
         return cells.Where(Possible).Select(cell => new LedgerCell(family.Name, cell));
     }
 
-    // The cells a shape stands for. A name the ledger does not know stays in the cell, for the checker to name.
     public static IEnumerable<LedgerCell> Of(Ledger ledger, LedgerShape shape)
     {
         var classes = shape.Stages.Select(stage => ledger.Families
