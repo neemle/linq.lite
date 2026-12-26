@@ -267,10 +267,12 @@ public sealed class CoreSinkTests
         new(name, Func(element, result), $"P.Program.Convert<{element}, {result}>(x => {Value(result)})");
 
     private static Given Ordering(string type, string value = "new P.Order<{0}>()") =>
-        new("comparer", Generics + "IComparer<" + type + ">", value.Replace("{0}", type, StringComparison.Ordinal));
+        new("comparer", Generics + "IComparer<" + type + ">",
+            value.Replace("{0}", type, StringComparison.Ordinal));
 
     private static Given Equating(string type, string value = "new P.Equality<{0}>()") =>
-        new("comparer", Generics + "IEqualityComparer<" + type + ">", value.Replace("{0}", type, StringComparison.Ordinal));
+        new("comparer", Generics + "IEqualityComparer<" + type + ">",
+            value.Replace("{0}", type, StringComparison.Ordinal));
 
     private static IEnumerable<Case> Counting() => Elements.SelectMany(element => new[]
     {
