@@ -144,7 +144,8 @@ public sealed class RaisingFirstCallAllocationTests
             + string.Join(Environment.NewLine, over));
     }
 
-    // Two rows of a shape, one of each side, each the primer of the other; the last column says the call raised.
+    // Two rows of a shape, one of each side. Before it measures, each makes System.Linq raise the same end over an
+    // array, so neither pays for the text of the message; the last column says the measured call raised.
     private static (string Source, List<string> Names, int Interceptors) OverRoots()
     {
         var names = new List<string>();
@@ -153,17 +154,20 @@ public sealed class RaisingFirstCallAllocationTests
         var shapes =
             from root in GeneratedRoots
             from end in root.Reference ? ReferenceEnds : IntEnds
-            select (root.Root, Links: root.Links.Concat(end).Select(link => link.Split(':')).ToArray());
-        foreach (var (root, links) in shapes)
+            select (
+                root.Root,
+                Links: root.Links.Concat(end).Select(link => link.Split(':')).ToArray(),
+                Prime: Linq(
+                    root.Reference ? "new[] { x, x, x }" : "new[] { 1, 2, 3 }",
+                    end.Select(link => link.Split(':'))));
+        foreach (var (root, links, prime) in shapes)
         {
             var name = root + string.Concat(links.Select(link => "." + link[0] + "(" + link[1] + ")")) + " ";
             var fluent = root + string.Concat(links.Select(link => "." + link[0] + "(" + link[1] + ")"));
-            var linq = links.Aggregate(root, (source, link) =>
-                "Enumerable." + link[0] + "(" + source + (link[1].Length == 0 ? "" : ", " + link[1]) + ")");
             interceptors += links.Length + 1;
-            foreach (var (call, side) in new[] { (fluent, GeneratedFirst), (linq, LinqFirst) })
+            foreach (var (call, side) in new[] { (fluent, GeneratedFirst), (Linq(root, links), LinqFirst) })
             {
-                rows.Add(RootRow(names.Count, call));
+                rows.Add(RootRow(names.Count, prime, call));
                 names.Add(name + side);
             }
         }
@@ -171,11 +175,16 @@ public sealed class RaisingFirstCallAllocationTests
         return (SegmentedRowProcesses.Program(names, rows, block: 2), names, interceptors);
     }
 
-    private static string RootRow(int index, string call) =>
+    private static string Linq(string root, IEnumerable<string[]> links) => links.Aggregate(root, (source, link) =>
+        "Enumerable." + link[0] + "(" + source + (link[1].Length == 0 ? "" : ", " + link[1]) + ")");
+
+    private static string RootRow(int index, string prime, string call) =>
         "sealed class E" + index + " { }\n\nstatic class Row" + index + "\n{\n"
         + "    private static int s_raised;\n\n"
         + "    public static void Run(string name, bool print)\n    {\n"
         + "        var x = new E" + index + "();\n"
+        + "        try { _ = " + prime + "; }\n"
+        + "        catch (InvalidOperationException) { }\n        catch (ArgumentOutOfRangeException) { }\n"
         + "        Action go = () =>\n        {\n            try { _ = " + call + "; }\n"
         + "            catch (InvalidOperationException) { s_raised = 1; }\n"
         + "            catch (ArgumentOutOfRangeException) { s_raised = 1; }\n        };\n"
