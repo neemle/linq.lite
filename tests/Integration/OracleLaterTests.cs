@@ -28,21 +28,30 @@ public sealed class OracleLaterTests
         var records = run.Result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(Chains.Count, expected.Length);
         Assert.Equal(expected, records);
-        AssertNulled(records, "nullSource", "source");
-        AssertNulled(records, "nullPredicate", "predicate");
-        AssertNulled(records, "nullSelector", "selector");
+        AssertNulled(records, "nullSource", link => true, SourceName);
+        AssertNulled(records, "nullPredicate", link => link == "Where", link => "predicate");
+        AssertNulled(records, "nullSelector", link => link == "Select", link => "selector");
     }
 
+    private static string SourceName(string link) =>
+        link is "Join" or "LeftJoin" or "RightJoin" or "GroupJoin" ? "outer"
+        : link is "Union" or "UnionBy" or "Except" or "ExceptBy" or "Intersect" or "IntersectBy" or "Zip"
+            or "ZipSelector" ? "first"
+        : "source";
+
     // The rule the outcome tests hold every family to: the argument of its link fails, before any lambda runs.
-    private static void AssertNulled(string[] records, string entry, string argument)
+    private static void AssertNulled(
+        string[] records, string entry, Func<string, bool> holds, Func<string, string> argument)
     {
         var rows = records.Select(record => record.Split('\t'))
-            .Where(fields => fields[0].EndsWith("." + entry, StringComparison.Ordinal))
+            .Select(fields => (Id: fields[0].Split('.'), Fields: fields))
+            .Where(row => row.Id[^1] == entry && holds(row.Id[3]))
             .ToList();
 
         Assert.NotEmpty(rows);
-        Assert.All(rows, fields => Assert.Equal("!System.ArgumentNullException(" + argument + ")", fields[1]));
-        Assert.All(rows, fields => Assert.Empty(fields[2]));
+        Assert.All(rows, row => Assert.Equal(
+            "!System.ArgumentNullException(" + argument(row.Id[3]) + ")", row.Fields[1]));
+        Assert.All(rows, row => Assert.Empty(row.Fields[2]));
     }
 
     [Fact]

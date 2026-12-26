@@ -8,7 +8,7 @@ internal sealed record FamilySelection(ChainFamily Family, int Total, IReadOnlyL
     private bool Covers => Derived && Shapes.Count < Total;
 
     public static bool RunsOverflow(ChainFamily family) =>
-        family is not (ChainFamily.Typed or ChainFamily.Cycle or ChainFamily.Later);
+        family is not (ChainFamily.Typed or ChainFamily.Cycle);
 
     public bool Applies(CorpusEntry entry) =>
         RunsOverflow(Family) || entry.Situation is not (Situation.Overflow or Situation.OverflowTail);

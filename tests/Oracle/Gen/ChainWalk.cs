@@ -85,6 +85,9 @@ internal static class ChainWalk
         state.Name + "." + string.Concat((shape.Operands ?? []).Select(kind => kind + "Operand.")) + step + "."
         + entry.Name;
 
-    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) =>
-        family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;
+    private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry)
+    {
+        var spelling = family == ChainFamily.Later ? "Spelled." : string.Empty;
+        return family + "." + spelling + shape.Root + "." + shape.IdText + "." + entry.Name;
+    }
 }
