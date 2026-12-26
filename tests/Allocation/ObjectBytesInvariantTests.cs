@@ -13,7 +13,11 @@ public sealed class ObjectBytesInvariantTests
         bool generic,
         params string[] properties)
     {
-        var shapes = generic ? ObjectBytesProgram.GenericShapes() : ObjectBytesProgram.ClosedShapes();
+        string[] shapes =
+        [
+            .. generic ? ObjectBytesProgram.GenericShapes() : ObjectBytesProgram.ClosedShapes(),
+            .. ObjectBytesProgram.Partitioned,
+        ];
 
         var result = AllocationConsumer.Run(ObjectBytesProgram.Source(shapes, generic), properties);
 
@@ -21,6 +25,6 @@ public sealed class ObjectBytesInvariantTests
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         var failed = lines.Where(line => line.StartsWith('~')).Take(40);
         Assert.True(!failed.Any(), string.Join(Environment.NewLine, failed));
-        Assert.Equal(shapes.Count, lines.Count(line => line.StartsWith("ok ", StringComparison.Ordinal)));
+        Assert.Equal(shapes.Length, lines.Count(line => line.StartsWith("ok ", StringComparison.Ordinal)));
     }
 }

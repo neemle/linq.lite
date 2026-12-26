@@ -1,0 +1,91 @@
+// A hot-reload session of dotnet watch over a patched image, with the run without the step as its control (LINQ-524).
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using LinqLite.Integration.Tests;
+using Xunit;
+
+namespace LinqLite.PackConsumer.Tests;
+
+public sealed class QueryHotReloadTests(Candidate candidate)
+{
+    private const string Program = """
+        while (true)
+        {
+            System.Console.WriteLine("seen " + Queries.Count(new[] { 1, 2, 3, 4, 5 }) + " " + Other.Value());
+            System.Threading.Thread.Sleep(200);
+        }
+        """;
+
+    private const string Queries = """
+        using System.Linq;
+
+        public static class Queries
+        {
+            public static int Count(int[] a) => (from x in a where x > 2 select x).Count();
+        }
+        """;
+
+    private const string Other = """
+        public static class Other
+        {
+            public static int Value() => 7;
+        }
+        """;
+
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(3);
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void AnEditIsAppliedToTheRunningProgramInsideAndOutsideTheQueryMethod(string rewrite)
+    {
+        using var consumer = new Consumer(candidate);
+        consumer.WriteApp(Program, "<LinqLiteQueryRewrite>" + rewrite + "</LinqLiteQueryRewrite>");
+        consumer.Write("app/Queries.cs", Queries);
+        consumer.Write("app/Other.cs", Other);
+        consumer.Dotnet("restore", Consumer.App);
+        var log = new ConcurrentQueue<string>();
+        using var watch = Watch(consumer, log);
+        try
+        {
+            Await(log, "seen 3 7");
+            consumer.Write("app/Other.cs", Other.Replace("=> 7", "=> 8"));
+            Await(log, "seen 3 8");
+            consumer.Write("app/Queries.cs", Queries.Replace("x > 2", "x > 1"));
+            Await(log, "seen 4 8");
+            Assert.DoesNotContain(log, line => line.Contains("Restarting", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("rude edit", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            watch.Kill(entireProcessTree: true);
+        }
+    }
+
+    private Process Watch(Consumer consumer, ConcurrentQueue<string> log)
+    {
+        var start = ChildProcess.Dotnet(consumer.Root,
+            ["watch", "--non-interactive", "--project", Consumer.App, "run"]);
+        start.Environment["NUGET_PACKAGES"] = candidate.Packages;
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        var process = new Process { StartInfo = start };
+        process.OutputDataReceived += (_, data) => log.Enqueue(data.Data ?? string.Empty);
+        process.ErrorDataReceived += (_, data) => log.Enqueue(data.Data ?? string.Empty);
+        Assert.True(process.Start());
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        return process;
+    }
+
+    private static void Await(ConcurrentQueue<string> log, string expected)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!log.Contains(expected))
+        {
+            Assert.True(clock.Elapsed < Patience, "no line '" + expected + "' in\n" + string.Join('\n', log));
+            Thread.Sleep(200);
+        }
+    }
+}

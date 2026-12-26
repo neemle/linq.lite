@@ -209,6 +209,7 @@ public sealed class OracleShardGateTests(OracleShardRuns runs) : IClassFixture<O
 
     [Theory]
     [InlineData("failure")]
+    [InlineData("cancelled")]
     [InlineData("skipped")]
     public void TheJitGateCommandRefusesALegThatDidNotSucceed(string result)
     {
@@ -251,7 +252,8 @@ public sealed class OracleShardGateTests(OracleShardRuns runs) : IClassFixture<O
 
     private string[] JitArguments()
     {
-        return [OracleShardArtifacts.Channel, Path.Join(artifacts.Root, OracleArtifacts.Jit), artifacts.WholeGen];
+        var folder = Path.Join(artifacts.Root, OracleArtifacts.Jit);
+        return [OracleShardArtifacts.Channel, folder, artifacts.WholeGen, artifacts.WholeIds];
     }
 
     private void PackAll()

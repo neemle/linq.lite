@@ -3,7 +3,12 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, string Arming, Situation Situation)
+internal sealed record CorpusEntry(
+    string Name,
+    IReadOnlyList<int>? Values,
+    string Arming,
+    Situation Situation,
+    (int First, int Count)? Call = null)
 {
     public Func<OperatorKind, bool>? NullLambda => Situation switch
     {
@@ -37,6 +42,11 @@ internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, stri
 
     public string Source(RootKind root, Domain domain)
     {
+        if (Call is { } call)
+        {
+            return "new int[] { " + Items([call.First, call.Count]) + " }";
+        }
+
         if (domain == Domain.Int)
         {
             return Source(root);

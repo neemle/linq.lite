@@ -37,25 +37,32 @@ public sealed class ManyInstantiationFirstCallTests
 
         """;
 
-    private const string Generated = "a.Select(x => x).ToArray().Length";
-
-    private const string Linq = "Enumerable.ToArray(Enumerable.Select(a, x => x)).Length";
+    private static readonly string[] Properties =
+        ["-p:TieredCompilation=false", "-p:TieredPGO=false", "-p:ConcurrentGarbageCollection=false"];
 
     [Theory]
-    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
-    [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false",
-        "-p:ConcurrentGarbageCollection=false")]
+    [InlineData("Release", "a.Select(x => x).ToArray().Length",
+        "Enumerable.ToArray(Enumerable.Select(a, x => x)).Length")]
+    [InlineData("Debug", "a.Select(x => x).ToArray().Length",
+        "Enumerable.ToArray(Enumerable.Select(a, x => x)).Length")]
+    [InlineData("Release", "Enumerable.Repeat(a[0], 3).Select(x => x).ToArray().Length",
+        "Enumerable.ToArray(Enumerable.Select(Enumerable.Repeat(a[0], 3), x => x)).Length")]
+    [InlineData("Release", "Enumerable.Range(0, 3).Select(i => a[i]).ToArray().Length",
+        "Enumerable.ToArray(Enumerable.Select(Enumerable.Range(0, 3), i => a[i])).Length")]
     public void TheFirstCallsOfManyInstantiationsOfOneGenericSiteAllocateNoMoreInSumThanSystemLinq(
-        params string[] properties)
+        string configuration,
+        string chain,
+        string reference)
     {
-        var (generated, generatedRun) = FreshRuns.Least(Program(Generated), properties);
-        var (linq, _) = FreshRuns.Least(Program(Linq), properties);
+        string[] properties = ["-p:Configuration=" + configuration, .. Properties];
+        var (generated, generatedRun) = FreshRuns.Least(Program(chain), properties);
+        var (linq, linqRun) = FreshRuns.Least(Program(reference), properties);
 
         Assert.NotEmpty(generatedRun.GeneratedFiles);
+        Assert.Empty(linqRun.GeneratedFiles);
         var report = string.Join(
             Environment.NewLine,
-            "instantiations " + Types,
+            chain + " instantiations " + Types,
             "sum generated " + generated["sum"] + " system.linq " + linq["sum"],
             "largest single first call generated " + generated["largest"] + " system.linq " + linq["largest"],
             "calls of 4096 bytes or more generated " + generated["lumps"] + " system.linq " + linq["lumps"]);

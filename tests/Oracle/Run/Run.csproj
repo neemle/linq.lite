@@ -5,6 +5,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <!-- Note-only rules that fire on every row literal: writing them to ErrorLog cost over an hour of compile. -->
+    <NoWarn>$(NoWarn);CA1825;CA1861</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Out\OracleProgram.cs" />
