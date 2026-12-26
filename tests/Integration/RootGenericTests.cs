@@ -58,6 +58,11 @@ public sealed class RootGenericTests
         Range + ".Where(i => i > 1).Take(2).Select(i => x).ToList()",
         Range + ".Aggregate(x, (left, i) => i > 1 ? y : left)", Range + ".Take(3).Aggregate(x, (left, i) => y)",
         Range + ".Where(i => i > 1).Aggregate(x, (left, i) => y)",
+        // Min and Max of a bare or windowed Repeat of a V are refused at closed sites too, so they are not here.
+        Repeat + ".Select(v => v).Min()", Repeat + ".Select(v => v).Max()", Repeat + ".Where(v => true).Min()",
+        Repeat + ".Where(v => true).Max()", Repeat + ".Select(v => n).Min()", Repeat + ".Select(v => n).Max()",
+        Mapped + ".Min()", Mapped + ".Max()", Mapped + ".Where(v => true).Min()",
+        Mapped + ".Skip(1).Take(2).Max()", Range + ".Select(i => i % 2 == 0 ? y : x).Where(v => false).Min()",
     ];
 
     [Theory]

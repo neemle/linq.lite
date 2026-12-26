@@ -49,6 +49,15 @@ public sealed class ManyInstantiationFirstCallTests
         "Enumerable.ToArray(Enumerable.Select(Enumerable.Repeat(a[0], 3), x => x)).Length")]
     [InlineData("Release", "Enumerable.Range(0, 3).Select(i => a[i]).ToArray().Length",
         "Enumerable.ToArray(Enumerable.Select(Enumerable.Range(0, 3), i => a[i])).Length")]
+    [InlineData("Release", "Enumerable.Repeat(a[0], 3).Count()", "Enumerable.Count(Enumerable.Repeat(a[0], 3))")]
+    [InlineData("Release", "Enumerable.Repeat(a[0], 3).Where(x => x is null).Count()",
+        "Enumerable.Count(Enumerable.Where(Enumerable.Repeat(a[0], 3), x => x is null))")]
+    [InlineData("Release", "Enumerable.Repeat(a[0], 3).Select(x => x).ToList().Count",
+        "Enumerable.ToList(Enumerable.Select(Enumerable.Repeat(a[0], 3), x => x)).Count")]
+    [InlineData("Release", "Enumerable.Range(0, 3).Select(i => a[i]).Count()",
+        "Enumerable.Count(Enumerable.Select(Enumerable.Range(0, 3), i => a[i]))")]
+    [InlineData("Release", "Enumerable.Range(0, 3).Select(i => a[i]).ToList().Count",
+        "Enumerable.ToList(Enumerable.Select(Enumerable.Range(0, 3), i => a[i])).Count")]
     public void TheFirstCallsOfManyInstantiationsOfOneGenericSiteAllocateNoMoreInSumThanSystemLinq(
         string configuration,
         string chain,
@@ -67,7 +76,7 @@ public sealed class ManyInstantiationFirstCallTests
             "largest single first call generated " + generated["largest"] + " system.linq " + linq["largest"],
             "calls of 4096 bytes or more generated " + generated["lumps"] + " system.linq " + linq["lumps"]);
         TestContext.Current.TestOutputHelper?.WriteLine(report);
-        Assert.True(generated["sum"] <= linq["sum"], report);
+        Assert.True(generated["sum"] < linq["sum"], report);
     }
 
     private static string Program(string chain) =>

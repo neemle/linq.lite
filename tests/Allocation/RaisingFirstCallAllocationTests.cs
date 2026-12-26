@@ -84,6 +84,113 @@ public sealed class RaisingFirstCallAllocationTests
         Assert.All(counted, row => Assert.Equal((row.Key, 1L, 1L), (row.Key, row.Value[0], row.Value[1])));
     }
 
+    // The raising ends of a chain over a generated root: over int values, and over values of a type of its own.
+    private static readonly string[][] IntEnds =
+    [
+        ["Single:"], ["Single:v => v > 0"], ["ElementAt:99"], ["ElementAt:-1"], ["First:v => v > 9"],
+        ["Where:v => v > 9", "Min:"], ["Where:v => v > 9", "Max:"], ["Where:v => v > 9", "Aggregate:(a, b) => a"],
+    ];
+
+    private static readonly string[][] ReferenceEnds =
+    [
+        ["Single:"], ["SingleOrDefault:"], ["ElementAt:99"], ["First:v => v == null"], ["Last:v => v == null"],
+        ["Where:v => v == null", "Aggregate:(a, b) => a"],
+    ];
+
+    private static readonly (string Root, string[] Links, bool Reference)[] GeneratedRoots =
+    [
+        ("Enumerable.Range(1, 3)", [], false),
+        ("Enumerable.Repeat(1, 3)", [], false),
+        ("Enumerable.Repeat(x, 3)", [], true),
+        ("Enumerable.Range(1, 3)", ["Select:i => x"], true),
+    ];
+
+    [Theory]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Release")]
+    public void TheFirstRaiseOverAGeneratedRootAllocatesFewerBytesThanTheSameSystemLinqCall(params string[] properties)
+    {
+        var (source, names, interceptors) = OverRoots();
+
+        var result = AllocationConsumer.Run(source, properties);
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        Assert.Equal(interceptors, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
+        TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
+        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('|'))
+            .ToArray();
+        Assert.DoesNotContain(lines, parts => parts[0] == "FAILED");
+        Assert.Equal(names.Count * SegmentedRowProcesses.FreshProcesses, lines.Length);
+        var rows = lines.GroupBy(parts => parts[0]).ToDictionary(row => row.Key, Least);
+        var over = new List<string>();
+        foreach (var name in names.Where(name => name.EndsWith(GeneratedFirst, StringComparison.Ordinal)))
+        {
+            var shape = name[..^GeneratedFirst.Length];
+            var (generated, linq) = (rows[name], rows[shape + LinqFirst]);
+            Assert.Equal((1L, 1L), (generated[2], linq[2]));
+            if (generated[0] >= linq[0])
+            {
+                over.Add(shape + "first raise " + generated[0] + "/" + linq[0]);
+            }
+
+            if (generated[1] >= linq[1])
+            {
+                over.Add(shape + "next raise " + generated[1] + "/" + linq[1]);
+            }
+        }
+
+        Assert.True(over.Count == 0, over.Count + " over:" + Environment.NewLine
+            + string.Join(Environment.NewLine, over));
+    }
+
+    // Two rows of a shape, one of each side. Before it measures, each makes System.Linq raise the same end over an
+    // array, so neither pays for the text of the message; the last column says the measured call raised.
+    private static (string Source, List<string> Names, int Interceptors) OverRoots()
+    {
+        var names = new List<string>();
+        var rows = new List<string>();
+        var interceptors = 0;
+        var shapes =
+            from root in GeneratedRoots
+            from end in root.Reference ? ReferenceEnds : IntEnds
+            select (
+                root.Root,
+                Links: root.Links.Concat(end).Select(link => link.Split(':')).ToArray(),
+                Prime: Linq(
+                    root.Reference ? "new[] { x, x, x }" : "new[] { 1, 2, 3 }",
+                    end.Select(link => link.Split(':'))));
+        foreach (var (root, links, prime) in shapes)
+        {
+            var name = root + string.Concat(links.Select(link => "." + link[0] + "(" + link[1] + ")")) + " ";
+            var fluent = root + string.Concat(links.Select(link => "." + link[0] + "(" + link[1] + ")"));
+            interceptors += links.Length + 1;
+            foreach (var (call, side) in new[] { (fluent, GeneratedFirst), (Linq(root, links), LinqFirst) })
+            {
+                rows.Add(RootRow(names.Count, prime, call));
+                names.Add(name + side);
+            }
+        }
+
+        return (SegmentedRowProcesses.Program(names, rows, block: 2), names, interceptors);
+    }
+
+    private static string Linq(string root, IEnumerable<string[]> links) => links.Aggregate(root, (source, link) =>
+        "Enumerable." + link[0] + "(" + source + (link[1].Length == 0 ? "" : ", " + link[1]) + ")");
+
+    private static string RootRow(int index, string prime, string call) =>
+        "sealed class E" + index + " { }\n\nstatic class Row" + index + "\n{\n"
+        + "    private static int s_raised;\n\n"
+        + "    public static void Run(string name, bool print)\n    {\n"
+        + "        var x = new E" + index + "();\n"
+        + "        try { _ = " + prime + "; }\n"
+        + "        catch (InvalidOperationException) { }\n        catch (ArgumentOutOfRangeException) { }\n"
+        + "        Action go = () =>\n        {\n            try { _ = " + call + "; }\n"
+        + "            catch (InvalidOperationException) { s_raised = 1; }\n"
+        + "            catch (ArgumentOutOfRangeException) { s_raised = 1; }\n        };\n"
+        + "        var first = Cost.Of(go);\n        var next = Cost.Of(go);\n"
+        + "        if (print) Console.WriteLine(string.Join('|', name, first, next, s_raised));\n    }\n}\n";
+
     private static void Compare(List<string> over, string label, long generated, long linq)
     {
         if (generated > linq)

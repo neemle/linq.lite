@@ -33,6 +33,25 @@ public sealed class RangeRootTests
         Assert.Equal("RootTypeNotSupported", Assert.Single(ReportReader.Chains(run.Report)).Reason);
     }
 
+    // A method group in two parentheses (in one it reads as a cast) gives a call the compiler cannot intercept.
+    [Theory]
+    [InlineData("((Enumerable.Range))(1, 4).Select(x => T.F(x)).Sum()")]
+    [InlineData("((Range))(1, 4).Where(x => T.P(x)).Count()")]
+    [InlineData("((System.Linq.Enumerable.Range))(1, 4).Count()")]
+    public void ARootCallWithoutAnInterceptableLocationIsRefusedUnderTheNameOfTheRoot(string expression)
+    {
+        var source = RootPrograms.Printing(expression);
+        var run = Harness.Report(source);
+
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Empty(run.Result.GeneratedSources);
+        var chain = Assert.Single(ReportReader.Chains(run.Report));
+        Assert.Equal(
+            (ReportDescriptors.RefusedId, "LocationNotInterceptable", "Range"),
+            (chain.Id, chain.Reason, chain.Link));
+        Parity.AssertSame(Harness.Classic(source), run.Result);
+    }
+
     [Fact]
     public void ARangeThatIsKeptInAVariableIsNoRoot()
     {
