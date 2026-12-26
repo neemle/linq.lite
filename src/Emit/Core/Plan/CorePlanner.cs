@@ -28,7 +28,8 @@ internal static class CorePlanner
         SourceKind kind,
         Func<OperatorKind, bool> bars)
     {
-        var read = UnitReading.Of(plan) ?? ([], [], false);
+        var (elided, fromEnd) = UnitReading.Of(plan) ?? ([], false);
+        var read = (Window: CoreWindows.Folded(plan.Stages), Elided: elided, FromEnd: fromEnd);
         var source = new SourceNode(kind, plan.ElementType, plan.RootLocation, plan.Collection);
         var element = plan.ElementType;
         var first = 0;
@@ -105,7 +106,7 @@ internal static class CorePlanner
     private static CoreRefusal? Links(ChainPlan plan) => plan.Stages.Length == 0
         ? CoreRefusal.NoLink
         : plan.Stages.Select(Link).FirstOrDefault(refusal => refusal is not null)
-            ?? Unrowed(plan);
+            ?? Unrowed(plan) ?? WindowRefusals.Of(plan);
 
     private static CoreRefusal? Unrowed(ChainPlan plan) =>
         UnitReading.Of(plan) is null ? (CoreRefusal?)CoreRefusal.NoUnitRow : null;
@@ -114,7 +115,9 @@ internal static class CorePlanner
         stage.Location.Kind != SiteKind.Call ? CoreRefusal.QueryClause : Role(stage) ?? Form(stage);
 
     private static CoreRefusal? Role(Stage stage) =>
-        CoreBarriers.Has(stage.Operator) || CoreStages.Has(stage.Operator) ? null : CoreRefusal.NoLinkRole;
+        CoreBarriers.Has(stage.Operator) || CoreStages.Has(stage.Operator) || CoreWindows.Folds(stage.Operator)
+            ? null
+            : CoreRefusal.NoLinkRole;
 
     private static CoreRefusal? Form(Stage stage) => stage.Origin is not null
         ? CoreRefusal.CountedFromEnd

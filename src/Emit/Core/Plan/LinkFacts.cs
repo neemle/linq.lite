@@ -9,8 +9,8 @@ internal static class LinkFacts
     public static bool Taken(Stage stage)
     {
         ArgumentKind[] kinds = [.. Passed(stage).Select(argument => argument.Kind)];
-        return CoreBarriers.Has(stage.Operator)
-            ? CoreBarriers.Of(stage.Operator).Takes(kinds)
+        return CoreBarriers.Has(stage.Operator) ? CoreBarriers.Of(stage.Operator).Takes(kinds)
+            : CoreWindows.Folds(stage.Operator) ? CoreWindows.Takes(kinds)
             : CoreStages.Of(stage.Operator).Takes(kinds);
     }
 
@@ -45,7 +45,9 @@ internal static class LinkFacts
     private static IEnumerable<LinkArgument> Passed(Stage stage)
     {
         var rest = stage.Rest.Select(argument => Argument(argument.Kind, argument.Type, argument.ParamName));
-        var named = stage.ParamName ?? (OperatorTraits.Filters(stage.Operator) ? "predicate" : "selector");
+        var named = stage.ParamName ?? (OperatorTraits.Filters(stage.Operator) ? "predicate"
+            : CoreWindows.Folds(stage.Operator) ? "count"
+            : "selector");
         return stage.ArgumentKind == ArgumentKind.None
             ? rest
             : rest.Prepend(Argument(stage.ArgumentKind, stage.ArgumentType, named));

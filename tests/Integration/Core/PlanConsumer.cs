@@ -49,13 +49,41 @@ internal sealed class PlanConsumer
         return null;
     }
 
+    // The bytes of a later call of each build over one situation; null where the call throws.
+    public (long Core, long Linq)? Allocated(int at, PlanSituation situation)
+    {
+        var core = Bytes(_core[at], Sites[at], situation);
+        var linq = Bytes(_linq[at], Sites[at], situation);
+        return core is { } own && linq is { } wanted ? (own, wanted) : null;
+    }
+
+    private static long? Bytes(Query query, PlanSite site, PlanSituation situation)
+    {
+        Answer(query, site, situation);
+        var world = new PlanWorld(site.Links, site.Sink, situation);
+        var generated = site.Source is SourceKind.Range or SourceKind.Repeat;
+        Func<object> source = () => generated ? world.Start() : world.Source()!;
+        Func<int, object> argument = link => world.Passed(link)!;
+        Func<int, string, object> given = (at, name) => world.Given(at, name)!;
+        try
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            query(source, argument, given, situation.Size);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static string Answer(Query query, PlanSite site, PlanSituation situation)
     {
         var world = new PlanWorld(site.Links, site.Sink, situation);
         var generated = site.Source is SourceKind.Range or SourceKind.Repeat;
         return PlanAnswer.Of(world, () => query(
             () => generated ? world.Start() : world.Source()!,
-            link => world.Argument(link)!,
+            link => world.Passed(link)!,
             (at, name) => world.Given(at, name)!,
             situation.Size));
     }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
@@ -27,7 +28,11 @@ internal static class KernelWriter
         var driver = new LoopDriver(segment, roles, source);
         if (segment.Barrier is not { } node)
         {
-            return CoreSinks.Of(plan.Sink.Kind).Write(plan.Sink, driver);
+            var sink = CoreSinks.Of(plan.Sink.Kind);
+            Func<CsStatement>? empty = plan.Segments.Length > 1
+                ? null
+                : () => sink.Empty(plan.Sink, driver.Element);
+            return [.. driver.Opening(empty), .. sink.Write(plan.Sink, driver)];
         }
 
         var barrier = roles.Barrier(node.Operator);
@@ -35,6 +40,7 @@ internal static class KernelWriter
         CsStatement[] released = [.. barrier.Release(node)];
         return
         [
+            .. driver.Opening(null),
             .. barrier.Open(node, driver),
             .. released.Length == 0 ? rest : [Cs.Try(Cs.Body(rest), null, Cs.Body(released))],
         ];

@@ -20,10 +20,9 @@ internal static class UnitReading
         TerminalEmission.ElementAtCounted, TerminalEmission.ElementAtOrDefaultCounted,
     ];
 
-    public static (int[] Window, int[] Elided, bool FromEnd)? Of(ChainPlan plan)
+    public static (int[] Elided, bool FromEnd)? Of(ChainPlan plan)
     {
         var state = UnitTable.Start(plan.Root);
-        List<int> window = [];
         List<int> maps = [];
         var filtered = -1;
         for (var link = 0; link < plan.Stages.Length; link++)
@@ -35,11 +34,6 @@ internal static class UnitReading
             }
 
             state = edge.Next;
-            if (stage.ArgumentKind is ArgumentKind.Count or ArgumentKind.Range && state.Window == state)
-            {
-                window.Add(link);
-            }
-
             if (OperatorTraits.Elidable(stage.Operator))
             {
                 maps.Add(link);
@@ -50,7 +44,7 @@ internal static class UnitReading
             }
         }
 
-        return ([.. window], Left(state, plan.Terminal.Kind, maps, filtered), Backward(state, plan.Terminal.Kind));
+        return (Left(state, plan.Terminal.Kind, maps, filtered), Backward(state, plan.Terminal.Kind));
     }
 
     private static int[] Left(UnitState state, TerminalKind terminal, List<int> maps, int filtered)
