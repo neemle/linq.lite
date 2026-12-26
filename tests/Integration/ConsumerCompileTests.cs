@@ -209,6 +209,63 @@ public sealed class ConsumerCompileTests
         Assert.Contains("source", result.Output, StringComparison.Ordinal);
     }
 
+    // The first line printed is the size switch; a second lambda that is never made shows where the source was
+    // rejected (LINQ-535).
+    private const string NullLists = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on);
+        Console.WriteLine(on);
+        List<int> none = null!;
+        Run(() => none.Where(Made.Test()).Select(Made.Map()).Sum());
+        Run(() => none.Select(Made.Map()).Where(Made.Test()).Count());
+        Run(() => none.Where(Made.Test()).ToList().Count);
+        Run(() => G.Sum(none));
+
+        static void Run(Func<int> chain)
+        {
+            try
+            {
+                Console.WriteLine(chain());
+            }
+            catch (ArgumentNullException e)
+            {
+                Console.WriteLine(e.ParamName);
+            }
+        }
+
+        static class Made
+        {
+            public static Func<int, bool> Test()
+            {
+                Console.Write("test ");
+                return x => x > 0;
+            }
+
+            public static Func<int, int> Map()
+            {
+                Console.Write("map ");
+                return x => x * 2;
+            }
+        }
+
+        static class G
+        {
+            public static int Sum<T>(List<T> items) => items.Where(x => x is not null).Select(x => 1).Sum();
+        }
+        """;
+
+    [Fact]
+    public void ANullListSourceUnderTheSizeSwitchIsRejectedAtTheFirstLinkAsSystemLinqRejectsIt()
+    {
+        var chains = ReportReader.Chains(Harness.Report(NullLists).Report);
+
+        Assert.Equal(4, chains.Count(chain => chain.Outcome == "Intercepted"));
+        SizeOptHost.AssertSame(NullLists);
+    }
+
     [Fact]
     public void AWindowThatAnswersInItsFirstPassCompilesWithNoWarning() => Parity.Intercepted(Windows);
 
