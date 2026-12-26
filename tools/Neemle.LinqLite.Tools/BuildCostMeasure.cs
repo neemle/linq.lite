@@ -66,7 +66,6 @@ internal sealed class BuildCostMeasure(Func<ProcessCall, ProcessResult> run, str
         return stamp is null ? null : File.GetLastWriteTimeUtc(stamp);
     }
 
-    // Whether the step ran, by its stamp, and the time the build states.
     private (bool Ran, string Elapsed) Build(string project, bool step)
     {
         var before = Stamp(project);
@@ -90,7 +89,6 @@ internal sealed class BuildCostMeasure(Func<ProcessCall, ProcessResult> run, str
         return (after is not null && after != before, Elapsed(result.Output));
     }
 
-    // The whole build and, where the log names it, the step's target, both from the log's own summary.
     private static string Elapsed(string log)
     {
         var build = Regex.Match(log, @"Time Elapsed (\S+)").Groups[1].Value;

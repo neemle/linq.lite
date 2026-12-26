@@ -10,6 +10,7 @@ internal static class CoreSources
         new ISource[]
         {
             new ArraySource(), new ListSource(), new IndexedSource(), new RangeSource(), new RepeatSource(),
+            new CollectionSource(), new EnumerableSource(),
         }.ToDictionary(source => source.Kind);
 
     private static readonly HashSet<SourceKind> Roots =

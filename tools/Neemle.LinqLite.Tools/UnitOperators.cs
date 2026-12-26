@@ -18,7 +18,7 @@ internal sealed class UnitOperators
         "TakeWhile", "SkipWhile", "SkipLast", "TakeLast", "Index", "DefaultIfEmpty", "Reverse", "Distinct",
         "DistinctBy", "Chunk", "Zip", "SelectMany", "Order", "OrderDescending", "OrderBy", "OrderByDescending",
         "ThenBy", "ThenByDescending", "Union", "Except", "Intersect", "UnionBy", "ExceptBy", "IntersectBy",
-        "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin",
+        "GroupBy", "Join", "GroupJoin", "LeftJoin", "RightJoin", "Cast",
     ];
 
     private static readonly string[] Unrowed =

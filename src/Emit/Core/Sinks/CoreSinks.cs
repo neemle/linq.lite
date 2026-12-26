@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LinqLite.Emit.Core;
 
-// Every terminal kind: a sink the planner admits for every Where and Select chain, or the reason it has none.
+// Every terminal kind has a sink the planner admits for every Where and Select chain.
 internal static class CoreSinks
 {
     private static readonly Dictionary<TerminalKind, ISink> Known = new[]
@@ -43,22 +43,14 @@ internal static class CoreSinks
         Each(kind => new CollectSink(kind), TerminalKind.ToArray, TerminalKind.ToList, TerminalKind.ToHashSet),
         Each(kind => new KeyedSink(kind), TerminalKind.ToDictionary, TerminalKind.ToDictionaryElements),
         Each(_ => new CompareSink(), TerminalKind.SequenceEqual),
+        Each(
+            kind => new PositionSink(kind),
+            TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault),
     }.SelectMany(sinks => sinks).ToDictionary(sink => sink.Kind);
-
-    private static readonly Dictionary<TerminalKind, SinkRefusal> Refused = new()
-    {
-        { TerminalKind.Last, SinkRefusal.LastFromTheEnd },
-        { TerminalKind.LastOrDefault, SinkRefusal.LastFromTheEnd },
-        { TerminalKind.ElementAt, SinkRefusal.PositionBeforeSelects },
-        { TerminalKind.ElementAtOrDefault, SinkRefusal.PositionBeforeSelects },
-    };
 
     public static bool Has(TerminalKind kind) => Known.ContainsKey(kind);
 
     public static ISink Of(TerminalKind kind) => Known[kind];
-
-    public static SinkRefusal? Refusal(TerminalKind kind) =>
-        Refused.TryGetValue(kind, out var reason) ? reason : null;
 
     private static IEnumerable<ISink> Each(Func<TerminalKind, ISink> sink, params TerminalKind[] kinds) =>
         kinds.Select(sink);

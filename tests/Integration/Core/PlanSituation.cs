@@ -12,6 +12,6 @@ internal sealed record PlanSituation(
 {
     public SourceKind Source { get; init; } = SourceKind.Array;
 
-    // What SequenceEqual is given: nothing, the source's length of elements or one fewer.
+    // Which second sequence SequenceEqual is given, or which index ElementAt is.
     public int Second { get; init; }
 }

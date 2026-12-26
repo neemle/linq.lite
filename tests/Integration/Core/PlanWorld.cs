@@ -73,6 +73,13 @@ internal sealed class PlanWorld
         };
     }
 
+    // The first number of a generated root, logged as the source is.
+    public int Start()
+    {
+        Log.Add("source");
+        return 1;
+    }
+
     public Delegate? Argument(int link)
     {
         Log.Add("argument " + link);

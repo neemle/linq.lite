@@ -13,6 +13,12 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         </Target>
         """;
 
+    private const string KeepReference = """
+        <Target Name="KeepReference" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries">
+          <Copy SourceFiles="@(IntermediateRefAssembly)" DestinationFiles="$(MSBuildProjectDirectory)/unpatched.ref" />
+        </Target>
+        """;
+
     private const string Versions = """
         <Project>
           <PropertyGroup>
@@ -53,6 +59,11 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
 
         Assert.NotEqual(QueryProgram.Answers(before), QueryProgram.Answers(after));
         Assert.Equal("zero True True", QueryProgram.Zero(after));
+
+        var idle = consumer.Compile("build", Consumer.App, "-v:detailed");
+
+        Assert.Contains("Skipping target \"CoreCompile\"", idle, StringComparison.Ordinal);
+        Assert.Contains("Skipping target \"LinqLiteRewriteQueries\"", idle, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,8 +93,12 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         QueryProgram.Write(consumer, QueryProgram.Strict);
 
         consumer.Build(Consumer.App, property);
+        var written = consumer.Run(Consumer.App);
+        var off = OffAndOn.Once(candidate, other => QueryProgram.Write(other, QueryProgram.Strict), Consumer.App,
+            property, OffAndOn.Off);
 
-        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
+        Assert.Equal("zero True True", QueryProgram.Zero(written));
     }
 
     [Theory]
@@ -108,28 +123,38 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         File.Delete(Path.Join(consumer.Root, "app", "Queries.cs"));
         consumer.WriteProject(Consumer.Library, QueryProgram.Strict, consumer.Reference);
         consumer.Write("lib/Queries.cs", QueryProgram.Queries);
+        var library = Path.Join(consumer.Root, Consumer.Library);
+        File.WriteAllText(library, File.ReadAllText(library).Replace("</Project>", KeepReference + "\n</Project>"));
         consumer.WriteProject(Consumer.App, "<OutputType>Exe</OutputType>",
             "<ProjectReference Include=\"../lib/Lib.csproj\" />");
 
         consumer.Build(Consumer.App);
+        var written = consumer.Run(Consumer.App);
+        var reference = File.ReadAllBytes(Directory
+            .EnumerateFiles(consumer.Folder(Consumer.Library, "obj"), "Lib.dll", SearchOption.AllDirectories)
+            .Single(file => file.Contains(Path.DirectorySeparatorChar + "refint" + Path.DirectorySeparatorChar,
+                StringComparison.Ordinal)));
+        var compiled = File.ReadAllBytes(Path.Join(consumer.Root, "lib", "unpatched.ref"));
+        consumer.Build(Consumer.App, "--no-incremental", OffAndOn.Off);
 
-        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+        Assert.Equal(compiled, reference);
+        Assert.Equal(QueryProgram.Answers(consumer.Run(Consumer.App)), QueryProgram.Answers(written));
+        Assert.Equal("zero True True", QueryProgram.Zero(written));
     }
 
     [Fact]
     public void ACentrallyManagedConsumerTakesItsQueries()
     {
         using var consumer = new Consumer(candidate);
-        QueryProgram.Write(consumer, QueryProgram.Strict);
-        consumer.Write("Directory.Packages.props",
-            Versions.Replace("{ID}", candidate.Id).Replace("{VERSION}", candidate.Version));
-        var project = Path.Join(consumer.Root, Consumer.App);
-        File.WriteAllText(project, File.ReadAllText(project)
-            .Replace(consumer.Reference, "<PackageReference Include=\"" + candidate.Id + "\" />"));
+        Central(consumer);
 
-        consumer.Build(Consumer.App);
+        var log = consumer.Build(Consumer.App);
+        var written = consumer.Run(Consumer.App);
+        var off = OffAndOn.Once(candidate, Central, Consumer.App, OffAndOn.Off);
 
-        Assert.Equal("zero True True", QueryProgram.Zero(consumer.Run(Consumer.App)));
+        Assert.Contains(" 0 Warning(s)", log, StringComparison.Ordinal);
+        Assert.Equal(QueryProgram.Answers(off.Output), QueryProgram.Answers(written));
+        Assert.Equal("zero True True", QueryProgram.Zero(written));
     }
 
     [Fact]
@@ -145,6 +170,16 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
 
         Assert.Empty(Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
             SearchOption.AllDirectories));
+    }
+
+    private void Central(Consumer consumer)
+    {
+        QueryProgram.Write(consumer, QueryProgram.Strict);
+        consumer.Write("Directory.Packages.props",
+            Versions.Replace("{ID}", candidate.Id).Replace("{VERSION}", candidate.Version));
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project)
+            .Replace(consumer.Reference, "<PackageReference Include=\"" + candidate.Id + "\" />"));
     }
 
     private (byte[] Patched, byte[] Unpatched) Image()

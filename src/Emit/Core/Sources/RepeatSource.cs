@@ -11,5 +11,5 @@ internal sealed class RepeatSource : SizedSource
 
     public override CsType Type(SourceNode node) => TypeText.Parse(node.Element);
 
-    protected override CsExpression Read(CsExpression items, CsExpression index) => items;
+    public override CsExpression Read(CsExpression items, CsExpression index) => items;
 }

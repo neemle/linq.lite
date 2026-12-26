@@ -36,13 +36,8 @@ public sealed class WrapperForeignListCostAttackTests
             sealed class Derived : List<int> { }
             """;
 
-        var classic = Harness.Classic(source);
-        var generated = Harness.Run(source);
+        var generated = Parity.Intercepted(source, chains: ["values.Append(3).Count()"]);
 
-        Assert.Empty(classic.Diagnostics);
-        Assert.Empty(generated.Diagnostics);
-        Assert.Null(classic.Failure);
         Assert.Null(generated.Failure);
-        Assert.Equal(classic.Output, generated.Output);
     }
 }

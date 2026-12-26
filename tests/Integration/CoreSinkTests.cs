@@ -192,15 +192,11 @@ public sealed class CoreSinkTests
         """;
 
     [Fact]
-    public void EveryTerminalKindHasASinkOrANamedRefusal()
+    public void EveryTerminalKindHasASink()
     {
         var kinds = Enum.GetValues<TerminalKind>();
 
-        Assert.All(kinds, kind => Assert.NotEqual(CoreSinks.Has(kind), CoreSinks.Refusal(kind) is not null));
-        Assert.All(kinds.Where(CoreSinks.Has), kind => Assert.Equal(kind, CoreSinks.Of(kind).Kind));
-        Assert.Equal(
-            [TerminalKind.Last, TerminalKind.LastOrDefault, TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault],
-            kinds.Where(kind => CoreSinks.Refusal(kind) is not null).Order());
+        Assert.All(kinds, kind => Assert.Equal(kind, CoreSinks.Of(kind).Kind));
     }
 
     [Fact]
@@ -224,8 +220,9 @@ public sealed class CoreSinkTests
         };
 
         Assert.Null(ModelCheck.Fault(document));
+        // Last and ElementAt need the plan's own reading, so PlanRendererTests compiles them from planned sites.
         Assert.Equal(
-            Enum.GetValues<TerminalKind>().Where(CoreSinks.Has),
+            Enum.GetValues<TerminalKind>().Except(PlanPosition.Kinds),
             cases.Select(one => one.Kind).Distinct().Order());
 
         var run = Harness.Classic(document.Render() + "\n" + Support + "\n" + Program(cases));
@@ -434,9 +431,10 @@ public sealed class CoreSinkTests
         var input = letter is 'W' or 'S' ? "int" : one.Element;
         var output = letter == 'W' ? "int" : one.Element;
         var filters = letter is 'W' or 'Q';
-        var lambda = new LambdaBinding(Func(input, filters ? "bool" : output), filters ? "predicate" : "selector");
-        return new StageNode(
-            link, filters ? OperatorKind.Where : OperatorKind.Select, input, output, lambda, null!);
+        var lambda = new LinkArgument(
+            ArgumentKind.Delegate, Func(input, filters ? "bool" : output), filters ? "predicate" : "selector");
+        var kind = filters ? OperatorKind.Where : OperatorKind.Select;
+        return new StageNode(link, kind, input, output, EquatableArray.From(new[] { lambda }), null!);
     })];
 
     private static CsNamespace Unit(Case one, int at)
@@ -449,7 +447,7 @@ public sealed class CoreSinkTests
         var type = Cs.Document(Emitter.Version).Class("Kernel").Modifier("public").Static();
         var write = type.Method(result, "Write").Public().Static().Parameter(TypeText.Parse("int[]"), "items");
         write = segment.Stages.Aggregate(
-            write, (method, stage) => method.Parameter(TypeText.Parse(stage.Lambda.DelegateType), stage.Local));
+            write, (method, stage) => method.Parameter(TypeText.Parse(stage.Lambda.Type), stage.Local));
         write = one.Given.Aggregate(write, (method, given) => method.Parameter(TypeText.Parse(given.Type), given.Name));
 
         type = write.Body([.. KernelWriter.Body(plan)]).End();

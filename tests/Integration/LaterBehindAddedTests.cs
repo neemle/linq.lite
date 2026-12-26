@@ -20,6 +20,7 @@ public sealed class LaterBehindAddedTests
         "Distinct()", "DistinctBy(f)", "Zip(a)",
     ];
 
+    // Left to System.Linq, each of them: the program gets no generated source and the report says why.
     [Fact]
     public void TheCodeCompilesAndAnswersAsSystemLinqDoes()
     {
@@ -30,11 +31,12 @@ public sealed class LaterBehindAddedTests
         }));
         var program = LaterOperatorPrograms.Wrap(chains);
 
-        var classic = Harness.Classic(program);
-        var generated = Harness.Run(program);
-
-        Assert.Empty(classic.Diagnostics);
-        Assert.Empty(generated.Diagnostics);
-        Parity.AssertSame(classic, generated);
+        Parity.Untouched(program);
+        var reported = ReportReader.Chains(Harness.Report(program).Report)
+            .Where(chain => chain.Chain.EndsWith(".Count", StringComparison.Ordinal)
+                || chain.Chain.EndsWith(".ToList", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(Sources.Length * Links.Length * 2, reported.Count);
+        Assert.All(reported, chain => Assert.Equal("LinkOutsideUnitTable", chain.Reason));
     }
 }

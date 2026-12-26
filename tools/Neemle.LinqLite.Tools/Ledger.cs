@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Neemle.LinqLite.Tools;
 
-// The completeness ledger, tests/Strict/ledger.json.
+// The completeness ledger, tests/Strict/ledger.json; a member the ledger does not have is a typing error.
 internal sealed record Ledger(
     string About,
     StrictMargin Margin,
@@ -25,7 +25,6 @@ internal sealed record Ledger(
 
     public const string NotBuilt = "not built";
 
-    // A member the ledger does not have is a typing error, not something to pass over.
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

@@ -6,8 +6,7 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// Bytes: the worst single call, read by the program itself. Instructions: cachegrind Ir of 2C calls less that of
-// C calls, so that start-up, compilation and warm-up cancel.
+// Bytes: the worst single call, read by the program. Instructions: cachegrind Ir of 2C calls less that of C calls.
 internal sealed class StrictMeter(string work, Func<ProcessCall, ProcessResult> run)
 {
     public IReadOnlyList<string> Call(StrictBinary binary, IEnumerable<string> arguments)
@@ -22,7 +21,6 @@ internal sealed class StrictMeter(string work, Func<ProcessCall, ProcessResult> 
             : throw new ToolFailure($"strict: the program exited {result.ExitCode}\n{result.Errors}");
     }
 
-    // Shape and length to the bytes and the result of the program's line.
     public Dictionary<(string, int), (long Bytes, string Result)> Bytes(StrictBinary binary)
     {
         var lengths = StrictLength.All.Select(length => Text(length.Length));

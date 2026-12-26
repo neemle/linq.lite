@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// What every source shares: a foreach over the items, and a read of each position below an end.
+// What every source shares: a foreach over the items, and a read of positions in turn or from the last back.
 internal abstract class ReadSource : ISource
 {
     public abstract SourceKind Kind { get; }
@@ -21,17 +21,23 @@ internal abstract class ReadSource : ISource
     public CsStatement Indexed(
         SourceNode node,
         CsExpression items,
-        CsExpression end,
+        LoopBounds bounds,
         IReadOnlyList<CsStatement> body)
     {
         var index = Cs.Id(CoreNames.Index);
         var read = Cs.Local(TypeText.Parse(node.Element), CoreNames.Item, Read(items, index));
+        var first = bounds.Start ?? Cs.Literal(0);
+        var last = Arithmetic.Difference(bounds.End, Cs.Literal(1));
+        var more = bounds.FromEnd
+            ? Cs.Binary(CsOperator.GreaterThanOrEqual, index, first)
+            : Cs.Binary(CsOperator.LessThan, index, bounds.End);
+        var step = bounds.FromEnd ? Arithmetic.Previous(index) : Arithmetic.Next(index);
         return Cs.For(
-            NodeFactory.Counter(CoreNames.Index, Cs.Literal(0)),
-            Cs.Binary(CsOperator.LessThan, index, end),
-            new Values<CsExpression>([Arithmetic.Next(index)]),
+            NodeFactory.Counter(CoreNames.Index, bounds.FromEnd ? last : first),
+            more,
+            new Values<CsExpression>([step]),
             Cs.Body([read, .. body]));
     }
 
-    protected virtual CsExpression Read(CsExpression items, CsExpression index) => NodeFactory.Index(items, index);
+    public virtual CsExpression Read(CsExpression items, CsExpression index) => NodeFactory.Index(items, index);
 }

@@ -35,7 +35,8 @@ internal static class ClosedFrame
         var type = Cs.Document(Emitter.Version).Class(Emitter.InterceptorClassName).Modifier("file").Static();
         type = SlotStripes.AddTo(type, FrameNames.CarrierType, FrameNames.Stripe);
         type = FrameRoot.AddTo(type, plan, root);
-        type = plan.Stages.Aggregate(type, (members, node) => FrameLinks.AddTo(members, node, root));
+        type = Enumerable.Range(0, plan.Links.Length)
+            .Aggregate(type, (members, at) => FrameLinks.AddTo(members, plan, at, root));
         return FrameTerminal.AddTo(type, plan, root).End().Build().Types[0];
     }
 }

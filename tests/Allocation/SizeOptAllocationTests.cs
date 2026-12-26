@@ -18,6 +18,7 @@ public sealed class SizeOptAllocationTests
         HashSet<int> set = [.. array];
         Queue<int> queue = new(array);
         System.Collections.ObjectModel.ReadOnlyCollection<int> ruled = new(list);
+        Derived subclass = new(array);
         var raise = false;
         Func<int, bool> p = x => x % 3 != 0;
         Func<int, int> f = x => raise && x == 30 ? throw new InvalidOperationException() : x + 1;
@@ -30,6 +31,8 @@ public sealed class SizeOptAllocationTests
             var name = raising ? "raising " : "answering ";
         ROWS
         }
+
+        sealed class Derived(IEnumerable<int> items) : List<int>(items);
 
         static class Open
         {
@@ -72,6 +75,13 @@ public sealed class SizeOptAllocationTests
         ("@.Take(1..30)", "Enumerable.Take(@, 1..30)"),
     ];
 
+    // Windows of two or three elements, where the capacity a list starts with shows in its bytes.
+    private static readonly (string Fluent, string Static)[] SmallWindows =
+    [
+        ("@.Take(1..3)", "Enumerable.Take(@, 1..3)"),
+        ("@.Take(^3..)", "Enumerable.Take(@, ^3..)"),
+    ];
+
     private static readonly (string Fluent, string Static)[] Wrappers =
     [
         ("@.Append(1)", "Enumerable.Append(@, 1)"),
@@ -109,18 +119,27 @@ public sealed class SizeOptAllocationTests
     public void ACompactChainAllocatesNothingOfItsOwnAndNoMoreThanSystemLinqAlsoWhenItRaises()
     {
         var result = AllocationConsumer.Run(
-            Program.Replace("ROWS", string.Join("\n", AllRows())).Replace("OPEN", string.Join("\n", OpenMethods())),
+            Program.Replace("ROWS", string.Join("\n", AllRows().Select(row => row.Line)))
+                .Replace("OPEN", string.Join("\n", OpenMethods())),
             "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("size-optimised True", lines[0].Trim());
         Assert.Equal(1 + (2 * AllRows().Count()), lines.Length);
+        // Each row left to System.Linq has a Take that the report refuses, and no other chain has one.
+        Assert.Equal(Rows().Concat(SmallRows()).Count(row => row.Links == 0),
+            result.ErrorLog.Split("\"Refused [LinkOutsideUnitTable] Take.").Length - 1);
+        // The fluent side of every other row, and each open method's Selects and terminal.
+        Assert.Equal(AllRows().Sum(row => row.Links) + (OpenEnds.Length * (OpenSelects + 1)),
+            Parity.InterceptorCount(result.GeneratedFiles));
         foreach (var row in lines.Skip(1).Select(line => line.Trim().Split('|')))
         {
             var bytes = long.Parse(row[1], CultureInfo.InvariantCulture);
             Assert.True(bytes <= long.Parse(row[2], CultureInfo.InvariantCulture), string.Join(' ', row));
             var free = row[0].StartsWith("answering", StringComparison.Ordinal)
+                && !row[0].Contains("subclass", StringComparison.Ordinal)
+                && !row[0].Contains("Range(", StringComparison.Ordinal)
                 && !Copied.Append("Single").Any(name => row[0].EndsWith(name, StringComparison.Ordinal));
             Assert.True(!free || bytes == 0, string.Join(' ', row));
         }
@@ -130,13 +149,17 @@ public sealed class SizeOptAllocationTests
     public void AChainOrABareTerminalOverACollectionAllocatesNoMoreThanSystemLinq()
     {
         var result = AllocationConsumer.Run(
-            Program.Replace("ROWS", string.Join("\n", CollectionRows())).Replace("OPEN", string.Empty),
+            Program.Replace("ROWS", string.Join("\n", CollectionRows().Select(row => row.Line)))
+                .Replace("OPEN", string.Empty),
             "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("size-optimised True", lines[0].Trim());
         Assert.Equal(1 + (2 * CollectionRows().Count()), lines.Length);
+        // Every row but set.Single(), which the report says is left to System.Linq.
+        Assert.Contains("Refused [LinkOutsideUnitTable] Single at link Single", result.ErrorLog);
+        Assert.Equal(CollectionRows().Sum(row => row.Links) - 1, Parity.InterceptorCount(result.GeneratedFiles));
         foreach (var row in lines.Skip(1).Select(line => line.Trim().Split('|')))
         {
             var bytes = long.Parse(row[1], CultureInfo.InvariantCulture);
@@ -149,7 +172,7 @@ public sealed class SizeOptAllocationTests
         }
     }
 
-    private static IEnumerable<string> CollectionRows() =>
+    private static IEnumerable<(string Line, int Links)> CollectionRows() =>
         from root in new[] { "set", "queue", "ruled" }
         from chain in OverCollection
         from terminal in chain.Fluent == "@" ? Free.Append("ToArray<int>").Append("ToList") : Free.Concat(Copied)
@@ -169,24 +192,34 @@ public sealed class SizeOptAllocationTests
         let index = terminal == "ElementAt" ? (written ? ", 20)" : "20)") : ")"
         select $"    public static T {body.Item1}{terminal}<T>(T[] a, Func<T, T> f) => {body.Item2}{index};";
 
-    private static IEnumerable<string> AllRows() => Rows().Concat(
+    private static IEnumerable<(string Line, int Links)> SmallRows() =>
+        from root in new[] { "array", "list", "subclass", "Enumerable.Range(1, 40)" }
+        from chain in SmallWindows
+        from terminal in Copied.Append("Count")
+        select Row(root, chain, terminal);
+
+    private static IEnumerable<(string Line, int Links)> AllRows() => Rows().Concat(SmallRows()).Concat(
         from terminal in OpenEnds
         from argument in new[] { "array, f", "words, h" }
-        select $"    Cost.Compare(name + \"{argument} {terminal}\", () => _ = Open.Fluent{terminal}({argument}), "
-            + $"() => _ = Open.Static{terminal}({argument}));");
+        select ($"    Cost.Compare(name + \"{argument} {terminal}\", () => _ = Open.Fluent{terminal}({argument}), "
+            + $"() => _ = Open.Static{terminal}({argument}));", 0));
 
-    private static IEnumerable<string> Rows() =>
-        from root in new[] { "array", "list" }
+    private static IEnumerable<(string Line, int Links)> Rows() =>
+        from root in new[] { "array", "list", "subclass" }
         from chain in Chains.Concat(Wrappers)
         from terminal in Wrappers.Contains(chain) ? Added : Free.Concat(Copied)
         select Row(root, chain, terminal);
 
-    private static string Row(string root, (string Fluent, string Static) chain, string terminal)
+    private static (string Line, int Links) Row(string root, (string Fluent, string Static) chain, string terminal)
     {
         var argument = terminal == "ElementAt" ? "20" : string.Empty;
         var fluent = chain.Fluent.Replace("@", root) + "." + terminal + "(" + argument + ")";
         var written = "Enumerable." + terminal + "(" + chain.Static.Replace("@", root)
             + (argument.Length > 0 ? ", " + argument : string.Empty) + ")";
-        return $"    Cost.Compare(name + \"{fluent} {terminal}\", () => _ = {fluent}, () => _ = {written});";
+        // A Range window over the subclass, and any call over Enumerable.Range, stays System.Linq.
+        var left = fluent.StartsWith("subclass.Take(", StringComparison.Ordinal)
+            || fluent.StartsWith("Enumerable.Range(", StringComparison.Ordinal);
+        return ($"    Cost.Compare(name + \"{fluent} {terminal}\", () => _ = {fluent}, () => _ = {written});",
+            left ? 0 : Parity.Links(fluent));
     }
 }

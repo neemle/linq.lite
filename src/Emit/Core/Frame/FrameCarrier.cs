@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// What the links of a chain hand each other: the root's values and the lambdas, as every sequence type returned.
+// What the links of a chain hand each other: the root's values and their arguments, as every sequence type returned.
 internal static class FrameCarrier
 {
     public const string SourceField = "_source";
@@ -13,21 +13,15 @@ internal static class FrameCarrier
 
     public static CsTypeDeclaration Declaration(CorePlan plan, FrameSource root)
     {
-        var made = plan.Stages.Select(node => node.Output);
+        var made = plan.Links.Select(node => node.Output);
         var outputs = (root.IsGenerated ? made.Prepend(plan.First.Source.Element) : made)
             .DistinctBy(TypeText.RunTimeType)
             .ToList();
         var type = Cs.Document(Emitter.Version).Class(FrameNames.Carrier).Modifier("file").Sealed();
         type = outputs.Aggregate(type, (header, text) => header.Base(FrameNames.Sequence(text)));
-        foreach (var value in root.Held)
+        foreach (var value in root.Held.Concat(plan.Links.SelectMany(FrameNames.Values)))
         {
             type = type.Field(value.Declared, value.Field).Internal().End();
-        }
-
-        foreach (var node in plan.Stages)
-        {
-            var held = Cs.Nullable(TypeText.Parse(node.Lambda.DelegateType));
-            type = type.Field(held, FrameNames.Field(node)).Internal().End();
         }
 
         type = outputs.Aggregate(type, (members, text) => members.Add(CarrierBuilder.Enumerator(text)));

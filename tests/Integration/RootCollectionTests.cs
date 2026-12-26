@@ -55,6 +55,50 @@ public sealed class RootCollectionTests
         ]));
     }
 
+    // A carrier holds at least one element, so an extreme or a seedless fold raises only behind a Where.
+    [Theory]
+    [InlineData("Enumerable.Range(3, 4)")]
+    [InlineData("Enumerable.Range(int.MaxValue, 1)")]
+    [InlineData("Enumerable.Repeat(3, 4)")]
+    public void AnExtremeOrAFoldBehindAWhereThatKeepsNothingRaisesAsSystemLinq(string root)
+    {
+        string[] states =
+        [
+            ".Where(x => T.P(x) && false)", ".Where(x => T.P(x) && false).Select(x => T.F(x))",
+            ".Select(x => T.F(x)).Where(x => T.P(x) && false)",
+        ];
+        string[] terminals = [".Min()", ".Max()", ".Aggregate((left, x) => left - x)"];
+        var run = Harness.Report(RootPrograms.Running(
+            [.. from state in states from terminal in terminals select root + state + terminal]));
+
+        var result = Parity.AssertIntercepted(
+            Harness.Classic(RootPrograms.Running(
+                [.. from state in states from terminal in terminals select root + state + terminal])),
+            run.Result);
+        Parity.AssertTaken(run, states.Length * terminals.Length);
+        Assert.Equal(
+            states.Length * terminals.Length,
+            result.Output.Split("System.InvalidOperationException").Length - 1);
+    }
+
+    // System.Linq makes the whole array or list before the first selector call, so none runs where it cannot.
+    [Fact]
+    public void ASelectedRangeMakesItsCollectionBeforeTheFirstSelectorCall()
+    {
+        var source = RootPrograms.Running(
+            "Enumerable.Range(0, int.MaxValue).Select(x => T.F(x)).ToArray()",
+            "Enumerable.Range(0, int.MaxValue).Select(x => T.F(x)).ToList()",
+            "Enumerable.Range(0, int.MaxValue).ToArray()",
+            "Enumerable.Repeat(1, int.MaxValue).Select(x => T.F(x)).ToArray()");
+        var run = Harness.Report(source);
+
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
+
+        Parity.AssertTaken(run, 4);
+        Assert.Equal(4, result.Output.Split("System.OutOfMemoryException").Length - 1);
+        Assert.DoesNotContain("f0", result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ACheckedConsumerFillsARangeThatEndsAtTheLargestInt()
     {

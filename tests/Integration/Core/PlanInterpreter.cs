@@ -11,7 +11,8 @@ internal sealed class PlanInterpreter(PlanLaws laws)
 
     public static readonly OperatorKind[] Stages = [OperatorKind.Where, OperatorKind.Select];
 
-    public static readonly TerminalKind[] Sinks = [.. PlanSinkLaws<int>.All.Keys.Order()];
+    public static readonly TerminalKind[] Sinks =
+        [.. PlanSinkLaws<int>.All.Keys.Concat(PlanPosition.Kinds).Order()];
 
     // The terminal arguments System.Linq refuses when they are null.
     private static readonly HashSet<string> Refused =
@@ -32,9 +33,12 @@ internal sealed class PlanInterpreter(PlanLaws laws)
         var lambdas = Linked(segment, source, world, absent);
         var given = Given(plan.Sink, world, absent);
         var walked = laws.View(plan);
-        var items = walked.Stages.Aggregate(
-            Read(walked.Source.Kind, source!, world.Situation.Size),
-            (before, node) => Between(Stage(node, lambdas, before)));
+        if (PlanPosition.Kinds.Contains(plan.Sink.Kind))
+        {
+            return Positioned(plan, source!, world, lambdas, given);
+        }
+
+        var items = Staged(walked.Stages, lambdas, Read(walked.Source.Kind, source!, world.Situation.Size));
         return plan.Element switch
         {
             "int" => Ended<int>(plan, items, given, world),
@@ -42,6 +46,41 @@ internal sealed class PlanInterpreter(PlanLaws laws)
             _ => Ended<long?>(plan, items, given, world),
         };
     }
+
+    // An empty source is answered without a loop; a list counts itself, a generated root is never walked empty.
+    private object? Positioned(
+        CorePlan plan,
+        IEnumerable<int> source,
+        PlanWorld world,
+        Dictionary<int, Delegate> lambdas,
+        object?[] given)
+    {
+        var walked = laws.View(plan);
+        var size = world.Situation.Size;
+        var capabilities = laws.Capabilities(walked);
+        var position = new PlanPosition(capabilities, size)
+        {
+            Walked = Read(walked.Source.Kind, source, size),
+            Read = at => At(walked.Source.Kind, source, at),
+            Staged = (leftOut, items) => Staged(
+                walked.Stages.Where(node => capabilities.Elided.Contains(node.Link) == leftOut), lambdas, items),
+        };
+        object? nothing = plan.Element == "int" ? 0 : null;
+        return position.Answer(plan.Sink.Kind, given.Length > 0 ? given[0] : null, nothing);
+    }
+
+    private static object? At(SourceKind view, IEnumerable<int> source, int at) => view switch
+    {
+        SourceKind.Range => at + 1,
+        SourceKind.Repeat => 1,
+        _ => ((IList<int>)source)[at],
+    };
+
+    private IEnumerable<object?> Staged(
+        IEnumerable<StageNode> stages,
+        Dictionary<int, Delegate> lambdas,
+        IEnumerable<object?> items) =>
+        stages.Aggregate(items, (before, node) => Between(Stage(node, lambdas, before)));
 
     // Each link checks its source and lambda before the next argument is evaluated.
     private Dictionary<int, Delegate> Linked(

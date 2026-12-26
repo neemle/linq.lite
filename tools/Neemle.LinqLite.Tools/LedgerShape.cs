@@ -2,8 +2,7 @@ using System.Collections.Generic;
 
 namespace Neemle.LinqLite.Tools;
 
-// A chain of tests/Strict and the cells it stands for: one per stage and one of its sink. Form says whether the
-// terminal takes a function.
+// A chain of tests/Strict and the cells it stands for; a shape that is not built shows nothing about them.
 internal sealed record LedgerShape(
     string Name,
     IReadOnlyList<string> Stages,
@@ -16,6 +15,5 @@ internal sealed record LedgerShape(
     string? Reason = null,
     string? Run = null)
 {
-    // A shape that is not built shows nothing about its cells.
     public bool Claims => Status != Ledger.NotBuilt;
 }

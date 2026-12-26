@@ -1,4 +1,5 @@
 // An .editorconfig section turns a report id on and off per tree, though the diagnostic itself has no tree.
+using System.Collections.Immutable;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -97,6 +98,37 @@ public sealed class ReportEditorConfigTests
         Assert.True(result.ExitCode == 0, result.BuildLog);
         Assert.Contains("\"ruleId\": \"LQL0001\"", result.ErrorLog, StringComparison.Ordinal);
         Assert.Contains("\"ruleId\": \"LQL0003\"", result.ErrorLog, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OneIdRaisedToAnErrorIsReportedAsAnErrorAndNoOther()
+    {
+        var raised = Off.WithSpecificDiagnosticOptions(
+            ImmutableDictionary<string, ReportDiagnostic>.Empty.Add(
+                ReportDescriptors.InterceptedId, ReportDiagnostic.Error));
+
+        var reported = Reported(raised);
+
+        Assert.All(reported, one => Assert.Equal(ReportDescriptors.InterceptedId, one.Id));
+        Assert.Equal(DiagnosticSeverity.Error, Assert.Single(reported).Severity);
+    }
+
+    [Fact]
+    public void WarnAsErrorOnOneIdFailsAConsumerBuildWithThatIdAlone()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            Console.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Count());
+            """;
+
+        var result = ConsumerBuild.Run(program,
+            "-p:ReportOn=false", "-p:WarningsAsErrors=" + ReportDescriptors.InterceptedId);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("error " + ReportDescriptors.InterceptedId, result.BuildLog, StringComparison.Ordinal);
+        Assert.DoesNotContain("error CS", result.BuildLog, StringComparison.Ordinal);
     }
 
     private static CSharpCompilationOptions Section(IReadOnlyCollection<string> ids, ReportDiagnostic severity) =>

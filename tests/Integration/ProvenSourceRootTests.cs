@@ -63,6 +63,42 @@ public sealed class ProvenSourceRootTests
         Assert.Contains(entries, entry => entry is { Reason: "RootTypeNotSupported", Link: "", Chain: "Where.Count" });
     }
 
+    // What holds the value is typed IEnumerable<int>, whatever was assigned to it: a parameter, a field, a property
+    // or what a method returns.
+    [Theory]
+    [InlineData("Of(a)", "static int Of(IEnumerable<int> p) => p.Where(x => T.P(x)).Count();")]
+    [InlineData("Of(l)", "static int Of(IEnumerable<int> p) => p.Where(x => T.P(x)).Count();")]
+    [InlineData("Holder.Field.Where(x => T.P(x)).Count()", "")]
+    [InlineData("Holder.Kept.Where(x => T.P(x)).Count()", "")]
+    [InlineData("new Holder().Own.Where(x => T.P(x)).Count()", "")]
+    [InlineData("Holder.Property.Where(x => T.P(x)).Count()", "")]
+    [InlineData("Holder.Initialised.Where(x => T.P(x)).Count()", "")]
+    [InlineData("Holder.Get().Where(x => T.P(x)).Count()", "")]
+    [InlineData("Local().Where(x => T.P(x)).Count()", "IEnumerable<int> Local() => new[] { 1, 2, 3 };")]
+    public void AParameterFieldPropertyOrResultTypedAsASequenceKeepsItsRefusal(string expression, string function)
+    {
+        var source = Program("T.Run(\"chain\", () => " + expression + ");\n" + function) + """
+
+
+            class Holder
+            {
+                public static IEnumerable<int> Field = new[] { 1, 2, 3 };
+                public static readonly IEnumerable<int> Kept = new List<int> { 1, 2, 3 };
+                public readonly IEnumerable<int> Own = new[] { 1, 2, 3 };
+                public static IEnumerable<int> Property => new[] { 1, 2, 3 };
+                public static IEnumerable<int> Initialised { get; } = new[] { 1, 2, 3 };
+                public static IEnumerable<int> Get() => new List<int> { 1, 2, 3 };
+            }
+            """;
+        var entries = ReportReader.Chains(Harness.Report(source).Report);
+
+        var result = Parity.Untouched(source);
+
+        Assert.Contains("chain = 2", result.Output, StringComparison.Ordinal);
+        var entry = Assert.Single(entries, entry => entry.Chain == "Where.Count");
+        Assert.Equal(("RootTypeNotSupported", ""), (entry.Reason, entry.Link));
+    }
+
     [Fact]
     public void AProvenRootGivesTheCodeOfTheChainOverItsSource()
     {

@@ -17,7 +17,6 @@ internal static class ShardApart
 
     private const string Records = "OracleRecords";
 
-    // The cases of this fixture run in a CI job of their own, as the last of the shards.
     public const string OwnJob = "CompileMatrix";
 
     public static IReadOnlyList<Func<TestCase, bool>> Lanes { get; } =

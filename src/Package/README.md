@@ -68,6 +68,9 @@ A chain is rewritten when its source and every operator are supported, in the or
 - Some other combinations, mostly around `Zip`, `Chunk`, `GroupBy`, joins, the set operators, `Take` with a range, and `Append`, `Prepend` or `Concat`. Over sources other than arrays and `List<T>` there are more of them.
 - Chains inside expression trees, and some chains behind `?.`.
 - Very long chains in generic code (warning LQL0100).
+- A chain over a type the generated code cannot write, for example an array of pointers in a project that does not allow unsafe code.
+- Chains of a project where a type takes a name the generated code relies on: for example a type called `Neemle`, `var` or `nint` outside every namespace, or a second copy, yours or a reference's, of a framework type such as `System.Runtime.InteropServices.CollectionsMarshal`.
+- A chain whose call the compiler cannot redirect, for example in a source file that is compiled twice with the same text.
 
 The report described under "See what was rewritten" names each chain that was not rewritten.
 

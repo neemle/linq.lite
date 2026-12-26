@@ -1,39 +1,128 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// The one loop of a segment: a fresh body per loop, the stages in order, then the sink.
-internal sealed class LoopDriver(PlanSegment segment) : ILoopDriver
+// The loops of one segment: stages, then sink; Seek and At leave the elided selectors to Answer.
+internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, ISource? source = null) : ILoopDriver
 {
-    private readonly ISource _source = CoreSources.Of(segment.Source.Kind);
+    private const string Again = "answer";
+
+    private const string Label = "stop";
+
+    private readonly ISource _source = source ?? CoreSources.Of(segment.Source.Kind);
+
+    private readonly CoreRoles _roles = roles ?? CoreRoles.Registered;
+
+    private int _turns;
 
     private static CsExpression Items => Cs.Id(CoreNames.Items);
 
-    public Capabilities Capabilities => segment.Stages.Aggregate(
+    public Capabilities Capabilities => Parted(segment.Stages.Aggregate(
         segment.Entering(_source.Capabilities),
-        (before, node) => CoreStages.Of(node.Operator).After(before));
+        (before, node) => _roles.Stage(node.Operator).After(before)));
 
     public CsType Element => TypeText.Parse(segment.Element);
 
+    public CsType Held => Split(true).FirstOrDefault() is { } first ? TypeText.Parse(first.Input) : Element;
+
     public CsExpression Length => _source.Length(Items);
 
-    public CsStatement Walk(Action<LoopBody> each) => _source.Each(segment.Source, Items, Turn(each).Statements);
+    private bool Backward => Capabilities.Order == ElementOrder.Reversed;
 
-    public CsStatement Fill(CsExpression end, Action<LoopBody> each) =>
-        _source.Indexed(segment.Source, Items, end, Turn(each).Statements);
+    public CsStatement Walk(Action<LoopBody> each) => Rounds(segment.Stages, each);
 
-    private LoopBody Turn(Action<LoopBody> each)
+    public CsStatement Seek(Action<LoopBody> each) => Rounds(Split(false), each);
+
+    public CsStatement Fill(CsExpression? start, CsExpression end, Action<LoopBody, CsExpression> each)
     {
-        var body = new LoopBody();
-        foreach (var node in segment.Stages)
+        var body = Turn(segment.Stages, turn => each(turn, Slot(start, end)));
+        var bounds = new LoopBounds(start, end, Backward);
+        return LoopFrames.Around(body, [_source.Indexed(segment.Source, Items, bounds, body.Statements)]);
+    }
+
+    public CsStatement At(CsExpression position, Action<LoopBody> each)
+    {
+        var body = Turn(Split(false), each);
+        var type = TypeText.Parse(segment.Source.Element);
+        var read = Cs.Local(type, CoreNames.Item, _source.Read(Items, position));
+        var held = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(Length));
+        return LoopFrames.Around(body, [Cs.If(held, Cs.Body([read, .. body.Statements]))]);
+    }
+
+    public void Answer(LoopBody body)
+    {
+        if (Backward)
         {
-            CoreStages.Of(node.Operator).Step(node, body);
+            var type = TypeText.Parse(segment.Source.Element);
+            body.Map(type, Again, _source.Read(Items, Cs.Id(CoreNames.Index)));
         }
 
+        Step(Split(true), body);
+    }
+
+    private Capabilities Parted(Capabilities whole) => segment.Parts.Length == 0
+        ? whole
+        : whole with
+        {
+            Count = CountCost.Unknown,
+            Access = AccessKind.Forward,
+            Parts = 1 + segment.Parts.Length,
+            LinqCount = LinqCount.None,
+        };
+
+    private IEnumerable<StageNode> Split(bool leftOut)
+    {
+        var elided = Capabilities.Elided;
+        return segment.Stages.Where(node => elided.Contains(node.Link) == leftOut);
+    }
+
+    private CsStatement Rounds(IEnumerable<StageNode> stages, Action<LoopBody> each)
+    {
+        StageNode[] kept = [.. stages];
+        var main = Turn(kept, each);
+        var guard = main.Stops && segment.Parts.Any(part => part.Before);
+        var parts = new LoopParts(segment.Parts, part => Turn(kept.Where(node => node.Link > part), each), main.Stops);
+        return LoopFrames.Around(
+            main,
+            [
+                .. parts.Round(true),
+                .. LoopFrames.Guarded(guard, -1, LoopFrames.Labeled(main, Looped(main))),
+                .. parts.Tails(main.Tails),
+                .. parts.Round(false),
+            ]);
+    }
+
+    private CsStatement Looped(LoopBody body) => Backward
+        ? _source.Indexed(segment.Source, Items, new LoopBounds(null, Length, true), body.Statements)
+        : _source.Each(segment.Source, Items, body.Statements);
+
+    private CsExpression Slot(CsExpression? start, CsExpression end)
+    {
+        var index = Cs.Id(CoreNames.Index);
+        return Backward ? Arithmetic.Difference(Arithmetic.Difference(end, Cs.Literal(1)), index)
+            : start is null ? index
+            : Arithmetic.Difference(index, start);
+    }
+
+    private LoopBody Turn(IEnumerable<StageNode> stages, Action<LoopBody> each)
+    {
+        var body = new LoopBody(Cs.Id(CoreNames.Item), Label + _turns++);
+        Step(stages, body);
+        body.Enter();
         each(body);
         return body;
+    }
+
+    private void Step(IEnumerable<StageNode> stages, LoopBody body)
+    {
+        foreach (var node in stages)
+        {
+            body.Enter();
+            _roles.Stage(node.Operator).Step(node, body);
+        }
     }
 }

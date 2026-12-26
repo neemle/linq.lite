@@ -6,8 +6,9 @@ internal sealed record StageNode(
     OperatorKind Operator,
     string Input,
     string Output,
-    LambdaBinding Lambda,
+    EquatableArray<LinkArgument> Arguments,
     Location Location)
+    : LinkNode(Link, Operator, Input, Output, Location, Arguments)
 {
-    public string Local => char.ToLowerInvariant(Operator.ToString()[0]) + Operator.ToString()[1..] + Link;
+    public LinkArgument Lambda => Arguments[0];
 }

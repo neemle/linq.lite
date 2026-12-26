@@ -50,6 +50,8 @@ public static class OperatorTraits
 
     public static bool Maps(OperatorKind op) => Mapping.Contains(op);
 
+    public static bool Elidable(OperatorKind op) => op == OperatorKind.Select;
+
     public static bool KeepsTheCount(OperatorKind op) => Counted.Contains(op);
 
     public static bool Indexed(OperatorKind op) => Indexing.Contains(op);

@@ -105,6 +105,16 @@ public sealed class CarriedTypeTests
         AssertIntercepted(Kind(name), [.. rows, .. direct]);
     }
 
+    [Theory]
+    [MemberData(nameof(Names))]
+    public void ASetADictionaryOrAComparisonOfACarriedTypeIsInterceptedAndAnswersAsSystemLinq(string name) =>
+        AssertIntercepted(
+            Kind(name),
+            [
+                .. CarriedRow.Stored,
+                .. CorpusRoots.All.Select(root => new CarriedRow(root, "ToDictionary(x => x.V % 2)")),
+            ]);
+
     [Fact]
     public void AnItemOrAnOperandAheadOfAnIndexedSelectIsInterceptedAndAnswersAsSystemLinq()
     {

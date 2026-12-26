@@ -7,4 +7,6 @@ internal readonly record struct Capabilities(
     ElementOrder Order,
     int Parts = 1,
     EquatableArray<int> Window = default,
-    EquatableArray<int> Elided = default);
+    EquatableArray<int> Elided = default,
+    LinqCount LinqCount = LinqCount.Cheap,
+    Gather Gather = Gather.Exact);

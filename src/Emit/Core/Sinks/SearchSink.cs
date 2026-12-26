@@ -27,8 +27,8 @@ internal sealed class SearchSink(TerminalKind kind) : ISink
         return [.. SinkSyntax.Refusals(node), Looped(node, driver), Cs.Return(Cs.Literal(every))];
     }
 
-    private static bool Cheap(Capabilities capabilities) =>
-        capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
+    private static bool Cheap(Capabilities capabilities) => capabilities.LinqCount == LinqCount.Cheap
+        && capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
 
     private static CsStatement Leaving(CsExpression test, bool answer) =>
         SinkSyntax.When(test, Cs.Return(Cs.Literal(answer)));

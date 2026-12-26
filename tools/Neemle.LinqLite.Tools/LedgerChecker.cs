@@ -10,7 +10,7 @@ internal static class LedgerChecker
 {
     private static readonly string[] Enums = ["src/Emit/OperatorKind.cs", "src/Emit/TerminalKind.cs"];
 
-    // The operators and terminals the generator names.
+    // The rules of the ledger; those that read cells need families and dimensions that hold together first.
     public static IReadOnlyList<string> Operators(string root)
     {
         return Enums.SelectMany(path => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Join(root, path)))
@@ -22,7 +22,6 @@ internal static class LedgerChecker
     public static IReadOnlyList<string> Problems(
         Ledger ledger, IReadOnlyList<string> operators, IReadOnlyList<string> program)
     {
-        // The rules below read cells, which need families and dimensions that hold together.
         var frame = Frame(ledger).ToList();
         if (frame.Count > 0)
         {
