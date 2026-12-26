@@ -22,4 +22,8 @@ internal enum ChainFamily
     WrapperOrders,
     Generated,
     Later,
+    Carried,
+    Generic,
+    Proven,
+    Walked,
 }

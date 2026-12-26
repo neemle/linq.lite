@@ -10,6 +10,7 @@ internal static class ChainText
         RootKind.Array => domain.Type + "[]",
         RootKind.List => "List<" + domain.Type + ">",
         _ when RootTraits.Generated(root) => "int[]",
+        RootKind.Collection => "Walked",
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 

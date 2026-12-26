@@ -37,6 +37,8 @@ internal sealed record CorpusEntry(
         (RootKind.List, null) => "Trace.NullList()!",
         (RootKind.Array, _) => Values.Count == 0 ? "new int[] { }" : "new int[] { " + Items(Values) + " }",
         (RootKind.List, _) => Values.Count == 0 ? "new List<int>()" : "new List<int> { " + Items(Values) + " }",
+        (RootKind.Collection, null) => "Trace.NullWalked()!",
+        (RootKind.Collection, _) => "new Walked(new int[] { " + Items(Values) + " })",
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 

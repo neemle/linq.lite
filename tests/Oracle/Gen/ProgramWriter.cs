@@ -56,7 +56,7 @@ internal static class ProgramWriter
             yield return "\n" + Methods(MethodName(i), chains[i]);
         }
 
-        yield return "}\n";
+        yield return (chains[0].First.Shape.Kind?.Members ?? string.Empty) + "}\n";
     }
 
     internal static string RunEntry(string name, ChainGroup group) =>
@@ -69,6 +69,7 @@ internal static class ProgramWriter
 
     private static string Method(string name, ChainSpec chain) => chain.Family switch
     {
+        _ when chain.Shape.Kind is not null => SpelledText.Method(name, chain),
         ChainFamily.Twice => Scenarios.Twice(name, chain),
         ChainFamily.Nested => Scenarios.Nested(name, chain),
         ChainFamily.Recursive => Scenarios.Recursive(name, chain),

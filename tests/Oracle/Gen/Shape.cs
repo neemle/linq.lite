@@ -13,6 +13,8 @@ internal sealed record Shape(
 {
     public IReadOnlyList<string>? Calls { get; init; }
 
+    public SpelledKind? Kind { get; init; }
+
     // The names the report gives: an index overload is written as its method. Text keeps the forms apart.
     public IReadOnlyList<string> Links =>
         Names(TerminalForms.Method(Terminal), (op, _) => OperatorTraits.Method(op));
@@ -21,7 +23,8 @@ internal sealed record Shape(
 
     public string ReportText => string.Join('.', Links);
 
-    public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text);
+    public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text)
+        + (Kind is null ? string.Empty : " by " + Kind.Name);
 
     public string Key => Root + ":" + Label;
 
