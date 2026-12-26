@@ -25,7 +25,8 @@ public sealed class ReportRecipeConsumerTests(Candidate candidate)
     {
         using var consumer = Written("warning", "<TreatWarningsAsErrors>false</TreatWarningsAsErrors>");
 
-        var log = consumer.Dotnet("build", Consumer.App, "-nodeReuse:false", "-tl:off", "-p:UseSharedCompilation=false");
+        var log = consumer.Dotnet(
+            "build", Consumer.App, "-nodeReuse:false", "-tl:off", "-p:UseSharedCompilation=false");
 
         Assert.Contains("warning LQL0001", log, StringComparison.Ordinal);
         Assert.Contains("warning LQL0002", log, StringComparison.Ordinal);
