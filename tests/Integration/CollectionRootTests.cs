@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -786,6 +788,7 @@ public sealed class CollectionRootTests
             using System.Linq;
 
             var cells = new byte[50000, 50000];
+            Console.WriteLine("grid of " + cells.LongLength + " cells");
             T.Write(() => cells.Cast<byte>().First());
             T.Write(() => cells.Cast<byte>().ElementAt(5));
             T.Write(() => cells.Cast<byte>().Contains((byte)0));
@@ -812,7 +815,93 @@ public sealed class CollectionRootTests
 
         Assert.Null(result.Failure);
         Assert.Contains("OverflowException", result.Output, StringComparison.Ordinal);
+        Assert.Contains("grid of 2500000000 cells", result.Output, StringComparison.Ordinal);
+        // The record of where the 2.5 GB grid was walked.
+        TestContext.Current.TestOutputHelper?.WriteLine("ran on " + RuntimeInformation.OSDescription + " "
+            + RuntimeInformation.ProcessArchitecture + ", " + RuntimeInformation.FrameworkDescription + ", "
+            + GC.GetGCMemoryInfo().TotalAvailableMemoryBytes + " bytes available" + Environment.NewLine
+            + result.Output);
     }
+
+    public static TheoryData<TerminalKind> Terminals => [.. TerminalForms.Tabled];
+
+    // A Skip behind a Where splits the walk of a grid of an enum too, for every terminal of the table.
+    [Theory]
+    [MemberData(nameof(Terminals))]
+    public void AnEnumGridWithASkipBehindAWhereAnswersEveryTerminalAsSystemLinq(TerminalKind terminal)
+    {
+        string[] chains =
+        [
+            ".Where(x => T.P(x)).Skip(1)", ".Where(x => T.P(x)).Select(x => T.S(x)).Skip(1)",
+            ".Select(x => T.S(x)).Where(x => T.P(x)).Skip(1)", ".Where(x => T.P(x)).Skip(1).Take(2)",
+        ];
+        string[] roots =
+        [
+            "plane.Cast<DayOfWeek>()", "plane.OfType<DayOfWeek>()", "cube.Cast<DayOfWeek>()",
+            "cube.OfType<DayOfWeek>()",
+        ];
+        // The int terminals take the number of the day.
+        var number = terminal is TerminalKind.Sum or TerminalKind.Min or TerminalKind.Max
+            ? ".Select(x => (int)x)"
+            : "";
+        var call = "." + TerminalForms.Method(terminal) + "(" + Argument(terminal) + ")";
+        var sites = (from root in roots from chain in chains select root + chain + number + call).ToArray();
+        var source = """
+            using System;
+            using System.Linq;
+
+            var plane = new[,] { { DayOfWeek.Monday, DayOfWeek.Sunday, DayOfWeek.Friday },
+                { DayOfWeek.Tuesday, DayOfWeek.Monday, DayOfWeek.Saturday } };
+            var cube = new[,,] { { { DayOfWeek.Friday, DayOfWeek.Monday }, { DayOfWeek.Friday, DayOfWeek.Sunday } } };
+
+            """ + string.Join('\n', sites.Select((site, at) => "T.Write(\"" + at + "\", () => " + site + ");")) + """
+
+
+            static class T
+            {
+                public static bool P(DayOfWeek x) { Console.Write("p" + (int)x + " "); return x != DayOfWeek.Sunday; }
+
+                public static DayOfWeek S(DayOfWeek x) { Console.Write("s" + (int)x + " "); return x; }
+
+                public static void Write<R>(string name, Func<R> go)
+                {
+                    try
+                    {
+                        object? value = go();
+                        Console.WriteLine(name + " = " + (value is System.Collections.IEnumerable all
+                            ? string.Join(",", all.Cast<object>()) : value));
+                    }
+                    catch (Exception e) { Console.WriteLine(name + " ! " + e.GetType().Name); }
+                }
+            }
+            """;
+        var run = Harness.Report(source);
+
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
+
+        var entries = ReportReader.Chains(run.Report)
+            .Where(entry => entry.Chain.Contains("Where", StringComparison.Ordinal))
+            .ToArray();
+        var left = entries.Where(entry => entry.Outcome != "Intercepted")
+            .Select(entry => entry.Chain + " " + entry.Reason + " " + entry.Link);
+        Assert.True(!left.Any(), string.Join('\n', left.Distinct()));
+        Assert.Equal(sites.Length, entries.Length);
+        Assert.Null(result.Failure);
+    }
+
+    private static string Argument(TerminalKind terminal) => TerminalForms.Argument(terminal) switch
+    {
+        TerminalArgumentForm.None => "",
+        TerminalArgumentForm.Index => "1",
+        TerminalArgumentForm.Value => "DayOfWeek.Friday",
+        TerminalArgumentForm.Second => "new[] { DayOfWeek.Monday }",
+        TerminalArgumentForm.Fold => "(t, x) => x",
+        TerminalArgumentForm.SeededFold => "7, (t, x) => t * 10 + (int)x",
+        TerminalArgumentForm.SelectedFold => "7, (t, x) => t * 10 + (int)x, t => t + 1",
+        TerminalArgumentForm.KeySelector => "x => x",
+        TerminalArgumentForm.ElementSelectors => "x => x, x => (int)x",
+        _ => "x => x > DayOfWeek.Monday",
+    };
 
     [Fact]
     public void AMappedGridIsBuiltOnceWithTheSelectorRunForEachCellInOrder()
