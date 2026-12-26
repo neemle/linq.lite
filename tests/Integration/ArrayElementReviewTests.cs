@@ -119,6 +119,45 @@ public sealed class ArrayElementReviewTests
         Assert.True(on <= allowed, $"on={on}, off={off}");
     }
 
+    // Runs of seven counts behind a Select, from one end of int to the other (LINQ-449).
+    [Fact]
+    public void ARunOfCountsBehindASelectAnswersAsSystemLinqForEveryCount()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            var list = new List<int> { 1, 2, 3 };
+            int[] gone = null!;
+            Func<int, (int, int)> f = x => { Console.Write("f" + x + " "); return (x, x); };
+            Func<int, (int, int)> g = x => x == 2 ? throw new InvalidOperationException() : f(x);
+            foreach (var n in new[] { int.MinValue, -1, 0, 1, 2, 3, 4, int.MaxValue })
+            {
+                Show(n, () => a.Select(f).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).ToArray());
+                Show(n, () => list.Select(f).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).ToArray());
+                Show(n, () => a.Select(g).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).ToArray());
+                Show(n, () => gone.Select(f).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).ToArray());
+            }
+
+            static void Show(int n, Func<(int, int)[]> chain)
+            {
+                try
+                {
+                    var made = chain();
+                    Console.WriteLine(n + ":" + made.Length + " " + string.Join(",", made));
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine(n + "!" + e.GetType().Name + (e as ArgumentException)?.ParamName);
+                }
+            }
+            """;
+
+        Parity.Intercepted(source);
+    }
+
     [Fact]
     public void ProjectionCarrierOmitsUnusedInputEnumerator()
     {

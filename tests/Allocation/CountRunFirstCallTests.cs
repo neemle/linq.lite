@@ -65,6 +65,72 @@ public sealed class CountRunFirstCallTests
         }
         """;
 
+    // Every count, after the first calls: the same answer and no more bytes than System.Linq (LINQ-449).
+    private const string Counts = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] a = { 1, 2, 3 };
+        var list = new List<int> { 1, 2, 3 };
+        Func<int, (int, int)> f = static x => (x, x);
+        foreach (var n in new[] { int.MinValue, -1, 0, 1, 2, 3, 4, int.MaxValue })
+        {
+            var made = 0;
+            var reference = 0;
+            for (var round = 0; round < 3; round++)
+            {
+                Fused(a, f, n);
+                FusedSkip(list, f, n);
+                Linq(a, f, n, false);
+                Linq(list, f, n, true);
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            made = Fused(a, f, n).Length;
+            var first = GC.GetAllocatedBytesForCurrentThread() - before;
+            before = GC.GetAllocatedBytesForCurrentThread();
+            reference = Linq(a, f, n, false).Length;
+            var second = GC.GetAllocatedBytesForCurrentThread() - before;
+            Console.WriteLine("take " + n + "|" + made + "|" + reference + "|" + first + "|" + second);
+
+            before = GC.GetAllocatedBytesForCurrentThread();
+            made = FusedSkip(list, f, n).Length;
+            first = GC.GetAllocatedBytesForCurrentThread() - before;
+            before = GC.GetAllocatedBytesForCurrentThread();
+            reference = Linq(list, f, n, true).Length;
+            second = GC.GetAllocatedBytesForCurrentThread() - before;
+            Console.WriteLine("skip " + n + "|" + made + "|" + reference + "|" + first + "|" + second);
+        }
+
+        static (int, int)[] Fused(int[] a, Func<int, (int, int)> f, int n) =>
+            a.Select(f).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).Take(n).ToArray();
+
+        static (int, int)[] FusedSkip(List<int> a, Func<int, (int, int)> f, int n) =>
+            a.Select(f).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).Skip(n).ToArray();
+
+        static (int, int)[] Linq(IEnumerable<int> a, Func<int, (int, int)> f, int n, bool skips)
+        {
+            var kept = Enumerable.Select(a, f);
+            for (var link = 0; link < 7; link++) kept = skips ? Enumerable.Skip(kept, n) : Enumerable.Take(kept, n);
+            return Enumerable.ToArray(kept);
+        }
+        """;
+
+    [Fact]
+    public void ARunOfSevenCountsOfAnySizeAllocatesNoMoreThanSystemLinqAfterItsFirstCalls()
+    {
+        var result = AllocationConsumer.Run(Counts, "-p:Configuration=Release", "-p:TieredCompilation=false");
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        Assert.Equal(18, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
+        var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Split('|')).ToArray();
+        Assert.Equal(16, rows.Length);
+        Assert.All(rows, row => Assert.Equal(row[2], row[1]));
+        Assert.All(rows, row => Assert.True(Bytes(row[3]) <= Bytes(row[4]), string.Join(' ', row)));
+    }
+
     [Fact]
     public void AFirstCallBehindSevenCountsAllocatesAtMostTheAllowedBytesMoreAndALaterOneNoMore()
     {
