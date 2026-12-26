@@ -47,6 +47,22 @@ public sealed class CarriedAllocationTests
             select new CarriedRow(root, "Where(x => H.Hit(true))." + call),
         ]);
 
+    [Fact]
+    public void AChainOverAOneElementTupleOfAPrivateTypeAllocatesNoMoreThanSystemLinq() => AssertNoMore(
+        CarriedKind.OneElementTuple,
+        [
+            .. from root in new[] { RootKind.Array, RootKind.List }
+            from call in new[]
+            {
+                "Where(x => H.Hit(x.Item1.V != 2)).Count()",
+                "Where(x => H.Hit(x.Item1.V != 2)).ToList()",
+                "Where(x => H.Hit(x.Item1.V > 2)).First()",
+                "Select(x => x.Item1).Where(x => H.Hit(x.V != 2)).ToArray()",
+                "Skip(1).Take(3).Last()",
+            }
+            select new CarriedRow(root, call),
+        ]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);

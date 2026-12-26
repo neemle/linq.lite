@@ -57,6 +57,11 @@ internal sealed record CarriedKind(
         "obsolete struct", "new[] { " + Five("new Old(@)") + " }", "[Obsolete]\nreadonly struct Old" + Body,
         Header: "#pragma warning disable CS0612");
 
+    public static readonly CarriedKind OneElementTuple = new(
+        "one-element tuple of a private struct",
+        "new[] { " + Five("ValueTuple.Create(new Hidden(@))") + " }",
+        "static partial class Rows\n{\nprivate readonly struct Hidden" + Body + "\n}");
+
     public static readonly CarriedKind Dynamic = new(
         "dynamic",
         "new dynamic[] { " + Five("new Row(@)") + " }",
