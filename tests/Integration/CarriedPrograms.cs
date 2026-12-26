@@ -37,22 +37,27 @@ internal static class CarriedPrograms
 
             public static List<T> Listed<T>(T[] items) => new(items);
 
+            // An argument that is no array, so that an array's SequenceEqual stays Enumerable's.
+            public static IEnumerable<T> Seen<T>(T[] items) => items;
+
         @RUN@
 
             private static string Shown(object? value)
             {
-                if (value is not System.Collections.ICollection items)
+                if (value is string || value is not System.Collections.IEnumerable items)
                 {
                     return value?.ToString() ?? "null";
                 }
 
-                var text = items.GetType().IsArray + " " + items.Count;
+                var text = string.Empty;
+                var count = 0;
                 foreach (var item in items)
                 {
                     text += "," + item;
+                    count++;
                 }
 
-                return text;
+                return items.GetType().IsArray + " " + count + text;
             }
         }
 

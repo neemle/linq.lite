@@ -13,7 +13,6 @@ internal static class NotBetter
 
     private static readonly string[] Words = ["worse", "equal", "equal at 0 B, best possible"];
 
-    // The platform of a run: the runtime and, where the architecture is known, the architecture.
     public static string Platform(string runtime, string? architecture)
     {
         var named = architecture == "X64" ? "x86-64" : architecture;

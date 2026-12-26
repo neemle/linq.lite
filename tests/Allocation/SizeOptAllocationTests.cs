@@ -18,6 +18,7 @@ public sealed class SizeOptAllocationTests
         HashSet<int> set = [.. array];
         Queue<int> queue = new(array);
         System.Collections.ObjectModel.ReadOnlyCollection<int> ruled = new(list);
+        Derived subclass = new(array);
         var raise = false;
         Func<int, bool> p = x => x % 3 != 0;
         Func<int, int> f = x => raise && x == 30 ? throw new InvalidOperationException() : x + 1;
@@ -30,6 +31,8 @@ public sealed class SizeOptAllocationTests
             var name = raising ? "raising " : "answering ";
         ROWS
         }
+
+        sealed class Derived(IEnumerable<int> items) : List<int>(items);
 
         static class Open
         {
@@ -70,6 +73,13 @@ public sealed class SizeOptAllocationTests
         ("@.Skip(2).Select(g)", "Enumerable.Select(Enumerable.Skip(@, 2), g)"),
         ("@.Where(p).Take(22)", "Enumerable.Take(Enumerable.Where(@, p), 22)"),
         ("@.Take(1..30)", "Enumerable.Take(@, 1..30)"),
+    ];
+
+    // Windows of two or three elements, where the capacity a list starts with shows in its bytes.
+    private static readonly (string Fluent, string Static)[] SmallWindows =
+    [
+        ("@.Take(1..3)", "Enumerable.Take(@, 1..3)"),
+        ("@.Take(^3..)", "Enumerable.Take(@, ^3..)"),
     ];
 
     private static readonly (string Fluent, string Static)[] Wrappers =
@@ -121,6 +131,8 @@ public sealed class SizeOptAllocationTests
             var bytes = long.Parse(row[1], CultureInfo.InvariantCulture);
             Assert.True(bytes <= long.Parse(row[2], CultureInfo.InvariantCulture), string.Join(' ', row));
             var free = row[0].StartsWith("answering", StringComparison.Ordinal)
+                && !row[0].Contains("subclass", StringComparison.Ordinal)
+                && !row[0].Contains("Range(", StringComparison.Ordinal)
                 && !Copied.Append("Single").Any(name => row[0].EndsWith(name, StringComparison.Ordinal));
             Assert.True(!free || bytes == 0, string.Join(' ', row));
         }
@@ -169,14 +181,20 @@ public sealed class SizeOptAllocationTests
         let index = terminal == "ElementAt" ? (written ? ", 20)" : "20)") : ")"
         select $"    public static T {body.Item1}{terminal}<T>(T[] a, Func<T, T> f) => {body.Item2}{index};";
 
-    private static IEnumerable<string> AllRows() => Rows().Concat(
+    private static IEnumerable<string> SmallRows() =>
+        from root in new[] { "array", "list", "subclass", "Enumerable.Range(1, 40)" }
+        from chain in SmallWindows
+        from terminal in Copied.Append("Count")
+        select Row(root, chain, terminal);
+
+    private static IEnumerable<string> AllRows() => Rows().Concat(SmallRows()).Concat(
         from terminal in OpenEnds
         from argument in new[] { "array, f", "words, h" }
         select $"    Cost.Compare(name + \"{argument} {terminal}\", () => _ = Open.Fluent{terminal}({argument}), "
             + $"() => _ = Open.Static{terminal}({argument}));");
 
     private static IEnumerable<string> Rows() =>
-        from root in new[] { "array", "list" }
+        from root in new[] { "array", "list", "subclass" }
         from chain in Chains.Concat(Wrappers)
         from terminal in Wrappers.Contains(chain) ? Added : Free.Concat(Copied)
         select Row(root, chain, terminal);

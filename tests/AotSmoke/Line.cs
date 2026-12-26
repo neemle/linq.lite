@@ -9,6 +9,9 @@ internal static class Line
 {
     private static int calls;
 
+    // The count of the last row.
+    public static int Calls => calls;
+
     // What every lambda of the program returns through, so that the line shows how often they ran.
     public static T Call<T>(T answer)
     {

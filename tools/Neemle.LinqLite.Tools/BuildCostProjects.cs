@@ -2,7 +2,7 @@ using System.IO;
 
 namespace Neemle.LinqLite.Tools;
 
-// The two projects the costs are measured on, written outside the repository's own build files.
+// The two measured projects, outside the repository's build files; the unclaimed package id is mapped to the feed.
 internal static class BuildCostProjects
 {
     private const string Plain = """
@@ -26,7 +26,6 @@ internal static class BuildCostProjects
         System.Console.WriteLine(a.Where(x => x > 1).Select(x => x * 2).Sum());
         """;
 
-    // Returns the folder of the project, ready to build: Demo, or Plain with a chain and no query.
     public static string Write(string root, string folder, string name, string version)
     {
         var project = Path.Join(folder, name);
@@ -60,11 +59,7 @@ internal static class BuildCostProjects
             "<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>"
             + "</PropertyGroup><ItemGroup><PackageVersion Include=\"Neemle.LinqLite\" Version=\"" + version
             + "\" /></ItemGroup></Project>");
-        File.WriteAllText(
-            Path.Join(project, "nuget.config"),
-            "<configuration><packageSources><clear /><add key=\"feed\" value=\"" + Path.Join(root, "artifacts")
-            + "\" /><add key=\"nuget.org\" value=\"https://api.nuget.org/v3/index.json\" /></packageSources>"
-            + "</configuration>");
+        File.WriteAllText(Path.Join(project, "nuget.config"), UpstreamProjects.Feeds(Path.Join(root, "artifacts")));
         File.Copy(Path.Join(root, "global.json"), Path.Join(project, "global.json"), true);
     }
 }

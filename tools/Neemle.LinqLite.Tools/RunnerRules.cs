@@ -32,7 +32,6 @@ internal static class RunnerRules
         var key = Regex.Match(lines[at], @"^(\s*(?:-\s+)?)[""']?runs-on[""']?\s*:(.*)$");
         if (!key.Success)
         {
-            // A job in braces, or one a workflow of another repository runs, shows no runner to read.
             return !Regex.IsMatch(lines[at], @"^[^#]*[{,]\s*[""']?runs-on[""']?\s*:|^    uses:\s*(?!\./)");
         }
 

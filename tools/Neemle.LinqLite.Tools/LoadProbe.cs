@@ -67,7 +67,6 @@ internal sealed class LoadProbe : IDisposable
             .Count(path => CommandLine(path).Contains(CompilerServer, StringComparison.Ordinal));
     }
 
-    // A process that ends between the listing and the read has no command line.
     private static string CommandLine(string process)
     {
         try

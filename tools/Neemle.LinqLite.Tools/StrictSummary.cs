@@ -6,7 +6,7 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class StrictSummary
 {
-    // A job summary holds 1 MB; the artifact holds every row.
+    // The job summary holds 1 MB and lists the first rows; the artifact's table holds every row and its failure.
     private const int MostRows = 600;
 
     private const string Columns = "shape\truntime\tlength\tbytes off\tbytes on\tinstr off\tinstr on\tfails";
@@ -25,7 +25,6 @@ internal static class StrictSummary
         return text.ToString();
     }
 
-    // Every measured row, tab separated; the last column is what the row fails, empty when it passes.
     public static string Table(StrictVerdict verdict)
     {
         var lines = verdict.Rows.Select(row => string.Join('\t', Cells(row.Row, row.Fails)));

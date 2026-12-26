@@ -19,5 +19,14 @@ internal static class Modes
         Line.Chosen(() => list.Select(fails).Any());
         Line.Chosen(() => array.Select(fails).Any());
         Line.Literal(() => list.Where(odd).Skip(4).First());
+
+        // The default of the package is the speed-optimised System.Linq, which runs a selector once for one element.
+        Line.Chosen(() => list.Select(triple).ElementAt(3));
+        var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
+        if (!compact && Line.Calls != 1)
+        {
+            throw new InvalidOperationException(
+                "the selector under the ElementAt of the row above ran " + Line.Calls + " times, not once");
+        }
     }
 }

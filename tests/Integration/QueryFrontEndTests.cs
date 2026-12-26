@@ -201,6 +201,52 @@ public sealed class QueryFrontEndTests
     }
 
     [Fact]
+    public void AQueryableQueryHasNoEntry()
+    {
+        var statement = "IQueryable<int> q = a.AsQueryable(); "
+            + "Console.WriteLine((from x in q where x > 1 select x).Count());";
+
+        Assert.Empty(Entries(statement, Rewriting));
+    }
+
+    [Fact]
+    public void AQueryInsideAnExpressionTreeStaysRefused()
+    {
+        var statement = "System.Linq.Expressions.Expression<Func<int[], int>> tree = "
+            + "v => (from x in v where x > 1 select x).Count(); Console.WriteLine(tree.Compile()(a));";
+
+        var run = Harness.Report(Program(statement), Rewriting);
+
+        var item = Assert.Single(ReportReader.Chains(run.Report));
+        Assert.Equal(nameof(ChainOutcome.Refused), item.Outcome);
+        Assert.Equal(nameof(RefusalReason.ChainShapeNotSupported), item.Reason);
+        Assert.DoesNotContain(run.Result.GeneratedSources,
+            text => text.Contains("QuerySite", StringComparison.Ordinal));
+        AssertUnpatched(statement);
+    }
+
+    [Fact]
+    public void AQueryOfADuplicatedTreeStaysRefused()
+    {
+        const string twin = """
+            using System.Linq;
+
+            file static class Twin
+            {
+                public static int Run(int[] a) => (from x in a where x > 1 select x).Count();
+            }
+            """;
+
+        var run = Harness.Report([Program("Console.WriteLine(a.Length);"), twin, twin], Rewriting);
+
+        var items = ReportReader.Chains(run.Report).ToList();
+        Assert.Equal(2, items.Count);
+        Assert.All(items, item => Assert.Equal(nameof(RefusalReason.QuerySyntax), item.Reason));
+        Assert.DoesNotContain(run.Result.GeneratedSources,
+            text => text.Contains("QuerySite", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void WithTheSwitchOffNothingOfTheOutputChanges()
     {
         var source = Program("Console.WriteLine((from x in a where P(x) select F(x)).Sum());");
