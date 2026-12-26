@@ -157,6 +157,27 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         Assert.Equal("zero True True", QueryProgram.Zero(written));
     }
 
+    // An SDK channel above 10 adds its own target beside net10.0, so two targets at the floor or above are patched.
+    [Fact]
+    public void EachTargetAtTheFloorOrAboveIsPatchedAndOneBelowItStandsDown()
+    {
+        var targets = new[] { "net9.0", "net10.0", "net" + Environment.Version.Major + ".0" }.Distinct().ToArray();
+        using var written = Targeting(targets);
+        written.Build(Consumer.App);
+        using var off = Targeting(targets);
+        off.Build(Consumer.App, OffAndOn.Off);
+
+        foreach (var target in targets)
+        {
+            var below = target == "net9.0";
+            var printed = Run(written, target);
+
+            Assert.Equal(QueryProgram.Answers(Run(off, target)), QueryProgram.Answers(printed));
+            Assert.Equal(below, written.Generated(Consumer.App, "generated/" + target) == 0);
+            Assert.Equal(below ? "zero False False" : "zero True True", QueryProgram.Zero(printed));
+        }
+    }
+
     [Fact]
     public void ADesignTimeBuildRunsNoStep()
     {
@@ -170,6 +191,19 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
 
         Assert.Empty(Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
             SearchOption.AllDirectories));
+    }
+
+    private static string Run(Consumer consumer, string target) => consumer.Dotnet(
+        "--roll-forward", "Major", Path.Join(consumer.Folder(Consumer.App, "bin"), "Debug", target, "App.dll"));
+
+    private Consumer Targeting(string[] targets)
+    {
+        var consumer = new Consumer(candidate);
+        QueryProgram.Write(consumer, QueryProgram.Strict + "<TargetFramework></TargetFramework><TargetFrameworks>"
+            + string.Join(';', targets) + "</TargetFrameworks><CheckEolTargetFramework>false</CheckEolTargetFramework>"
+            + "<CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)generated/$(TargetFramework)"
+            + "</CompilerGeneratedFilesOutputPath>");
+        return consumer;
     }
 
     private void Central(Consumer consumer)

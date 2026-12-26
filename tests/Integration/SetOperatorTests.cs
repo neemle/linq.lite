@@ -177,6 +177,38 @@ public sealed class SetOperatorTests
         Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
     }
 
+    // System.Linq reads the second sequence whole before its first element, over a source a count emptied too.
+    private const string Thrown = """
+
+        sealed class Thrown : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                Console.Write("read-thrown ");
+                yield return 4;
+                throw new InvalidOperationException("second");
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        """;
+
+    [Theory]
+    [InlineData("a.Take(0).Except(new Thrown()).Count()")]
+    [InlineData("a.Except(b).Take(0).Except(new Thrown()).Count()")]
+    [InlineData("a.Except(b).Take(2).Skip(5).Intersect(new Thrown()).Count()")]
+    [InlineData("a.Intersect(b).Take(0).ExceptBy(new Thrown(), key).Count()")]
+    [InlineData("a.Except(b).Take(0).IntersectBy(new Thrown(), key).Count()")]
+    public void ASecondSequenceThatThrowsBehindACountRaisesAsSystemLinqRaisesIt(string chain)
+    {
+        var source = Source([chain]) + Thrown;
+        var classic = Harness.Classic(source);
+
+        Assert.Contains("read-thrown 0!InvalidOperationException", classic.Output, StringComparison.Ordinal);
+        Parity.AssertSame(classic, Harness.Run(source));
+    }
+
     private static string Source(IEnumerable<string> chains) => Program.Replace(
         "CHAINS",
         string.Join(

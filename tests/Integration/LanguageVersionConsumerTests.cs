@@ -1,3 +1,4 @@
+using System.Globalization;
 using LinqLite.Generator;
 using Xunit;
 
@@ -127,6 +128,84 @@ public sealed class LanguageVersionConsumerTests
         """;
 
     private static readonly string Intercepted = "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\"";
+
+    // Each line: the chain, the length, the items it made and the bytes one call of it allocated after warming up.
+    private const string Buffered = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        internal static class Program
+        {
+            private static void Main()
+            {
+                foreach (var length in new[] { 0, 1, 5, 8, 9, 24, 57, 1000, 5000 })
+                {
+                    var array = Enumerable.Range(1, length).ToArray();
+                    var list = new List<int>(array);
+                    Measure("where-array", length, () => array.Where(x => x % 7 != 0).ToArray().Length);
+                    Measure("where-list", length, () => array.Where(x => x % 7 != 0).ToList().Count);
+                    Measure("list-where-select", length, () => list.Where(x => x > 1).Select(x => x * 2)
+                        .ToArray().Length);
+                    Measure("concat-skip", length, () => array.Concat(array).Skip(3).ToArray().Length);
+                    Measure("concat-take", length, () => array.Concat(array).Take(70).ToList().Count);
+                    Measure("generic", length, () => Kept(array, x => x % 2 == 0).Count);
+                }
+            }
+
+            private static List<T> Kept<T>(T[] items, Func<T, bool> kept) => items.Where(kept).ToList();
+
+            private static void Measure(string name, int length, Func<int> chain)
+            {
+                var made = 0;
+                for (var warm = 0; warm < 8; warm++)
+                {
+                    made = chain();
+                }
+
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                made = chain();
+                var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                Console.WriteLine(name + " " + length + " " + made + " " + bytes);
+            }
+        }
+        """;
+
+    // The buffered chains allocate no more than System.Linq does, where the builder is written for an older
+    // language too (LINQ-654).
+    [Theory]
+    [InlineData("7.3")]
+    [InlineData("10")]
+    [InlineData("11")]
+    public void TheBufferedChainsAllocateNoMoreThanSystemLinq(string version)
+    {
+        string[] properties =
+        [
+            "-p:LangVersion=" + version, "-p:ImplicitUsings=disable", "-p:Nullable=disable",
+            "-p:Configuration=Release", "-p:TieredCompilation=false",
+        ];
+
+        var off = ConsumerBuild.Run(Buffered, [.. properties, "-p:LinqLiteEnabled=false"]);
+        var on = ConsumerBuild.Run(Buffered, properties);
+
+        Assert.True(off.ExitCode == 0, off.BuildLog + off.Output);
+        Assert.True(on.ExitCode == 0, on.BuildLog + on.Output);
+        Assert.Contains("0 Warning(s)", on.BuildLog, StringComparison.Ordinal);
+        Assert.InRange(OffAndOn.Lines(on, Intercepted), 6, int.MaxValue);
+        var (reference, generated) = (Measured(off.Output), Measured(on.Output));
+        Assert.Equal(54, reference.Count);
+        Assert.Equal(reference.Select(row => row.Answer), generated.Select(row => row.Answer));
+        Assert.All(generated.Zip(reference), pair => Assert.True(
+            pair.First.Bytes <= pair.Second.Bytes,
+            pair.First.Answer + ": " + pair.First.Bytes + " bytes, System.Linq " + pair.Second.Bytes));
+    }
+
+    private static List<(string Answer, long Bytes)> Measured(string output) =>
+    [
+        .. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'))
+            .Select(line => (line[..line.LastIndexOf(' ')],
+                long.Parse(line[(line.LastIndexOf(' ') + 1)..], CultureInfo.InvariantCulture))),
+    ];
 
     // The 18 extremes and the 7 buffered chains are intercepted at every version; the 8 mapped lists and arrays from
     // C# 11 on, before which they stay on System.Linq.

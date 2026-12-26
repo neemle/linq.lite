@@ -58,5 +58,5 @@ internal static class QuietTypes
             : false;
 
     private static bool IsValueTuple(INamedTypeSymbol type) =>
-        type.IsTupleType && type.TupleElements.Length is >= 2 and <= 7;
+        type.IsTupleType && type.TupleElements.Length is >= 1 and <= 7;
 }

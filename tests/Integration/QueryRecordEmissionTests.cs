@@ -1,6 +1,7 @@
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Neemle.CSharpComposer.Rendering;
 using Xunit;
 
@@ -39,6 +40,21 @@ public sealed class QueryRecordEmissionTests
     {
         Assert.DoesNotContain("QuerySite", Render(EmitterPlans.Build("WS", TerminalKind.Count)),
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(EmitterTests.ConcretePlans), MemberType = typeof(EmitterTests))]
+    public void TheTextOfAPlanOfCallsIsByteForByteThatOfItsQueryTwinWithoutTheRecord(
+        string chain, TerminalKind terminal)
+    {
+        AssertOnlyTheRecordSetsTheQueryTwinApart(EmitterPlans.Build(chain, terminal));
+    }
+
+    [Theory]
+    [MemberData(nameof(EmitterTests.GenericPlans), MemberType = typeof(EmitterTests))]
+    public void TheTextOfAGenericPlanOfCallsIsByteForByteThatOfItsQueryTwinWithoutTheRecord(string chain)
+    {
+        AssertOnlyTheRecordSetsTheQueryTwinApart(EmitterPlans.Generic(chain));
     }
 
     [Fact]
@@ -84,6 +100,33 @@ public sealed class QueryRecordEmissionTests
         var plan = EmitterPlans.Build("WSW", TerminalKind.Sum);
 
         Assert.Equal(Emitter.Check(plan), Emitter.Check(Clauses(plan, 0, 1, 2)));
+    }
+
+    // A clause at the terminal alone opens no gate, so the twin adds one record and the record types of a query.
+    private static void AssertOnlyTheRecordSetsTheQueryTwinApart(ChainPlan plan)
+    {
+        var calls = Render(plan);
+        var twin = Render(Clauses(plan, plan.Stages.Length));
+        var at = plan.Terminal.Location;
+        var record = "(" + at.Version + ", \"" + at.Data + "\")]";
+
+        var restored = WithoutQueryTypes(twin)
+            .Replace("[QuerySiteAttribute" + record, "[InterceptsLocation" + record, StringComparison.Ordinal);
+
+        Assert.DoesNotContain("Query", calls, StringComparison.Ordinal);
+        Assert.Equal(calls, restored);
+    }
+
+    private static string WithoutQueryTypes(string text)
+    {
+        var declared = CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)
+            .GetRoot(TestContext.Current.CancellationToken).DescendantNodes().OfType<ClassDeclarationSyntax>()
+            .Where(type => type.Identifier.Text is "QuerySiteAttribute" or "QueryGateAttribute")
+            .OrderByDescending(type => type.SpanStart)
+            .ToList();
+
+        Assert.NotEmpty(declared);
+        return declared.Aggregate(text, (rest, type) => rest.Remove(type.FullSpan.Start, type.FullSpan.Length));
     }
 
     private static IEnumerable<INamedTypeSymbol> Declared(INamespaceSymbol space) =>

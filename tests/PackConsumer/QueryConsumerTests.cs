@@ -12,6 +12,12 @@ public sealed class QueryConsumerTests(Candidate candidate)
         </Target>
         """;
 
+    private const string SpoilTarget = """
+        <Target Name="SpoilAssembly" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries">
+          <WriteLinesToFile File="@(IntermediateAssembly)" Lines="no assembly" Overwrite="true" />
+        </Target>
+        """;
+
     private const string OwnMembers = """
         using System;
         using System.Linq;
@@ -135,6 +141,23 @@ public sealed class QueryConsumerTests(Candidate candidate)
         Assert.Contains("LQL0101", result.Text, StringComparison.Ordinal);
     }
 
+    // Something that is no assembly where the step reads one makes the step throw (LINQ-592).
+    [Fact]
+    public void AStepThatThrowsIsAMessageAndAnErrorUnderStrictOnly()
+    {
+        using var lenient = new Consumer(candidate);
+        Spoiled(lenient, string.Empty);
+
+        var log = lenient.Build(Consumer.App, "-v:detailed");
+
+        Assert.Contains("stay on System.Linq: BadImageFormatException", log, StringComparison.Ordinal);
+        using var strict = new Consumer(candidate);
+        Spoiled(strict, QueryProgram.Strict);
+        var failed = StrictBuildThatFails(strict);
+        Assert.Contains("error LQL0101", failed, StringComparison.Ordinal);
+        Assert.Contains("stay on System.Linq: BadImageFormatException", failed, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void LeftQueriesOfEveryKindOfSourceAndWithMethodLinksAroundThemAnswerAsSystemLinq()
     {
@@ -150,6 +173,24 @@ public sealed class QueryConsumerTests(Candidate candidate)
     private static string[] Stamps(Consumer consumer) =>
         Directory.GetFiles(consumer.Folder(Consumer.App, "obj"), "*.LinqLiteQueries.stamp",
             SearchOption.AllDirectories);
+
+    private string StrictBuildThatFails(Consumer consumer)
+    {
+        var start = ChildProcess.Dotnet(consumer.Root, ["build", Consumer.App, "-nodeReuse:false",
+            "-p:UseSharedCompilation=false"]);
+        start.Environment["NUGET_PACKAGES"] = candidate.Packages;
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+        var result = ChildProcess.Run(start, TimeSpan.FromMinutes(10));
+        Assert.NotEqual(0, result.ExitCode);
+        return result.Text;
+    }
+
+    private static void Spoiled(Consumer consumer, string properties)
+    {
+        QueryProgram.Write(consumer, properties);
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", SpoilTarget + "\n</Project>"));
+    }
 
     private static void LeftAlone(Consumer consumer, string properties)
     {
