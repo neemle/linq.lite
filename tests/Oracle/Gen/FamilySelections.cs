@@ -59,19 +59,29 @@ internal static class FamilySelections
         var distinct = table.DistinctBy(shape => shape.Key).ToList();
         return
         [
-            Derived(ChainFamily.Length3, Space(3, table)),
-            Derived(ChainFamily.Length4, Space(4, table)),
-            Derived(ChainFamily.Length5, Space(5, table)),
+            Covering(ChainFamily.Length3, Space(3, table)),
+            Covering(ChainFamily.Length4, Space(4, table)),
+            Covering(ChainFamily.Length5, Space(5, table)),
+            Derived(ChainFamily.Reach4, Reach(4, CorpusRoots.All)),
+            Derived(ChainFamily.Reach5, Reach(5, CorpusRoots.All)),
             Fixed(ChainFamily.Bare, Bare(table)),
             Derived(ChainFamily.Typed, Typed(distinct)),
-            Derived(ChainFamily.Cycle, Cycle(distinct)),
+            Derived(ChainFamily.Cycle, Cycle(distinct, Domain.Cycle)),
             Fixed(ChainFamily.Distinct, OutsideShapes.Distinct()),
             Fixed(ChainFamily.Twice, Scenario(outer => true, false)),
             Fixed(ChainFamily.Nested, Scenario(outer => true, true)),
             Fixed(ChainFamily.Recursive, Scenario(outer => true, false)),
             Fixed(ChainFamily.Configuring, Scenario(outer => outer.Operators.Length >= 2, false)),
-            Fixed(ChainFamily.CountRefusals, CountShapes.Refused()),
+            Fixed(ChainFamily.DeepSkips, CountShapes.Deep()),
             Fixed(ChainFamily.WrapperRefusals, WrapperShapes.Refused()),
+            Fixed(ChainFamily.Ranges, RangeShapes.All()),
+            Fixed(ChainFamily.WrapperOrders, WrapperShapes.Orders()),
+            Fixed(ChainFamily.Generated, RootShapes.All()),
+            Fixed(ChainFamily.Later, LaterShapes.All()),
+            Fixed(ChainFamily.Carried, CarriedShapes.All()),
+            Fixed(ChainFamily.Generic, GenericShapes.All()),
+            Fixed(ChainFamily.Proven, ProvenShapes.All()),
+            Fixed(ChainFamily.Walked, WalkedShapes.All()),
         ];
     }
 
@@ -84,6 +94,12 @@ internal static class FamilySelections
         }
 
         return new FamilySelection(family, space.Count, written, true);
+    }
+
+    private static FamilySelection Covering(ChainFamily family, IReadOnlyList<Shape> space)
+    {
+        var whole = Derived(family, space);
+        return whole with { Shapes = [.. whole.Shapes.Where(LinkCover.Writes)] };
     }
 
     private static IReadOnlyList<Shape> Written(IReadOnlyList<Shape> space) =>
@@ -105,19 +121,20 @@ internal static class FamilySelections
         && shape.Terminal is TerminalKind.Min or TerminalKind.Max
         && typeof(MemoryExtensions).GetMethods().Any(method => method.Name == shape.Terminal.ToString());
 
-    private static List<Shape> Typed(IReadOnlyList<Shape> table) =>
+    internal static List<Shape> Typed(IReadOnlyList<Shape> table) =>
     [
         .. Domain.Others.SelectMany(domain => table
-            .Where(shape => !TerminalForms.OverInt(shape.Terminal))
+            .Where(shape => !TerminalForms.OverInt(shape.Terminal) && WrapperShapes.IsTyped(shape))
             .Select(shape => shape with { Path = [.. Enumerable.Repeat(domain, shape.Operators.Count + 1)] })),
     ];
 
-    private static List<Shape> Cycle(IReadOnlyList<Shape> table)
+    internal static List<Shape> Cycle(IReadOnlyList<Shape> table, IEnumerable<Domain> starts)
     {
         var shapes = new List<Shape>();
-        foreach (var start in Domain.Cycle)
+        foreach (var start in starts)
         {
-            foreach (var shape in table.Where(shape => shape.Operators.Any(OperatorTraits.Maps)))
+            foreach (var shape in table.Where(shape =>
+                shape.Operators.Any(OperatorTraits.Maps) && WrapperShapes.IsCycled(shape, start)))
             {
                 var path = new List<Domain> { start };
                 foreach (var op in shape.Operators)
@@ -140,7 +157,7 @@ internal static class FamilySelections
         bool nested)
     {
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             var index = 0;
             foreach (var outer in Outer.Where(applies))
@@ -158,12 +175,12 @@ internal static class FamilySelections
     {
         var known = table.Select(shape => shape.Key).ToHashSet(StringComparer.Ordinal);
         var shapes = new List<Shape>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var operators in Sequences(length))
             {
-                shapes.AddRange(Enum.GetValues<TerminalKind>()
-                    .Select(terminal => new Shape(root, operators, terminal))
+                shapes.AddRange(TerminalForms.Tabled
+                    .SelectMany(terminal => new Shape(root, operators, terminal).OverOperands())
                     .Where(shape => !known.Contains(shape.Key)));
             }
         }
@@ -171,19 +188,43 @@ internal static class FamilySelections
         return shapes;
     }
 
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Extend(IReadOnlyList<OperatorKind> prefix) =>
-        Enum.GetValues<OperatorKind>()
-            .Where(op => UnitTable.States.Any(state => state.Next(op) is not null))
-            .Select(op => (IReadOnlyList<OperatorKind>)[.. prefix, op]);
+    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length) =>
+        Sequences(length, [.. LinkCover.Operators(length)]);
 
-    private static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length)
+    internal static IEnumerable<IReadOnlyList<OperatorKind>> Sequences(int length, OperatorKind[] operators)
     {
         IEnumerable<IReadOnlyList<OperatorKind>> sequences = [[]];
         for (var position = 0; position < length; position++)
         {
-            sequences = sequences.SelectMany(Extend).ToList();
+            sequences = sequences.SelectMany(prefix => operators.Select(op => Followed(prefix, op))).ToList();
         }
 
         return sequences;
     }
+
+    private static IReadOnlyList<OperatorKind> Followed(IReadOnlyList<OperatorKind> prefix, OperatorKind op) =>
+        [.. prefix, op];
+
+    internal static List<Shape> Reach(int length, IReadOnlyList<RootKind> roots) =>
+    [
+        .. from root in roots
+           from row in StatePaths.Rows(root)
+           from op in CorpusOperators.All
+           let next = row.Next(op)
+           where next is not null
+           let prefix = First(root, row, length - 1)
+           where prefix is not null
+           let operators = Followed(prefix, op)
+           where operators.Any(ArgumentSlots.Holds) && !operators.Any(WrapperShapes.Adds)
+           from terminal in TerminalForms.Tabled
+           where next?.Answer(terminal) is not null
+           from shape in new Shape(root, operators, terminal).OverOperands()
+           select shape,
+    ];
+
+    private static IReadOnlyList<OperatorKind>? First(RootKind root, UnitState row, int length) =>
+        Sequences(length, CorpusOperators.All).FirstOrDefault(sequence =>
+            sequence.Aggregate<OperatorKind, UnitState?>(UnitTable.Start(root), (state, op) => state?.Next(op))
+                is { } reached
+            && reached.Row == row.Row);
 }

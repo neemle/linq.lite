@@ -68,19 +68,21 @@ public sealed class ShapeSharingTests
     }
 
     [Fact]
-    public void AnAddedSiteOfAPresentShapeAddsItsMethodSlotAndLocationsOnly()
+    public void AnAddedSiteOfASharedShapeAddsItsMethodSlotAndLocationsOnly()
     {
-        var before = Harness.Run(Program("A"));
-        var after = Harness.Run(Program("A", "B"));
+        var before = Harness.Run(Program("A", "B"));
+        var after = Harness.Run(Program("A", "B", "C"));
 
         var old = Assert.Single(before.GeneratedSources);
         var grown = Assert.Single(after.GeneratedSources);
         Assert.Equal(before.GeneratedNames, after.GeneratedNames);
         Assert.Equal(GeneratedShapes.SharedPart(old), GeneratedShapes.SharedPart(grown));
-        Assert.Equal(1, GeneratedShapes.Slots(old));
-        Assert.Equal(2, GeneratedShapes.Slots(grown));
+        Assert.Equal(2, GeneratedShapes.Slots(old));
+        Assert.Equal(3, GeneratedShapes.Slots(grown));
         Assert.Subset(GeneratedShapes.ThinMethods(grown).ToHashSet(), GeneratedShapes.ThinMethods(old).ToHashSet());
-        Assert.Equal(2 * GeneratedShapes.Locations([old]).Length, GeneratedShapes.Locations([grown]).Length);
+        Assert.Equal(
+            3 * GeneratedShapes.Locations([old]).Length,
+            2 * GeneratedShapes.Locations([grown]).Length);
     }
 
     [Fact]

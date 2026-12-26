@@ -4,9 +4,12 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class EarlyExitPositionTests
 {
     private const string Invalid = "!System.InvalidOperationException";
+
+    private const string Concat = nameof(OperatorKind.Concat);
 
     private static readonly string[] Exits = ["Any", "First", "FirstOrDefault"];
 
@@ -37,16 +40,52 @@ public sealed class EarlyExitPositionTests
 
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
+    // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
+    // state, not the refused family's. A chain that the covering families wrote with no Count has none.
     private static string CountOf(string id)
     {
         var parts = id.Split('.');
         parts[^2] = "Count";
-        return string.Join('.', parts);
+        var sibling = string.Join('.', parts);
+        return OracleRecords.Off.ContainsKey(sibling) || Accepted(parts) is not { } state
+            ? sibling
+            : state.Name + "." + Operands(parts) + "Count." + parts[^1];
     }
+
+    private static string Operands(string[] parts) => string.Concat(parts[2..^2]
+        .Where(link => link.StartsWith(Concat, StringComparison.Ordinal))
+        .Select(link => link[Concat.Length..] + "Operand."));
+
+    // The table writes one row per state, over the first links that reach it: every chain with an index link shares a
+    // state, so the state's row answers for this chain only where those links are this chain's.
+    private static UnitState? Accepted(string[] parts)
+    {
+        var start = UnitTable.Start(Enum.Parse<RootKind>(parts[1]));
+        UnitState? state = start;
+        List<OperatorKind> links = [];
+        foreach (var link in parts[2..^2])
+        {
+            var name = link.StartsWith(Concat, StringComparison.Ordinal) ? Concat : link;
+            var known = Enum.TryParse<OperatorKind>(name, out var op);
+            state = known ? state?.Next(op) : null;
+            links.Add(op);
+        }
+
+        return state?.Answer(TerminalKind.Count) is not null && Written(start, state, links) ? state : null;
+    }
+
+    private static bool Written(UnitState start, UnitState state, List<OperatorKind> links) =>
+        StatePaths.From(start).TryGetValue(state, out var path) && path.SequenceEqual(links);
 
     private static bool Adds(Record record) => Enum.GetValues<OperatorKind>()
         .Where(WrapperShapes.Adds)
         .Any(op => record.Id.Split('.')[2..^2].Any(link => link.StartsWith(op.ToString(), StringComparison.Ordinal)));
+
+    // An item or an operand before a Where or a Select gives the lambda elements over an empty source too.
+    private static bool HandsAnItemToALambda(Record record) => record.Id.Split('.')
+        .SkipWhile(link => link is not ("Append" or "Prepend")
+            && !link.StartsWith(Concat, StringComparison.Ordinal))
+        .Any(link => link is "Where" or "Select" or "WhereIndexed" or "SelectIndexed");
 
     private static string[] OverNothing(Record record)
     {
@@ -105,7 +144,7 @@ public sealed class EarlyExitPositionTests
     public void AnEmptySourceCallsNoLambdaAndFailsOnlyInFirst()
     {
         var empty = Exiting()
-            .Where(record => record.Entry == "n0")
+            .Where(record => record.Entry == "n0" && !HandsAnItemToALambda(record))
             .Select(record => (Record: record, Outcomes: OverNothing(record)))
             .Where(pair => pair.Outcomes.Length > 0)
             .ToList();

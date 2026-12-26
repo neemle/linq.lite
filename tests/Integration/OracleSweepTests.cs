@@ -2,6 +2,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleSweepTests
 {
     private static readonly int[] Indexes = [int.MinValue, -1, 0, 1, 2, 3, 4, 5, int.MaxValue];

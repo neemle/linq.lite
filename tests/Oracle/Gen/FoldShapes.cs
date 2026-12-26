@@ -26,6 +26,34 @@ internal static class FoldShapes
             : ArgumentSweep.Name + ", " + func + ", " + Selector(shape, prefix, options);
     }
 
+    public static string Second(Shape shape, ExpressionOptions options)
+    {
+        var element = Element(shape);
+        var type = "System.Collections.Generic.IEnumerable<" + element.Type + ">";
+        var items = "new " + element.Type + "[] { " + element.Make("3") + ", " + element.Make("4") + " }";
+        var flag = options.Rowed ? "row.NullsTerminal" : null;
+        return Wrap(type, items, options.NullTerminal, flag, options.Reenter);
+    }
+
+    public static string Keys(Shape shape, string prefix, ExpressionOptions options)
+    {
+        var element = Element(shape);
+        var keyType = "Func<" + element.Type + ", int>";
+        var key = "x => Trace.Fold(" + Tag(shape, prefix, "Key") + ", Trace.Show(x), Trace.Key(x))";
+        var flag = options.Rowed ? "row.NullsTerminal" : null;
+        var keys = Wrap(keyType, key, options.NullTerminal, flag, options.Reenter);
+        if (TerminalForms.Argument(shape.Terminal) == TerminalArgumentForm.KeySelector)
+        {
+            return keys;
+        }
+
+        var valueType = "Func<" + element.Type + ", " + element.Type + ">";
+        var value = "x => Trace.Fold(" + Tag(shape, prefix, "Value") + ", Trace.Show(x), "
+            + element.Make("unchecked(Trace.Key(x) + 1000)") + ")";
+        var nulls = options.Rowed ? "row.NullsResult" : null;
+        return keys + ", " + Wrap(valueType, value, options.NullResult, nulls, options.Reenter);
+    }
+
     private static string Func(Shape shape, string prefix, ExpressionOptions options)
     {
         var accumulator = Accumulator(shape);

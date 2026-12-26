@@ -44,6 +44,28 @@ public sealed class ComplexityConventionTests
         Assert.Contains(reason, failure.Message, StringComparison.Ordinal);
     }
 
+    // Provenance: item LINQ-292, rule 803 pass FULL, round 2 (finding T3F5).
+    [Fact]
+    public void ReadAcceptsAnAbsoluteSourcePath()
+    {
+        var root = Directory.CreateTempSubdirectory("syntax-root-").FullName;
+        var sourceDirectory = Directory.CreateTempSubdirectory("syntax-source-").FullName;
+        try
+        {
+            var path = Path.Join(sourceDirectory, "A.cs");
+            File.WriteAllText(path, "class C { }");
+
+            var unit = SyntaxSources.Read(root, path);
+
+            Assert.Single(unit.Members);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+            Directory.Delete(sourceDirectory, true);
+        }
+    }
+
     private static string Read(string source)
     {
         var functions = FunctionReader.Read(SyntaxSources.Parse(source, "case.cs"));

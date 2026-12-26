@@ -1,5 +1,6 @@
 using System.Diagnostics;
 
+var startup = GC.GetTotalAllocatedBytes(true);
 int[] data = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 int[] none = [];
 int[] one = [7];
@@ -20,11 +21,20 @@ Func<string, bool> longer = s => s.Length > 1;
 Scenario[] scenarios =
 [
     new("where-select-count", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Count()),
+    new("where-longcount", Gate.Zero, () => data.Where(x => x > 2).LongCount()),
     new("where-select-sum", Gate.Zero, () => data.Where(x => x > 2).Select(x => x * 2).Sum()),
     new("where-where-select-count", Gate.Zero, () => data
         .Where(x => x > 1).Where(x => x < 6).Select(x => x + 1).Count()),
     new("select-select-sum", Gate.Zero, () => data.Select(x => x + 1).Select(x => x * 3).Sum()),
     new("where-select-tolist", Gate.NoMore, Items: () => data.Where(x => x > 2).Select(x => x * 2).ToList()),
+    new("where-count", Gate.Zero, () => data.Where(x => x > 2).Count()),
+    new("query-where-count", Gate.Zero, () => (from x in data where x > 2 select x).Count()),
+    new("query-where-select-count", Gate.Zero, () => (from x in data where x > 2 select x * 2).Count()),
+    new("query-where-select-sum", Gate.Zero, () => (from x in data where x > 2 select x * 2).Sum()),
+    new("query-list-where-select-count", Gate.Zero, () => (from x in list where x > 2 select x * 2).Count()),
+    new("empty-where-count", Gate.Zero, () => none.Where(x => x > 0).Count()),
+    new("query-empty-where-count", Gate.Zero, () => (from x in none where x > 0 select x).Count()),
+    new("query-where-select-tolist", Gate.NoMore, Items: () => (from x in data where x > 2 select x * 2).ToList()),
     new("closure-cached-where-select-sum", Gate.Info, () => data.Where(x => x > limit).Select(x => x - limit).Sum()),
     new("varying-capture-where-select-sum", Gate.Info, () => { var bound = 2 + (step++ & 1); return data
         .Where(x => x > bound).Select(x => x - bound).Sum(); }),
@@ -81,7 +91,7 @@ Scenario[] scenarios =
     new("empty-where-select-any", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).Any(x => x > 5))),
     new("empty-where-select-all", Gate.Zero, () => Flag(none.Where(x => x > 0).Select(x => x).All(x => x > 5))),
     new("empty-list-select-all", Gate.Zero, () => Flag(noneList.Select(x => x).All(x => x > 5))),
-    new("refused-where-select-sum-long", Gate.Info, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
+    new("where-select-sum-long", Gate.Zero, () => data.Where(x => x > 2).Select(x => (long)x).Sum()),
     new("generic-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
         .Select(f).Sum(); return S(data, twice); }),
     new("generic-string-select-sum", Gate.Zero, () => { static int S<T>(T[] a, Func<T,int> f) => a
@@ -382,6 +392,7 @@ Scenario[] scenarios =
     new("one-toarray-where-select", Gate.NoMore, Elements: () => one.Where(x => x > 2).Select(x => x * 2).ToArray()),
     new("hundred-toarray-select", Gate.NoMore, Elements: () => hundred.Select(x => x * 2).ToArray()),
     new("hundred-toarray-ws", Gate.NoMore, Elements: () => hundred.Where(x => x > 2).Select(x => x * 2).ToArray()),
+    new("hundred-list-toarray-select", Gate.NoMore, Elements: () => hundredList.Select(x => x * 2).ToArray()),
     new("hundred-list-toarray", Gate.NoMore, Elements: () => hundredList.Where(IsBig).Select(Twice).ToArray()),
     new("nothing-passes-toarray", Gate.NoMore, Elements: () => data.Where(x => x > 100).Select(Same).ToArray()),
     GenericArrays.SelectToArray(data, twice),
@@ -540,21 +551,48 @@ Scenario[] scenarios =
     GenericAggregates.ListFoldSelect(list, twice, Fold),
     GenericAggregates.ListSeedSelect(list, twice, Fold),
     GenericAggregates.ListSelectorSelect(list, twice, Fold, Inc),
-    GenericAggregates.Refused(data, twice, Fold, 100),
+    GenericAggregates.OpenSelect(data, twice, Fold, 100),
     .. SourceLengthRows.All(),
+    .. Windows.All(data, list, hundred, hundredList),
+    .. SelectWindows.All(data, list, hundred, hundredList),
+    .. FilteredWindows.All(data, list, hundred, hundredList),
+    .. SkipTakeWhere.All(data, list, hundred, hundredList),
+    .. Wrappers.All(data, list, hundred, hundredList, words),
+    .. IndexChains.All(data, list, hundred, hundredList, noneList),
+    .. Ranges.All(data, list, hundred, hundredList),
+    .. Concats.All(data, list, hundred, hundredList, words),
+    .. Mixes.All(data, list, [8, 9], [8, 9]),
+    .. WrappedIterators.All(data, list, big, twice),
+    .. StagesAfterWrappers.All(data, list, big, twice),
+    .. WrapperEnds.All(data, list, big, twice),
+    .. WrapperPlaces.All(data, list, big, twice),
+    .. WrapperArrays.All(data, list, big, twice),
+    .. WrapperScans.All(data, list, big, twice),
+    .. WrapperMatches.All(data, list, big, twice),
+    .. GenericIndexChains.All(data, list, words),
+    .. EmptyIndexChains.All(none),
+    .. CarriedChains.All(data, list, words),
+    .. BuiltCollections.All(data, list, hundred, hundredList),
+    .. Generators.All(),
+    .. LaterChains.All(data, list, hundred, hundredList, words),
+    .. CriteriaRows.All(data, list, [.. data]),
+    .. CollectionRoots.All(data),
+    .. ElementShapes.All(data, list, words),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);
 
+if (args is ["--time"]) return Timing.Serve(scenarios);
+
 if (args.Length > 1 || (args.Length == 1 && args[0] != "--measure"))
 {
-    Console.Error.WriteLine("usage: Demo [--measure | --repeat <scenario> <count>]");
+    Console.Error.WriteLine("usage: Demo [--measure | --time | --repeat <scenario> <count>]");
     return 2;
 }
 
 ReportAll(scenarios);
 
-if (args.Length == 1) Measure(scenarios);
+if (args.Length == 1) Measure(scenarios, startup);
 return 0;
 
 static void ReportAll(Scenario[] all)
@@ -615,11 +653,14 @@ static int Repeat(Scenario[] scenarios, string name, string count)
     return 0;
 }
 
-static void Measure(Scenario[] scenarios)
+static void Measure(Scenario[] scenarios, long startup)
 {
     long sink = 0;
     var concurrent = GC.GetConfigurationVariables().GetValueOrDefault("ConcurrentGC", "unknown");
     Console.Error.WriteLine($"gcmode concurrent={concurrent} server={System.Runtime.GCSettings.IsServerGC}");
+    var compact = AppContext.TryGetSwitch("System.Linq.Enumerable.IsSizeOptimized", out var on) && on;
+    Console.Error.WriteLine($"context System.Linq.Enumerable.IsSizeOptimized={compact}");
+    Console.Error.WriteLine($"context startup-allocated={startup}");
     foreach (var s in scenarios)
     {
         for (var i = 0; i < 200; i++) sink += Call(s);

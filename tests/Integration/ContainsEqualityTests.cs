@@ -90,6 +90,42 @@ public sealed class ContainsEqualityTests
         }
         """;
 
+    private const string Partitions = """
+        var kinds = new[] { new Kind(0), new Kind(1), new Kind(2), new Kind(3), new Kind(4) };
+        var plains = new[] { new Plain(0), new Plain(1), new Plain(2), new Plain(3), new Plain(4) };
+        var pairs = new[] { new Pair(0), new Pair(1), new Pair(2), new Pair(3), new Pair(4) };
+        string?[] words = { "a", null, "b", null };
+        double[] numbers = { 1, 2, double.NaN, 3 };
+        H.Run("kind window", () => kinds.Skip(1).Take(3).Contains(new Kind(9)));
+        H.Run("kind select window", () => kinds.Select(x => x).Skip(1).Take(3).Contains(new Kind(9)));
+        H.Run("kind skip-take", () => kinds.Where(x => true).Skip(1).Take(3).Contains(new Kind(9)));
+        H.Run("kind iterator-select", () => kinds.Where(x => true).Skip(1).Select(x => x).Contains(new Kind(9)));
+        H.Run("kind list window", () => new List<Kind>(kinds).Skip(3).Contains(new Kind(9)));
+        H.Run("kind value throws", () => new List<Kind>(kinds).Skip(1).Contains(new Kind(5)));
+        H.Run("kind window null", () => kinds.Skip(3).Contains(null!));
+        H.Run("plain window", () => plains.Skip(1).Take(3).Contains(new Plain(9)));
+        H.Run("plain select window", () => new List<Plain>(plains).Skip(1).Select(x => x).Contains(new Plain(9)));
+        H.Run("plain skip-take", () => new List<Plain>(plains).Where(x => true).Skip(3).Contains(new Plain(9)));
+        H.Run("plain iterator-select",
+            () => plains.Where(x => true).Take(2).Select(x => x).Contains(new Plain(9)));
+        H.Run("pair window", () => new List<Pair>(pairs).Skip(1).Take(3).Contains(new Pair(9)));
+        H.Run("pair select window", () => pairs.Select(x => x).Skip(3).Contains(new Pair(9)));
+        H.Run("pair skip-take", () => pairs.Where(x => true).Skip(1).Contains(new Pair(9)));
+        H.Run("pair iterator-select",
+            () => new List<Pair>(pairs).Where(x => true).Skip(1).Select(x => x).Take(3).Contains(new Pair(9)));
+        H.Run("null window", () => words.Skip(1).Contains(null));
+        H.Run("null absent window", () => words.Skip(2).Take(1).Contains(null));
+        H.Run("null select window", () => words.Select(x => x).Skip(2).Contains(null));
+        H.Run("null skip-take", () => new List<string?>(words).Where(x => true).Skip(2).Contains(null));
+        H.Run("null iterator-select", () => words.Where(x => true).Skip(2).Select(x => x).Contains(null));
+        H.Run("value window", () => new List<string?>(words).Skip(1).Contains("b"));
+        H.Run("value skip-take", () => words.Where(x => true).Skip(1).Take(1).Contains("b"));
+        H.Run("nan window", () => numbers.Skip(1).Contains(double.NaN));
+        H.Run("nan select window", () => numbers.Select(x => x).Skip(1).Contains(double.NaN));
+        H.Run("nan skip-take", () => new List<double>(numbers).Where(x => true).Skip(1).Contains(double.NaN));
+        H.Run("nan iterator-select", () => numbers.Where(x => true).Skip(3).Select(x => x).Contains(double.NaN));
+        """;
+
     private const string Nulls = """
         string?[] words = { "a", null, "b" };
         Box?[] boxes = { new Box(), null, new Box() };
@@ -135,6 +171,7 @@ public sealed class ContainsEqualityTests
 
     [Theory]
     [InlineData(Chains)]
+    [InlineData(Partitions)]
     [InlineData(Nulls)]
     [InlineData(Changes)]
     public void ContainsComparesTheElementWithTheValueAsSystemLinqDoesAndEveryChainIsIntercepted(string body)

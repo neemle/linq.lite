@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shapes of the strict gate, published by the tool command strict-leg with the generator off and on, JIT and
+       NativeAOT. Not in LinqLite.slnx: the build job has no package to restore. -->
+  <PropertyGroup>
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <!-- The chain reports of the generator are warnings here: the tool reads which shape was taken. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);LQL0001;LQL0002;LQL0100;LQL0102</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Neemle.LinqLite" />
+    <GlobalAnalyzerConfigFiles Include="report.globalconfig" />
+  </ItemGroup>
+</Project>

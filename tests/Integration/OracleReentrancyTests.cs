@@ -4,17 +4,14 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
 public sealed class OracleReentrancyTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
 
     private static int Shapes(string family) => int.Parse(
         Program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal)).Split(' ')[3],
         System.Globalization.CultureInfo.InvariantCulture);
-
-    private static int CellsInTable() => UnitTable.States.Sum(state =>
-        Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-        + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
     [Fact]
     public void TheScenarioFamiliesNameTheirModeAndNumber()
@@ -31,10 +28,12 @@ public sealed class OracleReentrancyTests
     [Fact]
     public void ANestedMethodAndADistinctChainHoldTwoChainSitesEachAndARowedShapeIsOneSiteForAllItsEntries()
     {
-        var tableSites = CellsInTable() * Corpus.EntryCount;
+        var tableSites = TableStates.Cells * Corpus.EntryCount;
         var rowed = new[]
         {
-            "Length3", "Length4", "Length5", "Typed", "Cycle", "Bare", "Distinct", "CountRefusals", "WrapperRefusals",
+            "Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle", "Bare", "Distinct", "DeepSkips",
+            "WrapperRefusals", "Ranges", "WrapperOrders", "Generated", "Later", "Carried", "Generic", "Proven",
+            "Walked",
         };
         var rowedShapes = rowed.Sum(Shapes);
         var distinctSecondSites = Shapes("Distinct");
@@ -59,7 +58,7 @@ public sealed class OracleReentrancyTests
 
         Assert.Contains("NSelect1(", calls, StringComparison.Ordinal);
         Assert.Contains(" Select0(", " " + calls, StringComparison.Ordinal);
-        Assert.Contains("List<int> H", Program.Source, StringComparison.Ordinal);
+        Assert.Contains(Program.Source, chunk => chunk.Contains("List<int> H", StringComparison.Ordinal));
     }
 
     [Fact]

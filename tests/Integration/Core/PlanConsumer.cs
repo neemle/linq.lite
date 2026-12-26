@@ -1,0 +1,110 @@
+using System.Reflection;
+using LinqLite.Emit.Core;
+using Microsoft.CodeAnalysis;
+using Xunit;
+using Query = System.Func<
+    System.Func<object>, System.Func<int, object>, System.Func<int, string, object>, int, object>;
+
+namespace LinqLite.Integration.Tests;
+
+// One consumer built twice, with the core's kernels and without the generator, and both run in this process.
+internal sealed class PlanConsumer
+{
+    private static readonly Dictionary<string, string> Switched = new()
+    {
+        ["LinqLiteEnabled"] = "true",
+        ["LinqLiteEmbedded"] = "false",
+        ["LinqLiteCore"] = "true",
+    };
+
+    private readonly Query[] _core;
+
+    private readonly Query[] _linq;
+
+    public PlanConsumer(IReadOnlyList<PlanSite> sites)
+    {
+        Sites = sites;
+        var program = PlanQuery.Program(sites);
+        _core = Loaded(Core(program, sites.Count), sites.Count);
+        var classic = Harness.Image(program, OptimizationLevel.Debug, generated: false);
+        Assert.Empty(classic.Errors.Take(3));
+        _linq = Loaded(classic.Image, sites.Count);
+    }
+
+    public IReadOnlyList<PlanSite> Sites { get; }
+
+    public string? FirstDifference(int at, IEnumerable<PlanSituation> situations)
+    {
+        var site = Sites[at];
+        foreach (var situation in situations)
+        {
+            var wanted = Answer(_linq[at], site, situation);
+            var got = Answer(_core[at], site, situation);
+            if (wanted != got)
+            {
+                return $"{site}, {situation}\n  System.Linq: {wanted}\n  the core:    {got}";
+            }
+        }
+
+        return null;
+    }
+
+    // The bytes of a later call of each build over one situation; null where the call throws.
+    public (long Core, long Linq)? Allocated(int at, PlanSituation situation)
+    {
+        var core = Bytes(_core[at], Sites[at], situation);
+        var linq = Bytes(_linq[at], Sites[at], situation);
+        return core is { } own && linq is { } wanted ? (own, wanted) : null;
+    }
+
+    private static long? Bytes(Query query, PlanSite site, PlanSituation situation)
+    {
+        Answer(query, site, situation);
+        var world = new PlanWorld(site.Links, site.Sink, situation);
+        var generated = site.Source is SourceKind.Range or SourceKind.Repeat;
+        Func<object> source = () => generated ? world.Start() : world.Source()!;
+        Func<int, object> argument = link => world.Passed(link)!;
+        Func<int, string, object> given = (at, name) => world.Given(at, name)!;
+        try
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            query(source, argument, given, situation.Size);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string Answer(Query query, PlanSite site, PlanSituation situation)
+    {
+        var world = new PlanWorld(site.Links, site.Sink, situation);
+        var generated = site.Source is SourceKind.Range or SourceKind.Repeat;
+        return PlanAnswer.Of(world, () => query(
+            () => generated ? world.Start() : world.Source()!,
+            link => world.Passed(link)!,
+            (at, name) => world.Given(at, name)!,
+            situation.Size));
+    }
+
+    // Every site must have been taken by the core, or the comparison would be of the old emitter.
+    private static byte[] Core(string program, int sites)
+    {
+        var run = Harness.Generate(program, Switched);
+        Assert.Equal(sites, run.Sources.Count(text => text.Contains(" Walk(", StringComparison.Ordinal)));
+        using var image = new MemoryStream();
+        var emitted = run.Output.Emit(image);
+        Assert.Empty(emitted.Diagnostics.Where(one => one.Severity == DiagnosticSeverity.Error).Take(3));
+        return image.ToArray();
+    }
+
+    private static Query[] Loaded(byte[] image, int sites)
+    {
+        var program = Assembly.Load(image).GetType("PlanProgram")!;
+        return
+        [
+            .. Enumerable.Range(0, sites).Select(at => program.GetMethod("Q" + at)!.CreateDelegate<Query>()),
+        ];
+    }
+}

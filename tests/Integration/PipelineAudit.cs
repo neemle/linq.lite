@@ -40,6 +40,10 @@ internal static class PipelineAudit
         }
     }
 
+    // A default ImmutableArray holds nothing and throws when it is enumerated.
+    private static bool IsDefaultArray(object value) =>
+        value.GetType().GetProperty("IsDefault")?.GetValue(value) is true;
+
     private static bool IsLeaf(object value) =>
         value is string || value.GetType().IsPrimitive || value.GetType().IsEnum;
 
@@ -48,7 +52,7 @@ internal static class PipelineAudit
             .SelectMany(field => Walk(field.GetValue(value), path + "." + field.Name, seen));
 
     private static IEnumerable<string> Items(object value, string path, HashSet<object> seen) =>
-        value is IEnumerable items
+        value is IEnumerable items && !IsDefaultArray(value)
             ? items.Cast<object?>().SelectMany((item, index) => Walk(item, path + "[" + index + "]", seen))
             : [];
 }

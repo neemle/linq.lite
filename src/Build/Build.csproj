@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Neemle.LinqLite.Build</AssemblyName>
+    <!-- Restore identity only, never packed: the lock files name the project by it. -->
+    <PackageId>Build</PackageId>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Integration" />
+    <InternalsVisibleTo Include="PackConsumer" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Compile only: the MSBuild that loads the task has its own copy. -->
+    <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="System.Reflection.Metadata" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

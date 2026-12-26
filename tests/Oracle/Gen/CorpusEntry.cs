@@ -3,7 +3,12 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, string Arming, Situation Situation)
+internal sealed record CorpusEntry(
+    string Name,
+    IReadOnlyList<int>? Values,
+    string Arming,
+    Situation Situation,
+    (int First, int Count)? Call = null)
 {
     public Func<OperatorKind, bool>? NullLambda => Situation switch
     {
@@ -32,11 +37,18 @@ internal sealed record CorpusEntry(string Name, IReadOnlyList<int>? Values, stri
         (RootKind.List, null) => "Trace.NullList()!",
         (RootKind.Array, _) => Values.Count == 0 ? "new int[] { }" : "new int[] { " + Items(Values) + " }",
         (RootKind.List, _) => Values.Count == 0 ? "new List<int>()" : "new List<int> { " + Items(Values) + " }",
+        (RootKind.Collection, null) => "Trace.NullWalked()!",
+        (RootKind.Collection, _) => "new Walked(new int[] { " + Items(Values) + " })",
         _ => throw new NotSupportedException("No corpus root for " + root),
     };
 
     public string Source(RootKind root, Domain domain)
     {
+        if (Call is { } call)
+        {
+            return "new int[] { " + Items([call.First, call.Count]) + " }";
+        }
+
         if (domain == Domain.Int)
         {
             return Source(root);

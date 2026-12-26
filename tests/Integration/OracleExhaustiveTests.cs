@@ -7,11 +7,17 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class OracleExhaustiveTests
 {
-    private static readonly string[] Derived = ["Length3", "Length4", "Length5", "Typed", "Cycle"];
+    private static readonly string[] Derived =
+        ["Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle"];
+
+    private static readonly string[] Covering = ["Length3", "Length4", "Length5"];
 
     private static readonly string[] Fixed =
         [
-            "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "CountRefusals", "WrapperRefusals",
+            "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals",
+            "Ranges",
+            "WrapperOrders",
+            "Generated", "Carried", "Generic", "Proven", "Walked",
         ];
 
     private static IReadOnlyList<Shape> Grown(IReadOnlyList<Shape> table) =>
@@ -28,17 +34,14 @@ public sealed class OracleExhaustiveTests
         ChainFamily.Length3 => OracleSpaces.Length(3, table),
         ChainFamily.Length4 => OracleSpaces.Length(4, table),
         ChainFamily.Length5 => OracleSpaces.Length(5, table),
+        ChainFamily.Reach4 => OracleSpaces.Reach(4),
+        ChainFamily.Reach5 => OracleSpaces.Reach(5),
         ChainFamily.Typed => OracleSpaces.Typed(table),
         _ => OracleSpaces.Cycle(table),
     };
 
     private static string ModeOf(string family) => DefaultOracle.Program.Modes
         .Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal));
-
-    private static int CellsInTable() =>
-        UnitTable.States.Sum(state =>
-            Enum.GetValues<OperatorKind>().Count(op => state.Next(op) is not null)
-            + Enum.GetValues<TerminalKind>().Count(terminal => state.Answer(terminal) is not null));
 
     private static string PathKind(Shape shape) => shape.Terminal switch
     {
@@ -49,9 +52,15 @@ public sealed class OracleExhaustiveTests
     [Fact]
     public void EveryDerivedFamilyPrintsAllNOfNExhaustiveAndEveryFixedSetPrintsItsOwnLine()
     {
-        foreach (var family in Derived)
+        foreach (var family in Derived.Except(Covering))
         {
             Assert.Matches("^mode: " + family + " all ([0-9]+) of \\1 \\(exhaustive\\)$", ModeOf(family));
+        }
+
+        foreach (var family in Covering)
+        {
+            Assert.Matches("^mode: " + family + " covering [0-9]+ of [0-9]+ \\(every sequence of links\\)$",
+                ModeOf(family));
         }
 
         foreach (var family in Fixed)
@@ -63,14 +72,13 @@ public sealed class OracleExhaustiveTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void EveryDerivedFamilyHoldsExactlyItsSpaceOverTheCurrentTableAndOverALargerOne(bool grown)
+    public void EveryDerivedFamilyCountsItsSpaceAndHoldsOnlyItOverTheCurrentTableAndOverALargerOne(bool grown)
     {
         var table = grown ? Grown(ChainWalk.TableShapes()) : ChainWalk.TableShapes();
         var families = FamilySelections.All(table);
 
-        foreach (var name in Derived)
+        foreach (var family in Derived.Select(name => Enum.Parse<ChainFamily>(name)))
         {
-            var family = Enum.Parse<ChainFamily>(name);
             var selection = families.Single(other => other.Family == family);
             var space = Space(family, table);
 
@@ -78,8 +86,10 @@ public sealed class OracleExhaustiveTests
             Assert.NotEmpty(space);
             Assert.Equal(space.Count, space.Distinct().Count());
             Assert.Equal(space.Count, selection.Total);
-            var keys = selection.Shapes.Select(shape => shape.Key);
-            Assert.Equal(space.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
+            var keys = selection.Shapes.Select(shape => shape.Key).ToHashSet();
+            var left = space.Except(keys).Any();
+            Assert.Subset(space.ToHashSet(), keys);
+            Assert.Equal(Covering.Contains(family.ToString()), left);
         }
     }
 
@@ -106,7 +116,7 @@ public sealed class OracleExhaustiveTests
         Assert.Contains("mode: Table all " + table + " of " + table, DefaultOracle.Program.Modes);
         Assert.DoesNotContain(set.Families, selection => selection.Family == ChainFamily.Table);
         Assert.Equal(
-            CellsInTable() * Corpus.EntryCount,
+            TableStates.Cells * Corpus.EntryCount,
             set.Chains().Count(chain => chain.Family == ChainFamily.Table));
     }
 
@@ -118,9 +128,8 @@ public sealed class OracleExhaustiveTests
         var grown = FamilySelections.All(Grown(table));
         var empty = FamilySelections.All([]);
 
-        foreach (var family in Fixed)
+        foreach (var name in Fixed.Select(family => Enum.Parse<ChainFamily>(family)))
         {
-            var name = Enum.Parse<ChainFamily>(family);
             var keys = now.Single(selection => selection.Family == name).Shapes.Select(shape => shape.Key).ToList();
             Assert.False(now.Single(selection => selection.Family == name).Derived);
             Assert.Equal(keys, grown.Single(selection => selection.Family == name).Shapes.Select(shape => shape.Key));
@@ -150,7 +159,7 @@ public sealed class OracleExhaustiveTests
     [Fact]
     public void TheGeneratorSourcesHoldNoSamplingNoCapAndNoStrataMachinery()
     {
-        var directory = Path.Combine(RepoRoot.Find(), "tests", "Oracle", "Gen");
+        var directory = Path.Join(RepoRoot.Find(), "tests", "Oracle", "Gen");
         var text = string.Concat(Directory.EnumerateFiles(directory, "*.cs").Select(File.ReadAllText));
 
         Assert.DoesNotMatch(
@@ -166,7 +175,7 @@ public sealed class OracleExhaustiveTests
         foreach (var family in new[] { ChainFamily.Length3, ChainFamily.Length4, ChainFamily.Length5 })
         {
             var shapes = families.Single(selection => selection.Family == family).Shapes;
-            foreach (var root in Enum.GetValues<RootKind>())
+            foreach (var root in CorpusRoots.All)
             {
                 Assert.Contains(shapes, shape => shape.Root == root && shape.Accepted);
             }
@@ -178,7 +187,7 @@ public sealed class OracleExhaustiveTests
     {
         var typed = FamilySelections.All(ChainWalk.TableShapes()).Single(other => other.Family == ChainFamily.Typed);
 
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             foreach (var domain in Domain.Others)
             {
@@ -197,7 +206,7 @@ public sealed class OracleExhaustiveTests
     [InlineData("List")]
     public void TheSizedToListOverBoxToBoxIsARecordOfTheTypedFamily(string root)
     {
-        var ids = DefaultOracle.Program.Source.Split("Trace.Row(\"").Skip(1).Select(part => part.Split('"')[0]);
+        var ids = OracleRowIds.In(DefaultOracle.Program.Source);
 
         Assert.Contains("Typed." + root + ".Box-Box.Select.ToList.n5", ids);
     }

@@ -10,7 +10,8 @@ internal static class SyntaxSources
 {
     public static CompilationUnitSyntax Read(string root, string path)
     {
-        return Parse(File.ReadAllText(Path.Combine(root, path)), path);
+        var file = Path.IsPathRooted(path) ? path : Path.Join(root, path);
+        return Parse(File.ReadAllText(file), path);
     }
 
     public static CompilationUnitSyntax Parse(string text, string path)

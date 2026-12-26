@@ -9,6 +9,20 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class EmissionRowsTests
 {
+    // Beside the chains of Where and Select: the window, the window over a select, the skip-takes over a flat where, an
+    // enumerable where and a second partition, a select over a skip-take, the wrappers, a wrapper behind and ahead of a
+    // where or a select, two index forms, Range, Repeat.
+    private static readonly string[] Structural =
+    [
+        "K", "SK", "WK", "SWK", "KWK", "WKS", "A", "P", "AP", "C", "CL", "AC", "LP", "WA", "SA", "AS", "X", "Y", "R",
+        "RS", "E", "ES",
+    ];
+
+    private static readonly TerminalEmission[] Listed =
+    [
+        TerminalEmission.ListedElementAt, TerminalEmission.ListedLastMatch, TerminalEmission.ListedLastOrDefaultMatch,
+    ];
+
     private static IEnumerable<EmissionRequirement> Flags(TerminalEmission emission) =>
         Enum.GetValues<EmissionRequirement>().Where(flag => flag != EmissionRequirement.None
             && EmissionRequirements.Of(emission)!.Value.HasFlag(flag));
@@ -17,11 +31,12 @@ public sealed class EmissionRowsTests
     {
         foreach (var emission in Enum.GetValues<TerminalEmission>())
         {
-            foreach (var terminal in Enum.GetValues<TerminalKind>())
+            foreach (var terminal in TerminalForms.Tabled)
             {
-                foreach (var chain in EmitterPlans.Chains)
+                foreach (var chain in EmitterPlans.Chains.Concat(Structural))
                 {
-                    var fold = UnitTable.Fold(RootKind.Array, chain.Select(Operator), terminal);
+                    var (root, links) = EmitterPlans.Rooted(chain);
+                    var fold = UnitTable.Fold(root, links.Select(Operator), terminal);
                     if (fold.State?.Answer(terminal) == emission)
                     {
                         yield return (emission, terminal, chain);
@@ -56,8 +71,10 @@ public sealed class EmissionRowsTests
         return data;
     }
 
+    // Both are broken by a Skip ahead of an open chain with a Select, and no Skip opens ahead of an Append.
     private static bool Breakable(EmissionRequirement flag, string chain) =>
-        flag != EmissionRequirement.ClosedThroughInterface || chain.Contains('S');
+        flag is not (EmissionRequirement.ClosedOverWindow or EmissionRequirement.SteppedSelects)
+        || (chain.Contains('S') && !chain.Contains('A'));
 
     [Fact]
     public void EveryEmissionHasARowAndAnEmissionOutsideTheEnumHasNone()
@@ -70,10 +87,18 @@ public sealed class EmissionRowsTests
     [Fact]
     public void EveryEmissionIsTheAnswerOfSomeStateAndSomeChainOfTheHandBuiltPlans()
     {
-        foreach (var emission in Enum.GetValues<TerminalEmission>())
-        {
-            Assert.Contains(Plans(), plan => plan.Emission == emission);
-        }
+        // The reducing terminals have no hand-built plan: ReducingTerminalTests compiles them from source. A call over
+        // a collection root has none either, as a hand-built plan has no collection: its state answers below.
+        var planned = Enum.GetValues<TerminalEmission>().Except(Listed)
+            .Except([TerminalEmission.FusedReduce, TerminalEmission.WrappedCall]);
+        Assert.Empty(planned.Except(Plans().Select(plan => plan.Emission)));
+
+        var wrapped = UnitTable.Fold(RootKind.Collection, [OperatorKind.Append], TerminalKind.Count).State!;
+        Assert.Equal(TerminalEmission.WrappedCall, wrapped.Answer(TerminalKind.Count));
+
+        var listed = UnitTable.Start(RootKind.Listed);
+        Assert.Equal(Listed, Enum.GetValues<TerminalKind>().Select(kind => listed.Answer(kind)!.Value)
+            .Intersect(Listed).Order());
     }
 
     [Theory]
@@ -98,18 +123,19 @@ public sealed class EmissionRowsTests
         EmissionRequirement broken)
     {
         var plan = EmitterPlans.Build(chain, terminal);
-        var result = Emitter.Check(Break(plan, broken));
+        var breaking = Break(plan, broken);
+        var result = Emitter.Check(breaking);
 
         Assert.Equal(emission, Emitter.Check(plan).State!.Answer(terminal));
         Assert.False(result.Accepted);
         Assert.Equal(RefusalReason.TerminalNotEmitted, result.Refusal);
-        Assert.Equal(plan.Stages.Length, result.FailingLink);
+        Assert.Equal(breaking.Stages.Length, result.FailingLink);
     }
 
     [Fact]
     public void EveryTerminalKindIsFoundByItsMethodNameInTheMapOfItsForm()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var method = TerminalForms.Method(terminal);
             var found = TerminalForms.TryForm(TerminalForms.Argument(terminal), method, out var kind);
@@ -141,14 +167,16 @@ public sealed class EmissionRowsTests
     [Fact]
     public void GenericLayoutReturnsTheResultTheHandBuiltPlanDeclares()
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             var plan = new[] { "W", "S" }.Select(chain => EmitterPlans.Generic(chain, terminal))
                 .First(candidate => Emitter.Check(candidate).Accepted);
             var declared = TerminalResult(plan, terminal);
 
             var marked = TerminalForms.ResultType(terminal, "x") == "x?" ? "?" : string.Empty;
-            Assert.Equal(Regex.Replace(plan.Terminal.ResultType, @"\bT\b", "T0") + marked, declared);
+            // The layout breaks a long type over lines, so the two are compared as types, not as written text.
+            var expected = Regex.Replace(plan.Terminal.ResultType, @"\bT\b", "T0") + marked;
+            Assert.Equal(SyntaxFactory.ParseTypeName(expected).NormalizeWhitespace().ToString(), declared);
         }
     }
 
@@ -157,19 +185,36 @@ public sealed class EmissionRowsTests
         var root = CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render()).GetRoot();
         var name = terminal.ToString();
         var interceptors = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
-            .Where(method => method.AttributeLists.Count > 0);
+            .Where(method => method.AttributeLists.ToString().Contains("InterceptsLocation", StringComparison.Ordinal));
 
         return interceptors.Single(method => method.Identifier.Text.StartsWith(name, StringComparison.Ordinal)
-            && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$")).ReturnType.ToString();
+            && Regex.IsMatch(method.Identifier.Text[name.Length..], @"^\d+(_\d+)?$"))
+            .ReturnType.NormalizeWhitespace().ToString();
     }
 
-    private static OperatorKind Operator(char letter) => letter == 'W' ? OperatorKind.Where : OperatorKind.Select;
+    private static OperatorKind Operator(char letter) => letter switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'A' => OperatorKind.Append,
+        'P' => OperatorKind.Prepend,
+        'C' or 'L' => OperatorKind.Concat,
+        'X' => OperatorKind.WhereIndexed,
+        'Y' => OperatorKind.SelectIndexed,
+        _ => OperatorKind.Skip,
+    };
 
     private static ChainPlan Break(ChainPlan plan, EmissionRequirement flag) => flag switch
     {
         _ when NeedsArguments(flag) => plan with { Terminal = plan.Terminal with { Arguments = [] } },
-        EmissionRequirement.ClosedThroughInterface => plan with
+        EmissionRequirement.SteppedSelects => plan with
         {
+            Stages = [Skipped(plan), .. plan.Stages],
+            TypeParameters = [new TypeParameter("TOpen")],
+        },
+        EmissionRequirement.ClosedOverWindow => plan with
+        {
+            Stages = [Skipped(plan), .. plan.Stages],
             TypeParameters = [new TypeParameter("TOpen")],
             Terminal = plan.Terminal with { ResultType = "TOpen" },
         },
@@ -180,6 +225,9 @@ public sealed class EmissionRowsTests
             plan with { Terminal = plan.Terminal with { ResultType = "long" } },
         _ => throw new ArgumentOutOfRangeException(nameof(flag), flag, "no way to break this requirement"),
     };
+
+    private static Stage Skipped(ChainPlan plan) => new(
+        OperatorKind.Skip, ArgumentKind.Count, "int", plan.ElementType, plan.Terminal.Location);
 
     private static bool NeedsArguments(EmissionRequirement flag) =>
         flag is EmissionRequirement.PredicateArgument or EmissionRequirement.IndexArgument
