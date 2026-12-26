@@ -79,7 +79,14 @@ public sealed class SkippedDistinctTests
         var program = Program.Replace(".Select(x => Map(x)).Skip(1)", ".Select(x => Map(x))", StringComparison.Ordinal)
             .Replace("END", "First()", StringComparison.Ordinal);
 
-        var run = Parity.Intercepted(program);
+        var run = Parity.Intercepted(
+            program,
+            left:
+            [
+                "Distinct.Skip.Select.Take.First LinkOutsideUnitTable", "ToList LinkOutsideUnitTable",
+                "Distinct.Skip.Select.First RootTypeNotSupported", "Distinct.Skip.Select.First LinkOutsideUnitTable",
+                "Append.Distinct.Skip.Select.First LinkOutsideUnitTable",
+            ]);
 
         Assert.NotEmpty(run.GeneratedSources);
     }

@@ -5,7 +5,8 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // A skip-take asks a Distinct for the element at a place, and at place zero for its first, which makes no set and
-// asks for no hash code; a Skip of nothing hands the Distinct on as it is.
+// asks for no hash code; a Skip of nothing hands the Distinct on as it is. ElementAt behind a Distinct and Skips
+// alone has no unit and stays on System.Linq.
 public sealed class DistinctPlaceTests
 {
     private const string Locals = """
@@ -75,7 +76,11 @@ public sealed class DistinctPlaceTests
         var chains = Windows.SelectMany(window => Ends.Select(end => source + window + end));
         var program = LaterOperatorPrograms.Wrap(chains, Locals) + Types;
 
-        var generated = Parity.Intercepted(program);
+        var left = Windows.Where(window => !window.Contains("Take", StringComparison.Ordinal))
+            .SelectMany(window => Ends.Where(end => end.StartsWith(".ElementAt", StringComparison.Ordinal))
+                .Select(end => Parity.Left(source + window + end, "LinkOutsideUnitTable")));
+
+        var generated = Parity.Intercepted(program, left: [.. left]);
 
         Parity.AssertSame(Harness.Classic(program), Harness.Run(program, OptimizationLevel.Release));
         Assert.True(Parity.InterceptorCount(generated) > Windows.Length * Ends.Length);
