@@ -8,6 +8,11 @@ public sealed class CountOverflowHandBackAllocationTests
 {
     private const long Holder = 48;
 
+    // The call handed back stands behind the interceptor, which unoptimised code never inlines: one frame more than
+    // System.Linq's own call at the least. Here that is a fourth frame under the catch, and a stack trace of four
+    // frames takes 296 bytes more than one of three (528 and 824 bytes for an OverflowException at those depths).
+    private const long FourthFrame = 296;
+
     private const string Skipped = "skipped";
 
     private const string Program = """
@@ -127,8 +132,10 @@ public sealed class CountOverflowHandBackAllocationTests
             var generated = rows[chain + " generated"];
             var linq = rows[chain + " linq"];
             Assert.Equal(linq.Outcomes, generated.Outcomes);
-            Assert.True(generated.First <= linq.First + Holder, report);
-            Assert.True(generated.Next == linq.Next, report);
+            var raised = linq.Outcomes.Contains("Exception", StringComparison.Ordinal);
+            var trace = raised && configuration.EndsWith("Debug", StringComparison.Ordinal) ? FourthFrame : 0;
+            Assert.True(generated.First <= linq.First + Holder + trace, report);
+            Assert.True(generated.Next == linq.Next + trace, report);
         }
     }
 

@@ -8,6 +8,8 @@ public sealed class ChainFirstCallAllocationTests
 {
     private const long Holder = 48;
 
+    private const long ListOfTwo = 64;
+
     private const string Release = "-p:Configuration=Release";
 
     private const string Debug = "-p:Configuration=Debug";
@@ -93,8 +95,12 @@ public sealed class ChainFirstCallAllocationTests
                 Keep, "Append(item)", "Append(item)", "ToArray()"));
             chains.Add(new("Where+Append ToList" + label, "struct", "array", kept, 0,
                 Keep, "Append(item)", "ToList()"));
-            chains.Add(new("Where+Concat ToList" + label, "struct", "array", kept, 2,
-                Keep, "Concat(more)", "ToList()"));
+            if (kept > 0)
+            {
+                chains.Add(new("Where+Concat ToList" + label, "struct", "array", kept, 2,
+                    Keep, "Concat(more)", "ToList()"));
+            }
+
             chains.Add(new("Select+Concat+Concat ToList" + label, "struct", "array", kept, 2,
                 "Select(static x => x)", "Concat(more)", "Concat(more)", "ToList()"));
         }
@@ -106,6 +112,24 @@ public sealed class ChainFirstCallAllocationTests
         chains.Add(new("Where+Concat ToList kept 0 of 4", "struct", "array", 4, 2, None, "Concat(more)", "ToList()"));
 
         Check(chains, configuration, Fewer, Fewer);
+    }
+
+    // System.Linq answers a Where over an empty array with the empty array and a Concat of that with its operand: the
+    // one allocation of either side is the list of the two operand items (32 bytes and its array of 32), and before
+    // it, once, the delegate the compiler caches for the static lambda. Nothing is left to save, on any call.
+    [Theory]
+    [InlineData(Release)]
+    [InlineData(Debug)]
+    public void AListOfAnOperandBehindAFilterOverAnEmptyArrayIsTheOnlyAllocationOfEitherSide(string configuration)
+    {
+        Check(
+            [
+                new("Where+Concat ToList kept 0", "struct", "array", 0, 2,
+                    "Where(static x => true)", "Concat(more)", "ToList()"),
+            ],
+            configuration,
+            AsLinq,
+            ResultOfTwoOnly);
     }
 
     [Theory]
@@ -152,6 +176,8 @@ public sealed class ChainFirstCallAllocationTests
     private static bool WithinAHolder(long generated, long linq) => generated <= linq + Holder;
 
     private static bool AsLinq(long generated, long linq) => generated == linq;
+
+    private static bool ResultOfTwoOnly(long generated, long linq) => generated == linq && linq == ListOfTwo;
 
     private static List<ChainRow> EmptyOperand(string before)
     {
