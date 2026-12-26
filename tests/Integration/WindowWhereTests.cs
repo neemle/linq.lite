@@ -348,12 +348,12 @@ public sealed class WindowWhereTests
         """;
 
     [Fact]
-    public void AToListOfAWhereOverAWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized);
+    public void AToListOfAWhereOverAWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized, links: 19);
 
     [Fact]
     public void NoLambdaRunsOutsideTheWindowOfItsChain()
     {
-        var result = Parity.Intercepted(Armed);
+        var result = Parity.Intercepted(Armed, links: 88);
 
         Assert.DoesNotContain("NotSupportedException", result.Output, StringComparison.Ordinal);
     }
@@ -361,23 +361,24 @@ public sealed class WindowWhereTests
     [Fact]
     public void ANullLambdaRaisesAtItsOwnLinkWithTheParameterNameOfSystemLinq()
     {
-        var result = Parity.Intercepted(Nulls);
+        var result = Parity.Intercepted(Nulls, links: 32);
 
         Assert.Contains("! ArgumentNullException predicate", result.Output, StringComparison.Ordinal);
         Assert.Contains("! ArgumentNullException selector", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ASubclassOfListSeesTheCallsOfSystemLinqThroughAWhereOverItsWindow() => Parity.Intercepted(Calls);
+    public void ASubclassOfListSeesTheCallsOfSystemLinqThroughAWhereOverItsWindow() =>
+        Parity.Intercepted(Calls, links: 60);
 
     [Fact]
     public void AWhereAfterADeadSkipOverAListSelectKeepsTheVersionCheckOfTheList()
     {
-        var result = Parity.Intercepted(DeadSkip);
+        var result = Parity.Intercepted(DeadSkip, links: 39);
 
         Assert.Contains("! InvalidOperationException", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AGenericSiteWhereAfterAWindowGivesWhatSystemLinqGives() => Parity.Intercepted(Generic);
+    public void AGenericSiteWhereAfterAWindowGivesWhatSystemLinqGives() => Parity.Intercepted(Generic, links: 124);
 }

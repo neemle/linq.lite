@@ -319,23 +319,24 @@ public sealed class SelectWindowTests
         """;
 
     [Fact]
-    public void ACopyOfASelectOrOfItsWindowGivesWhatSystemLinqGives() => Parity.Intercepted(Copies);
+    public void ACopyOfASelectOrOfItsWindowGivesWhatSystemLinqGives() => Parity.Intercepted(Copies, links: 54);
 
     [Fact]
-    public void AToListOfEverySelectWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized);
+    public void AToListOfEverySelectWindowHasTheCapacityOfSystemLinq() => Parity.Intercepted(Sized, links: 21);
 
     [Fact]
-    public void ASubclassOfListSeesTheCallsOfSystemLinqThroughEverySelectWindow() => Parity.Intercepted(Calls);
+    public void ASubclassOfListSeesTheCallsOfSystemLinqThroughEverySelectWindow() =>
+        Parity.Intercepted(Calls, links: 60);
 
     [Fact]
     public void ASelectorNeverRunsOutsideTheWindowOfItsChain()
     {
-        var result = Parity.Intercepted(Program);
+        var result = Parity.Intercepted(Program, links: 118);
 
         Assert.DoesNotContain("NotSupportedException", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]
     public void AListWithACountOfItsOwnGivesWhatSystemLinqGivesThroughEveryWindow() =>
-        Parity.Intercepted(Miscounted);
+        Parity.Intercepted(Miscounted, links: 51);
 }

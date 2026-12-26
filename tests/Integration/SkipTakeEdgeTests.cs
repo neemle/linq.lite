@@ -410,15 +410,17 @@ public sealed class SkipTakeEdgeTests
         """ + Runner;
 
     [Fact]
-    public void ACollectionSystemLinqEnumeratesIsSkippedAsFarAsSystemLinqSkipsIt() => Parity.Intercepted(Enumerated);
+    public void ACollectionSystemLinqEnumeratesIsSkippedAsFarAsSystemLinqSkipsIt() =>
+        Parity.Intercepted(Enumerated, links: 68);
 
     [Fact]
-    public void ASkipPastIntMaxValueElementsOfASourceThatHasThemSkipsEveryOne() => Parity.Intercepted(Endless);
+    public void ASkipPastIntMaxValueElementsOfASourceThatHasThemSkipsEveryOne() =>
+        Parity.Intercepted(Endless, links: 3);
 
     [Fact]
     public void NothingIsReadOrCalledAfterTheElementThatFillsTheLimit()
     {
-        var result = Parity.Intercepted(Limit);
+        var result = Parity.Intercepted(Limit, links: 142);
 
         Assert.DoesNotContain("NotSupportedException", result.Output, StringComparison.Ordinal);
     }
@@ -426,7 +428,7 @@ public sealed class SkipTakeEdgeTests
     [Fact]
     public void ASkipOfZeroOrLessLeavesTheChainAsIfTheLinkWereAbsent()
     {
-        var result = Parity.Intercepted(Dead + Runner);
+        var result = Parity.Intercepted(Dead + Runner, links: 45);
 
         Assert.Contains("= 4 p4\n", result.Output, StringComparison.Ordinal);
         Assert.Contains("= 4 p1 p2 p3 p4\n", result.Output, StringComparison.Ordinal);
@@ -435,12 +437,12 @@ public sealed class SkipTakeEdgeTests
     }
 
     [Fact]
-    public void EachOfTwoCountedRunsIsDeadOrLiveAsSystemLinqMakesIt() => Parity.Intercepted(Twice);
+    public void EachOfTwoCountedRunsIsDeadOrLiveAsSystemLinqMakesIt() => Parity.Intercepted(Twice, links: 89);
 
     [Fact]
     public void ACollapsedSkipTakeAndANullArgumentCallNothingAndRaiseAsSystemLinqDoes()
     {
-        var result = Parity.Intercepted(Collapsed);
+        var result = Parity.Intercepted(Collapsed, links: 116);
 
         Assert.DoesNotContain("NotSupportedException", result.Output, StringComparison.Ordinal);
         Assert.Contains("! ArgumentNullException predicate", result.Output, StringComparison.Ordinal);
@@ -448,5 +450,5 @@ public sealed class SkipTakeEdgeTests
     }
 
     [Fact]
-    public void CountsThatAddUpAboveIntMaxValueAnswerAsSystemLinqDoes() => Parity.Intercepted(Overflow);
+    public void CountsThatAddUpAboveIntMaxValueAnswerAsSystemLinqDoes() => Parity.Intercepted(Overflow, links: 115);
 }

@@ -19,7 +19,7 @@ public sealed class CallShapeAllocationTests
     {
         var source = CallShapePrograms.Allocation(CallShapes.Named(name), overList, terminal);
 
-        var generated = Measure(Harness.Run(source));
+        var generated = Rewritten(source, terminal);
         var classic = Measure(Harness.Classic(source));
 
         Report(name, overList, terminal, classic, generated);
@@ -37,7 +37,7 @@ public sealed class CallShapeAllocationTests
     {
         var source = CallShapePrograms.Allocation(CallShapes.Named(name), overList, terminal);
 
-        var generated = Measure(Harness.Run(source));
+        var generated = Rewritten(source, terminal);
         var classic = Measure(Harness.Classic(source));
 
         Report(name, overList, terminal, classic, generated);
@@ -61,6 +61,14 @@ public sealed class CallShapeAllocationTests
         }
 
         return data;
+    }
+
+    // Without the proof a chain left to System.Linq passes: it allocates no more than itself.
+    private static Measurement Rewritten(string source, string terminal)
+    {
+        var run = Harness.Report(source);
+        Parity.AssertProven(run, ["a.Where(p).Select(f)." + CallShapePrograms.LinkName(terminal) + "()"]);
+        return Measure(run.Result);
     }
 
     private static Measurement Measure(HarnessResult result)

@@ -34,6 +34,16 @@ public sealed class RootDefaultIfEmptyTests
         "unhashed.Where(p).DefaultIfEmpty(7).ToArray()", "hashed.Where(p).DefaultIfEmpty(7).ToArray()",
     ];
 
+    // What the generator leaves to System.Linq over a root that is no array and no list; over an ImmutableArray only
+    // the first four. An IEnumerable<int> variable is no root at all.
+    private static readonly string[] LeftOverOtherRoots =
+    [
+        ".Distinct().ToArray()", ".Order().Count()", ".OrderBy(x => x).ToArray()", ".OrderBy(x => x).Last()",
+        ".Distinct().Count()", ".Distinct().ToList()", ".Where(p).Union(a).ToArray()", ".Select(f).Except(a).ToList()",
+        ".Select(f).DefaultIfEmpty(7).ToArray()", ".Select(f).OrderByDescending(x => x).First()",
+        ".Select(f).GroupBy(x => x % 2).Count()",
+    ];
+
     private static readonly string[] Sources =
     [
         "unhashed", "hashed", "sets[0]", "sets[1]", "queues[0]", "queues[1]", "stacks[0]", "stacks[1]",
@@ -133,6 +143,9 @@ public sealed class RootDefaultIfEmptyTests
 
         """;
 
+    // The chain Types itself writes, at Wide.Array.
+    private const string InTypes = "list.Where<object>(x => x is null).DefaultIfEmpty(\"n\").ToArray()";
+
     private static readonly string[] Foreign =
     [
         "queues[0]", "queues[1]", "bags[0]", "bags[1]", "shut[0]", "shut[1]", "counted[0]", "counted[1]",
@@ -164,8 +177,10 @@ public sealed class RootDefaultIfEmptyTests
     ];
 
     [Fact]
-    public void SortingAndGroupingOverEveryRootAnswerAsSystemLinqDoes() =>
-        Parity.Intercepted(LaterOperatorPrograms.Wrap(Chains(Sources, SortedAndGrouped), Roots));
+    public void SortingAndGroupingOverEveryRootAnswerAsSystemLinqDoes()
+    {
+        OverRoots(Chains(Sources, SortedAndGrouped).ToList());
+    }
 
     [Fact]
     public void DefaultIfEmptyOverACollectionWithoutASizeOfItsOwnAnswersAsSystemLinqDoes()
@@ -179,10 +194,23 @@ public sealed class RootDefaultIfEmptyTests
     }
 
     [Fact]
-    public void TheOtherBuildersOverACollectionWithoutASizeOfItsOwnAnswerAsSystemLinqDoes() =>
-        Parity.Intercepted(LaterOperatorPrograms.Wrap(
-            Chains(["queues[0]", "queues[1]", "bags[0]", "bags[1]", "counted[1]", "listings[1]"], Sized), Unsized)
-            + Types);
+    public void TheOtherBuildersOverACollectionWithoutASizeOfItsOwnAnswerAsSystemLinqDoes()
+    {
+        var chains = Chains(["queues[0]", "queues[1]", "bags[0]", "bags[1]", "counted[1]", "listings[1]"], Sized)
+            .ToList();
+        // A bare terminal over a source that is no collection.
+        var left = Chains(["queues[0]", "queues[1]", "bags[0]", "bags[1]"], [".ToList()", ".Count()", ".Any()"])
+            .Concat(Chains(["bags[0]", "bags[1]"], [".ToArray()"]))
+            .ToList();
+
+        // A ConcurrentQueue has a ToArray of its own.
+        var ofTheQueue = Chains(["queues[0]", "queues[1]"], [".ToArray()"]);
+
+        Parity.Intercepted(
+            LaterOperatorPrograms.Wrap(chains, Unsized) + Types,
+            chains: chains.Except(left).Except(ofTheQueue).Append(InTypes),
+            left: [.. left.Select(chain => Parity.Left(chain, "LinkOutsideUnitTable"))]);
+    }
 
     [Fact]
     public void DefaultIfEmptyToArrayOverAnImmutableHashSetIsInterceptedAndAnswersAsSystemLinqDoes() =>
@@ -190,12 +218,52 @@ public sealed class RootDefaultIfEmptyTests
             LaterOperatorPrograms.Wrap(Disposed, Roots), "DefaultIfEmpty");
 
     [Fact]
-    public void DefaultIfEmptyOverEveryRootAnswersAsSystemLinqDoes() =>
-        Parity.Intercepted(LaterOperatorPrograms.Wrap(Chains(Sources, Links), Roots));
+    public void DefaultIfEmptyOverEveryRootAnswersAsSystemLinqDoes()
+    {
+        OverRoots(Chains(Sources, Links).ToList());
+    }
 
     [Fact]
-    public void TheOtherUsesOfTheSizeOfAnImmutableHashSetAnswerAsSystemLinqDoes() =>
-        Parity.Intercepted(LaterOperatorPrograms.Wrap(Chains(["unhashed", "hashed"], Others), Roots));
+    public void TheOtherUsesOfTheSizeOfAnImmutableHashSetAnswerAsSystemLinqDoes()
+    {
+        OverRoots(Chains(["unhashed", "hashed"], Others).ToList());
+    }
+
+    private static void OverRoots(IReadOnlyList<string> chains)
+    {
+        var left = chains.Select(chain => (Chain: chain, Reason: Reason(chain))).Where(row => row.Reason is not null)
+            .ToList();
+
+        var taken = chains.Except(left.Select(row => row.Chain)).ToList();
+
+        Parity.Intercepted(
+            LaterOperatorPrograms.Wrap(chains, Roots),
+            chains: taken.Select(AfterTheRoot),
+            left: [.. left.Select(row => Parity.Left(AfterTheRoot(row.Chain), row.Reason!))],
+            links: taken.Sum(Parity.Links));
+    }
+
+    // Cast is a root of its own, with a call site of its own: the report names the chain from the link after it.
+    private static string AfterTheRoot(string chain) =>
+        chain.Replace(".Cast<int>()", string.Empty, StringComparison.Ordinal);
+
+    private static string? Reason(string chain)
+    {
+        if (chain.StartsWith("hidden.", StringComparison.Ordinal))
+        {
+            return "RootTypeNotSupported";
+        }
+
+        if (new[] { "a.", "l.", "none." }.Any(root => chain.StartsWith(root, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        var left = chain.StartsWith("views[", StringComparison.Ordinal)
+            ? LeftOverOtherRoots.Take(4)
+            : LeftOverOtherRoots;
+        return left.Any(end => chain.EndsWith(end, StringComparison.Ordinal)) ? "LinkOutsideUnitTable" : null;
+    }
 
     private static IEnumerable<string> Chains(IReadOnlyList<string> sources, IReadOnlyList<string> links) =>
         sources.SelectMany(source => links.Select(link => source + link));
