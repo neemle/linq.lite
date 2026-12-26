@@ -102,7 +102,7 @@ internal sealed class DemoSources
         }
 
         return Continued(lines, chain)
-            .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)\(")
+            .SelectMany(line => Clauses(line).Concat(Regex.Matches(line, @"\.([A-Za-z]*)(?:<[^()]*>)?\(")
                 .Select(match => match.Groups[1].Value)))
             .Where(call => call.Length > 0)
             .ToList();
