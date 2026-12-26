@@ -63,7 +63,7 @@ internal static class OracleSpaces
         var selects = Enumerable.Repeat(OperatorKind.Select, length).ToArray();
         OperatorKind[] cut = [.. selects.Skip(1), OperatorKind.Skip];
         OperatorKind[] windowed = [.. Cutting, OperatorKind.Select, OperatorKind.Where];
-        return
+        OperatorKind[][] delegated =
         [
             .. windowed.Select(last => Followed(skips, last)),
             .. Cutting.Select(last => Followed(selects, last)),
@@ -75,16 +75,55 @@ internal static class OracleSpaces
             .. Enumerating(length),
             .. BehindAnIndex(length),
         ];
+        return [.. delegated, .. Indexed(delegated), .. OverAnIndex(length)];
     }
 
-    // A count over the sequence of an index link and over a Select of it, then every link after each of the counts.
+    // An index form follows a count wherever a Where does.
+    private static IEnumerable<OperatorKind[]> Indexed(IEnumerable<OperatorKind[]> sequences) =>
+        from sequence in sequences
+        where sequence[^1] == OperatorKind.Where && sequence[..^1].Any(Counted.Contains)
+        from index in Indexing
+        select Followed(sequence[..^1], index);
+
+    // An index link over a Skip leaves the sequence of the link, which every link follows. The window under it is
+    // another state for each order of the links around the Skip; a Select between the Skip and the link, and a
+    // Select of a Where over the sequence, first stand at five links.
+    private static IEnumerable<OperatorKind[]> OverAnIndex(int length)
+    {
+        var wheres = Enumerable.Repeat(OperatorKind.Where, length - 3).ToArray();
+        OperatorKind[] selects = [.. Enumerable.Repeat(OperatorKind.Select, length - 2), OperatorKind.Skip];
+        OperatorKind[] skipped = [.. wheres, OperatorKind.Skip, OperatorKind.WhereIndexed];
+        OperatorKind[][] indexed =
+        [
+            [OperatorKind.Skip, .. wheres, OperatorKind.Where, OperatorKind.WhereIndexed],
+            [.. wheres, OperatorKind.Where, OperatorKind.Skip, OperatorKind.WhereIndexed],
+            [.. selects, OperatorKind.WhereIndexed],
+            .. Counted.Concat(Delegating).Select(link => Followed(skipped, link)),
+        ];
+        if (length >= 4)
+        {
+            indexed =
+            [
+                .. indexed,
+                [.. wheres, OperatorKind.Skip, OperatorKind.Select, OperatorKind.WhereIndexed],
+                [OperatorKind.Skip, OperatorKind.WhereIndexed, .. wheres, OperatorKind.Select],
+            ];
+        }
+
+        return
+            from sequence in indexed
+            from last in Cutting.Concat(Delegating).Concat(Indexing)
+            select Followed(sequence, last);
+    }
+
+    // A cut over the sequence of an index link and over a Select of it, then every link after each of the counts.
     private static IEnumerable<OperatorKind[]> BehindAnIndex(int length)
     {
-        OperatorKind[] lasts = [.. Counted, .. Delegating];
+        OperatorKind[] lasts = [.. Cutting, .. Delegating];
         return
         [
             .. from source in Sequences(length)
-               from count in Counted
+               from count in Cutting
                select Followed(source, count),
             .. from source in Sequences(length - 1)
                from count in Counted
