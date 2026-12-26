@@ -63,6 +63,10 @@ public sealed class CarriedAllocationTests
             select new CarriedRow(root, call),
         ]);
 
+    [Fact]
+    public void ASetADictionaryOrAComparisonOfACarriedTypeAllocatesNoMoreThanSystemLinq() =>
+        AssertNoMore(CarriedKind.Anonymous, [.. CarriedRow.Stored]);
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
         var source = CarriedPrograms.Measured(kind, rows);
