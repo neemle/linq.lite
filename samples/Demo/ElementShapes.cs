@@ -73,6 +73,11 @@ static class ElementShapes
     [
         new("conditional-where-count", Gate.Zero, () => data?.Where(x => x > 2).Count() ?? -1),
         new("conditional-twice-where-count", Gate.Zero, () => data?.Where(x => x > 2)?.Count() ?? -1),
+        .. ConditionalOthers(list, absent),
+    ];
+
+    private static Scenario[] ConditionalOthers(List<int>? list, int[]? absent) =>
+    [
         new("conditional-list-where-select-sum", Gate.Zero, () =>
             list?.Where(x => x > 2).Select(x => x * 2).Sum() ?? -1),
         new("conditional-list-select-tolist", Gate.NoMore, Items: () =>
