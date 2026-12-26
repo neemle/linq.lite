@@ -92,6 +92,27 @@ public sealed class QueryDifferentialTests
         Parity.AssertSame(Harness.Classic(program), Harness.Run(program, Rewriting));
     }
 
+    // The other roots a query stands over; the generator takes each, so each runs through its gates (LINQ-591).
+    [Theory]
+    [InlineData("new HashSet<int> { 1, 2, 3, 4, 5 }")]
+    [InlineData("new HashSet<int>()")]
+    [InlineData("new Queue<int>(a)")]
+    [InlineData("((ICollection<int>)list)")]
+    [InlineData("((IList<int>)a)")]
+    [InlineData("((IReadOnlyList<int>)list)")]
+    public void AnUnpatchedQueryOverAnotherRootAnswersAsSystemLinqDoes(string source)
+    {
+        var calls = from query in Queries
+                    from terminal in Terminals
+                    select Call(query.Data, source, terminal);
+        var program = Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
+
+        var taken = Harness.Generate(program, Rewriting);
+
+        Assert.Contains(taken.Sources, text => text.Contains("QueryGateAttribute(", StringComparison.Ordinal));
+        Parity.AssertSame(Harness.Classic(program), Harness.Run(program, Rewriting));
+    }
+
     [Theory]
     [MemberData(nameof(Queries))]
     public void APatchedQueryAnswersFailsAndCallsItsLambdasAsSystemLinqDoes(string query)
@@ -112,11 +133,15 @@ public sealed class QueryDifferentialTests
 
     private static string Calling(string query)
     {
-        var chain = query.StartsWith("from ", StringComparison.Ordinal) ? "(" + query + ")" : query;
         var calls = from source in Sources
                     from terminal in Terminals
-                    select "        Try(() => " + chain.Replace("SOURCE", source, StringComparison.Ordinal) + "."
-                        + terminal + ");";
+                    select Call(query, source, terminal);
         return Program.Replace("CALLS", string.Join('\n', calls), StringComparison.Ordinal);
+    }
+
+    private static string Call(string query, string source, string terminal)
+    {
+        var chain = query.StartsWith("from ", StringComparison.Ordinal) ? "(" + query + ")" : query;
+        return "        Try(() => " + chain.Replace("SOURCE", source, StringComparison.Ordinal) + "." + terminal + ");";
     }
 }
