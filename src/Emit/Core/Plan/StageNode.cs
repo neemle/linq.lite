@@ -6,6 +6,9 @@ internal sealed record StageNode(
     OperatorKind Operator,
     string Input,
     string Output,
-    LambdaBinding Lambda,
+    EquatableArray<LinkArgument> Arguments,
     Location Location)
-    : LinkNode(Link, Operator, Input, Output, Location, Lambda);
+    : LinkNode(Link, Operator, Input, Output, Location, Arguments)
+{
+    public LinkArgument Lambda => Arguments[0];
+}

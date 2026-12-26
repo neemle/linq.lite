@@ -3,7 +3,7 @@ using System.Linq;
 
 namespace LinqLite.Emit.Core;
 
-// What the unit table says System.Linq does besides walking: windows, selectors left out and a walk from the end.
+// What the unit table says System.Linq does besides walking; null where some link has no row in it.
 internal static class UnitReading
 {
     private static readonly HashSet<TerminalEmission> ByCount = [TerminalEmission.AnyCheapLength];
@@ -20,7 +20,7 @@ internal static class UnitReading
         TerminalEmission.ElementAtCounted, TerminalEmission.ElementAtOrDefaultCounted,
     ];
 
-    public static (int[] Window, int[] Elided, bool FromEnd) Of(ChainPlan plan)
+    public static (int[] Window, int[] Elided, bool FromEnd)? Of(ChainPlan plan)
     {
         var state = UnitTable.Start(plan.Root);
         List<int> window = [];
@@ -31,7 +31,7 @@ internal static class UnitReading
             var stage = plan.Stages[link];
             if (state.Edge(LinkStep.Of(stage)) is not { } edge)
             {
-                return ([], [], false);
+                return null;
             }
 
             state = edge.Next;
@@ -40,7 +40,7 @@ internal static class UnitReading
                 window.Add(link);
             }
 
-            if (OperatorTraits.Maps(stage.Operator))
+            if (OperatorTraits.Elidable(stage.Operator))
             {
                 maps.Add(link);
             }
@@ -53,7 +53,6 @@ internal static class UnitReading
         return ([.. window], Left(state, plan.Terminal.Kind, maps, filtered), Backward(state, plan.Terminal.Kind));
     }
 
-    // A terminal that answers with one element runs the selectors behind the last other link for that element only.
     private static int[] Left(UnitState state, TerminalKind terminal, List<int> maps, int filtered)
     {
         var emission = state.Answer(terminal);

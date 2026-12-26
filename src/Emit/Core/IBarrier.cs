@@ -3,17 +3,26 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// Ends one loop and is the source of the next; Release gives the buffer back after that loop, also on a throw.
+// Ends one loop and feeds the next: Open, then a try of Collect and the rest, Release; Reads names its root walk.
 internal interface IBarrier
 {
     OperatorKind Operator { get; }
 
-    // The terminal whose walk of the root System.Linq's gathering makes: the frame asks the unit table for its view.
+    EmptyAnswer OnEmptyArray { get; }
+
     TerminalKind Reads { get; }
+
+    bool Takes(IReadOnlyList<ArgumentKind> arguments);
+
+    string? Returns(string input, string output);
 
     Capabilities After(Capabilities before);
 
+    IEnumerable<CsStatement> Open(BarrierNode node, ILoopDriver driver);
+
     IEnumerable<CsStatement> Collect(BarrierNode node, ILoopDriver driver);
+
+    ISource Buffer(BarrierNode node);
 
     IEnumerable<CsStatement> Release(BarrierNode node);
 }

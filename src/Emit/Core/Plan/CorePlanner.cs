@@ -28,7 +28,7 @@ internal static class CorePlanner
         SourceKind kind,
         Func<OperatorKind, bool> bars)
     {
-        var read = UnitReading.Of(plan);
+        var read = UnitReading.Of(plan) ?? ([], [], false);
         var source = new SourceNode(kind, plan.ElementType, plan.RootLocation, plan.Collection);
         var element = plan.ElementType;
         var first = 0;
@@ -40,8 +40,7 @@ internal static class CorePlanner
             var output = stage.ResultElementType;
             if (bars(stage.Operator))
             {
-                var argued = stage.ArgumentKind == ArgumentKind.Delegate ? Bound(stage) : null;
-                var barrier = new BarrierNode(link, stage.Operator, element, output, stage.Location, argued);
+                var barrier = LinkFacts.Barrier(link, stage, element);
                 segments.Add(Segment(source, stages, barrier, read, first..(link + 1)));
                 source = new SourceNode(SourceKind.Buffer, output);
                 stages = [];
@@ -49,7 +48,7 @@ internal static class CorePlanner
             }
             else
             {
-                stages.Add(new StageNode(link, stage.Operator, element, output, Bound(stage), stage.Location));
+                stages.Add(LinkFacts.Stage(link, stage, element));
             }
 
             element = output;
@@ -105,25 +104,25 @@ internal static class CorePlanner
 
     private static CoreRefusal? Links(ChainPlan plan) => plan.Stages.Length == 0
         ? CoreRefusal.NoLink
-        : plan.Stages.Select(Link).FirstOrDefault(refusal => refusal is not null);
+        : plan.Stages.Select(Link).FirstOrDefault(refusal => refusal is not null)
+            ?? Unrowed(plan);
+
+    private static CoreRefusal? Unrowed(ChainPlan plan) =>
+        UnitReading.Of(plan) is null ? (CoreRefusal?)CoreRefusal.NoUnitRow : null;
 
     private static CoreRefusal? Link(Stage stage) =>
         stage.Location.Kind != SiteKind.Call ? CoreRefusal.QueryClause : Role(stage) ?? Form(stage);
 
-    private static CoreRefusal? Role(Stage stage) => CoreBarriers.Has(stage.Operator)
-        ? CoreSources.Has(SourceKind.Buffer) ? null : CoreRefusal.NoSource
-        : CoreStages.Has(stage.Operator) ? null : CoreRefusal.NoLinkRole;
+    private static CoreRefusal? Role(Stage stage) =>
+        CoreBarriers.Has(stage.Operator) || CoreStages.Has(stage.Operator) ? null : CoreRefusal.NoLinkRole;
 
     private static CoreRefusal? Form(Stage stage) => stage.Origin is not null
         ? CoreRefusal.CountedFromEnd
         : Argued(stage) ?? Read(stage)
             ?? (InterfaceName.Fits(stage.ResultElementType) ? null : CoreRefusal.NameTooLong);
 
-    private static CoreRefusal? Argued(Stage stage)
-    {
-        var taken = CoreBarriers.Has(stage.Operator) ? ArgumentKind.None : ArgumentKind.Delegate;
-        return stage.ArgumentKind == taken && stage.Rest.Length == 0 ? null : CoreRefusal.LinkArgument;
-    }
+    private static CoreRefusal? Argued(Stage stage) =>
+        LinkFacts.Taken(stage) ? null : (CoreRefusal?)CoreRefusal.LinkArgument;
 
     private static CoreRefusal? Read(Stage stage) => stage switch
     {
@@ -151,8 +150,4 @@ internal static class CorePlanner
     private static bool Paired(Terminal terminal) => TerminalForms.Keys(terminal.Kind)
         && (terminal.Arguments.Length == 0 || terminal.Arguments[0].Name == "comparer");
 
-    private static LambdaBinding Bound(Stage stage) =>
-        new(stage.ArgumentType, stage.ParamName ?? Named(stage.Operator));
-
-    private static string Named(OperatorKind kind) => OperatorTraits.Filters(kind) ? "predicate" : "selector";
 }

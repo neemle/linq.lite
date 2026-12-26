@@ -28,7 +28,6 @@ internal sealed class PositionSink(TerminalKind kind) : ISink
             ? [driver.Seek(body => Answered(driver, body)), Missing(node)]
             : Scanned(node, driver);
 
-    // Where System.Linq leaves the other elements' selectors out and positions hold, one element is read.
     private static bool ByPosition(Capabilities capabilities) =>
         capabilities.Access == AccessKind.Indexed && capabilities.Elided.Length > 0;
 

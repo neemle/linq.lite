@@ -431,9 +431,10 @@ public sealed class CoreSinkTests
         var input = letter is 'W' or 'S' ? "int" : one.Element;
         var output = letter == 'W' ? "int" : one.Element;
         var filters = letter is 'W' or 'Q';
-        var lambda = new LambdaBinding(Func(input, filters ? "bool" : output), filters ? "predicate" : "selector");
-        return new StageNode(
-            link, filters ? OperatorKind.Where : OperatorKind.Select, input, output, lambda, null!);
+        var lambda = new LinkArgument(
+            ArgumentKind.Delegate, Func(input, filters ? "bool" : output), filters ? "predicate" : "selector");
+        var kind = filters ? OperatorKind.Where : OperatorKind.Select;
+        return new StageNode(link, kind, input, output, EquatableArray.From(new[] { lambda }), null!);
     })];
 
     private static CsNamespace Unit(Case one, int at)
@@ -446,7 +447,7 @@ public sealed class CoreSinkTests
         var type = Cs.Document(Emitter.Version).Class("Kernel").Modifier("public").Static();
         var write = type.Method(result, "Write").Public().Static().Parameter(TypeText.Parse("int[]"), "items");
         write = segment.Stages.Aggregate(
-            write, (method, stage) => method.Parameter(TypeText.Parse(stage.Lambda.DelegateType), stage.Local));
+            write, (method, stage) => method.Parameter(TypeText.Parse(stage.Lambda.Type), stage.Local));
         write = one.Given.Aggregate(write, (method, given) => method.Parameter(TypeText.Parse(given.Type), given.Name));
 
         type = write.Body([.. KernelWriter.Body(plan)]).End();

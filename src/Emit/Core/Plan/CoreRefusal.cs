@@ -23,4 +23,5 @@ internal enum CoreRefusal
     SourceElement,
     PairSource,
     NoSink,
+    NoUnitRow,
 }

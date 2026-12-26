@@ -1,37 +1,81 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// One turn of a loop, and what stands around it: state a stage keeps is declared before and finished after.
-internal sealed class LoopBody(CsExpression current)
+// One turn of a loop and what stands around it: state by link, nested scopes, a tail and the stop.
+internal sealed class LoopBody(CsExpression current, string label = "stop")
 {
-    private readonly List<CsStatement> _statements = [];
+    public const string Stopped = "stopped";
 
-    private readonly List<CsStatement> _declared = [];
+    private readonly List<(List<CsStatement> Before, Func<IReadOnlyList<CsStatement>, IEnumerable<CsStatement>> Around)>
+        _open = [];
 
-    private readonly List<CsStatement> _finished = [];
+    private readonly List<LoopState> _states = [new()];
+
+    private readonly List<LoopTail> _tails = [];
+
+    private List<CsStatement> _turn = [];
 
     public LoopBody()
         : this(Cs.Id(CoreNames.Item))
     {
     }
 
-    public IReadOnlyList<CsStatement> Statements => _statements;
+    public IReadOnlyList<CsStatement> Statements => Enumerable.Reverse(_open).Aggregate(
+        (IReadOnlyList<CsStatement>)_turn,
+        (inner, scope) => [.. scope.Before, .. scope.Around(inner)]);
 
-    public IReadOnlyList<CsStatement> Declared => _declared;
+    public IReadOnlyList<LoopState> States => _states;
 
-    public IReadOnlyList<CsStatement> Finished => _finished;
+    public IReadOnlyList<LoopTail> Tails => _tails;
+
+    public string Label => label;
+
+    public bool Stops { get; private set; }
 
     public CsExpression Current { get; private set; } = current;
 
-    public void Add(CsStatement statement) => _statements.Add(statement);
+    public void Enter() => _states.Add(new LoopState());
 
-    public void Declare(CsStatement statement) => _declared.Add(statement);
+    public void Add(CsStatement statement) => _turn.Add(statement);
 
-    // Runs when the loop ends by itself or by a break; a return or a throw inside the loop passes it by.
-    public void Finish(CsStatement statement) => _finished.Add(statement);
+    public void Declare(CsStatement statement) => _states[_states.Count - 1].Declared.Add(statement);
+
+    public void Release(CsStatement statement) => _states[_states.Count - 1].Released.Add(statement);
+
+    public void Finish(CsStatement statement) => _states[_states.Count - 1].Finished.Add(statement);
+
+    public void Tail(int link, CsExpression when, CsType type, CsExpression value) =>
+        _tails.Add(new LoopTail(link, when, type, value));
+
+    public void Open(Func<IReadOnlyList<CsStatement>, IEnumerable<CsStatement>> around)
+    {
+        _open.Add((_turn, around));
+        _turn = [];
+    }
+
+    public IReadOnlyList<CsStatement> Stop(int link)
+    {
+        Stops = true;
+        return
+        [
+            Cs.Statement(Cs.Assign(Cs.Id(Stopped), Cs.Literal(link))),
+            new CsStatement(StatementKind.Goto, null!, label),
+        ];
+    }
+
+    public CsExpression Counted(StageNode node)
+    {
+        var position = Cs.Id(CoreNames.Index + node.Link);
+        Declare(Cs.Local(Cs.Int, CoreNames.Index + node.Link, Cs.Literal(-1)));
+        var next = NodeFactory.Checked(Cs.Binary(CsOperator.Add, position, Cs.Literal(1)));
+        Add(Cs.Statement(Cs.Assign(position, next)));
+        return position;
+    }
 
     public void Test(CsExpression condition) =>
         Add(Cs.If(Cs.Unary(CsOperator.Not, condition), Cs.Body(Cs.Continue())));
@@ -42,12 +86,11 @@ internal sealed class LoopBody(CsExpression current)
         Current = Cs.Id(name);
     }
 
-    // The one place a lambda is applied: writing its body in changes no stage or sink.
-    public CsExpression Apply(StageNode node)
+    public CsExpression Apply(StageNode node, params CsExpression[] more)
     {
         if (node.Lambda.Inlined is not { } inlined)
         {
-            return Cs.Id(node.Local).Call(Current);
+            return Cs.Id(node.Local).Call([Current, .. more]);
         }
 
         Add(Cs.Var(inlined.Parameter, Current));

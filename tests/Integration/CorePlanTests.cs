@@ -145,6 +145,7 @@ public sealed class CorePlanTests
     [InlineData("SK", TerminalKind.Count, "1", "0")]
     [InlineData("TS", TerminalKind.Count, "0", "1")]
     [InlineData("WK", TerminalKind.Count, "", "")]
+    [InlineData("YS", TerminalKind.Last, "", "1")]
     public void TheUnitTableNamesTheWindowAndTheSelectorsLeftOut(
         string chain,
         TerminalKind terminal,

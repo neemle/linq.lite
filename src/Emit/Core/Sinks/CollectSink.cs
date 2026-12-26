@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// ToArray, ToList and ToHashSet. A count known ahead sizes array and list; else the segmented builder gathers.
+// ToArray, ToList, ToHashSet: a known count sizes the result, a grown list is added to as System.Linq adds.
 internal sealed class CollectSink(TerminalKind kind) : ISink
 {
     private const string Scratch = "scratch";
@@ -28,18 +28,21 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     });
 
     public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) =>
-        kind == TerminalKind.ToHashSet || Sized(driver.Capabilities) ? []
+        kind == TerminalKind.ToHashSet || Sized(driver.Capabilities) || Grown(driver.Capabilities) ? []
         : kind == TerminalKind.ToArray ? [ListBuilderType.Arrays()]
         : [ListBuilderType.Lists()];
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver) =>
-        kind == TerminalKind.ToHashSet ? Added(node, driver)
+        kind == TerminalKind.ToHashSet || Grown(driver.Capabilities) ? Added(node, driver)
         : !Sized(driver.Capabilities) ? Gathered(driver)
         : kind == TerminalKind.ToArray ? Array(driver)
         : List(node, driver);
 
     private static bool Sized(Capabilities capabilities) =>
         capabilities.Count != CountCost.Unknown && capabilities.Access == AccessKind.Indexed;
+
+    private bool Grown(Capabilities capabilities) =>
+        kind == TerminalKind.ToList && capabilities.Gather == Gather.Grown;
 
     private static CsExpression Made(SinkNode node)
     {
