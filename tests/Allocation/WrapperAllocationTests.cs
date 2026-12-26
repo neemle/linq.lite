@@ -11,9 +11,9 @@ public sealed class WrapperAllocationTests
     [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=true")]
     public void AnAppendOrPrependChainNeverAllocatesMoreThanItsReference(string configuration, string tiering)
     {
-        var (count, source) = WrapperAllocationPrograms.Source();
+        var (count, sites, source) = WrapperAllocationPrograms.Source();
 
-        var rows = Lines(source, count, configuration, tiering);
+        var rows = Lines(source, sites, configuration, tiering);
 
         Assert.Equal(count, rows.Length);
         AssertNone(rows.Where(row => row[3] != row[4]));
@@ -32,7 +32,7 @@ public sealed class WrapperAllocationTests
     {
         var (names, source) = WrapperFirstCallPrograms.Source();
 
-        var lines = Lines(source, 0, configuration, tiering);
+        var lines = Lines(source, null, configuration, tiering);
 
         Assert.Equal(names.Count * SegmentedRowProcesses.FreshProcesses, lines.Length);
         var least = lines.GroupBy(parts => parts[0]).ToDictionary(row => row.Key, Least);
@@ -57,13 +57,19 @@ public sealed class WrapperAllocationTests
         : name.StartsWith("Large", StringComparison.Ordinal) ? nameof(OverflowException)
         : nameof(ArgumentNullException);
 
-    private static string[][] Lines(string source, int sites, string configuration, string tiering)
+    // A chain left to System.Linq allocates no more than itself and would pass every row: sites is the exact number of
+    // intercepted call sites, one for each call of each fluent chain.
+    private static string[][] Lines(string source, int? sites, string configuration, string tiering)
     {
         var result = AllocationConsumer.Run(source, configuration, tiering);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
         Assert.NotEmpty(result.GeneratedFiles);
-        Assert.True(result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1) >= sites * 2);
+        if (sites is not null)
+        {
+            Assert.Equal(sites, result.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
+        }
+
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
