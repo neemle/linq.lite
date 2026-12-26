@@ -64,6 +64,26 @@ public sealed class PerSiteTerminalShapeTests
     public static TheoryData<TerminalKind> Terminals() => new(TerminalForms.Tabled);
 
     [Theory]
+    [InlineData("SS", TerminalKind.CountPredicate)]
+    [InlineData("SWS", TerminalKind.AnyPredicate)]
+    [InlineData("SS", TerminalKind.Aggregate)]
+    public void ARejectedArgumentOfADeeperCarrierAsksForNoSecondSlot(string chain, TerminalKind kind)
+    {
+        var terminal = InterfaceMethod(Parse(RootKind.Array, chain, kind), kind);
+
+        var rejections = terminal.DescendantNodes().OfType<IfStatementSyntax>()
+            .Where(test => Throws(test.Statement).Any(thrown => Names(thrown).Contains("ArgumentNullException")))
+            .ToList();
+
+        Assert.NotEmpty(rejections);
+        Assert.All(rejections, test =>
+        {
+            Assert.Single(Names(test.Statement), name => name == SlotStripes.Put);
+            Assert.DoesNotContain(StepClass.Release, Names(test.Statement));
+        });
+    }
+
+    [Theory]
     [MemberData(nameof(Terminals))]
     public void AWalkingTerminalOverAnArrayLeavesTheJitLoopInAStaticBodyThatNamesNoSlot(TerminalKind kind)
     {
