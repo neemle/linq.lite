@@ -575,6 +575,7 @@ Scenario[] scenarios =
     .. BuiltCollections.All(data, list, hundred, hundredList),
     .. Generators.All(),
     .. LaterChains.All(data, list, hundred, hundredList, words),
+    .. CriteriaRows.All(data, list, [.. data]),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

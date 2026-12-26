@@ -1420,3 +1420,22 @@ left-join-toarray: [0,0,91,85,79,73,65,59,53,47,39,33,27,21,13,7,1,92,86,78,72,6
 right-join-tolist: [0,13,-2,39,-4,65,78,91,7,-9,33,-11,59,72,85,1,-16,27,-18,53,66,79,92,-23,21,-25,47,60,73,86] count 30
 group-join-tolist: [0,1328,2224,3120,4199,5276] count 6
 group-join-sum: 15
+skips-past-bound-sum: 63
+list-skips-past-bound-count: 7
+concat-set-operand-count: 18
+concat-set-operand-sum: 74
+list-concat-set-operand-tolist: [3,1,4,1,5,9,2,6,5,3,5,3,1,4,5,9,2,6] count 18
+window-select-long-min: 1
+window-min-selector: 2
+window-max-comparer: 9
+list-where-skip-max-selector: 18
+window-aggregate-anonymous-seed: 21
+where-skip-aggregate-anonymous-result: 37
+where-skip-take-countp: 2
+where-skip-take-anyp: 1
+list-where-skip-take-allp: 1
+where-page-select-countp: 2
+list-where-page-select-anyp: 1
+where-page-select-allp: 1
+one-element-tuple-where-count: 8
+one-element-tuple-select-sum: 44
