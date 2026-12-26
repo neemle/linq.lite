@@ -201,12 +201,13 @@ public static class Harness
     }
 
     // A referenced library of the consumer, as metadata.
-    public static MetadataReference Library(string source)
+    public static MetadataReference Library(string source, string name = "HarnessLibrary",
+        params MetadataReference[] libraries)
     {
         var compilation = CSharpCompilation.Create(
-            "HarnessLibrary",
+            name,
             [CSharpSyntaxTree.ParseText(source)],
-            References.Value,
+            References.Value.AddRange(libraries),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var image = new MemoryStream();
         var emitted = compilation.Emit(image);
