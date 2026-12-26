@@ -18,6 +18,8 @@ static class BuiltCollections
         .. Keyed(hundred, hundredList),
         .. Compared(data, list),
         .. OverAGrid(new[,] { { 1, 2, 3 }, { 4, 5, 6 }, { 7, 8, 9 } }),
+        .. OverRanks(new[,,] { { { 1, 2 }, { 3, 4 } }, { { 5, 6 }, { 7, 8 } } }, Bounded()),
+        .. Windowed([.. hundred, .. hundred], [.. hundred, .. hundred]),
     ];
 
     // Cast over a multi-dimensional array: built once from the cells' count, and a position read by its index.
@@ -28,6 +30,49 @@ static class BuiltCollections
         new("grid-cast-select-tolist", Gate.NoMore, Items: () =>
             grid.Cast<object>().Select(x => (int)x + 1).ToList(), Capacity: false),
         new("grid-cast-take-last", Gate.NoMore, () => (int)grid.Cast<object>().Take(5).Last()),
+        new("grid-cast-sum", Gate.Zero, () => grid.Cast<int>().Sum()),
+        new("grid-cast-where-count", Gate.Zero, () => grid.Cast<int>().Where(x => x > 4).Count()),
+        new("grid-cast-elementat", Gate.Zero, () => grid.Cast<int>().ElementAt(4)),
+        new("grid-cast-where-tolist", Gate.NoMore, Items: () =>
+            grid.Cast<int>().Where(x => x > 4).ToList(), Capacity: false),
+    ];
+
+    // The same over three dimensions, and over two that do not start at 0.
+    private static Scenario[] OverRanks(int[,,] cube, int[,] bounded) =>
+    [
+        new("cube-cast-sum", Gate.Zero, () => cube.Cast<int>().Sum()),
+        new("cube-cast-where-count", Gate.Zero, () => cube.Cast<int>().Where(x => x > 4).Count()),
+        new("bounded-grid-cast-sum", Gate.Zero, () => bounded.Cast<int>().Sum()),
+        new("bounded-grid-cast-select-toarray", Gate.NoMore, Elements: () =>
+            bounded.Cast<int>().Select(x => x + 1).ToArray()),
+    ];
+
+    private static int[,] Bounded()
+    {
+        var grid = (int[,])Array.CreateInstanceFromArrayType(typeof(int[,]), [2, 3], [1, -1]);
+        for (var row = 1; row < 3; row++)
+        {
+            for (var column = -1; column < 2; column++) grid[row, column] = row * 10 + column;
+        }
+
+        return grid;
+    }
+
+    // A window of a hundred elements under Append, Prepend and Concat: System.Linq copies it as one span.
+    private static Scenario[] Windowed(int[] wide, List<int> wideList) =>
+    [
+        new("window-append-toarray", Gate.NoMore, Elements: () => wide.Skip(1).Take(100).Append(8).ToArray()),
+        new("window-append-tolist", Gate.NoMore, Items: () => wide.Skip(1).Take(100).Append(8).ToList()),
+        new("window-prepend-toarray", Gate.NoMore, Elements: () => wide.Skip(1).Take(100).Prepend(8).ToArray()),
+        new("window-concat-toarray", Gate.NoMore, Elements: () => wide.Skip(1).Take(100).Concat(Second).ToArray()),
+        new("window-concat-tolist", Gate.NoMore, Items: () => wide.Skip(1).Take(100).Concat(Second).ToList()),
+        new("list-window-append-toarray", Gate.NoMore, Elements: () => wideList
+            .Skip(1).Take(100).Append(8).ToArray()),
+        new("list-window-append-tolist", Gate.NoMore, Items: () => wideList.Skip(1).Take(100).Append(8).ToList()),
+        new("list-window-prepend-tolist", Gate.NoMore, Items: () => wideList.Skip(1).Take(100).Prepend(8).ToList()),
+        new("list-window-concat-toarray", Gate.NoMore, Elements: () => wideList
+            .Skip(1).Take(100).Concat(Second).ToArray()),
+        new("list-window-concat-tolist", Gate.NoMore, Items: () => wideList.Skip(1).Take(100).Concat(Second).ToList()),
     ];
 
     private static Scenario[] Compared(int[] data, List<int> list) =>
