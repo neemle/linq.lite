@@ -16,8 +16,7 @@ internal sealed record OracleSet(IReadOnlyList<CorpusEntry> Corpus, IReadOnlyLis
     }
 
     public IEnumerable<CorpusEntry> EntriesOf(FamilySelection selection, Shape shape) =>
-        selection.Family == ChainFamily.Later ? LaterCorpus.Of(shape)
-        : RootTraits.Generated(shape.Root) ? RootCorpus.Of(shape)
+        RootTraits.Generated(shape.Root) ? RootCorpus.Of(shape)
         : Corpus.Where(selection.Applies);
 
     public IReadOnlyList<ChainSpec> Chains() => ChainWalk.All(this);
