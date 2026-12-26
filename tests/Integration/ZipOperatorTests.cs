@@ -144,6 +144,21 @@ public sealed class ZipOperatorTests
         Parity.AssertSame(classic, Harness.Run(source));
     }
 
+    // Zip opens its second sequence behind a source that a count emptied, so a second that throws there raises.
+    [Theory]
+    [InlineData("a.Take(0).Zip(new Broken())")]
+    [InlineData("a.Select(f).Skip(9).Zip(new Broken())")]
+    [InlineData("a.Zip(two).Take(0).Except(a.Zip(new Broken()))")]
+    public void ASecondSequenceThatThrowsBehindACountRaisesAsSystemLinqRaisesIt(string chain)
+    {
+        var source = LaterOperatorPrograms.Wrap([chain + ".Count()", chain + ".ToArray()"], Locals) + Enumerables;
+        var classic = Harness.Classic(source);
+
+        Assert.Contains("0!InvalidOperationException", classic.Output, StringComparison.Ordinal);
+        Assert.Contains("1!InvalidOperationException", classic.Output, StringComparison.Ordinal);
+        Parity.AssertSame(classic, Harness.Run(source));
+    }
+
     [Fact]
     public void ASecondZipInOneChainStaysSystemLinqs()
     {
