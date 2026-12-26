@@ -52,12 +52,8 @@ public sealed class CountKernelTests
     [InlineData("list.Where(x => Seen(x)).Select(x => x * 2).Count()", "int Count2Loop")]
     [InlineData("array.Select(x => Seen(x) ? x : 0).Count()", "int Count1Loop")]
     [InlineData("array.Where(x => Seen(x)).LongCount()", "long LongCount1Loop")]
-    [InlineData("array.Where(x => x > 0).Count(x => Seen(x))", "int CountPredicate1Loop")]
-    [InlineData("array.Where(x => x > 0).LongCount(x => Seen(x))", "long LongCountPredicate1Loop")]
     [InlineData("array.Where(x => Seen(x)).Any()", "bool Any1Loop")]
     [InlineData("list.Where(x => Seen(x) && x > 2).Any()", "bool Any1Loop")]
-    [InlineData("array.Where(x => x > 0).Any(x => Seen(x))", "bool AnyPredicate1Loop")]
-    [InlineData("array.Where(x => x > 0).All(x => Seen(x))", "bool AllPredicate1Loop")]
     [InlineData("array.Where(x => { array[^1] = 100; return x > 50; }).Count()", "int Count1Loop")]
     [InlineData("list.Where(x => { list.Add(x); return x > 2; }).Count()", "int Count1Loop")]
     [InlineData("list.Where(x => { list.Clear(); return x > 2; }).Count()", "int Count1Loop")]
@@ -73,6 +69,39 @@ public sealed class CountKernelTests
         var generated = Parity.Intercepted(Written(chain, string.Empty));
 
         Assert.Contains(generated.GeneratedSources, text => text.Contains("static " + kernel + "(", Ordinal));
+    }
+
+    // A terminal that calls a lambda of its own has System.Linq's frame under it and no other: a kernel there is one
+    // frame more wherever the call to it is no jump, as in code compiled without optimisation. Its walk stays put.
+    [Theory]
+    [InlineData("array.Where(x => x > 0).Count(x => Seen(x))")]
+    [InlineData("array.Where(x => x > 0).LongCount(x => Seen(x))")]
+    [InlineData("array.Where(x => x > 0).Any(x => Seen(x))")]
+    [InlineData("array.Where(x => x > 0).All(x => Seen(x))")]
+    [InlineData("array.Select(x => x * 2).Where(x => x > 0).Select(x => x).Where(x => x > 2).Count(x => Seen(x / 2))")]
+    [InlineData("list.Where(x => x > 0).Select(x => x * 2).Any(x => Seen(x / 2))")]
+    public void ATerminalWithALambdaOfItsOwnIsInterceptedWithoutAKernel(string chain)
+    {
+        var generated = Parity.Intercepted(Written(chain, string.Empty));
+
+        Assert.DoesNotContain(generated.GeneratedSources, text => text.Contains("Loop(", Ordinal));
+    }
+
+    [Theory]
+    [InlineData("int Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Count(p);")]
+    [InlineData("long Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).LongCount(p);")]
+    [InlineData("bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Any(p);")]
+    [InlineData("bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).All(p);")]
+    public void AnInterfaceReceiverSiteOfSuchATerminalHasNoKernel(string member)
+    {
+        var program = Written(
+            "G.Run(array, x => x * 2, x => Seen(x))", "static class G { public static " + member + " }");
+
+        var generated = Parity.AssertIntercepted(
+            Harness.Classic(program), Harness.Run(program, OptimizationLevel.Release));
+
+        Assert.Contains(generated.GeneratedSources, text => text.Contains("IFused", Ordinal));
+        Assert.DoesNotContain(generated.GeneratedSources, text => text.Contains("Loop(", Ordinal));
     }
 
     // A list walked by its enumerator is still intercepted, has no kernel and still throws on a change.
@@ -100,22 +129,6 @@ public sealed class CountKernelTests
         "long Run<T>(T[] s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).LongCount();",
         "internal static long LongCount2Loop")]
     [InlineData(
-        "G.Run(array, x => x * 2, x => Seen(x))",
-        "int Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Count(p);",
-        "internal static int CountPredicate1Loop")]
-    [InlineData(
-        "G.Run(array, x => x * 2, x => Seen(x))",
-        "long Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).LongCount(p);",
-        "internal static long LongCountPredicate1Loop")]
-    [InlineData(
-        "G.Run(array, x => x * 2, x => Seen(x))",
-        "bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).Any(p);",
-        "internal static bool AnyPredicate1Loop")]
-    [InlineData(
-        "G.Run(array, x => x * 2, x => Seen(x))",
-        "bool Run<T>(T[] s, Func<T, T> f, Func<T, bool> p) => s.Select(f).All(p);",
-        "internal static bool AllPredicate1Loop")]
-    [InlineData(
         "G.Run(list, x => Seen(x), x => x * 2)",
         "int Run<T>(List<T> s, Func<T, bool> p, Func<T, T> f) => s.Where(p).Select(f).Count();",
         "static int Count2Loop")]
@@ -141,8 +154,7 @@ public sealed class CountKernelTests
         Assert.Empty(errors);
         string[] kernels =
         [
-            "int Count1Loop", "long LongCount1Loop", "bool Any1Loop", "int CountPredicate1Loop",
-            "bool AllPredicate1Loop", "int Count2Loop",
+            "int Count1Loop", "long LongCount1Loop", "bool Any1Loop", "int Count2Loop",
         ];
         Assert.All(kernels, kernel => Assert.Contains(
             generated, text => text.Contains("static " + kernel, Ordinal)));
@@ -184,8 +196,6 @@ public sealed class CountKernelTests
     [InlineData(RootKind.Array, "W", TerminalKind.LongCount)]
     [InlineData(RootKind.Array, "W", TerminalKind.Any)]
     [InlineData(RootKind.List, "W", TerminalKind.Any)]
-    [InlineData(RootKind.Array, "W", TerminalKind.CountPredicate)]
-    [InlineData(RootKind.Array, "W", TerminalKind.AllPredicate)]
     public void AWalkByPositionStandsInAStaticMethodOverAReadOnlySpan(RootKind root, string chain, TerminalKind kind)
     {
         var methods = Methods(EmitterPlans.Build(chain, kind) with { Root = root });
@@ -207,6 +217,9 @@ public sealed class CountKernelTests
     [Theory]
     [InlineData(RootKind.List, "S", TerminalKind.Count)]
     [InlineData(RootKind.List, "W", TerminalKind.CountPredicate)]
+    [InlineData(RootKind.Array, "W", TerminalKind.CountPredicate)]
+    [InlineData(RootKind.Array, "W", TerminalKind.AllPredicate)]
+    [InlineData(RootKind.Array, "WS", TerminalKind.AnyPredicate)]
     [InlineData(RootKind.Array, "KW", TerminalKind.Count)]
     [InlineData(RootKind.Array, "W", TerminalKind.Sum)]
     public void AnyOtherWalkStaysWhereItWas(RootKind root, string chain, TerminalKind kind)

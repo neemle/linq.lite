@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Counting and deciding walks of arrays and lists get a ReadOnlySpan method: in the frame they cost more work.
+// A counting walk of an array or a list gets a ReadOnlySpan method, unless its terminal calls a lambda of its own.
 internal static class LoopKernel
 {
     private const string Suffix = "Loop";
@@ -13,12 +13,8 @@ internal static class LoopKernel
     private static readonly HashSet<TerminalKind> Taken =
     [
         TerminalKind.Count,
-        TerminalKind.CountPredicate,
         TerminalKind.LongCount,
-        TerminalKind.LongCountPredicate,
         TerminalKind.Any,
-        TerminalKind.AnyPredicate,
-        TerminalKind.AllPredicate,
     ];
 
     public static IEnumerable<CsStatement> Around(ChainShape shape, IEnumerable<CsStatement> walked)
