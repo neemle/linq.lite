@@ -12,6 +12,12 @@ internal sealed record PlanSituation(
 {
     public SourceKind Source { get; init; } = SourceKind.Array;
 
+    // The number each count link is given, by its place in the chain.
+    public int[] Counts { get; init; } = [];
+
+    // Positive: the first lambda call grows the list; negative: it shrinks it.
+    public int Resizes { get; init; }
+
     // Which second sequence SequenceEqual is given, or which index ElementAt is.
     public int Second { get; init; }
 }

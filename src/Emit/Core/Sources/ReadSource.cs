@@ -31,6 +31,11 @@ internal abstract class ReadSource : ISource
         var more = bounds.FromEnd
             ? Cs.Binary(CsOperator.GreaterThanOrEqual, index, first)
             : Cs.Binary(CsOperator.LessThan, index, bounds.End);
+        if (bounds.Live)
+        {
+            more = Cs.Binary(CsOperator.AndAlso, more, Cs.Binary(CsOperator.LessThan, index, Length(items)));
+        }
+
         var step = bounds.FromEnd ? Arithmetic.Previous(index) : Arithmetic.Next(index);
         return Cs.For(
             NodeFactory.Counter(CoreNames.Index, bounds.FromEnd ? last : first),

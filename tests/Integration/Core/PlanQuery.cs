@@ -29,6 +29,12 @@ internal static class PlanQuery
         var element = typeof(int);
         for (var link = 0; link < site.Links.Length; link++)
         {
+            if (site.Links[link] is 'K' or 'T')
+            {
+                links += (site.Links[link] == 'K' ? ".Skip" : ".Take") + "((int)argument(" + link + "))";
+                continue;
+            }
+
             var filters = site.Links[link] == 'W';
             var result = filters ? element : PlanWorld.Mapped(site.Sink, element);
             var taken = "Func<" + Name(element) + ", " + (filters ? "bool" : Name(result)) + ">";

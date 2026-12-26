@@ -86,6 +86,18 @@ internal sealed class PlanWorld
         return Situation.Absent == link ? null : Lambda(link);
     }
 
+    // What a site passes to a link: its lambda, or the number of a count link.
+    public object? Passed(int link)
+    {
+        if (_links[link] is not ('K' or 'T'))
+        {
+            return Argument(link);
+        }
+
+        Log.Add("argument " + link);
+        return Situation.Counts[link];
+    }
+
     public object? Given(int at, string name)
     {
         Log.Add("given " + name);
@@ -109,17 +121,39 @@ internal sealed class PlanWorld
         for (var at = 0; Situation.Disturbs && at < _array.Length; at++)
         {
             _array[at] += 10;
-            _list[at] += 10;
+            if (at < _list.Count)
+            {
+                _list[at] += 10;
+            }
         }
 
+        Resize();
         if (Calls++ == Situation.ThrowAt)
         {
             throw new FormatException("thrown by " + who);
         }
     }
 
+    // The first lambda call adds an element to the list or takes its last one, as the situation says.
+    private void Resize()
+    {
+        if (Calls != 0 || Situation.Resizes == 0)
+        {
+            return;
+        }
+
+        if (Situation.Resizes > 0)
+        {
+            _list.Add(90);
+        }
+        else if (_list.Count > 0)
+        {
+            _list.RemoveAt(_list.Count - 1);
+        }
+    }
+
     private Type Typed(int link) => _links[..link].Aggregate(
-        typeof(int), (element, letter) => letter == 'W' ? element : Mapped(Sink, element));
+        typeof(int), (element, letter) => letter == 'S' ? Mapped(Sink, element) : element);
 
     private Delegate Lambda(int link)
     {

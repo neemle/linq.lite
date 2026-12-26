@@ -24,4 +24,9 @@ internal enum CoreRefusal
     PairSource,
     NoSink,
     NoUnitRow,
+    ClosedWindow,
+    WindowComparison,
+    BulkWindow,
+    BackwardWindow,
+    MappedListSkip,
 }

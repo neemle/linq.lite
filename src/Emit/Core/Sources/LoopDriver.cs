@@ -17,21 +17,39 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
 
     private readonly CoreRoles _roles = roles ?? CoreRoles.Registered;
 
+    private readonly WindowLocals? _window = WindowLocals.Of(segment);
+
     private int _turns;
 
     private static CsExpression Items => Cs.Id(CoreNames.Items);
 
-    public Capabilities Capabilities => Parted(segment.Stages.Aggregate(
-        segment.Entering(_source.Capabilities),
+    public Capabilities Capabilities => Parted(segment.Stages.Where(Stepped).Aggregate(
+        Entered,
         (before, node) => _roles.Stage(node.Operator).After(before)));
 
     public CsType Element => TypeText.Parse(segment.Element);
 
     public CsType Held => Split(true).FirstOrDefault() is { } first ? TypeText.Parse(first.Input) : Element;
 
-    public CsExpression Length => _source.Length(Items);
+    public CsExpression Length => _window is null ? _source.Length(Items) : _window.Length(_source.Length(Items));
 
     private bool Backward => Capabilities.Order == ElementOrder.Reversed;
+
+    private Capabilities Entered => _window is null
+        ? segment.Entering(_source.Capabilities)
+        : _window.Entering(segment.Entering(_source.Capabilities));
+
+    public IEnumerable<CsStatement> Opening(Func<CsStatement>? empty)
+    {
+        if (_window is null)
+        {
+            return [];
+        }
+
+        var none = Cs.Binary(CsOperator.Equal, Length, Cs.Literal(0));
+        CsStatement[] answered = empty is null ? [] : [Cs.If(none, Cs.Body(empty()))];
+        return [.. _window.Declared(_source.Length(Items)), .. answered];
+    }
 
     public CsStatement Walk(Action<LoopBody> each) => Rounds(segment.Stages, each);
 
@@ -39,8 +57,10 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
 
     public CsStatement Fill(CsExpression? start, CsExpression end, Action<LoopBody, CsExpression> each)
     {
-        var body = Turn(segment.Stages, turn => each(turn, Slot(start, end)));
-        var bounds = new LoopBounds(start, end, Backward);
+        var bounds = _window is null
+            ? new LoopBounds(start, end, Backward)
+            : new LoopBounds(_window.From(start), _window.From(end), Backward);
+        var body = Turn(segment.Stages, turn => each(turn, Slot(bounds)));
         return LoopFrames.Around(body, [_source.Indexed(segment.Source, Items, bounds, body.Statements)]);
     }
 
@@ -48,7 +68,8 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
     {
         var body = Turn(Split(false), each);
         var type = TypeText.Parse(segment.Source.Element);
-        var read = Cs.Local(type, CoreNames.Item, _source.Read(Items, position));
+        var found = _window is null ? position : _window.From(position);
+        var read = Cs.Local(type, CoreNames.Item, _source.Read(Items, found));
         var held = Cs.Binary(CsOperator.LessThan, NodeFactory.Unsigned(position), NodeFactory.Unsigned(Length));
         return LoopFrames.Around(body, [Cs.If(held, Cs.Body([read, .. body.Statements]))]);
     }
@@ -77,8 +98,10 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
     private IEnumerable<StageNode> Split(bool leftOut)
     {
         var elided = Capabilities.Elided;
-        return segment.Stages.Where(node => elided.Contains(node.Link) == leftOut);
+        return segment.Stages.Where(node => Stepped(node) && elided.Contains(node.Link) == leftOut);
     }
+
+    private bool Stepped(StageNode node) => _window is null || !_window.Holds(node);
 
     private CsStatement Rounds(IEnumerable<StageNode> stages, Action<LoopBody> each)
     {
@@ -96,16 +119,17 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
             ]);
     }
 
-    private CsStatement Looped(LoopBody body) => Backward
-        ? _source.Indexed(segment.Source, Items, new LoopBounds(null, Length, true), body.Statements)
+    private CsStatement Looped(LoopBody body) =>
+        _window is not null ? _source.Indexed(segment.Source, Items, _window.Turns(Backward), body.Statements)
+        : Backward ? _source.Indexed(segment.Source, Items, new LoopBounds(null, Length, true), body.Statements)
         : _source.Each(segment.Source, Items, body.Statements);
 
-    private CsExpression Slot(CsExpression? start, CsExpression end)
+    private CsExpression Slot(LoopBounds bounds)
     {
         var index = Cs.Id(CoreNames.Index);
-        return Backward ? Arithmetic.Difference(Arithmetic.Difference(end, Cs.Literal(1)), index)
-            : start is null ? index
-            : Arithmetic.Difference(index, start);
+        return Backward ? Arithmetic.Difference(Arithmetic.Difference(bounds.End, Cs.Literal(1)), index)
+            : bounds.Start is null ? index
+            : Arithmetic.Difference(index, bounds.Start);
     }
 
     private LoopBody Turn(IEnumerable<StageNode> stages, Action<LoopBody> each)
@@ -119,7 +143,7 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
 
     private void Step(IEnumerable<StageNode> stages, LoopBody body)
     {
-        foreach (var node in stages)
+        foreach (var node in stages.Where(Stepped))
         {
             body.Enter();
             _roles.Stage(node.Operator).Step(node, body);

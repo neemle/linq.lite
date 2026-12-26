@@ -100,6 +100,11 @@ internal sealed record FrameSource(
         var state = first.Stages.Aggregate(
             UnitTable.Start(RootKind.List),
             (before, node) => before.Next(node.Operator)!);
+        if (first.Window.Length > 0)
+        {
+            return WindowView.Of(first, state.Walk(reader));
+        }
+
         return state.Walk(reader) switch
         {
             WalkForm.Enumerator => SourceKind.List,
