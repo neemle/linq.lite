@@ -3,17 +3,6 @@ using System.Globalization;
 
 namespace LinqLite.Integration.Tests;
 
-internal sealed record ChainRow(
-    string Name,
-    string Element,
-    string Root,
-    int Length,
-    int More,
-    params string[] Links)
-{
-    public bool Generic => Root is "range" or "repeat";
-}
-
 internal static class ChainFirstCallPrograms
 {
     public const string GeneratedFirst = "|generated-first";
