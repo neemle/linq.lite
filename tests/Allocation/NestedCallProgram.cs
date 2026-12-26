@@ -28,11 +28,13 @@ internal static class NestedCallProgram
         ("Contains", ".Contains(v)", "Enumerable.Contains(@, v)"),
         ("ToList", ".ToList()", "Enumerable.ToList(@)"),
         ("ToArray", ".ToArray()", "Enumerable.ToArray(@)"),
+        ("AggregateSeed", ".Aggregate(v, (t, x) => x)", "Enumerable.Aggregate(@, v, (t, x) => x)"),
+        ("AggregateSelector", ".Aggregate(v, (t, x) => x, t => t)", "Enumerable.Aggregate(@, v, (t, x) => x, t => t)"),
     ];
 
     public static readonly string[] Shapes = ["SWSW", "WWWWSW", "SSWW"];
 
-    private const string Support = """
+    internal const string Support = """
         static class Cost
         {
             public static string Outcome(Func<object?> call)

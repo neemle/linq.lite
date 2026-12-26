@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class TestExecutableTests : IDisposable
 {
-    private readonly string project = Path.Combine(
+    private readonly string project = Path.Join(
         Path.GetTempPath(),
         "executables-" + Guid.NewGuid().ToString("N"),
         "Suite");
@@ -54,9 +54,9 @@ public sealed class TestExecutableTests : IDisposable
 
     private string Touch(string configuration, string framework, string file)
     {
-        var directory = Path.Combine(project, "bin", configuration, framework);
+        var directory = Path.Join(project, "bin", configuration, framework);
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, file);
+        var path = Path.Join(directory, file);
         File.WriteAllText(path, string.Empty);
         return path;
     }

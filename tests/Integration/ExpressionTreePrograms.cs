@@ -76,6 +76,6 @@ internal static class ExpressionTreePrograms
         Assert.Equal(
             chains.Select(chain => ("Intercepted", chain)),
             entries.Select(entry => (entry.Outcome, entry.Chain)));
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 }

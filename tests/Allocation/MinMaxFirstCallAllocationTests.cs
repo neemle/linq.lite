@@ -10,7 +10,7 @@ public sealed class MinMaxFirstCallAllocationTests
 
     private const string LinqFirst = "linq-first";
 
-    private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "WW", "SWSWS"];
+    private static readonly string[] Layouts = ["S", "WS", "SW", "SS", "WW", "SWSWS", "KT", "WKS"];
 
     private static readonly string[] Outcomes = ["answered", "empty", "none kept"];
 
@@ -146,15 +146,9 @@ public sealed class MinMaxFirstCallAllocationTests
         public string Name => string.Join(
             ' ', Method, List ? "list" : "array", Generic ? "generic" : "closed", Layout, Outcome, Order);
 
-        public string Fluent => string.Concat(Layout.Select((link, at) =>
-            (link == 'W' ? ".Where(" : ".Select(") + "d" + at + ")"));
+        public string Fluent => LayoutLinks.Fluent(Layout);
 
-        public string Static
-        {
-            get => Enumerable.Range(0, Layout.Length).Aggregate(
-                "items",
-                (text, at) => "Enumerable." + (Layout[at] == 'W' ? "Where" : "Select") + "(" + text + ", d" + at + ")");
-        }
+        public string Static => LayoutLinks.Static(Layout, "items");
 
         public string Call(string name, string type) => name + (Generic ? "<" + type + ">" : string.Empty);
 

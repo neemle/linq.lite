@@ -8,7 +8,8 @@ namespace LinqLite.Integration.Tests;
 internal static class ReportReader
 {
     public static ImmutableArray<ReportItem> Chains(ImmutableArray<Diagnostic> report) =>
-        [.. report.Where(d => d.Id != ReportDescriptors.SummaryId).Select(Item).OrderBy(item => item.Start)];
+        [.. report.Where(d => d.Id is ReportDescriptors.InterceptedId or ReportDescriptors.RefusedId).Select(Item)
+            .OrderBy(item => item.Start)];
 
     public static ImmutableDictionary<string, string?> Summary(ImmutableArray<Diagnostic> report) =>
         report.Single(d => d.Id == ReportDescriptors.SummaryId).Properties;

@@ -9,7 +9,7 @@ internal static class ExpectedNames
 {
     public static IReadOnlyList<string> Read(string root)
     {
-        return FromLines(File.ReadAllLines(Path.Combine(root, "samples", "Demo", "expected.txt")));
+        return FromLines(File.ReadAllLines(Path.Join(root, "samples", "Demo", "expected.txt")));
     }
 
     public static IReadOnlyList<string> FromLines(IEnumerable<string> lines)

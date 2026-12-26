@@ -68,16 +68,16 @@ public sealed class ExperimentalElementTests
         """;
 
     [Fact]
-    public void AClosedChainThatWouldWriteAnExperimentalTypeIsRefused()
+    public void AClosedChainOverAnExperimentalTypeWritesNoTypeAndIsIntercepted()
     {
-        var result = Parity.Untouched(Closed);
+        var result = Parity.Intercepted(Closed);
 
         Assert.Null(result.Failure);
         var entries = ReportReader.Chains(Harness.Report(Closed).Report).ToList();
         Assert.Equal(6, entries.Count);
         Assert.All(
             entries,
-            entry => Assert.Equal((ReportDescriptors.RefusedId, "TypeNotNameable"), (entry.Id, entry.Reason)));
+            entry => Assert.Equal((ReportDescriptors.InterceptedId, string.Empty), (entry.Id, entry.Reason)));
     }
 
     [Fact]

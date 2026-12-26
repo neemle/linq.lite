@@ -23,10 +23,6 @@ internal static class ReportSyntax
         return expression;
     }
 
-    public static bool IsReceiverOfEnumerableCall(SemanticModel model, ExpressionSyntax expression,
-        CancellationToken cancellationToken) =>
-        ChainWalk.ConsumerOf(expression) is { } consumer && IsEnumerableCall(model, consumer, cancellationToken);
-
     public static bool IsQuery(ExpressionSyntax expression) => Unparenthesized(expression) is QueryExpressionSyntax;
 
     public static ExpressionSyntax Outermost(ExpressionSyntax expression)

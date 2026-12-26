@@ -52,6 +52,19 @@ public sealed class DocumentScopeTests
     }
 
     [Fact]
+    public void AParsedTreeMovedToAnotherPathGivesTheDocumentsOfASourceParsedThere()
+    {
+        var moved = Harness.Parse(DocumentCorpus.Source).WithFilePath("/checkout/one/tests/Out/File0.cs");
+
+        var run = Harness.Generate(moved);
+
+        var parsed = Harness.Generate([DocumentCorpus.Source], "/checkout/one/tests/Out");
+        Assert.Equal(parsed.Output.SyntaxTrees.First().FilePath, run.Output.SyntaxTrees.First().FilePath);
+        Assert.Equal(parsed.Names, run.Names);
+        Assert.Equal(parsed.Sources, run.Sources);
+    }
+
+    [Fact]
     public void ANumberedCollisionOfTheHintNameGivesItsDocumentAScopeOfItsOwn()
     {
         var taken = new HashSet<string>(StringComparer.Ordinal);
