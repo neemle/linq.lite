@@ -97,20 +97,32 @@ internal static class WrapperAllocationPrograms
         "Any()", "First()", "LastOrDefault()", "ElementAt(3)", "Contains(6)", "Max()",
         "Count(static x => x > 2)", "Any(static x => x > 90)", "Last(static x => x > 2)",
         "Aggregate(static (t, x) => t + x)", "Aggregate(1, static (t, x) => t + x)",
+        "FirstOrDefault()", "Last()", "ElementAtOrDefault(3)", "Min()", "All(static x => x > 0)",
+        "First(static x => x > 2)",
     ];
 
-    public static (int Rows, string Source) Source()
+    // The units that add one item, so that a Single over a root that does not hold it finds exactly one element.
+    private static readonly string[] OneItem =
+    [
+        "Append", "Prepend", "Where+Append", "Select+Prepend", "Select+Where+Append",
+    ];
+
+    // Sites counts the calls of the fluent chains, each of which is one intercepted call site.
+    public static (int Rows, int Sites, string Source) Source()
     {
         var calls = new StringBuilder();
         var sites = new StringBuilder();
         var index = 0;
+        var intercepted = 0;
         foreach (var (name, root, item, terminal, expected) in Rows())
         {
+            var unit = name.Split(' ')[1];
             calls.Append("S" + index + ".Run(\"" + name + "\");\n");
-            sites.Append(Site(index++, name.Split(' ')[1], root, item, terminal, expected));
+            sites.Append(Site(index++, unit, root, item, terminal, expected));
+            intercepted += unit.Split('+').Length + 1;
         }
 
-        return (index, Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
+        return (index, intercepted, Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
             .Replace("@SITES@", sites.ToString(), StringComparison.Ordinal));
     }
 
@@ -118,6 +130,8 @@ internal static class WrapperAllocationPrograms
     // answers, "exact" allocates what the reference does.
     private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Rows() =>
         Units.SelectMany(unit => Rooted(unit, "Array").Concat(Rooted(unit, "List")).Concat(Subclassed(unit)))
+            .Concat(Singles("Array", "Empty"))
+            .Concat(Singles("List", "EmptyList"))
             .Concat(Raising("Array", "Missing"))
             .Concat(Raising("List", "MissingList"));
 
@@ -156,6 +170,22 @@ internal static class WrapperAllocationPrograms
         yield return (large + " " + unit + " Sum throws", large, "1", "Sum", null);
         yield return (missing + " " + unit + " Count throws", missing, "7", "Count", null);
         yield return (missing + " " + unit + " ToList throws", missing, "7", "ToList", null);
+    }
+
+    private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Singles(
+        string root,
+        string empty)
+    {
+        foreach (var unit in OneItem)
+        {
+            yield return (root + " " + unit + " Single(staticx=>x>90) answers", root, "100",
+                "Single(static x => x > 90)", null);
+        }
+
+        yield return (empty + " Concat Single(staticx=>x==9) answers", empty, "7", "Single(static x => x == 9)",
+            null);
+        yield return (empty + " Append Single() answers", empty, "7", "Single()", null);
+        yield return (empty + " Prepend Single() answers", empty, "7", "Single()", null);
     }
 
     private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Collected(
@@ -246,7 +276,7 @@ internal static class WrapperAllocationPrograms
         var sink = terminal switch
         {
             "ToList" or "ToArray" => "Sink.Value = ",
-            "Any()" or "Contains(6)" or "Any(static x => x > 90)" => "Sink.Flag = ",
+            "Any()" or "Contains(6)" or "Any(static x => x > 90)" or "All(static x => x > 0)" => "Sink.Flag = ",
             _ => "Sink.Number = ",
         };
         var links = unit.Split('+');
