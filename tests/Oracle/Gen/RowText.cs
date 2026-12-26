@@ -80,7 +80,7 @@ internal static class RowText
             text.Append(", nulls: NullArg.Result");
         }
 
-        if (ArgumentSlots.Of(chain.Shape).Count > 0)
+        if (chain.Shape.Kind is null && ArgumentSlots.Of(chain.Shape).Count > 0)
         {
             text.Append(", counts: ").Append(ArgumentSlots.Source(chain.Shape, chain.Entry));
         }

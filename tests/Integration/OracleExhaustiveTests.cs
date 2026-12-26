@@ -17,7 +17,7 @@ public sealed class OracleExhaustiveTests
             "Bare", "Distinct", "Twice", "Nested", "Recursive", "Configuring", "DeepSkips", "WrapperRefusals",
             "Ranges",
             "WrapperOrders",
-            "Generated",
+            "Generated", "Carried", "Generic", "Proven", "Walked",
         ];
 
     private static IReadOnlyList<Shape> Grown(IReadOnlyList<Shape> table) =>

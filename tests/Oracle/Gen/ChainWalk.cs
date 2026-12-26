@@ -26,7 +26,7 @@ internal static class ChainWalk
                 foreach (var entry in set.EntriesOf(selection, shape))
                 {
                     var id = FamilyId(selection.Family, shape, entry);
-                    var group = selection.Family + shape.Root.ToString();
+                    var group = selection.Family + shape.Kind?.Name + shape.Root;
                     chains.Add(new ChainSpec(id, group, selection.Family, shape, entry));
                 }
             }
@@ -86,5 +86,6 @@ internal static class ChainWalk
         + entry.Name;
 
     private static string FamilyId(ChainFamily family, Shape shape, CorpusEntry entry) =>
-        family + "." + shape.Root + "." + shape.IdText + "." + entry.Name;
+        family + "." + (shape.Kind is null ? string.Empty : shape.Kind.Name + ".") + shape.Root + "." + shape.IdText
+        + "." + entry.Name;
 }

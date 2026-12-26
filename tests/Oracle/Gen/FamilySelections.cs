@@ -78,6 +78,10 @@ internal static class FamilySelections
             Fixed(ChainFamily.WrapperOrders, WrapperShapes.Orders()),
             Fixed(ChainFamily.Generated, RootShapes.All()),
             Fixed(ChainFamily.Later, LaterShapes.All()),
+            Fixed(ChainFamily.Carried, CarriedShapes.All()),
+            Fixed(ChainFamily.Generic, GenericShapes.All()),
+            Fixed(ChainFamily.Proven, ProvenShapes.All()),
+            Fixed(ChainFamily.Walked, WalkedShapes.All()),
         ];
     }
 

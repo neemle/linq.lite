@@ -2,7 +2,8 @@ namespace LinqLite.Oracle;
 
 internal static class Support
 {
-    public static string Source => Head + Typed + Rows + Tail + Types;
+    public static string Source =>
+        Head + Typed + Rows + SpelledSupport.Members + Tail + Types + SpelledSupport.Types;
 
     private const string Head = """
         internal static class Trace
