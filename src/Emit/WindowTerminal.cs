@@ -76,6 +76,13 @@ internal static class WindowTerminal
 
     public static CsExpression LastIndex(CsExpression length) => Smaller(End(length), Cs.Id(WindowBounds.Max));
 
+    public static CsExpression Width(ChainShape shape)
+    {
+        var last = LastIndex(Length(shape));
+        var held = Arithmetic.Sum(Arithmetic.Difference(last, Cs.Id(WindowBounds.Min)), Cs.Literal(1));
+        return NodeFactory.TypeReference(Cs.Type("global::System.Math")).Member("Max").Call(Cs.Literal(0), held);
+    }
+
     public static IEnumerable<CsStatement> Counting(ChainShape shape) => Counting(shape, Size, Count);
 
     public static IEnumerable<CsStatement> Counting(ChainShape shape, string length, string width)

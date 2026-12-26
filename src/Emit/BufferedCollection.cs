@@ -45,7 +45,7 @@ internal static class BufferedCollection
 
     private static string? Set(ChainShape shape)
     {
-        var last = shape.Plan.Stages.Length - 1;
+        var last = shape.LastKept;
         if (last < 0 || shape.AsksParts || shape.SkipsAWrapper || ReadsWider(shape.Plan))
         {
             return null;
@@ -54,7 +54,7 @@ internal static class BufferedCollection
         return shape.Plan.Stages[last].Operator switch
         {
             OperatorKind.Distinct or OperatorKind.DistinctComparer => DistinctForm.Name(last),
-            OperatorKind.Union => UnionForm.Name(last),
+            OperatorKind.Union when last == shape.Plan.Stages.Length - 1 => UnionForm.Name(last),
             _ => null,
         };
     }

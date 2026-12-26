@@ -63,6 +63,8 @@ internal sealed class ChainShape
     private IReadOnlyCollection<int>? _places;
 
     private int[] _dropped = [];
+
+    private bool _counted;
     private int[]? _named;
     private bool _keepsRoot;
     private bool _oneSite;
@@ -174,6 +176,10 @@ internal sealed class ChainShape
     internal bool Dropped(int stage) => _dropped.Contains(stage);
 
     internal bool DropsLinks => _dropped.Length > 0;
+
+    internal int LastKept => BehindPartition && !_counted
+        ? -1
+        : Enumerable.Range(0, Plan.Stages.Length).LastOrDefault(stage => !Dropped(stage), -1);
 
     internal ChainShape Unskipped(IEnumerable<int> links)
     {
@@ -418,9 +424,34 @@ internal sealed class ChainShape
     internal IReadOnlyList<SkipPlace> Places(PartitionGroup group) =>
         _shares ? SkipPlace.Of(Plan, group) : [new SkipPlace(group.Position, [], true)];
 
-    public ChainShape Source() => !_shares
+    public ChainShape Source() => (!_shares
         ? Without(Groups[^1].Links).Walked()
-        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]);
+        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]))
+        .Asked();
+
+    internal bool BehindPartition { get; private set; }
+
+    internal string? ScanTarget { get; private set; }
+
+    internal ChainShape Counted()
+    {
+        var copy = Copy();
+        copy._counted = true;
+        return copy;
+    }
+
+    internal ChainShape Aimed(string target)
+    {
+        var copy = Copy();
+        copy.ScanTarget = target;
+        return copy;
+    }
+
+    private ChainShape Asked()
+    {
+        BehindPartition = true;
+        return this;
+    }
 
     private ChainShape Walked()
     {

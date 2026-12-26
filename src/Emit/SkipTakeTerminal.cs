@@ -80,7 +80,7 @@ internal static class SkipTakeTerminal
                 return exit.Answer(Arithmetic.Narrowed(left));
             },
         };
-        var source = shape.Source();
+        var source = shape.Source().Counted();
         return source.State?.Kind == UnitKind.CollectionRoot && shape.Plan.Opening is not { Method: "OfType" }
             ? skipped.Answer(CollectionLoop.Count(source))
             : AccumulatingTerminal.Statements(source, skipped);
@@ -137,7 +137,7 @@ internal static class SkipTakeTerminal
         var target = Cs.Var(name, Arithmetic.Converted(OverSequence(shape) ? "uint" : "int", position));
         var found = MapsAfterTheDispose(shape)
             ? KeptScan(shape, exit)
-            : ElementAtTerminal.Scan(shape.Source(), Cs.Id(name), exit.Answer);
+            : ElementAtTerminal.Scan(shape.Source().Aimed(name), Cs.Id(name), exit.Answer);
         CsStatement[] scan = [target, .. found];
         CsStatement[] guarded = guard is null ? scan : [Cs.If(guard, Cs.Body(scan))];
         foreach (var statement in guarded.Concat(exit.Missing))
@@ -154,7 +154,7 @@ internal static class SkipTakeTerminal
 
     private static IEnumerable<CsStatement> KeptScan(ChainShape shape, TerminalExit exit)
     {
-        var source = shape.Source();
+        var source = shape.Source().Aimed(Named(shape, Target));
         var cut = shape.TrailingCut;
         var (found, kept) = (Named(shape, Found), Named(shape, Kept));
         yield return Cs.Local(Cs.Type("bool"), found, Cs.Literal(false));

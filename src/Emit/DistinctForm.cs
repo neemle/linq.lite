@@ -15,6 +15,12 @@ internal sealed class DistinctForm : IStageForm
     private static readonly HashSet<TerminalKind> Passing =
         [TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any];
 
+    private static readonly HashSet<TerminalKind> Positioned =
+    [
+        TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any, TerminalKind.ElementAt,
+        TerminalKind.ElementAtOrDefault,
+    ];
+
     private static readonly HashSet<TerminalKind> Collecting =
         [TerminalKind.Count, TerminalKind.ToArray, TerminalKind.ToList];
 
@@ -35,8 +41,8 @@ internal sealed class DistinctForm : IStageForm
             return [Cs.Local(Cs.Nullable(set), Name(stage), Cs.Literal(null))];
         }
 
-        CsExpression[] sized = stage == 0
-            ? [Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)]
+        CsExpression[] sized = stage == 0 ? [Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)]
+            : ReadsAWindow(shape, stage) ? [WindowTerminal.Width(shape)]
             : [];
         return [Cs.Local(set, Name(stage), NodeFactory.New(set, [.. sized, .. Compared(shape, stage)]))];
     }
@@ -61,22 +67,45 @@ internal sealed class DistinctForm : IStageForm
         CsExpression[] given = [Cs.Literal(FirstCapacity), .. Compared(shape, stage)];
         var made = NodeFactory.New(Held(shape, stage), given);
         var first = Cs.Binary(CsOperator.Equal, set, Cs.Literal(null));
-        body.Add(Cs.If(first, Cs.Body(Cs.Statement(Cs.Assign(set, made)))));
-        body.Add(repeated);
+        CsStatement[] kept = [Cs.If(first, Cs.Body(Cs.Statement(Cs.Assign(set, made)))), repeated];
+        body.AddRange(AsksTheFirst(shape, stage) ? [Cs.If(Placed(shape, set), Cs.Body(kept))] : kept);
         return current;
     }
+
+    private static bool ReadsAWindow(ChainShape shape, int stage) =>
+        shape is { WalksWindow: true, WindowGroup: { } window }
+        && window.Links.SequenceEqual(Enumerable.Range(0, stage))
+        && !window.Links.Any(shape.Dropped);
+
+    private static bool AsksTheFirst(ChainShape shape, int stage) =>
+        shape.ScanTarget is not null
+        && Positioned.Contains(shape.Plan.Terminal.Kind)
+        && Later(shape, stage).All(link =>
+            link.Operator is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer);
+
+    private static CsExpression Placed(ChainShape shape, CsExpression set) => Cs.Binary(
+        CsOperator.OrElse,
+        Cs.Binary(CsOperator.NotEqual, Cs.Id(shape.ScanTarget!), Cs.Literal(0)),
+        Cs.Binary(CsOperator.NotEqual, set, Cs.Literal(null)));
+
+    private static IEnumerable<Stage> Later(ChainShape shape, int stage) =>
+        shape.Plan.Stages.Select((link, at) => (link, at))
+            .Where(one => one.at > stage && !shape.Dropped(one.at))
+            .Select(one => one.link);
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static bool Passes(ChainShape shape, int stage) =>
-        (Passing.Contains(shape.Plan.Terminal.Kind)
-            && shape.Plan.Stages.Skip(stage + 1).All(link =>
-                link.Operator is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer))
-        || (shape.Plan.Terminal.Kind == TerminalKind.Contains
-            && shape.Plan.Stages.Skip(stage + 1).All(link => link.Operator == OperatorKind.Distinct));
+        !shape.BehindPartition
+        && ((Passing.Contains(shape.Plan.Terminal.Kind)
+                && Later(shape, stage).All(link => link.Operator
+                    is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer))
+            || (shape.Plan.Terminal.Kind == TerminalKind.Contains
+                && Later(shape, stage).Prepend(shape.Plan.Stages[stage])
+                    .All(link => link.Operator == OperatorKind.Distinct)));
 
     private static bool Collects(ChainShape shape, int stage) =>
-        stage == shape.Plan.Stages.Length - 1 && Collecting.Contains(shape.Plan.Terminal.Kind);
+        stage == shape.LastKept && Collecting.Contains(shape.Plan.Terminal.Kind);
 
     private static CsExpression[] Compared(ChainShape shape, int stage) =>
         shape.Plan.Stages[stage].ArgumentKind == ArgumentKind.Comparer ? [Cs.Id(shape.Local(stage))] : [];
