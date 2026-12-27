@@ -51,9 +51,10 @@ public sealed class CoreWindowTests
             if (consumer.Allocated(at, situation) is { } bytes)
             {
                 var told = $"{consumer.Sites[at]}, {situation}, counts {string.Join(",", situation.Counts)}: "
-                    + $"System.Linq {bytes.Linq}, the core {bytes.Core}";
+                    + $"System.Linq {bytes.Linq}, the old emitter {bytes.Old}, the core {bytes.Core}";
                 var filled = situation.Size == 5 && situation.Counts[0] == 1;
                 Assert.True(filled ? bytes.Core < bytes.Linq : bytes.Core <= bytes.Linq, told);
+                Assert.True(bytes.Core <= bytes.Old, told);
             }
         }));
     }
@@ -63,8 +64,6 @@ public sealed class CoreWindowTests
     [InlineData("KWT", TerminalKind.Count, RootKind.Range, "ClosedWindow")]
     [InlineData("K", TerminalKind.SequenceEqual, RootKind.Array, "WindowComparison")]
     [InlineData("KSW", TerminalKind.SequenceEqual, RootKind.List, "WindowComparison")]
-    [InlineData("K", TerminalKind.ToArray, RootKind.Array, "BulkWindow")]
-    [InlineData("KT", TerminalKind.ToList, RootKind.List, "BulkWindow")]
     [InlineData("T", TerminalKind.ToHashSet, RootKind.Range, "BulkWindow")]
     [InlineData("T", TerminalKind.Contains, RootKind.Repeat, "BulkWindow")]
     [InlineData("K", TerminalKind.LastPredicate, RootKind.Array, "BackwardWindow")]

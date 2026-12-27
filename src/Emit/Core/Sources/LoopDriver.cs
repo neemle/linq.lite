@@ -33,6 +33,10 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
 
     public CsExpression Length => _window is null ? _source.Length(Items) : _window.Length(_source.Length(Items));
 
+    public BareWindow? Bare => _window is null || segment.Stages.Any(Stepped) || segment.Barrier is not null
+        ? null
+        : new(segment.Source.Kind, Element, _window.From(null), Length);
+
     private bool Backward => Capabilities.Order == ElementOrder.Reversed;
 
     private Capabilities Entered => _window is null
