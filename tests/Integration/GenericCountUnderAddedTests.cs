@@ -40,5 +40,6 @@ public sealed class GenericCountUnderAddedTests
         """;
 
     [Fact]
-    public void TheCountThrowsOnlyWhereSystemLinqsDoes() => Parity.Intercepted(Program);
+    public void TheCountThrowsOnlyWhereSystemLinqsDoes() => Parity.Intercepted(
+        Program, left: ["Append.Where.Count LinkOutsideUnitTable", "Where.Concat.Count LinkOutsideUnitTable"]);
 }

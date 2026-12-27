@@ -111,6 +111,15 @@ public sealed class CountSlotTests
             TerminalForms.Tabled.Where(kind => !TerminalForms.Builds(kind)),
             chains.Select(chain => chain.Terminal).Distinct().Order());
         Assert.All(chains, chain => Assert.True(chain.Fold.Accepted));
-        Assert.All(chains, chain => Assert.Null(SkipTree.Of(chain.Root, chain.Operators)));
+        // Under a filter the two selectors of one chain join, so its dropped Skips make few enough bodies for a tree.
+        OperatorKind[] joined =
+        [
+            OperatorKind.Where, OperatorKind.Skip, OperatorKind.Select, OperatorKind.Skip, OperatorKind.Select,
+            OperatorKind.Take, OperatorKind.Where, OperatorKind.Skip,
+        ];
+        Assert.Contains(chains, chain => chain.Operators.SequenceEqual(joined));
+        Assert.All(chains, chain => Assert.Equal(
+            chain.Operators.SequenceEqual(joined) ? 1 << UnitTable.DeadSkipBound : null,
+            SkipTree.Of(chain.Root, chain.Operators)?.Leaves));
     }
 }

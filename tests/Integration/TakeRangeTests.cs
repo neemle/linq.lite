@@ -406,7 +406,7 @@ public sealed class TakeRangeTests
                 public static string Filtered(T[] a, Func<T, bool> w, Range range) =>
                     string.Join(",", a.Where(w).Take(range).ToList());
 
-                public static T First(T[] a, Func<T, bool> w, Range range) => a.Where(w).Take(range).FirstOrDefault();
+                public static T First(T[] a, Func<T, bool> w, Range range) => a.Where(w).Take(range).FirstOrDefault()!;
 
                 public static int Twice(T[] a, Func<T, bool> w, Range range) =>
                     a.Where(w).Take(range).Take(range).Count();

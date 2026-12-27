@@ -196,18 +196,18 @@ public sealed class StandDownTests
         var method = (MethodDeclarationSyntax)interceptor.DeclaringSyntaxReferences.Single().GetSyntax();
         var model = run.Output.GetSemanticModel(method.SyntaxTree);
         var names = method.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).ToList();
-        var bodies = new List<MethodDeclarationSyntax>();
+        var bodies = new List<SyntaxNode>();
         foreach (var made in Returned(method).Where(made => !IsSystemLinq(made)))
         {
             var symbol = model.GetSymbolInfo(made, TestContext.Current.CancellationToken).Symbol;
             foreach (var reference in symbol?.OriginalDefinition.DeclaringSyntaxReferences ?? [])
             {
-                var body = (MethodDeclarationSyntax)reference.GetSyntax();
+                var body = reference.GetSyntax();
                 if (Returned(body).Any(IsSystemLinq))
                 {
                     Assert.Equal(names, Written(made).Take(names.Count));
                     Assert.Equal(names,
-                        body.ParameterList.Parameters.Select(parameter => parameter.Identifier.Text).Take(names.Count));
+                        Declared(body).Parameters.Select(parameter => parameter.Identifier.Text).Take(names.Count));
                 }
 
                 bodies.Add(body);
@@ -222,7 +222,12 @@ public sealed class StandDownTests
         }
     }
 
-    private static IEnumerable<InvocationExpressionSyntax> Returned(MethodDeclarationSyntax method) =>
+    // A walk may be a local function of the method that returns its call (LINQ-653); both kinds are read alike.
+    private static ParameterListSyntax Declared(SyntaxNode body) => body is LocalFunctionStatementSyntax local
+        ? local.ParameterList
+        : ((MethodDeclarationSyntax)body).ParameterList;
+
+    private static IEnumerable<InvocationExpressionSyntax> Returned(SyntaxNode method) =>
         method.DescendantNodes().OfType<ReturnStatementSyntax>().Select(statement => statement.Expression)
             .OfType<InvocationExpressionSyntax>();
 

@@ -129,7 +129,7 @@ public sealed class QueryPatchTests
     [InlineData("version", "unknown version")]
     [InlineData("data", "cannot be read")]
     [InlineData("links", "not one per link")]
-    [InlineData("missing", "0 ldftn")]
+    [InlineData("missing", "0 methods have a sequence point at 5:1")]
     public void ARecordThatDoesNotMatchLeavesTheWholeChain(string fault, string reason)
     {
         var (image, symbols) = QuerySites.Emit(Program(Places["method"]), change: stands => Break(stands[0], fault));

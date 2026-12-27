@@ -29,6 +29,7 @@ public sealed class LaterOperatorAllocationTests
         ("chunk-list", "d.List.Chunk(16).ToList()"),
         ("chunk-first", "d.List.Chunk(16).FirstOrDefault()"),
         ("chunk-sizes", "d.Ints.Chunk(7).Select(c => c.Length).Sum()"),
+        ("chunk-flattened", "d.Ints.Chunk(10).SelectMany(c => c).ToArray()"),
         ("take-while-sum", "d.Ints.TakeWhile(x => x < 40).Sum()"),
         ("take-while-list", "d.List.TakeWhile(x => x >= 0).ToList()"),
         ("take-while-index", "d.Ints.TakeWhile((x, i) => i < 30).ToArray()"),

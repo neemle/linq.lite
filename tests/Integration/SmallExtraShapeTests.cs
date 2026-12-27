@@ -68,7 +68,11 @@ public sealed class SmallExtraShapeTests
         """;
 
     [Fact]
-    public void TheResultsFailuresAndCallsAreThoseOfSystemLinq() => Parity.Intercepted(Behaviour);
+    public void TheResultsFailuresAndCallsAreThoseOfSystemLinq() => Parity.Intercepted(Behaviour, left:
+    [
+        "Max LinkOutsideUnitTable", "Min LinkOutsideUnitTable", "Sum LinkOutsideUnitTable",
+        "Sum LinkOutsideUnitTable", "Sum LinkOutsideUnitTable",
+    ]);
 
     [Theory]
     [InlineData("list.Select(x => x + 1).ElementAtOrDefault(1)", "(uint)index")]

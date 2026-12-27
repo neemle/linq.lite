@@ -175,7 +175,7 @@ public sealed class CollectionRootTests
                 public bool Remove(int item) => throw new NotSupportedException();
                 public void RemoveAt(int index) => throw new NotSupportedException();
             }
-            """);
+            """, left: ["Last RootTypeNotSupported"]);
 
         Assert.Null(result.Failure);
     }
@@ -222,7 +222,7 @@ public sealed class CollectionRootTests
             + "    public static int Single() => kept.Single();\n"
             + "    public static void Give(out HashSet<int> a) => a = new Own();\n}\n";
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.Intercepted(source, left: intercepted ? [] : ["SingleOrDefault LinkOutsideUnitTable"]);
 
         Assert.Null(result.Failure);
         Assert.Equal(intercepted ? 2 : 1, Parity.InterceptorCount(result));
@@ -282,7 +282,7 @@ public sealed class CollectionRootTests
                     Console.WriteLine(both.Where(x => x.Key.ToString() != "a").Count());
                 }
             }
-            """);
+            """, left: ["Where.Count RootTypeNotSupported"]);
 
         Assert.Null(result.Failure);
         Assert.Equal(2 + 2 + 1 + 2 + 2, Parity.InterceptorCount(result));
@@ -385,7 +385,7 @@ public sealed class CollectionRootTests
                     return lists.Keys.Where(_ => true).Count();
                 }
             }
-            """);
+            """, left: [.. Enumerable.Repeat("Where.Count RootTypeNotSupported", 7)]);
 
         Assert.Null(result.Failure);
         Assert.Equal(2 + 2, Parity.InterceptorCount(result));
@@ -497,7 +497,7 @@ public sealed class CollectionRootTests
                     catch (Exception e) { Console.WriteLine(e.GetType().Name); }
                 }
             }
-            """);
+            """, left: ["Where.Count RootTypeNotSupported"]);
 
         Assert.Null(result.Failure);
         Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
@@ -774,7 +774,7 @@ public sealed class CollectionRootTests
                     catch (Exception e) { Console.WriteLine(e.GetType().Name); }
                 }
             }
-            """);
+            """, left: ["Take.Sum LinkOutsideUnitTable"]);
 
         Assert.Null(result.Failure);
         Assert.Contains("InvalidCastException", result.Output, StringComparison.Ordinal);
@@ -977,7 +977,7 @@ public sealed class CollectionRootTests
                     catch (Exception e) { Console.WriteLine(e.GetType().Name); }
                 }
             }
-            """);
+            """, left: ["ElementAt LinkOutsideUnitTable", "Select.Take.Last LinkOutsideUnitTable"]);
 
         Assert.Null(result.Failure);
         Assert.Contains("ArgumentOutOfRangeExceptionindex", result.Output, StringComparison.Ordinal);

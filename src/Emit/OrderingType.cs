@@ -146,7 +146,7 @@ internal static class OrderingType
         var plain = new[]
             {
                 "bool", "char", "sbyte", "byte", "short", "ushort", "int", "uint", "long", "ulong",
-                "global::System.Int128", "global::System.UInt128", "global::System.IntPtr", "global::System.UIntPtr",
+                "global::System.Int128", "global::System.UInt128", "nint", "global::System.UIntPtr",
             }
             .Select(name => Cs.Binary(
                 CsOperator.Equal, NodeFactory.TypeOf(Element), NodeFactory.TypeOf(Cs.Type(name))))

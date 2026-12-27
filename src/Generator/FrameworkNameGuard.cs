@@ -13,7 +13,7 @@ internal static class FrameworkNameGuard
         !BindsLinq(compilation)
         || Doubled(compilation)
         || FrameworkNames.Compiled.Any(name => compilation.Assembly.GetTypeByMetadataName(name) is not null)
-        || FrameworkNames.All.Any(name => Held(compilation, name, framework: true))
+        || Written(compilation).Any(name => Held(compilation, name, framework: true))
         || FrameworkNames.Rivals.Any(name => Held(compilation, name, framework: false));
 
     public static bool Doubled(Compilation compilation) => FrameworkNames.Warned.Any(name =>
@@ -30,6 +30,11 @@ internal static class FrameworkNameGuard
         int arity) =>
         scope.GetTypeMembers(name, arity)
             .Where(type => !type.IsFileLocal && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly));
+
+    private static IEnumerable<string> Written(Compilation compilation) =>
+        LanguageForms.Of(compilation) == LanguageForm.Current
+            ? FrameworkNames.All.Where(name => name != FrameworkNames.KeywordedType)
+            : FrameworkNames.All;
 
     private static bool BindsLinq(Compilation compilation) =>
         Inner(compilation.GlobalNamespace, "System")

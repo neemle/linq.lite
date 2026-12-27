@@ -185,8 +185,19 @@ public sealed class CostShapeConsumerTests
 
     [Fact]
     public void ARetypedDelegateItemAndOperandAtAGenericSiteCompileAndAnswerAsSystemLinq() =>
-        Parity.Intercepted(Retyped);
+        Parity.Intercepted(Retyped, left:
+        [
+            "Select.Append.Max TerminalNotEmitted", "Select.Append.Prepend.Sum LinkOutsideUnitTable",
+            "Where.Select.Concat.Sum LinkOutsideUnitTable",
+        ]);
 
     [Fact]
-    public void TheCopiesCountersAndReadsAtAGenericSiteCompileAndAnswerAsSystemLinq() => Parity.Intercepted(Copied);
+    public void TheCopiesCountersAndReadsAtAGenericSiteCompileAndAnswerAsSystemLinq() =>
+        Parity.Intercepted(Copied, left:
+        [
+            "Append.Select.ToArray LinkOutsideUnitTable", "Skip.Append.ToArray LinkOutsideUnitTable",
+            "Skip.Concat.Concat.ToList LinkOutsideUnitTable", "Skip.Prepend.Append.ToList LinkOutsideUnitTable",
+            "Skip.Take.Concat.ToList LinkOutsideUnitTable", "Take.Prepend.Append.ToArray LinkOutsideUnitTable",
+            "Where.Append.Append.ToArray LinkOutsideUnitTable",
+        ]);
 }

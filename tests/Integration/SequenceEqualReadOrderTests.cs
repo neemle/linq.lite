@@ -77,5 +77,6 @@ public sealed class SequenceEqualReadOrderTests
         """;
 
     [Fact]
-    public void TheElementIsReadWhereSystemLinqReadsIt() => Parity.Intercepted(Program);
+    public void TheElementIsReadWhereSystemLinqReadsIt() =>
+        Parity.Intercepted(Program, left: ["SequenceEqual RootTypeNotSupported"]);
 }

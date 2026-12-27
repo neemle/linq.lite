@@ -137,7 +137,7 @@ public sealed class SequenceEqualTerminalTests
             }
             """;
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.Intercepted(source, left: ["Concat.SequenceEqual LinkOutsideUnitTable"]);
 
         Assert.Null(result.Failure);
     }

@@ -9,6 +9,8 @@ public static class FrameworkNames
 {
     public const string NativeInteger = "nint";
 
+    public const string KeywordedType = "System.IntPtr";
+
     private const string Suffix = "Attribute";
 
     public static IReadOnlyList<string> All { get; } =

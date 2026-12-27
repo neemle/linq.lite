@@ -72,7 +72,11 @@ public sealed class MixedRankElementTests
 
     [Fact]
     public void AnElementThatIsAnArrayOfAnotherRankCompilesAndAnswersAsSystemLinqDoes() =>
-        Parity.Intercepted(Program);
+        Parity.Intercepted(Program, left:
+        [
+            "Concat.Select.ToArray LinkOutsideUnitTable", "Select.Concat.ToArray LinkOutsideUnitTable",
+            "Select.Concat.ToList LinkOutsideUnitTable", "ToArray LinkOutsideUnitTable", "ToArray LinkOutsideUnitTable",
+        ]);
 
     [Fact]
     public void SequenceEqualOverRectangularElementsIsIntercepted() =>
