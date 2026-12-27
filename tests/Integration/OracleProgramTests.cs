@@ -6,6 +6,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleProgramTests
 {
     private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
@@ -110,7 +111,7 @@ public sealed class OracleProgramTests
             Assert.Equal(0, Cli.Run([first], printed));
             Assert.Equal(0, Cli.Run([second], repeated));
 
-            Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
+            Assert.Equal(ArtifactDigest.Sha256(first), ArtifactDigest.Sha256(second));
             var built = OracleProgram.Build();
             Assert.EndsWith(built.Chains + " " + built.Interceptors + " " + built.Intercepted + " " + built.Refused
                 + " " + built.Records + Environment.NewLine, printed.ToString(), StringComparison.Ordinal);

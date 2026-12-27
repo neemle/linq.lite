@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleShardIntegrityTests(OracleShardRuns runs)
     : IClassFixture<OracleShardRuns>
 {

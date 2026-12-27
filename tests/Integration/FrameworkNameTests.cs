@@ -7,6 +7,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class FrameworkNameTests
 {
     private static readonly string[] Chains =

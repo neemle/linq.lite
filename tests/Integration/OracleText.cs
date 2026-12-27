@@ -8,11 +8,14 @@ internal static class OracleText
     private const int BlockSize = 1 << 22;
 
     // The file is kept as its bytes, which take half the memory of its characters, and decoded at each reading.
-    public static IEnumerable<string> Read(string path, int blockSize = BlockSize)
-    {
-        var blocks = File.Exists(path) ? Blocks(path, blockSize) : [];
-        return blocks.Select(block => Encoding.UTF8.GetString(block));
-    }
+    public static IEnumerable<string> Read(string path, int blockSize = BlockSize) =>
+        Decoded(File.Exists(path) ? Blocks(path, blockSize) : []);
+
+    public static IEnumerable<string> Held(IEnumerable<string> pieces) =>
+        Decoded(pieces.Select(Encoding.UTF8.GetBytes).ToList());
+
+    private static IEnumerable<string> Decoded(List<byte[]> blocks) =>
+        blocks.Select(block => Encoding.UTF8.GetString(block));
 
     // What string.Split by a marker without a line end gives over the whole text.
     public static IEnumerable<string> Split(IEnumerable<string> text, string marker)

@@ -6,6 +6,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleBreadthTests
 {
     private static readonly OracleProgram Program = DefaultOracle.Program;
