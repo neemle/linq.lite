@@ -124,7 +124,8 @@ internal static class EmptyArray
 
     public static bool AnswersOverNoOperands(ChainShape shape) =>
         shape.LeavesAtTheLink && !shape.TakesReturned
-        && shape.Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
+        && (shape.Plan.Stages.Any(stage => stage.ArgumentKind == ArgumentKind.Sequence)
+            || Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse))
         && (TerminalForms.Raises(shape.Plan.Terminal.Kind)
             || shape.Plan.Terminal.Kind is TerminalKind.ElementAt or TerminalKind.AggregateSelector);
 
