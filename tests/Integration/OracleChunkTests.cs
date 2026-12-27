@@ -5,6 +5,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleChunkTests
 {
     private const string Marker = "private static string C";

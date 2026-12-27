@@ -5,6 +5,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleExhaustiveTests
 {
     private static readonly string[] Derived =

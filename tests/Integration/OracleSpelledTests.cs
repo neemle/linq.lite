@@ -6,6 +6,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // The oracle's families of carried, generic, proven and walked chains, each built and run as one program.
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleSpelledTests
 {
     private static readonly IReadOnlyList<ChainSpec> Chains = OracleSet.Default.Chains();

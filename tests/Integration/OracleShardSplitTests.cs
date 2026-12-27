@@ -5,6 +5,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleShardSplitTests
 {
     private static readonly IReadOnlyDictionary<string, string> GeneratorOff =

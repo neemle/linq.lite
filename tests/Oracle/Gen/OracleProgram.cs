@@ -22,10 +22,16 @@ public sealed record OracleProgram(
 
     internal static OracleProgram Build(OracleSet set) => Build(set, OracleShardLine.Whole);
 
-    internal static OracleProgram Build(OracleSet set, ShardSpec shard)
+    internal static OracleProgram Build(OracleSet set, ShardSpec shard) => Part(set, Walked(set), shard);
+
+    internal static IReadOnlyList<OracleProgram> Cut(OracleSet set, int count)
     {
-        var all = set.Chains();
-        CheckOnce(set, all);
+        var all = Walked(set);
+        return [.. Enumerable.Range(0, count).Select(index => Part(set, all, new ShardSpec(index, count)))];
+    }
+
+    private static OracleProgram Part(OracleSet set, IReadOnlyList<ChainSpec> all, ShardSpec shard)
+    {
         var split = all.ToLookup(chain => shard.Owns(chain.Shape.Key));
         var chains = split[true].ToList();
         var source = ProgramWriter.Chunks(chains);
@@ -45,13 +51,16 @@ public sealed record OracleProgram(
             chains.Select(chain => chain.Id).ToList());
     }
 
-    private static void CheckOnce(OracleSet set, IReadOnlyList<ChainSpec> chains)
+    private static IReadOnlyList<ChainSpec> Walked(OracleSet set)
     {
+        var chains = set.Chains();
         if (!Checked.TryGetValue(set, out _))
         {
             CheckChains(set, chains);
             Checked.AddOrUpdate(set, set);
         }
+
+        return chains;
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)
