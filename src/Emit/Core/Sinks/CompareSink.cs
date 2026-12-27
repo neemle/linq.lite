@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// SequenceEqual: the chain pushes and the second sequence is pulled, one step behind each element.
+// SequenceEqual: the chain pushes and the second is pulled behind it; a bare window meets a list by position.
 internal sealed class CompareSink : ISink
 {
     private const string Others = "others";
@@ -12,6 +12,10 @@ internal sealed class CompareSink : ISink
     private const string Remaining = "remaining";
 
     private const string Only = "only";
+
+    private const string Listed = "listed";
+
+    private const string Counted = "counted";
 
     private const string Equality = "equality";
 
@@ -56,11 +60,44 @@ internal sealed class CompareSink : ISink
                 SinkSyntax.Not(equality.Member("Equals").Call(body.Current, others.Member("Current")))),
             Cs.Return(Cs.Literal(false)))));
         var last = SinkSyntax.Not(others.Member("MoveNext").Call());
+        CsStatement[] indexed = driver.Bare is { } bare
+            ? [Indexed(node, driver.Element, bare, [.. defaulted], equality)]
+            : [];
         return
         [
             .. SinkSyntax.Refusals(node),
+            .. indexed,
             .. Pulled(node, driver.Element, Others, [.. defaulted, walk, Cs.Return(last)]),
         ];
+    }
+
+    private static CsStatement Indexed(
+        SinkNode node,
+        CsType element,
+        BareWindow bare,
+        CsStatement[] defaulted,
+        CsExpression equality)
+    {
+        var counted = Cs.Id(Counted);
+        var list = Cs.Id(Listed);
+        var index = Cs.Id(CoreNames.Index);
+        var same = equality.Member("Equals").Call(bare.At(index), NodeFactory.Index(list, index));
+        var compared = Cs.For(
+            NodeFactory.Counter(CoreNames.Index, Cs.Literal(0)),
+            Cs.Binary(CsOperator.LessThan, index, Cs.Id(CoreNames.Count)),
+            new Values<CsExpression>([Arithmetic.Next(index)]),
+            Cs.Body(SinkSyntax.When(SinkSyntax.Not(same), Cs.Return(Cs.Literal(false)))));
+        var listed = Cs.DeclarationPattern(Cs.Generic(Generics + "IList", element), Listed);
+        return SinkSyntax.When(
+            NodeFactory.Is(
+                SinkSyntax.Argument(node, 0),
+                Cs.DeclarationPattern(Cs.Generic(Generics + "ICollection", element), Counted)),
+            SinkSyntax.When(
+                Cs.Binary(CsOperator.NotEqual, bare.Length, counted.Member("Count")),
+                Cs.Return(Cs.Literal(false))),
+            SinkSyntax.When(
+                NodeFactory.Is(counted, listed),
+                [.. defaulted, NodeFactory.Int(CoreNames.Count, bare.Length), compared, Cs.Return(Cs.Literal(true))]));
     }
 
     private static IEnumerable<CsStatement> Pulled(SinkNode node, CsType element, string name, CsStatement[] body)

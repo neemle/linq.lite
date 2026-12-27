@@ -14,6 +14,8 @@ internal interface ILoopDriver
 
     CsExpression Length { get; }
 
+    BareWindow? Bare { get; }
+
     CsStatement Walk(Action<LoopBody> each);
 
     CsStatement Fill(CsExpression? start, CsExpression end, Action<LoopBody, CsExpression> each);

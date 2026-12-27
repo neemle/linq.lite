@@ -6,8 +6,9 @@ namespace LinqLite.Emit.Core;
 internal static class WindowView
 {
     public static SourceKind Of(PlanSegment segment, WalkForm walk) =>
-        walk is WalkForm.LiveIndex or WalkForm.Enumerator
-        || segment.Stages.Any(node => !CoreWindows.Open(node.Operator))
+        !segment.FromEnd
+        && (walk is WalkForm.LiveIndex or WalkForm.Enumerator
+            || segment.Stages.Any(node => !CoreWindows.Open(node.Operator)))
             ? SourceKind.List
             : SourceKind.ListLike;
 }

@@ -6,6 +6,12 @@ namespace LinqLite.Emit.Core;
 // The count links a loop takes as its bounds: those with only Select in front, so positions are still the source's.
 internal static class CoreWindows
 {
+    private static readonly HashSet<TerminalKind> Sought =
+        [TerminalKind.LastPredicate, TerminalKind.LastOrDefaultPredicate];
+
+    public static bool Backward(IEnumerable<Stage> stages, TerminalKind terminal) =>
+        Sought.Contains(terminal) && stages.Any() && stages.All(stage => Folds(stage.Operator));
+
     public static bool Folds(OperatorKind kind) => kind is OperatorKind.Skip or OperatorKind.Take;
 
     public static bool Cuts(OperatorKind kind) => kind == OperatorKind.Take;

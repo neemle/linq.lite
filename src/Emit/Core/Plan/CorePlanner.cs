@@ -29,7 +29,8 @@ internal static class CorePlanner
         Func<OperatorKind, bool> bars)
     {
         var (elided, fromEnd) = UnitReading.Of(plan) ?? ([], false);
-        var read = (Window: CoreWindows.Folded(plan.Stages), Elided: elided, FromEnd: fromEnd);
+        var back = fromEnd || CoreWindows.Backward(plan.Stages, plan.Terminal.Kind);
+        var read = (Window: CoreWindows.Folded(plan.Stages), Elided: elided, FromEnd: back);
         var source = new SourceNode(kind, plan.ElementType, plan.RootLocation, plan.Collection);
         var element = plan.ElementType;
         var first = 0;

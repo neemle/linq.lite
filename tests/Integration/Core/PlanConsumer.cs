@@ -17,9 +17,17 @@ internal sealed class PlanConsumer
         ["LinqLiteCore"] = "true",
     };
 
+    private static readonly Dictionary<string, string> Kept = new()
+    {
+        ["LinqLiteEnabled"] = "true",
+        ["LinqLiteEmbedded"] = "false",
+    };
+
     private readonly Query[] _core;
 
     private readonly Query[] _linq;
+
+    private readonly Lazy<Query[]> _old;
 
     public PlanConsumer(IReadOnlyList<PlanSite> sites)
     {
@@ -29,6 +37,7 @@ internal sealed class PlanConsumer
         var classic = Harness.Image(program, OptimizationLevel.Debug, generated: false);
         Assert.Empty(classic.Errors.Take(3));
         _linq = Loaded(classic.Image, sites.Count);
+        _old = new(() => Loaded(Emitted(Harness.Generate(program, Kept)), sites.Count));
     }
 
     public IReadOnlyList<PlanSite> Sites { get; }
@@ -50,11 +59,12 @@ internal sealed class PlanConsumer
     }
 
     // The bytes of a later call of each build over one situation; null where the call throws.
-    public (long Core, long Linq)? Allocated(int at, PlanSituation situation)
+    public (long Core, long Linq, long Old)? Allocated(int at, PlanSituation situation)
     {
         var core = Bytes(_core[at], Sites[at], situation);
         var linq = Bytes(_linq[at], Sites[at], situation);
-        return core is { } own && linq is { } wanted ? (own, wanted) : null;
+        var old = Bytes(_old.Value[at], Sites[at], situation);
+        return core is { } own && linq is { } wanted && old is { } before ? (own, wanted, before) : null;
     }
 
     private static long? Bytes(Query query, PlanSite site, PlanSituation situation)
@@ -93,6 +103,11 @@ internal sealed class PlanConsumer
     {
         var run = Harness.Generate(program, Switched);
         Assert.Equal(sites, run.Sources.Count(text => text.Contains(" Walk(", StringComparison.Ordinal)));
+        return Emitted(run);
+    }
+
+    private static byte[] Emitted(GeneratedRun run)
+    {
         using var image = new MemoryStream();
         var emitted = run.Output.Emit(image);
         Assert.Empty(emitted.Diagnostics.Where(one => one.Severity == DiagnosticSeverity.Error).Take(3));

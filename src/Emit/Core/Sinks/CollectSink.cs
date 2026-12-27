@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -28,12 +29,14 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     });
 
     public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) =>
-        kind == TerminalKind.ToHashSet || Sized(driver.Capabilities) || Grown(driver.Capabilities) ? []
+        kind != TerminalKind.ToHashSet && driver.Bare is { } bare ? bare.Helpers
+        : kind == TerminalKind.ToHashSet || Sized(driver.Capabilities) || Grown(driver.Capabilities) ? []
         : kind == TerminalKind.ToArray ? [ListBuilderType.Arrays()]
         : [ListBuilderType.Lists()];
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver) =>
-        kind == TerminalKind.ToHashSet || Grown(driver.Capabilities) ? Added(node, driver)
+        kind != TerminalKind.ToHashSet && driver.Bare is { } bare ? Copied(node, driver, bare)
+        : kind == TerminalKind.ToHashSet || Grown(driver.Capabilities) ? Added(node, driver)
         : !Sized(driver.Capabilities) ? Gathered(driver)
         : kind == TerminalKind.ToArray ? Array(driver)
         : List(node, driver);
@@ -44,21 +47,20 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     private bool Grown(Capabilities capabilities) =>
         kind == TerminalKind.ToList && capabilities.Gather == Gather.Grown;
 
-    private static CsExpression Made(SinkNode node)
-    {
-        var type = TypeText.Parse(node.ResultType);
-        return SinkSyntax.Given(node, Comparer) is { } given
-            ? NodeFactory.New(type, given)
-            : NodeFactory.New(type);
-    }
+    private static CsExpression Made(SinkNode node, CsExpression? capacity = null) => NodeFactory.New(
+        TypeText.Parse(node.ResultType),
+        [.. new[] { capacity, SinkSyntax.Given(node, Comparer) }.OfType<CsExpression>()]);
 
     private static IEnumerable<CsStatement> Added(SinkNode node, ILoopDriver driver)
     {
         var set = Cs.Id(Set);
+        var bare = driver.Bare is not null;
+        CsStatement[] trimmed = bare ? [ToHashSetTerminal.Trimmed(set)] : [];
         return
         [
-            Cs.Local(TypeText.Parse(node.ResultType), Set, Made(node)),
+            Cs.Local(TypeText.Parse(node.ResultType), Set, Made(node, bare ? driver.Length : null)),
             driver.Walk(body => body.Add(Cs.Statement(set.Member("Add").Call(body.Current)))),
+            .. trimmed,
             Cs.Return(set),
         ];
     }
@@ -97,6 +99,31 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
         var span = Cs.Id(Span);
         return driver.Fill(null, span.Member("Length"), (body, slot) => body.Add(
             SinkSyntax.Set(NodeFactory.Index(span, slot), body.Current)));
+    }
+
+    private IEnumerable<CsStatement> Copied(SinkNode node, ILoopDriver driver, BareWindow bare)
+    {
+        var made = Cs.Id(CoreNames.Made);
+        if (kind == TerminalKind.ToArray)
+        {
+            var target = NodeFactory.New(Cs.Generic("global::System.Span", driver.Element), made);
+            return
+            [
+                Cs.Local(TypeSpelling.ArrayOf(driver.Element), CoreNames.Made,
+                    NodeFactory.NewArray(driver.Element, driver.Length)),
+                bare.Copy(target),
+                Cs.Return(made),
+            ];
+        }
+
+        var type = TypeText.Parse(node.ResultType);
+        return
+        [
+            Cs.Local(type, CoreNames.Made, bare.List(type)),
+            Cs.Statement(ToListNames.Marshal("SetCount").Call(made, driver.Length)),
+            bare.Copy(ToListNames.Marshal("AsSpan").Call(made)),
+            Cs.Return(made),
+        ];
     }
 
     private IEnumerable<CsStatement> Gathered(ILoopDriver driver)

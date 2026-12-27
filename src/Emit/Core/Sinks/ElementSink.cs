@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit.Core;
 
-// First, Single and Last by a predicate. System.Linq maps every element it passes, so one forward walk serves.
+// First, Single and Last by a predicate, one walk; from the back, the first match met is the answer.
 internal sealed class ElementSink(TerminalKind kind) : ISink
 {
     private const string Found = "found";
@@ -15,17 +15,15 @@ internal sealed class ElementSink(TerminalKind kind) : ISink
 
     public TerminalKind Kind => kind;
 
-    private bool Keeps => TerminalForms.Only(kind)
-        || kind is TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate;
-
     public CsStatement Empty(SinkNode node, CsType element) => SinkSyntax.Refusing(node, Missing(node));
 
     public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkSyntax.Words(kind);
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {
-        var walk = driver.Walk(body => Visit(node, body));
-        if (!Keeps)
+        var keeps = Keeps(driver.Capabilities.Order);
+        var walk = driver.Walk(body => Visit(node, body, keeps));
+        if (!keeps)
         {
             return [.. SinkSyntax.Refusals(node), walk, Missing(node)];
         }
@@ -41,20 +39,24 @@ internal sealed class ElementSink(TerminalKind kind) : ISink
         ];
     }
 
+    private bool Keeps(ElementOrder order) => TerminalForms.Only(kind)
+        || (order != ElementOrder.Reversed
+            && kind is TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate);
+
     private bool Tests => TerminalForms.TakesPredicate(kind);
 
     private CsStatement Missing(SinkNode node) => TerminalForms.Raises(kind)
         ? SinkSyntax.Raise(Tests ? SinkSyntax.NoMatch : SinkSyntax.NoElements)
         : Cs.Return(SinkSyntax.Given(node, Fallback) ?? SinkSyntax.Default());
 
-    private void Visit(SinkNode node, LoopBody body)
+    private void Visit(SinkNode node, LoopBody body, bool keeps)
     {
         if (Tests)
         {
             body.Test(SinkSyntax.Argument(node, 0).Call(body.Current));
         }
 
-        if (!Keeps)
+        if (!keeps)
         {
             body.Add(Cs.Return(body.Current));
             return;
