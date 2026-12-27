@@ -15,7 +15,7 @@ public sealed class WrapperSkipTakeTests
         var l = new List<int> { 9, 1 };
         foreach (var a in new[] { new[] { 1, 2, 3 }, new int[0], new[] { 4 } })
         {
-            foreach (var n in new[] { -1, 0, 1, 2, 4, 9 })
+            foreach (var n in new[] { COUNTS })
             {
         ROWS
             }
@@ -89,11 +89,26 @@ public sealed class WrapperSkipTakeTests
     public void ACollectedSkipTakenWrapperHoldsWhatSystemLinqCollects(string chain) =>
         Parity.Intercepted(Program(chain, Collections));
 
-    private static string Program(string chain, string[] terminals)
+    // Cuts that sum past the int range are a cut of a cut in System.Linq, which has no count to answer from and walks:
+    // the calls show it. The library the program runs on decides, so CI runs this on .NET 10 and on .NET 11.
+    [Theory]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Skip(int.MaxValue)")]
+    [InlineData("a.Select(x => T.F(x)).Prepend(6).Skip(int.MaxValue).Skip(n)")]
+    [InlineData("a.Select(x => T.F(x)).Concat(l).Skip(n).Skip(n).Skip(int.MaxValue)")]
+    [InlineData("l.Select(x => T.F(x)).Append(5).Skip(1).Skip(n)")]
+    [InlineData("a.Append(5).Select(x => T.F(x)).Skip(n).Skip(int.MaxValue)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue)")]
+    [InlineData("a.Select(x => T.F(x)).Concat(b).Skip(2).Take(int.MaxValue).Skip(n)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(2).Skip(int.MaxValue)")]
+    public void TheLastOfACutPastTheIntRangeCallsWhatSystemLinqCalls(string chain) => Parity.Intercepted(Program(
+        chain, [".Last()", ".LastOrDefault()"], "-1, 0, 1, 2, 4, 9, int.MaxValue - 1, int.MaxValue"));
+
+    private static string Program(string chain, string[] terminals, string counts = "-1, 0, 1, 2, 4, 9")
     {
         var rows = terminals.Select(terminal => Collections.Contains(terminal)
             ? "            Row(() => string.Join(\",\", " + chain + terminal + "));"
             : "            Row(() => " + chain + terminal + ");");
-        return Source.Replace("ROWS", string.Join("\n", rows), StringComparison.Ordinal);
+        return Source.Replace("COUNTS", counts, StringComparison.Ordinal)
+            .Replace("ROWS", string.Join("\n", rows), StringComparison.Ordinal);
     }
 }
