@@ -26,6 +26,5 @@ internal enum CoreRefusal
     NoUnitRow,
     ClosedWindow,
     WindowComparison,
-    BackwardWindow,
     MappedListSkip,
 }

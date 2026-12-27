@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 
 namespace LinqLite.Emit.Core;
@@ -6,9 +5,6 @@ namespace LinqLite.Emit.Core;
 // The windows the core does not write; each keeps the chain on the old emitter, under its name.
 internal static class WindowRefusals
 {
-    private static readonly HashSet<TerminalKind> Backward =
-        [TerminalKind.LastPredicate, TerminalKind.LastOrDefaultPredicate];
-
     public static CoreRefusal? Of(ChainPlan plan)
     {
         OperatorKind[] links = [.. plan.Stages.Select(stage => stage.Operator)];
@@ -21,7 +17,6 @@ internal static class WindowRefusals
         var terminal = plan.Terminal.Kind;
         return counts > CoreWindows.Folded(plan.Stages).Length ? CoreRefusal.ClosedWindow
             : terminal == TerminalKind.SequenceEqual ? CoreRefusal.WindowComparison
-            : links.All(CoreWindows.Folds) && Backward.Contains(terminal) ? CoreRefusal.BackwardWindow
             : plan.Root == RootKind.List && SkipsBehindAMap(links) ? CoreRefusal.MappedListSkip
             : null;
     }
