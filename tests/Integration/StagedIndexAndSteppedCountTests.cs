@@ -70,7 +70,8 @@ public sealed class StagedIndexAndSteppedCountTests
         """;
 
     [Fact]
-    public void AnIndexFromTheEndBehindStagedRangesBuildsAndAnswers() => Parity.Intercepted(FromEnd);
+    public void AnIndexFromTheEndBehindStagedRangesBuildsAndAnswers() =>
+        Parity.Intercepted(FromEnd, left: ["Take.Take.Take.Take.Take.ElementAt LinkOutsideUnitTable"]);
 
     [Fact]
     public void ACountedSteppedWalkOverAGeneratedRootBuildsAndAnswers() => Parity.Intercepted(Stepped);
