@@ -65,7 +65,6 @@ public sealed class CoreWindowTests
     [InlineData("K", TerminalKind.SequenceEqual, RootKind.Array, "WindowComparison")]
     [InlineData("KSW", TerminalKind.SequenceEqual, RootKind.List, "WindowComparison")]
     [InlineData("T", TerminalKind.ToHashSet, RootKind.Range, "BulkWindow")]
-    [InlineData("T", TerminalKind.Contains, RootKind.Repeat, "BulkWindow")]
     [InlineData("K", TerminalKind.LastPredicate, RootKind.Array, "BackwardWindow")]
     [InlineData("T", TerminalKind.LastOrDefaultPredicate, RootKind.List, "BackwardWindow")]
     [InlineData("SK", TerminalKind.Count, RootKind.List, "MappedListSkip")]

@@ -35,7 +35,7 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
 
     public BareWindow? Bare => _window is null || segment.Stages.Any(Stepped) || segment.Barrier is not null
         ? null
-        : new(segment.Source.Kind, Element, _window.From(null), Length);
+        : new(segment.Source.Kind, segment.Element, _window.From(null), Length);
 
     private bool Backward => Capabilities.Order == ElementOrder.Reversed;
 

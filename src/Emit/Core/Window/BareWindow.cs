@@ -5,15 +5,17 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit.Core;
 
 // A window with no other link, which System.Linq holds as a collection over the storage and copies from in bulk.
-internal sealed class BareWindow(SourceKind kind, CsType element, CsExpression start, CsExpression length)
+internal sealed class BareWindow(SourceKind kind, string typed, CsExpression start, CsExpression length)
 {
     private const string Ranged = "WindowRange";
 
     private static CsExpression Items => Cs.Id(CoreNames.Items);
 
+    private CsType Element => TypeText.Parse(typed);
+
     private bool Stored => kind is not (SourceKind.Range or SourceKind.Repeat);
 
-    private CsType Read => Cs.Generic("global::System.ReadOnlySpan", element);
+    private CsType Read => Cs.Generic("global::System.ReadOnlySpan", Element);
 
     public IEnumerable<CsTypeDeclaration> Helpers => kind switch
     {
@@ -33,12 +35,31 @@ internal sealed class BareWindow(SourceKind kind, CsType element, CsExpression s
         _ => Cs.Statement(Span().Member("CopyTo").Call(destination)),
     };
 
+    public CsExpression Holds(TerminalArgument argument)
+    {
+        var given = Cs.Id(argument.Name);
+        var value = argument.TypeText == typed && !typed.EndsWith(']') ? given : NodeFactory.Cast(Element, given);
+        return kind switch
+        {
+            SourceKind.Range => Cs.Binary(
+                CsOperator.LessThan,
+                NodeFactory.Unsigned(Arithmetic.Difference(value, Arithmetic.Sum(Items, start))),
+                NodeFactory.Unsigned(length)),
+            SourceKind.Repeat => SinkSyntax.Comparer("EqualityComparer", Element).Member("Equals").Call(Items, value),
+            _ => Cs.Binary(CsOperator.GreaterThanOrEqual, Found(value), Cs.Literal(0)),
+        };
+    }
+
+    private CsExpression Found(CsExpression value) => NodeFactory
+        .Generic("global::System.MemoryExtensions", "IndexOf", Element)
+        .Call(Span(), value, Cs.Literal(null));
+
     private CsStatement Repeated(CsExpression destination)
     {
         var filled = Cs.Statement(destination.Member("Fill").Call(Items));
-        return SinkValues.NeverNull(element)
+        return SinkValues.NeverNull(Element)
             ? filled
-            : SinkSyntax.When(SinkSyntax.Not(SinkValues.IsNull(element, Items)), filled);
+            : SinkSyntax.When(SinkSyntax.Not(SinkValues.IsNull(Element, Items)), filled);
     }
 
     private CsExpression Span() => kind == SourceKind.Array

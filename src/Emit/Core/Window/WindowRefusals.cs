@@ -7,7 +7,7 @@ namespace LinqLite.Emit.Core;
 internal static class WindowRefusals
 {
     private static readonly HashSet<TerminalKind> Bulk =
-        [TerminalKind.ToHashSet, TerminalKind.Contains];
+        [TerminalKind.ToHashSet];
 
     private static readonly HashSet<TerminalKind> Backward =
         [TerminalKind.LastPredicate, TerminalKind.LastOrDefaultPredicate];

@@ -23,6 +23,11 @@ internal sealed class SearchSink(TerminalKind kind) : ISink
             return [Cs.Return(Cs.Binary(CsOperator.NotEqual, driver.Length, Cs.Literal(0)))];
         }
 
+        if (kind == TerminalKind.Contains && driver.Bare is { } bare)
+        {
+            return [Cs.Return(bare.Holds(node.Arguments[0]))];
+        }
+
         var every = kind == TerminalKind.AllPredicate;
         return [.. SinkSyntax.Refusals(node), Looped(node, driver), Cs.Return(Cs.Literal(every))];
     }
