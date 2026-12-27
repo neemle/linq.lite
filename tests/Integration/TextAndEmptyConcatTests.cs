@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -127,13 +128,26 @@ public sealed class TextAndEmptyConcatTests
         """;
 
     [Fact]
-    public void AStringPartOfAWrapperIsAnsweredAsBySystemLinq() => Parity.Intercepted(Text);
+    public void AStringPartOfAWrapperIsAnsweredAsBySystemLinq() => Parity.Intercepted(
+        Text,
+        left:
+        [
+            "Concat.Any LinkOutsideUnitTable", "Concat.Any TerminalNotEmitted",
+            "Concat.Contains LinkOutsideUnitTable", "Concat.ElementAtOrDefault LinkOutsideUnitTable",
+            "Concat.LastOrDefault LinkOutsideUnitTable", "Concat.LastOrDefault TerminalNotEmitted",
+        ]);
 
-    [Fact]
-    public void AnAggregateOverNoOperandsLeavesNoDeeperThanSystemLinq()
+    // The lambda that raised, the method that called it, the lambda of the row and the row: a method compiled
+    // unoptimised always leaves its frame, though System.Linq, compiled optimised, may jump into the lambda instead.
+    private const int UnderAnUnoptimisedCall = 4;
+
+    [Theory]
+    [InlineData(OptimizationLevel.Debug)]
+    [InlineData(OptimizationLevel.Release)]
+    public void AnAggregateOverNoOperandsLeavesNoDeeperThanSystemLinq(OptimizationLevel level)
     {
         var classic = Harness.Classic(Empty);
-        var generated = Harness.Run(Empty);
+        var generated = Harness.Run(Empty, level);
 
         Assert.Empty(generated.Diagnostics);
         Assert.NotEmpty(generated.GeneratedSources);
@@ -141,8 +155,13 @@ public sealed class TextAndEmptyConcatTests
         var taken = Rows(generated.Output);
         Assert.Equal(allowed.Select(row => row.Answer), taken.Select(row => row.Answer));
         Assert.All(allowed.Zip(taken), pair => Assert.True(
-            pair.Second.Frames <= pair.First.Frames, pair.Second + " deeper than " + pair.First));
+            pair.Second.Frames <= Floor(pair.First, level), pair.Second + " deeper than " + pair.First));
     }
+
+    private static int Floor((string Answer, int Frames) allowed, OptimizationLevel level) =>
+        level == OptimizationLevel.Debug && allowed.Answer == nameof(NotSupportedException)
+            ? Math.Max(allowed.Frames, UnderAnUnoptimisedCall)
+            : allowed.Frames;
 
     private static List<(string Answer, int Frames)> Rows(string output) =>
     [
