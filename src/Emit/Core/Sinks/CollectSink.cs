@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
@@ -46,21 +47,20 @@ internal sealed class CollectSink(TerminalKind kind) : ISink
     private bool Grown(Capabilities capabilities) =>
         kind == TerminalKind.ToList && capabilities.Gather == Gather.Grown;
 
-    private static CsExpression Made(SinkNode node)
-    {
-        var type = TypeText.Parse(node.ResultType);
-        return SinkSyntax.Given(node, Comparer) is { } given
-            ? NodeFactory.New(type, given)
-            : NodeFactory.New(type);
-    }
+    private static CsExpression Made(SinkNode node, CsExpression? capacity = null) => NodeFactory.New(
+        TypeText.Parse(node.ResultType),
+        [.. new[] { capacity, SinkSyntax.Given(node, Comparer) }.OfType<CsExpression>()]);
 
     private static IEnumerable<CsStatement> Added(SinkNode node, ILoopDriver driver)
     {
         var set = Cs.Id(Set);
+        var bare = driver.Bare is not null;
+        CsStatement[] trimmed = bare ? [ToHashSetTerminal.Trimmed(set)] : [];
         return
         [
-            Cs.Local(TypeText.Parse(node.ResultType), Set, Made(node)),
+            Cs.Local(TypeText.Parse(node.ResultType), Set, Made(node, bare ? driver.Length : null)),
             driver.Walk(body => body.Add(Cs.Statement(set.Member("Add").Call(body.Current)))),
+            .. trimmed,
             Cs.Return(set),
         ];
     }
