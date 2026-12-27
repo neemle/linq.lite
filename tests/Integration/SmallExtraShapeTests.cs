@@ -67,11 +67,13 @@ public sealed class SmallExtraShapeTests
         }
         """;
 
+    // Where MemoryExtensions has Max and Min, the two calls over a bare array are not System.Linq's: nothing to leave.
     [Fact]
     public void TheResultsFailuresAndCallsAreThoseOfSystemLinq() => Parity.Intercepted(Behaviour, left:
     [
-        "Max LinkOutsideUnitTable", "Min LinkOutsideUnitTable", "Sum LinkOutsideUnitTable",
-        "Sum LinkOutsideUnitTable", "Sum LinkOutsideUnitTable",
+        .. new[] { "Max", "Min" }.Where(method => !SpanCalls.TakesOverOnAnArray(method))
+            .Select(method => method + " LinkOutsideUnitTable"),
+        "Sum LinkOutsideUnitTable", "Sum LinkOutsideUnitTable", "Sum LinkOutsideUnitTable",
     ]);
 
     [Theory]
