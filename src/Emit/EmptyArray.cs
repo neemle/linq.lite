@@ -30,8 +30,13 @@ internal static class EmptyArray
         plan.Stages.Length <= ObjectLayout.SingleLimit
         && plan.Terminal.Kind is TerminalKind.ToList or TerminalKind.ToArray or TerminalKind.Count
         && plan.Stages.Count(stage => stage.Operator == OperatorKind.Concat) > 1
-        && plan.Stages.All(stage => stage is { Origin: null, Operator: OperatorKind.Concat, OperandRoot: RootKind.Array }
-            or { Origin: null, Operator: OperatorKind.Where or OperatorKind.Select, ArgumentKind: ArgumentKind.Delegate });
+        && plan.Stages.All(stage => stage
+            is { Origin: null, Operator: OperatorKind.Concat, OperandRoot: RootKind.Array }
+            or
+            {
+                Origin: null, Operator: OperatorKind.Where or OperatorKind.Select,
+                ArgumentKind: ArgumentKind.Delegate
+            });
 
     public static bool Applies(ChainShape shape) =>
         OverArray(shape) || shape.HasCounts || shape.OverGenerated || TakesBehindAJoin(shape);
