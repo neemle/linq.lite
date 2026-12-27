@@ -9,7 +9,6 @@ internal static class CoreWindows
     private static readonly HashSet<TerminalKind> Sought =
         [TerminalKind.LastPredicate, TerminalKind.LastOrDefaultPredicate];
 
-    // A bare window is an IList to System.Linq, so a predicate is tried from its last element back.
     public static bool Backward(IEnumerable<Stage> stages, TerminalKind terminal) =>
         Sought.Contains(terminal) && stages.Any() && stages.All(stage => Folds(stage.Operator));
 

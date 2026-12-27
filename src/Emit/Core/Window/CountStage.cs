@@ -47,7 +47,6 @@ internal sealed class CountStage(OperatorKind kind) : IStage
         body.Open(inner => [Single(Once + node.Link, inner), Cs.If(last, Cs.Body([.. stop]))]);
     }
 
-    // What stands behind the Take runs in a loop of one turn, so its continue still reaches the test that leaves.
     private static CsStatement Single(string name, IReadOnlyList<CsStatement> inner)
     {
         var once = Cs.Id(name);

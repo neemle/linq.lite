@@ -111,7 +111,6 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
     private IStage Role(StageNode node) =>
         CoreWindows.Folds(node.Operator) ? new CountStage(node.Operator) : _roles.Stage(node.Operator);
 
-    // Where the chain is an empty array to System.Linq, which runs no lambda of it: an empty window, or a Take of none.
     private IEnumerable<CsExpression> Nothing()
     {
         if (_window is not null)

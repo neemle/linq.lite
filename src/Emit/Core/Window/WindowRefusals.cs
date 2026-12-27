@@ -6,7 +6,6 @@ namespace LinqLite.Emit.Core;
 // The windows the core does not write; each keeps the chain on the old emitter, under its name.
 internal static class WindowRefusals
 {
-    // System.Linq answers these behind a count without running the filter as a walk would.
     private static readonly HashSet<TerminalKind> Positioned =
     [
         TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
@@ -29,8 +28,6 @@ internal static class WindowRefusals
             : null;
     }
 
-    // A count behind a filter is a counter. Not where a Skip follows a Take, which may answer without the filter,
-    // nor behind a Skip over a list, which System.Linq drops at zero, and with it the check for a changed list.
     private static bool Counted(ChainPlan plan, OperatorKind[] links)
     {
         OperatorKind[] behind = [.. links.SkipWhile(CoreWindows.Open)];

@@ -71,7 +71,6 @@ internal sealed class CompareSink : ISink
         ];
     }
 
-    // System.Linq counts two collections first, and compares two lists by position.
     private static CsStatement Indexed(
         SinkNode node,
         CsType element,
