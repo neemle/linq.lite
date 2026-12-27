@@ -191,14 +191,15 @@ internal static class Failures
             yield return Cs.If(StandDown.Read(), Cs.Body(Cs.Return(Written(name, ResourceKeys()))));
         }
 
-        var resource = Cs.Literal(shape.Plan.Terminal.LinqMajor >= first ? key : name);
-        yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(resource)));
         foreach (var statement in MajorOfTheRuntime())
         {
             yield return statement;
         }
 
+        // A build for an older framework can run on a newer one, so the key goes by the runtime as the text does.
         var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
+        var named = NodeFactory.Conditional(reached, Cs.Literal(key), Cs.Literal(name));
+        yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(named)));
         yield return Cs.Return(NodeFactory.Conditional(reached, Cs.Literal(text), Cs.Literal(Texts[name])));
     }
 
