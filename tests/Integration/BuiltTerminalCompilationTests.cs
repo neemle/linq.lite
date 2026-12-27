@@ -21,8 +21,8 @@ public sealed class BuiltTerminalCompilationTests
         Console.WriteLine(words.Select(x => x + "!").SingleOrDefault(x => x.Length > 9, "none"));
         Console.WriteLine(plain.Where(x => x.Length > 5).LastOrDefault(none) ?? "null");
         Console.WriteLine(plain.Where(x => x.Length > 1).FirstOrDefault(none) ?? "null");
-        Console.WriteLine(plain.Where(x => x.Length > 0).FirstOrDefault(x => x.Length > 5, null) ?? "null");
-        Console.WriteLine(words.Select(x => x + "!").SingleOrDefault(x => x.Length > 9, none) ?? "null");
+        Console.WriteLine(plain.Where(x => x.Length > 0).FirstOrDefault(x => x!.Length > 5, null) ?? "null");
+        Console.WriteLine(words.Select(x => x + "!").SingleOrDefault(x => x!.Length > 9, none) ?? "null");
         Console.WriteLine(plain.Skip(1).Take(2).LastOrDefault(none) ?? "null");
         Console.WriteLine(plain.Where(x => x.Length > 1).SequenceEqual(second));
         Console.WriteLine(plain.Skip(1).Take(2).SequenceEqual(second));
