@@ -73,12 +73,19 @@ public sealed class OracleProgramTests
         var source = DefaultOracle.Program.Source;
 
         Assert.Contains(UnitTable.States, state => state.Kind == UnitKind.ListWhereSelect);
+        // The program has one class for each rule row, named after the state the walk reaches the row by.
+        var walked = CorpusRoots.All.SelectMany(StatePaths.Rows).ToList();
         Assert.All(TableStates.All, state => Holds(source, "internal static class "
-            + Identifier(state.Name) + "Chains\n"));
+            + Identifier(Assert.Single(walked, one => one.Row == state.Row && Root(one) == Root(state)).Name)
+            + "Chains\n"));
         Holds(source, "List<int> source = new List<int> { 3, -2, 7, 0, 5 };");
         Holds(source, "List<int> source = Trace.NullList()!;");
         Holds(source, "int[] source = Trace.NullArray()!;");
     }
+
+    private static string Root(UnitState state) => state.Source is { } source ? Root(source)
+        : state.Name.StartsWith("Array", StringComparison.Ordinal) ? "Array"
+        : "List";
 
     private static void Holds(IEnumerable<string> source, string text) =>
         Assert.Contains(source, chunk => chunk.Contains(text, StringComparison.Ordinal));

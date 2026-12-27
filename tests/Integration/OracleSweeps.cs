@@ -38,6 +38,55 @@ internal static class OracleSweeps
         return [.. Arguments(id, runs).Select(counts => Sizes(Length(id), counted, counts)[^1])];
     }
 
+    // For each run, whether a Range or a Repeat operand raises for its count before the chain reaches the link that
+    // refuses the entry's null: the arguments of a link are built before its call, after the calls ahead of it.
+    public static IReadOnlyList<bool> RefusesACount(string id, int runs)
+    {
+        var parts = id.Split('.');
+        var operands = Operands(parts);
+        if (!operands.Exists(RootTraits.Generated))
+        {
+            return new bool[runs];
+        }
+
+        var links = Links(parts);
+        var refusing = NullRefusingLink(links, parts[^1]);
+        var joins = Enumerable.Range(0, links.Count)
+            .Where(link => links[link] == OperatorKind.Concat)
+            .Select((link, operand) => (Link: link, Kind: operands[operand],
+                Slot: links.Take(link).Count(ArgumentSlots.Holds)))
+            .Where(join => join.Link <= refusing)
+            .ToList();
+        return [.. Arguments(id, runs).Select(arguments => RaisesFirst(joins, arguments))];
+    }
+
+    // The links are called in order, so the first operand that raises, for its count or as a null one, decides.
+    private static bool RaisesFirst(List<(int Link, RootKind Kind, int Slot)> joins, IReadOnlyList<int> arguments)
+    {
+        foreach (var join in joins)
+        {
+            if (RootTraits.Generated(join.Kind) ? arguments[join.Slot] < 0 : arguments[join.Slot] == NullOperand)
+            {
+                return RootTraits.Generated(join.Kind);
+            }
+        }
+
+        return false;
+    }
+
+    // A null source is refused by the first link, a null lambda by its own link, and everything else by no link.
+    private static int NullRefusingLink(List<OperatorKind> links, string entry)
+    {
+        var refusing = entry switch
+        {
+            "nullSource" => 0,
+            "nullPredicate" => links.FindIndex(OperatorTraits.Filters),
+            "nullSelector" => links.FindIndex(op => op is OperatorKind.Select or OperatorKind.SelectIndexed),
+            _ => -1,
+        };
+        return refusing < 0 ? links.Count : refusing;
+    }
+
     // For each run of a ToArray row, whether it copies a list slice that a Skip has taken past the end of its list.
     public static IReadOnlyList<bool> CopiesPastTheEnd(string id, int runs)
     {
@@ -79,7 +128,9 @@ internal static class OracleSweeps
     {
         var before = links.Take(link).ToList();
         var operand = operands[before.Count(op => op == OperatorKind.Concat)];
-        return operand == RootKind.Array && arguments[before.Count(ArgumentSlots.Holds)] == 0;
+        // Range and Repeat answer a count of zero with the empty array.
+        return (operand == RootKind.Array || RootTraits.Generated(operand))
+            && arguments[before.Count(ArgumentSlots.Holds)] == 0;
     }
 
     // A null operand raises at its Concat, so nothing is converted.

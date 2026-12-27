@@ -58,11 +58,15 @@ public sealed class MatchPositionTests
     {
         var entry = OracleSweeps.Entry(name);
         var shape = Reached(state);
-        var counted = shape.Operators.Where(ArgumentSlots.Counts).ToList();
-        IReadOnlyList<IReadOnlyList<int>> tuples = counted.Count == 0 ? [[]] : ArgumentSlots.Tuples(shape, entry);
+        var slotted = shape.Operators.Where(ArgumentSlots.Holds).ToList();
+        var counting = Enumerable.Range(0, slotted.Count).Where(at => ArgumentSlots.Counts(slotted[at])).ToList();
+        var counted = counting.Select(at => slotted[at]).ToList();
+        IReadOnlyList<IReadOnlyList<int>> tuples = slotted.Count == 0 ? [[]] : ArgumentSlots.Tuples(shape, entry);
         return
         [
-            .. tuples.Select(counts => (Left(shape.Operators, entry, counts), Left(counted, entry, counts))),
+            .. tuples.Select(arguments => (
+                Left(shape.Operators, entry, arguments),
+                Left(counted, entry, [.. counting.Select(at => arguments[at])]))),
         ];
     }
 
@@ -81,9 +85,12 @@ public sealed class MatchPositionTests
     private static int Left(IReadOnlyList<OperatorKind> operators, CorpusEntry entry, IReadOnlyList<int> counts)
     {
         IEnumerable<int> left = entry.Values ?? [];
+
+        // The items a row appends and prepends: the source's first element or the default, then 11 and 0.
+        int[] items = [left.FirstOrDefault(), 11, 0];
         for (var link = 0; link < operators.Count; link++)
         {
-            left = After(left, operators, link, counts, entry.Arming);
+            left = After(left, operators, link, counts, items, entry.Arming);
         }
 
         return left.Count();
@@ -95,15 +102,18 @@ public sealed class MatchPositionTests
         IReadOnlyList<OperatorKind> operators,
         int link,
         IReadOnlyList<int> counts,
+        int[] items,
         string arming)
     {
-        var slot = operators.Take(link).Count(ArgumentSlots.Counts);
+        var slot = operators.Take(link).Count(ArgumentSlots.Holds);
         var seen = operators.Take(link).Count(earlier => earlier == operators[link]) % Accepted.Length;
         var every = arming.Contains("whereAccepts: true", StringComparison.Ordinal);
         return operators[link] switch
         {
             OperatorKind.Skip => left.Skip(counts[slot]),
             OperatorKind.Take => left.Take(counts[slot]),
+            OperatorKind.Append => left.Append(items[counts[slot]]),
+            OperatorKind.Prepend => left.Prepend(items[counts[slot]]),
             OperatorKind.Where => left.Where(x => every || Accepted[seen](x)),
             OperatorKind.WhereIndexed => left.Where((x, i) => every || Accepted[seen](x + i)),
             OperatorKind.Select => left.Select(Mapped[seen]),
@@ -216,7 +226,8 @@ public sealed class MatchPositionTests
     [Fact]
     public void ASourceOfOneElementIsTheAnswerOfEveryFormThatAcceptsIt()
     {
-        var rows = Over("n1");
+        // An appended or prepended item makes two of the source's one element, and such a row is no source of one.
+        var rows = Over("n1").Where(row => row.Elements <= 1).ToList();
 
         Assert.Contains(rows, row => row.Elements > 0);
         Assert.All(rows, row => Assert.True(

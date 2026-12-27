@@ -1,4 +1,5 @@
 using System.Text;
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -58,7 +59,7 @@ public sealed class SetLinkPartitionTests
         from link in Links
         from after in new[] { ".Skip(n)", ".Take(n)" }
         from terminal in Terminals
-        select $"{root}{before}.{link}{after}.{terminal}");
+        select ($"{root}{before}.{link}{after}.{terminal}", LeftAfter(before, link, after, terminal)));
 
     [Fact]
     public void TwoCutsAroundASetLinkAnswerAsSystemLinqDoes() => Check(
@@ -70,18 +71,52 @@ public sealed class SetLinkPartitionTests
         }
         from link in new[] { "Distinct()", "Except(other)", "Distinct().Select(f)" }
         from terminal in Terminals
-        select $"{root}{cuts.Before}.{link}{cuts.After}.{terminal}");
+        select ($"{root}{cuts.Before}.{link}{cuts.After}.{terminal}", LeftBetween(cuts, link, terminal)));
 
-    private static void Check(IEnumerable<string> chains)
+    // What stays System.Linq's: a link the unit table does not walk behind a set link, and a Skip whose chain has no
+    // answer once the Skip is dropped (LINQ-643). Each chain is named, so one that is left out by mistake fails.
+    private static bool LeftAfter(string before, string link, string after, string terminal) => link switch
     {
+        "Union(other)" or "UnionBy(other, f)" or "Distinct().Select(f)" => true,
+        "Except(other)" or "Intersect(other)" or "ExceptBy(other, f)" or "IntersectBy(other, f)" =>
+            before == ".Take(m)",
+        "Distinct()" or "Select(f).Distinct()" => after == ".Skip(n)" && Positional(terminal),
+        _ => false,
+    };
+
+    // Only the last two pairs of cuts skip in front of the set link, and only the last one has nothing behind it.
+    private static bool LeftBetween((string Before, string After) cuts, string link, string terminal) => link switch
+    {
+        "Except(other)" => true,
+        "Distinct()" => (cuts.Before.StartsWith(".Skip", StringComparison.Ordinal) || cuts.After.Length == 0)
+            && Positional(terminal),
+        _ => cuts.After.Length > 0 || Positional(terminal) || terminal.StartsWith("Last", StringComparison.Ordinal),
+    };
+
+    private static bool Positional(string terminal) => terminal.StartsWith("ElementAt", StringComparison.Ordinal);
+
+    private static void Check(IEnumerable<(string Chain, bool Left)> chains)
+    {
+        var written = chains.ToList();
         var source = new StringBuilder(Head);
-        foreach (var chain in chains)
+        foreach (var (chain, _) in written)
         {
             source.Append("Run(\"").Append(chain).Append("\", (m, n, i) => \"\" + ").Append(chain).Append(");\n");
         }
 
-        var result = Parity.Intercepted(source.ToString());
-
-        Assert.True(Parity.InterceptorCount(result) > 200);
+        Parity.Intercepted(
+            source.ToString(),
+            chains: written.Where(one => !one.Left).Select(one => Called(one.Chain)),
+            left:
+            [
+                .. written.Where(one => one.Left)
+                    .Select(one => Parity.Left(Called(one.Chain), nameof(RefusalReason.LinkOutsideUnitTable))),
+            ]);
     }
+
+    // ToList().Count and ToArray().Length read a property of the chain, which ends at the call before it.
+    private static string Called(string written) =>
+        written.EndsWith(").Count", StringComparison.Ordinal) || written.EndsWith(").Length", StringComparison.Ordinal)
+            ? written[..written.LastIndexOf('.')]
+            : written;
 }

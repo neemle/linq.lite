@@ -143,6 +143,15 @@ public sealed class LastPositionTests
         var empty = Scanning([.. FromEnd, .. Forward]).Where(Empty).ToList();
 
         Assert.NotEmpty(empty);
-        Assert.All(empty, row => Assert.Empty(row.Calls));
+        Assert.All(empty, row => Assert.True(row.Calls.Length <= OnAddedItems(row.State), row.State));
+    }
+
+    // An Append or a Prepend hands an item to the lambdas of the chain even over an empty source, and only they may run.
+    private static int OnAddedItems(string state)
+    {
+        var root = state.Contains("Array", StringComparison.Ordinal) ? RootKind.Array : RootKind.List;
+        var path = StatePaths.From(UnitTable.Start(root)).Single(reached => reached.Key.Name == state).Value;
+        return path.Count(op => op is OperatorKind.Append or OperatorKind.Prepend)
+            * path.Count(op => OperatorTraits.Filters(op) || op is OperatorKind.Select or OperatorKind.SelectIndexed);
     }
 }
