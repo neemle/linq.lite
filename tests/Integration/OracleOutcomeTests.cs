@@ -102,7 +102,7 @@ public sealed class OracleOutcomeTests
 
     private static string Expected(Row row, string name) => name switch
     {
-        "nullSource" => row.First.StartsWith("Concat", StringComparison.Ordinal)
+        "nullSource" => row.First == "SequenceEqual" || row.First.StartsWith("Concat", StringComparison.Ordinal)
             ? "!System.ArgumentNullException(first)"
             : "!System.ArgumentNullException(source)",
         "nullPredicate" when row.Operators.Contains("Where") => "!System.ArgumentNullException(predicate)",
@@ -217,7 +217,7 @@ public sealed class OracleOutcomeTests
         var built = row with { Segments = [.. row.Segments.Where((_, run) => !refused[run])] };
         var unrun = Unrun(row, operatorName).Where((_, run) => !refused[run]).ToList();
         Assert.True(
-            early || StoppedAtADifference(row, built.Segments) || Threw(built, unrun, operatorName, bare),
+            early || ThrowsOnlyWhereArmed(row, operatorName) || Threw(built, unrun, operatorName, bare),
             row.Id);
         AssertQuietLater(row);
         Assert.True(Held(row, operatorName) || MayFindTwo(row) || ThrowsAtTheTerminalAlone(row), row.Id);
@@ -299,6 +299,13 @@ public sealed class OracleOutcomeTests
     // the armed one.
     private static bool StoppedAtADifference(Row row, IEnumerable<string> outcomes) =>
         row.Terminal == "SequenceEqual" && outcomes.All(outcome => outcome == "false");
+
+    // So does SequenceEqual in some runs only, and ToDictionary at a repeated key: such a row throws in exactly the
+    // runs whose lambda got the armed value.
+    private static bool ThrowsOnlyWhereArmed(Row row, string operatorName) =>
+        (row.Terminal == "SequenceEqual" || Keys(row))
+        && OracleSweeps.Of(OracleRecords.Off[row.Id])
+            .All(run => (run.Outcome == Invalid) == GetsArmed(row, run, operatorName));
 
     // A Count over a Concat asks its first sequence cheaply, so a Select there does not run: new[] { 1 }.Select(f)
     // .Concat(new List<int>()).Count() calls no f. Only a selector row can lose its throw that way.

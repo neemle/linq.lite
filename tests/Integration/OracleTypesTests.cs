@@ -9,6 +9,9 @@ public sealed class OracleTypesTests
 {
     private static readonly OracleProgram Program = DefaultOracle.Program;
 
+    // The terminals that ask whether two elements are equal: a set asks too, as System.Linq's ToHashSet does.
+    private static readonly string[] Comparing = ["Contains", "SequenceEqual", "ToHashSet"];
+
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));
 
@@ -61,19 +64,17 @@ public sealed class OracleTypesTests
         var tracked = OracleRecords.Off.Where(pair => pair.Key.Contains("Tracked", StringComparison.Ordinal)).ToList();
 
         Assert.NotEmpty(tracked);
-        var compared = tracked.Where(pair => IsContains(pair.Key) && EndsOnTracked(pair.Key)).ToList();
-        var paired = tracked.Where(pair => IsSequenceEqual(pair.Key) && EndsOnTracked(pair.Key)).ToList();
-        Assert.Contains(compared, pair => Compares(pair.Value));
-        Assert.Contains(paired, pair => Compares(pair.Value));
-        Assert.All(tracked.Except(compared).Except(paired), pair => Assert.False(Compares(pair.Value), pair.Key));
+        var compared = tracked.Where(pair => Comparing.Contains(Terminal(pair.Key)) && EndsOnTracked(pair.Key))
+            .ToList();
+        Assert.All(Comparing, terminal => Assert.Contains(
+            compared, pair => Terminal(pair.Key) == terminal && Compares(pair.Value)));
+        Assert.All(tracked.Except(compared), pair => Assert.False(Compares(pair.Value), pair.Key));
     }
 
     private static bool Compares(string record) =>
         Regex.IsMatch(record.Split('\t')[2], @"\b(Eq|EqObject|Hash)\b");
 
-    private static bool IsContains(string id) => id.Split('.')[^2] == "Contains";
-
-    private static bool IsSequenceEqual(string id) => id.Split('.')[^2] == "SequenceEqual";
+    private static string Terminal(string id) => id.Split('.')[^2];
 
     private static bool EndsOnTracked(string id) => id.Split('.')[2].EndsWith("Tracked", StringComparison.Ordinal);
 
