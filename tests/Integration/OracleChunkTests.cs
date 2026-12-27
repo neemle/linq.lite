@@ -85,6 +85,7 @@ public sealed class OracleChunkTests
             text.Append('\n').Append(ProgramWriter.Methods(ProgramWriter.MethodName(i), chains[i]));
         }
 
-        return text.Append("}\n").ToString();
+        // A chain over a spelled kind of source leaves the members that kind declares at the end of its class.
+        return text.Append(chains[0].First.Shape.Kind?.Members).Append("}\n").ToString();
     }
 }
