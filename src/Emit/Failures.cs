@@ -196,7 +196,6 @@ internal static class Failures
             yield return statement;
         }
 
-        // A build for an older framework can run on a newer one, so the key goes by the runtime as the text does.
         var reached = Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(Major), Cs.Literal(first));
         var named = NodeFactory.Conditional(reached, Cs.Literal(key), Cs.Literal(name));
         yield return Cs.If(ResourceKeys(), Cs.Body(Cs.Return(named)));

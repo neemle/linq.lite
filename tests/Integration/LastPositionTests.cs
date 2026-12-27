@@ -146,7 +146,8 @@ public sealed class LastPositionTests
         Assert.All(empty, row => Assert.True(row.Calls.Length <= OnAddedItems(row.State), row.State));
     }
 
-    // An Append or a Prepend hands an item to the lambdas of the chain even over an empty source, and only they may run.
+    // An Append or a Prepend hands an item to the lambdas of the chain even over an empty source, and only
+    // they may run.
     private static int OnAddedItems(string state)
     {
         var root = state.Contains("Array", StringComparison.Ordinal) ? RootKind.Array : RootKind.List;

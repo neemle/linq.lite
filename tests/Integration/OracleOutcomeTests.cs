@@ -295,7 +295,8 @@ public sealed class OracleOutcomeTests
             row.Id);
     }
 
-    // SequenceEqual answers false at the first element that differs from its second sequence, maybe before the armed one.
+    // SequenceEqual answers false at the first element that differs from its second sequence, maybe before
+    // the armed one.
     private static bool StoppedAtADifference(Row row, IEnumerable<string> outcomes) =>
         row.Terminal == "SequenceEqual" && outcomes.All(outcome => outcome == "false");
 

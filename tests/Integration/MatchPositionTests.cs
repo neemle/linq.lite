@@ -108,14 +108,15 @@ public sealed class MatchPositionTests
         var slot = operators.Take(link).Count(ArgumentSlots.Holds);
         var seen = operators.Take(link).Count(earlier => earlier == operators[link]) % Accepted.Length;
         var every = arming.Contains("whereAccepts: true", StringComparison.Ordinal);
+        bool Accepts(int value) => every || Accepted[seen](value);
         return operators[link] switch
         {
             OperatorKind.Skip => left.Skip(counts[slot]),
             OperatorKind.Take => left.Take(counts[slot]),
             OperatorKind.Append => left.Append(items[counts[slot]]),
             OperatorKind.Prepend => left.Prepend(items[counts[slot]]),
-            OperatorKind.Where => left.Where(x => every || Accepted[seen](x)),
-            OperatorKind.WhereIndexed => left.Where((x, i) => every || Accepted[seen](x + i)),
+            OperatorKind.Where => left.Where(Accepts),
+            OperatorKind.WhereIndexed => left.Where((x, i) => Accepts(x + i)),
             OperatorKind.Select => left.Select(Mapped[seen]),
             OperatorKind.SelectIndexed => left.Select((x, i) => Mapped[seen](x + i)),
             _ => left,

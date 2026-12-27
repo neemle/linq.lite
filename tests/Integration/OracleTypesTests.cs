@@ -62,14 +62,18 @@ public sealed class OracleTypesTests
 
         Assert.NotEmpty(tracked);
         var compared = tracked.Where(pair => IsContains(pair.Key) && EndsOnTracked(pair.Key)).ToList();
+        var paired = tracked.Where(pair => IsSequenceEqual(pair.Key) && EndsOnTracked(pair.Key)).ToList();
         Assert.Contains(compared, pair => Compares(pair.Value));
-        Assert.All(tracked.Except(compared), pair => Assert.False(Compares(pair.Value), pair.Key));
+        Assert.Contains(paired, pair => Compares(pair.Value));
+        Assert.All(tracked.Except(compared).Except(paired), pair => Assert.False(Compares(pair.Value), pair.Key));
     }
 
     private static bool Compares(string record) =>
         Regex.IsMatch(record.Split('\t')[2], @"\b(Eq|EqObject|Hash)\b");
 
     private static bool IsContains(string id) => id.Split('.')[^2] == "Contains";
+
+    private static bool IsSequenceEqual(string id) => id.Split('.')[^2] == "SequenceEqual";
 
     private static bool EndsOnTracked(string id) => id.Split('.')[2].EndsWith("Tracked", StringComparison.Ordinal);
 

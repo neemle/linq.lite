@@ -75,14 +75,16 @@ public sealed class SetLinkPartitionTests
 
     // What stays System.Linq's: a link the unit table does not walk behind a set link, and a Skip whose chain has no
     // answer once the Skip is dropped (LINQ-643). Each chain is named, so one that is left out by mistake fails.
-    private static bool LeftAfter(string before, string link, string after, string terminal) => link switch
-    {
-        "Union(other)" or "UnionBy(other, f)" or "Distinct().Select(f)" => true,
-        "Except(other)" or "Intersect(other)" or "ExceptBy(other, f)" or "IntersectBy(other, f)" =>
-            before == ".Take(m)",
-        "Distinct()" or "Select(f).Distinct()" => after == ".Skip(n)" && Positional(terminal),
-        _ => false,
-    };
+    private static readonly string[] NeverWalked = ["Union(other)", "UnionBy(other, f)", "Distinct().Select(f)"];
+
+    private static bool LeftAfter(string before, string link, string after, string terminal) =>
+        NeverWalked.Contains(link) || link switch
+        {
+            "Except(other)" or "Intersect(other)" or "ExceptBy(other, f)" or "IntersectBy(other, f)" =>
+                before == ".Take(m)",
+            "Distinct()" or "Select(f).Distinct()" => after == ".Skip(n)" && Positional(terminal),
+            _ => false,
+        };
 
     // Only the last two pairs of cuts skip in front of the set link, and only the last one has nothing behind it.
     private static bool LeftBetween((string Before, string After) cuts, string link, string terminal) => link switch
