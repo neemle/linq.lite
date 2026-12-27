@@ -23,6 +23,8 @@ internal sealed class PlanConsumer
         ["LinqLiteEmbedded"] = "false",
     };
 
+    private const int Attempts = 5;
+
     private readonly Query[] _core;
 
     private readonly Query[] _linq;
@@ -58,14 +60,31 @@ internal sealed class PlanConsumer
         return null;
     }
 
-    // The bytes of a later call of each build over one situation; null where the call throws.
+    // The bytes of a later call of each build over one situation; null where the call throws. Partway through a run
+    // the tiered JIT stops putting objects of code all three share on the heap, so a reading of the core counts only
+    // between two readings of the baselines that agree. The core is read once for each such pair, never picked.
     public (long Core, long Linq, long Old)? Allocated(int at, PlanSituation situation)
     {
-        var core = Bytes(_core[at], Sites[at], situation);
-        var linq = Bytes(_linq[at], Sites[at], situation);
-        var old = Bytes(_old.Value[at], Sites[at], situation);
-        return core is { } own && linq is { } wanted && old is { } before ? (own, wanted, before) : null;
+        var old = _old.Value[at];
+        var before = Baselines(at, old, situation);
+        for (var attempt = 0; attempt < Attempts; attempt++)
+        {
+            var core = Bytes(_core[at], Sites[at], situation);
+            var after = Baselines(at, old, situation);
+            if (before == after)
+            {
+                return core is { } own && after is ({ } linq, { } kept) ? (own, linq, kept) : null;
+            }
+
+            before = after;
+        }
+
+        Assert.Fail($"{Sites[at]}, {situation}: the baselines never read the same before and after the core");
+        return null;
     }
+
+    private (long? Linq, long? Old) Baselines(int at, Query old, PlanSituation situation) =>
+        (Bytes(_linq[at], Sites[at], situation), Bytes(old, Sites[at], situation));
 
     private static long? Bytes(Query query, PlanSite site, PlanSituation situation)
     {
