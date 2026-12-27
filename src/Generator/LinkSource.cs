@@ -33,7 +33,7 @@ internal static class LinkSource
     {
         var arguments = call.ArgumentList.Arguments;
         var named = arguments.FirstOrDefault(argument => argument.NameColon?.Name.Identifier.ValueText
-            is "source" or "first");
+            is "source" or "first" or "outer");
         return named is null && arguments.Count > 0 && arguments[0].NameColon is null
             ? arguments[0].Expression
             : named?.Expression;

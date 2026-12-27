@@ -43,6 +43,14 @@ public sealed class ReorderedOperandAllocationTests
             Cost.Of("static intersect", length, () => Enumerable.Intersect(second: l, first: a).Count());
             Cost.Of("static zip", length, () => Enumerable.Zip(second: l, first: a).ToArray().Length);
             Cost.Of("static zip3", length, () => Enumerable.Zip(third: l, second: b, first: a).Count());
+            Cost.Of("static join", length, () => Enumerable.Join(outer: a, inner: l, outerKeySelector: x => x,
+                innerKeySelector: y => y, resultSelector: (x, y) => x + y).Count());
+            Cost.Of("static group join", length, () => Enumerable.GroupJoin(inner: b, outer: a,
+                innerKeySelector: y => y, outerKeySelector: x => x, resultSelector: (x, ys) => x).ToArray().Length);
+            Cost.Of("static left join", length, () => Enumerable.LeftJoin(outer: l, inner: b,
+                outerKeySelector: x => x, innerKeySelector: y => y, resultSelector: (x, y) => x + y).Count());
+            Cost.Of("static right join", length, () => Enumerable.RightJoin(inner: l, outer: a,
+                innerKeySelector: y => y, outerKeySelector: x => x, resultSelector: (x, y) => x + y).Count());
         }
 
         static class Cost
@@ -72,9 +80,9 @@ public sealed class ReorderedOperandAllocationTests
         Assert.Contains("0 Warning(s)", on.BuildLog, StringComparison.Ordinal);
         var intercepted = "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\"";
         Assert.InRange(on.ErrorLog.Split('\n').Count(line => line.Contains(intercepted, StringComparison.Ordinal)),
-            20, int.MaxValue);
+            24, int.MaxValue);
         var (reference, generated) = (Rows(off.Output), Rows(on.Output));
-        Assert.Equal(80, reference.Count);
+        Assert.Equal(96, reference.Count);
         Assert.Equal(reference.Select(row => row.Answer), generated.Select(row => row.Answer));
         var more = generated.Zip(reference).Where(pair => pair.First.Bytes > pair.Second.Bytes)
             .Select(pair => pair.First.Answer + ": " + pair.First.Bytes + " > " + pair.Second.Bytes);

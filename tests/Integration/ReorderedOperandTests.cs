@@ -87,6 +87,21 @@ public sealed class ReorderedOperandTests
     [InlineData("UnionBy", "Enumerable.UnionBy(keySelector: K(), second: B(), first: A()).ToArray()")]
     [InlineData("Join",
         "Enumerable.Join(a, resultSelector: R(), innerKeySelector: I(), outerKeySelector: O(), inner: L()).ToArray()")]
+    [InlineData("Join",
+        "Enumerable.Join(outer: a, inner: L(), outerKeySelector: O(), innerKeySelector: I(), resultSelector: R())"
+            + ".ToArray()")]
+    [InlineData("Join",
+        "Enumerable.Join(inner: B(), outer: A().Where(x => x > 1), resultSelector: R(), innerKeySelector: I(),"
+            + " outerKeySelector: O()).ToList()")]
+    [InlineData("GroupJoin",
+        "Enumerable.GroupJoin(resultSelector: G(), inner: B(), outer: A(), innerKeySelector: I(),"
+            + " outerKeySelector: O()).ToArray()")]
+    [InlineData("LeftJoin",
+        "Enumerable.LeftJoin(outer: l, inner: H(), outerKeySelector: O(), innerKeySelector: I(), resultSelector: R())"
+            + ".ToArray()")]
+    [InlineData("RightJoin",
+        "Enumerable.RightJoin(inner: E(), resultSelector: R(), outer: A(), innerKeySelector: I(),"
+            + " outerKeySelector: O()).Count()")]
     public void AnswersAndOrdersAreSystemLinqs(string operatorName, string chain)
     {
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
@@ -109,6 +124,10 @@ public sealed class ReorderedOperandTests
         "a.Join(resultSelector: R(), innerKeySelector: nil, outerKeySelector: O(), inner: gone).Count()",
         "0!ArgumentNullExceptioninner")]
     [InlineData("Except", "Enumerable.Except(second: gone, first: A()).Count()", "0!ArgumentNullExceptionsecond")]
+    [InlineData("Join",
+        "Enumerable.Join(inner: B(), outer: gone, outerKeySelector: O(), innerKeySelector: I(), resultSelector: R())"
+            + ".Count()",
+        "0!ArgumentNullExceptionouter")]
     public void FailuresAreSystemLinqsWithTheParameterAndTheMoment(string operatorName, string chain, string raised)
     {
         var source = LaterOperatorPrograms.Wrap([chain], Locals);
