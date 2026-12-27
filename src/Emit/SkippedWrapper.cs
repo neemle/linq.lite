@@ -159,8 +159,17 @@ internal static class SkippedWrapper
         if (bare.StateAt(position)!.CheapCount)
         {
             var missing = shape.Plan.Terminal.LinqMajor >= StopsAtACheapCountMajor ? exit.Missing : [];
-            CsStatement answered = Cs.Block([.. Asked(shape, bare, position, exit)]);
-            yield return Cs.If(CutsOnce(shape), Cs.Body([answered, .. missing]));
+            CsStatement[] counted = [Cs.Block([.. Asked(shape, bare, position, exit)]), .. missing];
+            var once = CutsOnce(shape);
+            foreach (var statement in once is null ? counted : [Cs.If(once, Cs.Body(counted))])
+            {
+                yield return statement;
+            }
+
+            if (once is null && missing.Count > 0)
+            {
+                yield break;
+            }
         }
 
         yield return Cs.Block(
@@ -170,13 +179,34 @@ internal static class SkippedWrapper
         ]);
     }
 
-    private static CsExpression CutsOnce(ChainShape shape) => Cs.Binary(
-        CsOperator.OrElse,
-        Cs.Binary(CsOperator.LessThanOrEqual, Upper(shape), Cs.Literal((long)int.MaxValue)),
-        Cs.Binary(
-            CsOperator.AndAlso,
-            Cs.Binary(CsOperator.Equal, Upper(shape), Cs.Literal(long.MaxValue)),
-            Cs.Binary(CsOperator.LessThanOrEqual, Lower(shape), Cs.Literal(int.MaxValue))));
+    private static CsExpression? CutsOnce(ChainShape shape)
+    {
+        var links = shape.Groups[^1].Links;
+        var skips = links.TakeWhile(link => shape.Plan.Stages[link].Operator != OperatorKind.Take).ToList();
+        if (skips.Count == links.Count)
+        {
+            return Cs.Binary(CsOperator.LessThanOrEqual, Lower(shape), Cs.Literal(int.MaxValue));
+        }
+
+        if (skips.Count == 0)
+        {
+            return null;
+        }
+
+        var last = links.Skip(skips.Count + 1).All(link => shape.Plan.Stages[link].Operator != OperatorKind.Take)
+            ? Upper(shape)
+            : FirstTaken(shape, skips, links[skips.Count]);
+        return Cs.Binary(CsOperator.LessThanOrEqual, last, Cs.Literal((long)int.MaxValue));
+    }
+
+    private static CsExpression FirstTaken(ChainShape shape, IReadOnlyList<int> skips, int take)
+    {
+        var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
+        var end = skips.Aggregate(
+            Arithmetic.Converted("long", Cs.Id(shape.Local(take))),
+            (sum, skip) => Arithmetic.Sum(sum, math.Member("Max").Call(Cs.Id(shape.Local(skip)), Cs.Literal(0))));
+        return Arithmetic.Difference(end, Cs.Literal(1));
+    }
 
     private static IEnumerable<CsStatement> Asked(
         ChainShape shape,

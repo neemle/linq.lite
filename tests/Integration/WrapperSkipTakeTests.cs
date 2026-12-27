@@ -100,6 +100,17 @@ public sealed class WrapperSkipTakeTests
     [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue)")]
     [InlineData("a.Select(x => T.F(x)).Concat(b).Skip(2).Take(int.MaxValue).Skip(n)")]
     [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(2).Skip(int.MaxValue)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue).Take(9)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue).Take(2)")]
+    [InlineData("a.Select(x => T.F(x)).Prepend(6).Skip(1).Skip(n).Take(int.MaxValue).Skip(1).Take(9)")]
+    [InlineData("a.Select(x => T.F(x)).Concat(l).Skip(2).Take(int.MaxValue).Take(int.MaxValue).Take(n)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue).Skip(int.MaxValue)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Take(int.MaxValue).Take(0)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Take(int.MaxValue).Skip(n).Take(int.MaxValue).Take(9)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Skip(n).Skip(-5).Take(int.MaxValue).Take(9)")]
+    [InlineData("a.Select(x => T.F(x)).Append(5).Take(9).Skip(n)")]
+    [InlineData("a.Append(5).Skip(n).Select(x => T.F(x)).Skip(1)")]
+    [InlineData("a.Append(5).Skip(1).Select(x => T.F(x)).Take(n)")]
     public void TheLastOfACutPastTheIntRangeCallsWhatSystemLinqCalls(string chain) => Parity.Intercepted(Program(
         chain, [".Last()", ".LastOrDefault()"], "-1, 0, 1, 2, 4, 9, int.MaxValue - 1, int.MaxValue"));
 
