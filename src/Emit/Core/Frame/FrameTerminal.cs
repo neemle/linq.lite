@@ -49,7 +49,8 @@ internal static class FrameTerminal
             yield return statement;
         }
 
-        if (root.IsList && plan.Sink.Kind != TerminalKind.SequenceEqual && AnswersEmpty(plan))
+        if (root.IsList && plan.Sink.Kind != TerminalKind.SequenceEqual && AnswersEmpty(plan)
+            && CoreSinks.Of(plan.Sink.Kind) is not IRaisingSink)
         {
             var none = Cs.Binary(CsOperator.Equal, Cs.Id(CoreNames.Items).Member("Count"), Cs.Literal(0));
             yield return Cs.If(none, Cs.Body(Empty(plan)));

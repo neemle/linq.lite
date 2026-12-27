@@ -31,6 +31,14 @@ internal static class SinkSyntax
     public static CsStatement Raise(string message) => Cs.Throw(NodeFactory.New(
         Cs.Type("global::System.InvalidOperationException"), Cs.Literal(message)));
 
+    public static CsStatement Asked(SinkNode node, CsExpression nothing, params CsType[] types)
+    {
+        var method = ForeignList.Linq(TerminalForms.Method(node.Kind));
+        var written = types.Length == 0 ? method : method with { TypeArguments = new Values<CsType>(types) };
+        CsExpression[] arguments = [nothing, .. node.Arguments.Select((_, at) => Argument(node, at))];
+        return Cs.Return(written.Call(arguments));
+    }
+
     public static CsStatement Set(CsExpression target, CsExpression value) =>
         Cs.Statement(Cs.Assign(target, value));
 

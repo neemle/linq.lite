@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit.Core;
 
 // Min and Max of numbers as System.Linq takes them: integers from the far end, floats from NaN.
-internal sealed class ExtremeSink(TerminalKind kind) : ISink
+internal sealed class ExtremeSink(TerminalKind kind) : IRaisingSink
 {
     private const string Found = "found";
 
@@ -19,11 +19,13 @@ internal sealed class ExtremeSink(TerminalKind kind) : ISink
 
     private bool Least => TerminalForms.Method(kind) == "Min";
 
-    public CsStatement Empty(SinkNode node, CsType element) => SinkSyntax.Refusing(
+    public CsStatement Empty(SinkNode node, CsType element) => Empty(node, element, EmptyArray.Of(element));
+
+    public CsStatement Empty(SinkNode node, CsType element, CsExpression nothing) => SinkSyntax.Refusing(
         node,
         SinkValues.Number(TypeText.Parse(node.ResultType)).Nullable
             ? Cs.Return(SinkSyntax.Default())
-            : SinkSyntax.Raise(SinkSyntax.NoElements));
+            : SinkSyntax.Asked(node, nothing));
 
     public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => [];
 

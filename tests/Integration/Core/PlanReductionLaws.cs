@@ -14,8 +14,10 @@ internal static class PlanReductionLaws<T>
         [TerminalKind.SumSelector] = stream => (long?)Totals(Selected(stream)).Sum,
         [TerminalKind.Average] = stream => Averaged(Wide(stream)) ?? throw new InvalidOperationException(NoElements),
         [TerminalKind.AverageSelector] = stream => Averaged(Selected(stream)),
-        [TerminalKind.Min] = stream => (int)(Extreme(Wide(stream), -1) ?? throw Refused()),
-        [TerminalKind.Max] = stream => (int)(Extreme(Wide(stream), 1) ?? throw Refused()),
+        [TerminalKind.Min] = stream =>
+            (int)(Extreme(Wide(stream), -1) ?? throw stream.Refusal(() => Enumerable.Min(Array.Empty<int>()))),
+        [TerminalKind.Max] = stream =>
+            (int)(Extreme(Wide(stream), 1) ?? throw stream.Refusal(() => Enumerable.Max(Array.Empty<int>()))),
         [TerminalKind.MinNumber] = stream => Extreme(stream.Items.Cast<long?>(), -1),
         [TerminalKind.MaxNumber] = stream => Extreme(stream.Items.Cast<long?>(), 1),
         [TerminalKind.MinSelector] = stream => Extreme(Selected(stream), -1),
@@ -24,8 +26,6 @@ internal static class PlanReductionLaws<T>
         [TerminalKind.AggregateSeed] = stream => Seeded(stream),
         [TerminalKind.AggregateSelector] = stream => stream.At<Func<string, int>>(2)(Seeded(stream)),
     };
-
-    private static InvalidOperationException Refused() => new(NoElements);
 
     private static IEnumerable<long?> Wide(PlanStream<T> stream)
     {
@@ -89,7 +89,7 @@ internal static class PlanReductionLaws<T>
             found = true;
         }
 
-        return found ? total : throw Refused();
+        return found ? total : throw new InvalidOperationException(NoElements);
     }
 
     private static string Seeded(PlanStream<T> stream)

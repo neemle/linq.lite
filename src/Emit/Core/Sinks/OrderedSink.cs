@@ -5,7 +5,7 @@ using Neemle.CSharpComposer.Model;
 namespace LinqLite.Emit.Core;
 
 // Min, Max, MinBy and MaxBy by a comparer: nulls are passed over, the first of equals stays.
-internal sealed class OrderedSink(TerminalKind kind) : ISink
+internal sealed class OrderedSink(TerminalKind kind) : IRaisingSink
 {
     private const string Found = "found";
 
@@ -32,8 +32,11 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
 
     private bool Least => TerminalForms.Method(kind).StartsWith("Min", System.StringComparison.Ordinal);
 
-    public CsStatement Empty(SinkNode node, CsType element) =>
-        SinkSyntax.Refusing(node, Answer(Held(node, element), null));
+    public CsStatement Empty(SinkNode node, CsType element) => Empty(node, element, EmptyArray.Of(element));
+
+    public CsStatement Empty(SinkNode node, CsType element, CsExpression nothing) => SinkSyntax.Refusing(
+        node,
+        Answer(Held(node, element), null, SinkSyntax.Asked(node, nothing, Written(node, element))));
 
     public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkValues.Helpers();
 
@@ -53,7 +56,7 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
             Cs.Local(held, Keyed ? Chosen : Extreme, SinkSyntax.Default()),
             .. key,
             walk,
-            SinkSyntax.When(SinkSyntax.Not(found), Answer(held, kept)),
+            SinkSyntax.When(SinkSyntax.Not(found), Answer(held, kept, SinkSyntax.Raise(SinkSyntax.NoElements))),
             Cs.Return(kept),
         ];
     }
@@ -67,9 +70,8 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
         }
     }
 
-    private static CsStatement Answer(CsType held, CsExpression? kept)
+    private static CsStatement Answer(CsType held, CsExpression? kept, CsStatement refusal)
     {
-        var refusal = SinkSyntax.Raise(SinkSyntax.NoElements);
         if (SinkValues.NeverNull(held))
         {
             return refusal;
@@ -79,6 +81,12 @@ internal sealed class OrderedSink(TerminalKind kind) : ISink
         var absent = SinkValues.IsNull(held, kept ?? Cs.DefaultExpression(held));
         return Cs.If(absent, Cs.Body(answer), Cs.Block([refusal]));
     }
+
+    private CsType[] Written(SinkNode node, CsType element) =>
+        TerminalForms.Argument(kind) is TerminalArgumentForm.Projection or TerminalArgumentForm.Key
+            or TerminalArgumentForm.KeyOrdered
+            ? [element, TypeText.Parse(node.Arguments[0].TypeText).Arguments[1]]
+            : [element];
 
     private CsType Held(SinkNode node, CsType element) =>
         TerminalForms.Argument(kind) == TerminalArgumentForm.Projection

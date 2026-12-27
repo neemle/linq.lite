@@ -19,6 +19,11 @@ internal static class KernelWriter
         return CoreSinks.Of(plan.Sink.Kind).Helpers(new LoopDriver(plan.Segments[last], given, buffer));
     }
 
+    private static Func<CsStatement> Nothing(ISink sink, SinkNode node, PlanSegment segment, CsType element) =>
+        sink is IRaisingSink raising
+            ? () => raising.Empty(node, element, WindowHandback.Of(segment))
+            : () => sink.Empty(node, element);
+
     private static ISource Buffer(PlanSegment segment, CoreRoles roles) =>
         roles.Barrier(segment.Barrier!.Operator).Buffer(segment.Barrier);
 
@@ -29,9 +34,7 @@ internal static class KernelWriter
         if (segment.Barrier is not { } node)
         {
             var sink = CoreSinks.Of(plan.Sink.Kind);
-            Func<CsStatement>? empty = plan.Segments.Length > 1
-                ? null
-                : () => sink.Empty(plan.Sink, driver.Element);
+            var empty = plan.Segments.Length > 1 ? null : Nothing(sink, plan.Sink, segment, driver.Element);
             return [.. driver.Opening(empty), .. sink.Write(plan.Sink, driver)];
         }
 

@@ -17,4 +17,15 @@ internal sealed record PlanStream<T>(IEnumerable<T> Items, IReadOnlyList<object?
     public bool Sized => Capabilities.Count != CountCost.Unknown && Capabilities.Access == AccessKind.Indexed;
 
     public TArgument At<TArgument>(int at) => (TArgument)Given[at]!;
+
+    // Over a handed-on empty array Min and Max refuse in the words of that runtime System.Linq, so it is asked.
+    public InvalidOperationException Refusal(Action overNothing)
+    {
+        if (Handed)
+        {
+            overNothing();
+        }
+
+        return new InvalidOperationException("Sequence contains no elements");
+    }
 }
