@@ -156,20 +156,11 @@ internal static class SkippedWrapper
     private static IEnumerable<CsStatement> Last(ChainShape shape, TerminalExit exit)
     {
         var (bare, position) = Wrapped(shape);
-        var cheap = bare.StateAt(position)!.CheapCount;
-        if (cheap)
+        if (bare.StateAt(position)!.CheapCount)
         {
-            yield return Cs.Block([.. Asked(shape, bare, position, exit)]);
-        }
-
-        if (cheap && shape.Plan.Terminal.LinqMajor >= StopsAtACheapCountMajor)
-        {
-            foreach (var statement in exit.Missing)
-            {
-                yield return statement;
-            }
-
-            yield break;
+            var missing = shape.Plan.Terminal.LinqMajor >= StopsAtACheapCountMajor ? exit.Missing : [];
+            CsStatement answered = Cs.Block([.. Asked(shape, bare, position, exit)]);
+            yield return Cs.If(CutsOnce(shape), Cs.Body([answered, .. missing]));
         }
 
         yield return Cs.Block(
@@ -178,6 +169,14 @@ internal static class SkippedWrapper
             .. Walked(shape, bare, position, exit),
         ]);
     }
+
+    private static CsExpression CutsOnce(ChainShape shape) => Cs.Binary(
+        CsOperator.OrElse,
+        Cs.Binary(CsOperator.LessThanOrEqual, Upper(shape), Cs.Literal((long)int.MaxValue)),
+        Cs.Binary(
+            CsOperator.AndAlso,
+            Cs.Binary(CsOperator.Equal, Upper(shape), Cs.Literal(long.MaxValue)),
+            Cs.Binary(CsOperator.LessThanOrEqual, Lower(shape), Cs.Literal(int.MaxValue))));
 
     private static IEnumerable<CsStatement> Asked(
         ChainShape shape,
