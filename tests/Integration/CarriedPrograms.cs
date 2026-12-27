@@ -106,13 +106,16 @@ internal static class CarriedPrograms
             }
         """;
 
-    // The runtime keeps a slot for each static reference of every loaded type in one table of the process. It grows in
-    // steps of tens of kilobytes, billed to whichever call fills it: a row chosen by what the process loaded before.
-    // So types of one static each are initialised until one pays a step, which leaves the rows a fresh one.
+    // The runtime keeps a slot for each static reference of every loaded type in tables of the process. They grow in
+    // steps of tens of kilobytes, of a size the runtime chooses, billed to whichever call fills one: a row chosen by
+    // what the process loaded before. So types of one static each are initialised until one pays a large step, and
+    // then as many more as the caller asks: two runs that ask for different numbers bill a later step to different
+    // rows, whatever its size, while what a row itself allocates on its first call is in both.
     private const string Measuring = """
-            public static void Reserve()
+            public static void Reserve(int more)
             {
                 var types = new List<Type> { typeof(int) };
+                var left = -1;
                 for (var next = 1; next < 100000; next++)
                 {
                     var link = next % 2 == 0 ? typeof(SlotLeft<>) : typeof(SlotRight<>);
@@ -120,10 +123,17 @@ internal static class CarriedPrograms
                     var taken = typeof(SlotTaken<>).MakeGenericType(types[next]);
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(taken.TypeHandle);
-                    if (GC.GetAllocatedBytesForCurrentThread() - before >= 60000)
+                    if (left < 0 && GC.GetAllocatedBytesForCurrentThread() - before >= 60000)
+                    {
+                        left = more;
+                    }
+
+                    if (left == 0)
                     {
                         return;
                     }
+
+                    left = Math.Max(left - 1, -1);
                 }
 
                 throw new InvalidOperationException("no new table of static slots was paid for");
@@ -160,9 +170,10 @@ internal static class CarriedPrograms
     public static string Of(CarriedKind kind, IEnumerable<CarriedRow> rows) =>
         Written(kind, rows, Answering, string.Empty);
 
-    // Each row that answers prints the bytes of its first call and of a call after two hundred others.
-    public static string Measured(CarriedKind kind, IEnumerable<CarriedRow> rows) =>
-        Written(kind, rows, Measuring, "H.Reserve();");
+    // Each row that answers prints the bytes of its first call and of a call after two hundred others. more is the
+    // number of static slots taken between the step of the table and the first row.
+    public static string Measured(CarriedKind kind, IEnumerable<CarriedRow> rows, int more = 0) => Written(
+        kind, rows, Measuring, "H.Reserve(" + more.ToString(System.Globalization.CultureInfo.InvariantCulture) + ");");
 
     private static string Written(CarriedKind kind, IEnumerable<CarriedRow> rows, string run, string prepare) => Program
         .Replace("@RUN@", run, StringComparison.Ordinal)
