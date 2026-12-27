@@ -40,8 +40,12 @@ internal static class WrapperTracePrograms
                 }
             }
 
-            private static string Show(object value) =>
-                value is IEnumerable<int> values ? "[" + string.Join(",", values) + "]" : value.ToString()!;
+            private static string Show(object value) => value switch
+            {
+                IEnumerable<int> values => "[" + string.Join(",", values) + "]",
+                IEnumerable<KeyValuePair<int, int>> pairs => "{" + string.Join(",", pairs) + "}",
+                _ => value.ToString()!,
+            };
         }
         """;
 
@@ -143,6 +147,9 @@ internal static class WrapperTracePrograms
         TerminalArgumentForm.Fold => "(t, x) => T.F(9, t + x)",
         TerminalArgumentForm.SeededFold => "100, (t, x) => T.F(9, t + x)",
         TerminalArgumentForm.SelectedFold => "100, (t, x) => T.F(9, t + x), t => T.F(10, t)",
+        TerminalArgumentForm.KeySelector => "x => T.F(9, x)",
+        TerminalArgumentForm.ElementSelectors => "x => T.F(9, x), x => T.F(10, x)",
+        TerminalArgumentForm.Second => "a",
         _ => string.Empty,
     };
 
