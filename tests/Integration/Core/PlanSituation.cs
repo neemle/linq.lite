@@ -20,4 +20,10 @@ internal sealed record PlanSituation(
 
     // Which second sequence SequenceEqual is given, or which index ElementAt is.
     public int Second { get; init; }
+
+    // How SequenceEqual is given it: 0 a collection, 1 an array, 2 a list, 3 a logging list, 4 an iterator.
+    public int Shape { get; init; }
+
+    // The number in front of its first element.
+    public int From { get; init; }
 }

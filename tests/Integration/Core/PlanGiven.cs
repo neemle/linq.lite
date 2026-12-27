@@ -52,11 +52,19 @@ internal static class PlanGiven
     private static int Position(PlanSituation situation) =>
         situation.Second == 3 ? situation.Size : situation.Second - 1;
 
-    private static PlanSecond<T> Second<T>(PlanWorld world)
+    private static IEnumerable<T> Second<T>(PlanWorld world)
     {
         var situation = world.Situation;
         var length = situation.Second == 0 ? 0 : Math.Max(0, situation.Size + 1 - situation.Second);
-        return new PlanSecond<T>(world, [.. Enumerable.Range(1, length).Select(Sample<T>)]);
+        List<T> items = [.. Enumerable.Range(1 + situation.From, length).Select(Sample<T>)];
+        return situation.Shape switch
+        {
+            1 => items.ToArray(),
+            2 => items,
+            3 => new PlanSecondList<T>(world, items),
+            4 => items.Where(_ => true),
+            _ => new PlanSecond<T>(world, items),
+        };
     }
 
     private static Func<T, TResult> Lambda<T, TResult>(PlanWorld world, string name, Func<int, TResult> made) => item =>

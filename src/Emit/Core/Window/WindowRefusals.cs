@@ -16,7 +16,7 @@ internal static class WindowRefusals
 
         var terminal = plan.Terminal.Kind;
         return counts > CoreWindows.Folded(plan.Stages).Length ? CoreRefusal.ClosedWindow
-            : terminal == TerminalKind.SequenceEqual ? CoreRefusal.WindowComparison
+            : terminal == TerminalKind.SequenceEqual && !links.All(CoreWindows.Folds) ? CoreRefusal.WindowComparison
             : plan.Root == RootKind.List && SkipsBehindAMap(links) ? CoreRefusal.MappedListSkip
             : null;
     }

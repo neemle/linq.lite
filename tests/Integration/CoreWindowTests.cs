@@ -29,7 +29,7 @@ public sealed class CoreWindowTests
             .Where(at => consumer.Sites[at].Sink == sink && consumer.Sites[at].Source == kind)
             .ToList();
 
-        Assert.Equal(sink == TerminalKind.SequenceEqual, chosen.Count == 0);
+        Assert.NotEmpty(chosen);
         Assert.All(chosen, at =>
         {
             var difference = consumer.FirstDifference(at, Situations(consumer.Sites[at], at));
@@ -62,7 +62,6 @@ public sealed class CoreWindowTests
     [Theory]
     [InlineData("WK", TerminalKind.Count, RootKind.Array, "ClosedWindow")]
     [InlineData("KWT", TerminalKind.Count, RootKind.Range, "ClosedWindow")]
-    [InlineData("K", TerminalKind.SequenceEqual, RootKind.Array, "WindowComparison")]
     [InlineData("KSW", TerminalKind.SequenceEqual, RootKind.List, "WindowComparison")]
     [InlineData("SK", TerminalKind.Count, RootKind.List, "MappedListSkip")]
     [InlineData("SKWS", TerminalKind.ToArray, RootKind.List, "MappedListSkip")]
@@ -108,11 +107,13 @@ public sealed class CoreWindowTests
     private static IEnumerable<PlanSituation> Calm(PlanSite site) =>
         from size in new[] { 0, 1, 5 }
         from count in new[] { -1, 0, 1, 3, int.MaxValue }
+        from shape in site.Sink == TerminalKind.SequenceEqual ? new[] { 0, 1, 2 } : [0]
         select new PlanSituation(size, ulong.MaxValue)
         {
             Source = site.Source,
             Counts = [.. site.Links.Select(_ => count)],
             Second = 1,
+            Shape = shape,
         };
 
     private static IEnumerable<PlanSituation> Situations(PlanSite site, int seed)
@@ -125,7 +126,10 @@ public sealed class CoreWindowTests
             var counts = site.Links.Select(_ => numbers[random.Next(numbers.Length)]).ToArray();
             var drawn = PlanDifferential.Draw(random, site.Links, site.Sink, site.Source);
             var resizes = random.Next(4) == 0 ? (random.Next(2) * 2) - 1 : 0;
-            yield return drawn with { Size = size, Counts = counts, Resizes = resizes };
+            var situation = drawn with { Size = size, Counts = counts, Resizes = resizes };
+            yield return site.Sink == TerminalKind.SequenceEqual
+                ? situation with { Shape = random.Next(5), From = random.Next(3) }
+                : situation;
         }
     }
 }

@@ -35,6 +35,15 @@ internal sealed class BareWindow(SourceKind kind, string typed, CsExpression sta
         _ => Cs.Statement(Span().Member("CopyTo").Call(destination)),
     };
 
+    public CsExpression Length => length;
+
+    public CsExpression At(CsExpression position) => kind switch
+    {
+        SourceKind.Range => Arithmetic.Sum(Arithmetic.Sum(Items, start), position),
+        SourceKind.Repeat => Items,
+        _ => NodeFactory.Index(Items, Arithmetic.Sum(start, position)),
+    };
+
     public CsExpression Holds(TerminalArgument argument)
     {
         var given = Cs.Id(argument.Name);
