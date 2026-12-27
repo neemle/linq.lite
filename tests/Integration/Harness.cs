@@ -364,6 +364,19 @@ public static class Harness
         return driver.RunGenerators(compilation).GetRunResult().Results;
     }
 
+    // Both generators with one check of a model's names, for documents they are to refuse; the report ids are on.
+    internal static ImmutableArray<GeneratorRunResult> BothRefusing(string source, Func<CsDocument, string?> fault,
+        IReadOnlyDictionary<string, string> buildProperties)
+    {
+        var properties = Properties(buildProperties);
+        var parseOptions = ParseOptions(properties);
+        var driver = CSharpGeneratorDriver.Create(
+            [new LinqGenerator(ChainFinder.Find, fault).AsSourceGenerator(),
+                new ChainReportGenerator(PlanBuilder.Attempt, fault).AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results;
+    }
+
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
     {
         var properties = Properties(null);

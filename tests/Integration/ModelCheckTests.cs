@@ -67,10 +67,43 @@ public sealed class ModelCheckTests
     {
         var run = Harness.Switched(Chains, Unsound, On())[0];
 
-        Assert.Empty(run.Diagnostics);
+        var failure = Assert.Single(run.Diagnostics);
+        Assert.Equal(ReportDescriptors.ChainFailedId, failure.Id);
+        Assert.Contains("at File0.cs(4,55) with GeneratedCodeNotSound: No type 'Missing'", Message(failure),
+            StringComparison.Ordinal);
         var generated = Assert.Single(run.GeneratedSources).SourceText.ToString();
         Assert.Contains("Count", generated, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AChainWhoseDocumentFailsTheCheckIsNamedAndReportedRefused(bool core)
+    {
+        var properties = On();
+        properties["LinqLiteCore"] = core ? "true" : "false";
+
+        var runs = Harness.BothRefusing(Chains, document => SumOf(document.Render(), core) ? "unsound" : null,
+            properties);
+
+        var failure = Assert.Single(runs[0].Diagnostics);
+        Assert.Equal(ReportDescriptors.ChainFailedId, failure.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, failure.DefaultSeverity);
+        Assert.Contains("at File0.cs(4,55) with GeneratedCodeNotSound: unsound", Message(failure),
+            StringComparison.Ordinal);
+        Assert.Single(runs[0].GeneratedSources);
+        var chains = runs[1].Diagnostics
+            .Where(one => one.Id is ReportDescriptors.InterceptedId or ReportDescriptors.RefusedId)
+            .Select(one => Message(one))
+            .ToList();
+        Assert.Equal(["Refused [GeneratedCodeNotSound] Where.Sum", "Intercepted Where.Count"], chains);
+    }
+
+    private static bool SumOf(string document, bool core) => document.Contains("Sum", StringComparison.Ordinal)
+        && document.Contains(" Walk(", StringComparison.Ordinal) == core;
+
+    private static string Message(Diagnostic diagnostic) =>
+        diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture);
 
     [Fact]
     public void ALambdaRepeatsAnOuterNameOnlyFromCSharp8On()
@@ -112,6 +145,7 @@ public sealed class ModelCheckTests
 
         Assert.Single(whole.GeneratedSources);
         Assert.Equal(2, run.GeneratedSources.Length);
+        Assert.Empty(run.Diagnostics);
         Assert.Empty(GeneratedShapes.Disagreements(
             Twice,
             Harness.Report(Twice).Report,

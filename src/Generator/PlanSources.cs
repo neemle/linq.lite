@@ -53,8 +53,6 @@ internal static class PlanSources
     public static IEnumerable<PlanDocument> Apart(PlanDocument document) => document.Sites.Select(
         (site, at) => new PlanDocument(HintNames.Site(document.Hint, at), EquatableArray.From(new[] { site })));
 
-    public static string Render(PlanDocument document) => Render(document, ModelCheck.Fault);
-
     public static string Render(PlanDocument document, Func<CsDocument, string?> fault)
     {
         var model = Emitter.Emit([.. document.Sites], HintNames.Scope(document.Hint));

@@ -8,15 +8,15 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Generator;
 
-// Texts of the last run by document: Roslyn matches step results by position. A stored dictionary is never changed.
+// Sources of the last run by document: Roslyn matches step results by position. A stored dictionary is never changed.
 internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
 {
-    private Dictionary<PlanDocument, string> _texts = [];
+    private Dictionary<PlanDocument, SourceDocument> _sources = [];
 
     public ImmutableArray<SourceDocument> Render(EquatableArray<ChainPlan> plans, CancellationToken cancellationToken)
     {
-        var known = Volatile.Read(ref _texts);
-        var next = new Dictionary<PlanDocument, string>();
+        var known = Volatile.Read(ref _sources);
+        var next = new Dictionary<PlanDocument, SourceDocument>();
         var sources = ImmutableArray.CreateBuilder<SourceDocument>();
         foreach (var document in PlanSources.Group(plans))
         {
@@ -36,25 +36,36 @@ internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
             sources.Add(PlanSources.Attribute());
         }
 
-        Volatile.Write(ref _texts, next);
+        Volatile.Write(ref _sources, next);
         return sources.ToImmutable();
     }
 
     private SourceDocument Rendered(
-        Dictionary<PlanDocument, string> known,
-        Dictionary<PlanDocument, string> next,
+        Dictionary<PlanDocument, SourceDocument> known,
+        Dictionary<PlanDocument, SourceDocument> next,
         PlanDocument document)
     {
         try
         {
-            var text = known.TryGetValue(document, out var kept) ? kept : PlanSources.Render(document, fault);
-            next[document] = text;
-            return new SourceDocument(document.Hint, text);
+            var source = known.TryGetValue(document, out var kept) ? kept : Made(document);
+            next[document] = source;
+            return source;
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var failures = document.Sites.Select(site => ChainFailure.Of(site.Terminal.Location.Display, error));
-            return new SourceDocument(document.Hint, string.Empty) { Failures = EquatableArray.From(failures) };
+            return Failed(document, site => ChainFailure.Of(site.Terminal.Location.Display, error));
         }
     }
+
+    private SourceDocument Made(PlanDocument document)
+    {
+        string? refused = null;
+        var text = PlanSources.Render(document, model => refused = fault(model));
+        return refused is null || document.Sites.Length > 1
+            ? new SourceDocument(document.Hint, text)
+            : Failed(document, site => ChainFailure.Unsound(site.Terminal.Location.Display, refused));
+    }
+
+    private static SourceDocument Failed(PlanDocument document, Func<ChainPlan, ChainFailure> failure) =>
+        new(document.Hint, string.Empty) { Failures = EquatableArray.From(document.Sites.Select(failure)) };
 }

@@ -4,6 +4,7 @@ using System.Threading;
 using LinqLite.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Generator;
 
@@ -27,7 +28,8 @@ internal static class ChainClassifier
         ChainWalk walk,
         Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         CancellationToken cancellationToken,
-        SyntaxNode? end = null)
+        SyntaxNode? end = null,
+        Func<Compilation, ChainPlan, bool>? renders = null)
     {
         var place = SourcePlace.Of(end ?? walk.Links[^1]);
         var text = ChainText.Of(walk);
@@ -47,17 +49,18 @@ internal static class ChainClassifier
             return Refused(attempt.Reason!.Value, attempt.Link, text, place);
         }
 
-        return Renders(model.Compilation, plan)
+        return (renders ?? Rendering(core: false, ModelCheck.Fault))(model.Compilation, plan)
             ? new ChainReportEntry(ChainOutcome.Intercepted, null, string.Empty, text, place)
             : Refused(RefusalReason.GeneratedCodeNotSound, string.Empty, text, place);
     }
 
-    private static bool Renders(Compilation compilation, ChainPlan plan)
-    {
-        var optimized = compilation.Options.OptimizationLevel == OptimizationLevel.Release;
-        var alone = PlanSources.Configured(EquatableArray.From(new[] { plan }), optimized);
-        return PlanSources.Render(PlanSources.Group(alone).Single()).Length > 0;
-    }
+    public static Func<Compilation, ChainPlan, bool> Rendering(bool core, Func<CsDocument, string?> fault) =>
+        (compilation, plan) =>
+        {
+            var optimized = compilation.Options.OptimizationLevel == OptimizationLevel.Release;
+            var alone = PlanSources.Configured(EquatableArray.From(new[] { plan }), optimized, core);
+            return PlanSources.Render(PlanSources.Group(alone).Single(), fault).Length > 0;
+        };
 
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
         new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
