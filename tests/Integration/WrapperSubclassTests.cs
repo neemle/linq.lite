@@ -158,7 +158,9 @@ public sealed class WrapperSubclassTests
         ["ZWA", "ZSA", "ZKA", "ZTP", "WZA", "SZP", "KZC", "TZA", "ZWSA", "ZSWC", "KZSA", "KZWP"]);
 
     [Fact]
-    public void ANullArgumentBehindACountIsRefusedAsBySystemLinq() => Parity.Intercepted(Refused);
+    public void ANullArgumentBehindACountIsRefusedAsBySystemLinq() => Parity.Intercepted(
+        Refused,
+        left: ["Skip.Take.Concat.ToArray LinkOutsideUnitTable", "Take.Skip.Concat.ToArray LinkOutsideUnitTable"]);
 
     private static void AssertParity(IEnumerable<string> chains) => Parity.Intercepted(WrapperTracePrograms.Source(
         chains,

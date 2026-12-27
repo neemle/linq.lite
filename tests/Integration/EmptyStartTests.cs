@@ -136,7 +136,8 @@ public sealed class EmptyStartTests
         """;
 
     [Fact]
-    public void AnItemBehindAnEmptyArrayAnswersAsSystemLinqDoes() => Parity.Intercepted(Started);
+    public void AnItemBehindAnEmptyArrayAnswersAsSystemLinqDoes() =>
+        Parity.Intercepted(Started, left: ["Where.Append.Select.Append.ToList LinkOutsideUnitTable"]);
 
     [Fact]
     public void AnEmptyArrayOperandUnderAWalkingTerminalAnswersAsSystemLinqDoes() => Parity.Intercepted(Walked);

@@ -49,5 +49,11 @@ public sealed class SplitChainCapacityTests
         """;
 
     [Fact]
-    public void TheElementsAndTheCapacityAreThoseOfSystemLinq() => Parity.Intercepted(Program);
+    public void TheElementsAndTheCapacityAreThoseOfSystemLinq() => Parity.Intercepted(
+        Program,
+        left:
+        [
+            "Select.Select.Append.Append.ToList LinkOutsideUnitTable",
+            "Select.Select.Concat.Append.ToList LinkOutsideUnitTable",
+        ]);
 }

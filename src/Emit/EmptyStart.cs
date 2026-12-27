@@ -31,7 +31,7 @@ internal static class EmptyStart
     public static CsExpression[] Capacity(ChainShape shape)
     {
         var first = shape.FirstWrapper;
-        if (shape.Compact || shape.Upstream is not null || first <= 0 || !EmptyArray.OverArray(shape)
+        if (shape.Compact || shape.Upstream is not null || first <= 0 || !EmptyArray.Shortens(shape)
             || !shape.Plan.Stages.Skip(first).All(Collected))
         {
             return [];

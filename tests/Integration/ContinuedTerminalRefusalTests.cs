@@ -73,7 +73,7 @@ public sealed class ContinuedTerminalRefusalTests
         var source = ChainPrograms.Wrap(
             ChainPrograms.Array(3), "Console.WriteLine(a.Where(x => T.P(x)).ToList().Count());");
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.Intercepted(source, left: ["Count " + Outside]);
 
         Assert.Equal(2, Parity.InterceptorCount(result));
         Assert.Equal(

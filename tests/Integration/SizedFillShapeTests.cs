@@ -161,7 +161,7 @@ public sealed class SizedFillShapeTests
     [Fact]
     public void ASelectorIsCalledAndAChangedSourceIsReadAsSystemLinqDoes()
     {
-        var generated = Parity.Intercepted(Behaviour);
+        var generated = Parity.Intercepted(Behaviour, left: ["ToList LinkOutsideUnitTable"]);
 
         Assert.Contains(generated.GeneratedSources, text => text.Contains("ToArray1Fill(", Ordinal));
         Assert.Contains(generated.GeneratedSources, text => text.Contains("ToList1Fill(", Ordinal));

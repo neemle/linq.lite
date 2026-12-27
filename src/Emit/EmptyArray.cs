@@ -21,8 +21,17 @@ internal static class EmptyArray
         OperatorKind.ThenByDescending, OperatorKind.RightJoin,
     ];
 
-    public static bool OverArray(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0
+    public static bool OverArray(ChainShape shape) => Shortens(shape) && !JoinsTwice(shape.Plan);
+
+    public static bool Shortens(ChainShape shape) => shape.Plan.Root == RootKind.Array && shape.FirstWrapper != 0
         && !shape.Plan.Stages.Any(stage => Unshortened.Contains(stage.Operator));
+
+    private static bool JoinsTwice(ChainPlan plan) =>
+        plan.Stages.Length <= ObjectLayout.SingleLimit
+        && plan.Terminal.Kind is TerminalKind.ToList or TerminalKind.ToArray or TerminalKind.Count
+        && plan.Stages.Count(stage => stage.Operator == OperatorKind.Concat) > 1
+        && plan.Stages.All(stage => stage is { Origin: null, Operator: OperatorKind.Concat, OperandRoot: RootKind.Array }
+            or { Origin: null, Operator: OperatorKind.Where or OperatorKind.Select, ArgumentKind: ArgumentKind.Delegate });
 
     public static bool Applies(ChainShape shape) =>
         OverArray(shape) || shape.HasCounts || shape.OverGenerated || TakesBehindAJoin(shape);

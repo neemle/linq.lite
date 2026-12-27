@@ -72,5 +72,11 @@ public sealed class CutPlanEmptyArrayTests
 
     [Fact]
     public void EveryOtherWayToAPartOverAnEmptyArrayAnswersAsSystemLinqDoes() =>
-        Parity.Intercepted(LaterOperatorPrograms.Wrap(Others, Seen));
+        Parity.Intercepted(
+            LaterOperatorPrograms.Wrap(Others, Seen),
+            left:
+            [
+                "Select.Prepend.LastOrDefault RootTypeNotSupported",
+                "Select.Union.Prepend.Last LinkOutsideUnitTable",
+            ]);
 }

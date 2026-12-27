@@ -113,7 +113,8 @@ public sealed class EmptyOperandWindowTests
             LaterOperatorPrograms.Wrap([chain]), "Concat");
 
     [Fact]
-    public void EveryEmptyOperandBehindAWindowAnswersAsSystemLinqDoes() => Parity.Intercepted(Program);
+    public void EveryEmptyOperandBehindAWindowAnswersAsSystemLinqDoes() => Parity.Intercepted(
+        Program, left: ["Skip.Concat.ToList LinkOutsideUnitTable", "Skip.Concat.ToList LinkOutsideUnitTable"]);
 
     [Theory]
     [InlineData("a.Skip(1).Concat(Array.Empty<int>()).ToArray()", 0)]
