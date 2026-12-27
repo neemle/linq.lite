@@ -45,7 +45,6 @@ public sealed class ChunkOperatorTests
     [InlineData("a.Zip(a, a).Chunk(2).Count()")]
     [InlineData("a.Chunk(2).Skip(1).Count()")]
     [InlineData("a.Chunk(2).Append(a).Count()")]
-    [InlineData("a.Chunk(2).SelectMany(c => c).ToArray()")]
     public void AShapeTheWalkCannotKeepStaysSystemLinqs(string chain)
     {
         var source = $$"""
@@ -57,6 +56,20 @@ public sealed class ChunkOperatorTests
             """;
 
         Parity.Untouched(source);
+    }
+
+    [Fact]
+    public void TheChunksFlattenedIntoAnArrayAnswerAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "a.Chunk(2).SelectMany(c => c).ToArray()",
+            "many.Chunk(5).SelectMany(c => c).ToArray()",
+            "none.Chunk(2).SelectMany(c => c).ToArray()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals), "Chunk");
     }
 
     [Fact]
