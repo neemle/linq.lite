@@ -13,7 +13,10 @@ public sealed class CoreWindowTests
     private const int Sizes = 7;
 
     private static readonly string[] Chains =
-        ["K", "T", "KT", "TK", "KK", "TT", "SK", "KS", "ST", "TS", "SKT", "KST", "SKST", "KW", "TW", "SKW", "KTWS"];
+    [
+        "K", "T", "KT", "TK", "KK", "TT", "SK", "KS", "ST", "TS", "SKT", "KST", "SKST", "KW", "TW", "SKW", "KTWS",
+        "WK", "WT", "WKT", "SWKT", "WKST", "WTSW", "KWKT", "WKWK",
+    ];
 
     private static readonly Lazy<PlanConsumer> Compiled = new(() => new PlanConsumer(Sites()));
 
@@ -60,8 +63,10 @@ public sealed class CoreWindowTests
     }
 
     [Theory]
-    [InlineData("WK", TerminalKind.Count, RootKind.Array, "ClosedWindow")]
-    [InlineData("KWT", TerminalKind.Count, RootKind.Range, "ClosedWindow")]
+    [InlineData("WTK", TerminalKind.Count, RootKind.Array, "ClosedWindow")]
+    [InlineData("WT", TerminalKind.ElementAt, RootKind.Range, "ClosedWindow")]
+    [InlineData("WK", TerminalKind.Last, RootKind.Array, "ClosedWindow")]
+    [InlineData("WK", TerminalKind.Count, RootKind.List, "ClosedWindow")]
     [InlineData("KSW", TerminalKind.SequenceEqual, RootKind.List, "WindowComparison")]
     [InlineData("SK", TerminalKind.Count, RootKind.List, "MappedListSkip")]
     [InlineData("SKWS", TerminalKind.ToArray, RootKind.List, "MappedListSkip")]
