@@ -1,9 +1,10 @@
+using System.Runtime.CompilerServices;
 using LinqLite.Emit;
 using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Oracle;
 
-// Source is the program in pieces that end at a line end, written anew at each reading: no string can hold the whole.
+// Source is pieces ending at a line end, written anew at each reading; a set, whose walk repeats, is checked once.
 public sealed record OracleProgram(
     IEnumerable<string> Source,
     int Chains,
@@ -15,6 +16,8 @@ public sealed record OracleProgram(
     int Records,
     IReadOnlyList<string> Ids)
 {
+    private static readonly ConditionalWeakTable<OracleSet, OracleSet> Checked = [];
+
     public static OracleProgram Build() => Build(OracleSet.Default);
 
     internal static OracleProgram Build(OracleSet set) => Build(set, OracleShardLine.Whole);
@@ -22,7 +25,7 @@ public sealed record OracleProgram(
     internal static OracleProgram Build(OracleSet set, ShardSpec shard)
     {
         var all = set.Chains();
-        CheckChains(set, all);
+        CheckOnce(set, all);
         var split = all.ToLookup(chain => shard.Owns(chain.Shape.Key));
         var chains = split[true].ToList();
         var source = ProgramWriter.Chunks(chains);
@@ -40,6 +43,15 @@ public sealed record OracleProgram(
             RefusalLines(sites),
             chains.Count,
             chains.Select(chain => chain.Id).ToList());
+    }
+
+    private static void CheckOnce(OracleSet set, IReadOnlyList<ChainSpec> chains)
+    {
+        if (!Checked.TryGetValue(set, out _))
+        {
+            CheckChains(set, chains);
+            Checked.AddOrUpdate(set, set);
+        }
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)
