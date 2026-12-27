@@ -9,6 +9,9 @@ public static class FrameworkNames
 {
     public const string NativeInteger = "nint";
 
+    // Generated code writes the keyword for this one and its full name only for a compiler older than C# 11.
+    public const string KeywordedType = "System.IntPtr";
+
     private const string Suffix = "Attribute";
 
     public static IReadOnlyList<string> All { get; } =
