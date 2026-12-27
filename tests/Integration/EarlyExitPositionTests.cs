@@ -38,6 +38,13 @@ public sealed class EarlyExitPositionTests
 
     private static bool Throws(Record record) => record.Outcome.StartsWith('!');
 
+    // A run whose Range or Repeat operand refuses its count builds no chain, so the first run that does is judged.
+    private static bool FirstRunOfTheChainThrows(Record record)
+    {
+        var refused = OracleSweeps.RefusesACount(record.Id, record.Outcomes.Length);
+        return record.Outcomes.Where((_, run) => !refused[run]).First().StartsWith('!');
+    }
+
     private static IEnumerable<Record> ArmedRows() => Exiting().Where(record => Armed.Contains(record.Entry));
 
     // The Count row of the same chain. One item alone is accepted with Count, so that row is the table's row of the
@@ -136,7 +143,9 @@ public sealed class EarlyExitPositionTests
         var filled = Exiting().Where(record => Filled.Contains(record.Entry)).ToList();
 
         Assert.Contains(filled, record => record.Terminal == "First" && record.Outcome == Invalid);
-        Assert.All(filled.Where(record => record.Terminal != "First"), record => Assert.False(Throws(record)));
+        Assert.All(
+            filled.Where(record => record.Terminal != "First"),
+            record => Assert.False(FirstRunOfTheChainThrows(record), record.Id));
         Assert.Contains(filled, record => record.Terminal == "First" && record.Outcome != Invalid);
     }
 

@@ -20,6 +20,8 @@ public sealed class OracleOutcomeTests
 
     private const string NullSecond = "!System.ArgumentNullException(second)";
 
+    private const string OutOfCount = "!System.ArgumentOutOfRangeException(count)";
+
     private static readonly string[] EarlyExits =
     [
         "AnyPredicate", "AllPredicate", "Any", "First", "FirstOrDefault", "Last", "LastOrDefault", "FirstPredicate",
@@ -138,9 +140,14 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length > 0).ToList();
 
         Assert.NotEmpty(rows);
-        Assert.All(rows, row => Assert.All(
-            row.Segments.Where(segment => !(Concatenates(row) && segment == NullSecond)),
-            segment => Assert.Equal(Expected(row, row.Entry), segment)));
+        Assert.All(rows, row =>
+        {
+            var refused = OracleSweeps.RefusesACount(row.Id, row.Segments.Length);
+            Assert.All(
+                row.Segments.Select((segment, run) => (segment, run))
+                    .Where(pair => !(Concatenates(row) && pair.segment == NullSecond)),
+                pair => Assert.Equal(refused[pair.run] ? OutOfCount : Expected(row, row.Entry), pair.segment));
+        });
         var quiet = rows.Where(row => !Reentrant.Contains(row.Family) || row.Entry == "nullSource");
         Assert.All(quiet, row => Assert.Equal(string.Empty, row.Calls));
     }
@@ -152,9 +159,14 @@ public sealed class OracleOutcomeTests
         var rows = Rows().Where(row => Expected(row, row.Entry).Length == 0
             && (plain.Contains(row.Entry) || row.Entry.StartsWith("null", StringComparison.Ordinal)));
 
-        Assert.All(rows, row => Assert.All(
-            row.Segments.Select((segment, run) => (segment, run)),
-            pair => Assert.False(Fails(row, pair.segment) && !SlicesPastTheEnd(row, pair.segment, pair.run), row.Id)));
+        Assert.All(rows, row =>
+        {
+            var refused = OracleSweeps.RefusesACount(row.Id, row.Segments.Length);
+            Assert.All(row.Segments.Select((segment, run) => (segment, run)), pair => Assert.True(
+                refused[pair.run] ? pair.segment == OutOfCount
+                    : !Fails(row, pair.segment) || SlicesPastTheEnd(row, pair.segment, pair.run),
+                row.Id));
+        });
     }
 
     // System.Linq's own failure on .NET 10, read in its record: ToArray copies a list slice that a Skip has taken past
@@ -200,7 +212,13 @@ public sealed class OracleOutcomeTests
         }
 
         var early = EarlyExits.Contains(row.Terminal);
-        Assert.True(early || Threw(row, operatorName, bare), row.Id);
+        var refused = OracleSweeps.RefusesACount(row.Id, row.Segments.Length);
+        Assert.All(row.Segments.Where((_, run) => refused[run]), segment => Assert.Equal(OutOfCount, segment));
+        var built = row with { Segments = [.. row.Segments.Where((_, run) => !refused[run])] };
+        var unrun = Unrun(row, operatorName).Where((_, run) => !refused[run]).ToList();
+        Assert.True(
+            early || StoppedAtADifference(row, built.Segments) || Threw(built, unrun, operatorName, bare),
+            row.Id);
         AssertQuietLater(row);
         Assert.True(Held(row, operatorName) || MayFindTwo(row) || ThrowsAtTheTerminalAlone(row), row.Id);
     }
@@ -271,8 +289,15 @@ public sealed class OracleOutcomeTests
 
         var called = runs.Select(run => run.Calls.Contains(operatorName, StringComparison.Ordinal));
         Assert.True(called.Zip(unrun).All(run => !(run.First && run.Second)), row.Id);
-        Assert.True(reaching > 0 || (unrun.Count > 0 && unrun.All(skipped => skipped)), row.Id);
+        Assert.True(
+            reaching > 0 || (unrun.Count > 0 && unrun.All(skipped => skipped))
+                || StoppedAtADifference(row, runs.Select(run => run.Outcome)),
+            row.Id);
     }
+
+    // SequenceEqual answers false at the first element that differs from its second sequence, maybe before the armed one.
+    private static bool StoppedAtADifference(Row row, IEnumerable<string> outcomes) =>
+        row.Terminal == "SequenceEqual" && outcomes.All(outcome => outcome == "false");
 
     // A Count over a Concat asks its first sequence cheaply, so a Select there does not run: new[] { 1 }.Select(f)
     // .Concat(new List<int>()).Count() calls no f. Only a selector row can lose its throw that way.
@@ -281,13 +306,10 @@ public sealed class OracleOutcomeTests
         : [];
 
     // Where some runs count without the selector, a run throws exactly where it does not.
-    private static bool Threw(Row row, string operatorName, bool bare)
-    {
-        var unrun = Unrun(row, operatorName);
-        return unrun.Contains(true)
+    private static bool Threw(Row row, IReadOnlyList<bool> unrun, string operatorName, bool bare) =>
+        unrun.Contains(true)
             ? row.Segments.Select(segment => segment != Invalid).SequenceEqual(unrun)
             : Thrown(row, operatorName, bare);
-    }
 
     // Arming a lambda that the shape does not have changes nothing: each run is the run of n5 with its counts, unless
     // the terminal's predicate gets the armed number there, and that run throws.
