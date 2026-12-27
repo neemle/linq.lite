@@ -54,7 +54,9 @@ public sealed class ChainFirstCallAllocationTests
     public void AnEmptyArrayOperandAtALaterConcatLinkBehindALambdaAllocatesAsSystemLinqAfterTheFirstCall(
         string configuration)
     {
-        Check(EmptyOperand("Concat(more)"), configuration, WithinAHolder, AsLinq);
+        List<ChainRow> chains = [.. EmptyOperand("Concat(more)"), .. EmptyOperand("Concat(more)", 0)];
+
+        Check(chains, configuration, WithinAHolder, AsLinq);
     }
 
     [Theory]
@@ -179,7 +181,7 @@ public sealed class ChainFirstCallAllocationTests
 
     private static bool ResultOfTwoOnly(long generated, long linq) => generated == linq && linq == ListOfTwo;
 
-    private static List<ChainRow> EmptyOperand(string before)
+    private static List<ChainRow> EmptyOperand(string before, int length = 8)
     {
         var chains = new List<ChainRow>();
         foreach (var root in CollectionRoots)
@@ -191,7 +193,9 @@ public sealed class ChainFirstCallAllocationTests
                     string[] links = before.Length == 0
                         ? [lambda, "Concat(empty)", terminal]
                         : [lambda, before, "Concat(empty)", terminal];
-                    chains.Add(new(root + " " + string.Join('+', links), "struct", root, 8, 4, links));
+                    var name = root + " of " + length.ToString(CultureInfo.InvariantCulture) + " "
+                        + string.Join('+', links);
+                    chains.Add(new(name, "struct", root, length, 4, links));
                 }
             }
         }

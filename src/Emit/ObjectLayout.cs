@@ -62,9 +62,14 @@ internal static class ObjectLayout
     {
         var held = stages.Where(shape.Holds).ToList();
         return stages.Length > 0 && held.Count == 0 ? stages.Length
-            : held.Any(stage => IsWide(shape.Plan.Stages[stage])) ? 1
+            : held.Any(stage => IsWide(shape.Plan.Stages[stage])) && !EndsInItsOneItem(shape.Plan, stages) ? 1
             : PairSize;
     }
+
+    private static bool EndsInItsOneItem(ChainPlan plan, int[] stages) =>
+        stages.Length == PairSize
+        && plan.Stages[stages[0]].ArgumentKind == ArgumentKind.Delegate
+        && plan.Stages[stages[1]].ArgumentKind == ArgumentKind.Item;
 
     private static bool IsWide(Stage stage) =>
         stage.ArgumentKind == ArgumentKind.Item && !TypeText.FitsEightBytes(stage.ArgumentType);
