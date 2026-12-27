@@ -135,7 +135,13 @@ public sealed class WrapperWindowCopyTests
     [Fact]
     public void TheWindowUnderAWrapperIsCopiedWithTheResultsAndFailuresOfSystemLinq()
     {
-        var generated = Parity.Intercepted(Behaviour);
+        var generated = Parity.Intercepted(
+            Behaviour,
+            left:
+            [
+                "Skip.Append.ToArray RootTypeNotSupported", "Skip.Prepend.ToList RootTypeNotSupported",
+                "Take.Append.ToArray LinkOutsideUnitTable", "Take.Append.ToArray LinkOutsideUnitTable",
+            ]);
 
         Assert.Contains(generated.GeneratedSources, text => text.Contains(".CopyTo(slice)", Ordinal));
     }

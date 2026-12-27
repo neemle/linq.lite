@@ -119,7 +119,7 @@ public sealed class WrapperListCapacityTests
     [Fact]
     public void TheElementsAndTheCapacityAreThoseOfSystemLinq()
     {
-        Parity.Intercepted(Program);
+        Parity.Intercepted(Program, left: ["Select.Take.Append.ToList LinkOutsideUnitTable"]);
 
         var entries = ReportReader.Chains(Harness.Report(Program).Report);
         string[] grown =

@@ -34,7 +34,10 @@ public sealed class WrapperArgumentCheckTests
         var blocks = WrapperArgumentPrograms.Blocks(operators);
         var source = WrapperArgumentPrograms.Source(blocks, overList);
 
-        var result = Parity.Intercepted(source);
+        var left = blocks.Where(block => block.RefusedLink.Length > 0)
+            .Select(block => Parity.Left("a" + block.Chain + ".ToArray()", "LinkOutsideUnitTable"));
+
+        var result = Parity.Intercepted(source, left: [.. left]);
 
         var written = result.Output.Split(Divider + Environment.NewLine)[1..];
         Assert.Equal(blocks.Count, written.Length);

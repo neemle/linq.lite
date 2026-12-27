@@ -50,5 +50,13 @@ public sealed class GrownListCapacityTests
         """;
 
     [Fact]
-    public void TheListHasTheCapacityOfSystemLinq() => Parity.Intercepted(Program);
+    public void TheListHasTheCapacityOfSystemLinq() => Parity.Intercepted(
+        Program,
+        left:
+        [
+            .. Enumerable.Repeat("Select.Concat.ToList LinkOutsideUnitTable", 6),
+            "Select.Append.Append.ToList LinkOutsideUnitTable",
+            "Select.Prepend.Append.ToList LinkOutsideUnitTable",
+            "Select.Prepend.Prepend.ToList LinkOutsideUnitTable",
+        ]);
 }
