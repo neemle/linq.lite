@@ -1,4 +1,5 @@
 // Runs a program in a process of its own under the size-optimised System.Linq, without and with the generator.
+using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
@@ -6,9 +7,12 @@ namespace LinqLite.Integration.Tests;
 
 internal static class SizeOptHost
 {
-    private const string Knobs = """
-        {"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.NETCore.App","version":"10.0.0"},
-        "configProperties":{"System.Linq.Enumerable.IsSizeOptimized":true}}}
+    private static readonly string Running = RuntimeInformation.FrameworkDescription.Split(' ')[^1];
+
+    private static readonly string Knobs = $$"""
+        {"runtimeOptions":{"tfm":"net{{Environment.Version.Major}}.0",
+        "framework":{"name":"Microsoft.NETCore.App","version":"{{Running}}"},
+        "configProperties":{"System.Linq.Enumerable.IsSizeOptimized":true } } }
         """;
 
     // The program prints whether the switch is on as its first line.
