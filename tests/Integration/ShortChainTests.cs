@@ -52,7 +52,7 @@ public static class ShortChainTests
 
     private static HarnessResult Answered(IReadOnlyList<(string Chain, string Terminal)> sites)
     {
-        var result = Parity.Intercepted(ShortChainPrograms.Source(sites));
+        var result = Parity.Intercepted(ShortChainPrograms.Source(sites), left: ShortChainPrograms.Left(sites));
 
         Assert.Null(result.Failure);
         return result;

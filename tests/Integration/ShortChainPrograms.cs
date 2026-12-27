@@ -1,4 +1,5 @@
 using System.Text;
+using LinqLite.Emit;
 
 namespace LinqLite.Integration.Tests;
 
@@ -96,6 +97,18 @@ internal static class ShortChainPrograms
     public static IReadOnlyList<(string Chain, string Terminal)> OverOpaque() =>
         [.. Skipped([.. Yielding, "E", "H", "EW"], Positions)];
 
+    // What the unit table refuses is left to System.Linq; every other site has to be intercepted.
+    public static IReadOnlyList<string> Left(IReadOnlyList<(string Chain, string Terminal)> sites) =>
+    [
+        .. from placed in sites.Select((site, at) => (site.Chain, site.Terminal, Root: IsList(at)
+               ? RootKind.List
+               : RootKind.Array))
+           let fold = UnitTable.Fold(placed.Root, placed.Chain.Select(Operator),
+               Enum.Parse<TerminalKind>(placed.Terminal[..placed.Terminal.IndexOf('(')]))
+           where !fold.Accepted
+           select Parity.Left("a" + Written(placed.Chain) + "." + placed.Terminal, fold.Refusal.ToString()!),
+    ];
+
     public static string Source(IReadOnlyList<(string Chain, string Terminal)> sites)
     {
         var calls = new StringBuilder("using System;\nusing System.Linq;\n\n")
@@ -104,7 +117,7 @@ internal static class ShortChainPrograms
         var methods = new StringBuilder();
         for (var at = 0; at < sites.Count; at++)
         {
-            var list = (at + at / Terminals.Length) % 2 == 1;
+            var list = IsList(at);
             var (chain, terminal) = sites[at];
             calls.Append("H.Run(\"" + chain + "." + terminal + "\", (c, i, p, f, x, t, g) => M" + at + ".Go(")
                 .Append(list ? "new System.Collections.Generic.List<int>(a)" : "a")
@@ -142,19 +155,46 @@ internal static class ShortChainPrograms
             ? links.Select(link => chain + link).Prepend(chain)
             : [chain]);
 
-    private static string Method(int at, string chain, string terminal, bool list)
+    private static bool IsList(int at) => (at + at / Terminals.Length) % 2 == 1;
+
+    private static OperatorKind Operator(char link) => link switch
+    {
+        'W' => OperatorKind.Where,
+        'S' => OperatorKind.Select,
+        'X' => OperatorKind.SelectIndexed,
+        'A' => OperatorKind.Append,
+        'C' => OperatorKind.Concat,
+        'D' => OperatorKind.Distinct,
+        'E' => OperatorKind.Except,
+        'H' => OperatorKind.TakeWhile,
+        'K' => OperatorKind.Skip,
+        'T' => OperatorKind.Take,
+        'I' => OperatorKind.Intersect,
+        'J' => OperatorKind.IntersectBy,
+        'B' => OperatorKind.ExceptBy,
+        'Y' => OperatorKind.DistinctBy,
+        'Q' => OperatorKind.SkipWhile,
+        'Z' => OperatorKind.ZipSelector,
+        'G' => OperatorKind.GroupJoin,
+        'F' => OperatorKind.DefaultIfEmpty,
+        _ => OperatorKind.Reverse,
+    };
+
+    private static string Written(string chain)
     {
         var count = 0;
-        var links = string.Concat(chain.Select(link => link switch
+        return string.Concat(chain.Select(link => link switch
         {
             'K' => ".Skip(c[" + count++ + "])",
             'T' => ".Take(9 - c[" + count++ + "])",
             _ => Links[link],
         }));
-        return "static class M" + at + "\n{\n    public static string Go("
+    }
+
+    private static string Method(int at, string chain, string terminal, bool list) =>
+        "static class M" + at + "\n{\n    public static string Go("
             + (list ? "System.Collections.Generic.List<int>" : "int[]")
             + " a, int[] more, int[] evens, int[] c, int i, Func<int, bool> p, Func<int, int> f,\n"
             + "        Func<int, int, int> x, Func<int, bool> t, Func<int, int, int> g) =>\n        H.Show(a"
-            + links + "." + terminal + ");\n}\n";
-    }
+            + Written(chain) + "." + terminal + ");\n}\n";
 }
