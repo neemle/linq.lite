@@ -95,6 +95,7 @@ public sealed class WrapperToArrayTests
         using System.Linq;
 
         int[] array = { 3, -2 };
+        int[] none = { };
         var list = new List<int> { 3, -2 };
         object[] covariant = new string[] { "a", "b" };
         List<int> derived = new Derived { 3, -2 };
@@ -111,6 +112,10 @@ public sealed class WrapperToArrayTests
             Row(() => array.Skip(skip).Concat(array).Concat(list).ToArray());
             Row(() => array.Skip(skip).Append(7).Concat(array).ToArray());
             Row(() => array.Skip(skip).Concat(array).Append(7).ToArray());
+            Row(() => array.Skip(skip).Append(7).Concat(none).ToArray());
+            Row(() => array.Skip(skip).Concat(none).Append(7).ToArray());
+            Row(() => array.Skip(skip).Concat(list).Concat(none).ToArray());
+            Row(() => list.Skip(skip).Concat(none).Concat(array).ToArray());
             Row(() => array.Skip(skip).Select(x => x + 1).Append(7).ToArray());
             Row(() => array.Skip(skip).Append(7).Select(x => x + 1).ToArray());
             Row(() => array.Skip(skip).Append(7).Where(x => x > 0).ToArray());
@@ -237,20 +242,52 @@ public sealed class WrapperToArrayTests
     {
         foreach (var root in new[] { RootKind.Array, RootKind.List })
         {
-            var built = EmitterPlans.Build(links, TerminalKind.ToArray);
-            var plan = built with { Root = root, Terminal = built.Terminal with { LinqMajor = major } };
+            var copies = Unguarded(links, major, root, TestContext.Current.CancellationToken);
 
-            var text = Emitter.Emit(plan).Render();
-
-            var slices = CSharpSyntaxTree.ParseText(text, cancellationToken: TestContext.Current.CancellationToken)
-                .GetRoot(TestContext.Current.CancellationToken).DescendantNodes()
-                .OfType<VariableDeclaratorSyntax>()
-                .Where(variable => variable.Identifier.ValueText == "slice");
-
-            Assert.Equal(unguarded, slices.Any(slice => !slice.Ancestors().OfType<IfStatementSyntax>()
-                .Any(test => test.Condition.ToString() == "count != 0")));
+            Assert.Equal(unguarded, copies.Any(copy => !BehindAnEmptyOperand(copy)));
         }
     }
+
+    // With its operand empty such a chain is the window under what is left, and System.Linq 10 copies that one
+    // unguarded too: the copy is made the same way, and only on the path where the operand has no elements.
+    [Theory]
+    [InlineData("KAC", 10, true)]
+    [InlineData("KCA", 10, true)]
+    [InlineData("KLC", 10, true)]
+    [InlineData("KAC", 11, false)]
+    [InlineData("KCA", 11, false)]
+    [InlineData("KLC", 11, false)]
+    public void ACopyOfAWindowBehindAnEmptyOperandIsMadeAsTheWindowUnderTheRestIs(string links, int major, bool made)
+    {
+        foreach (var root in new[] { RootKind.Array, RootKind.List })
+        {
+            var copies = Unguarded(links, major, root, TestContext.Current.CancellationToken);
+
+            Assert.Equal(made, copies.Length > 0);
+            Assert.All(copies, copy => Assert.True(BehindAnEmptyOperand(copy)));
+        }
+    }
+
+    private static VariableDeclaratorSyntax[] Unguarded(string links, int major, RootKind root, CancellationToken stop)
+    {
+        var built = EmitterPlans.Build(links, TerminalKind.ToArray);
+        var plan = built with { Root = root, Terminal = built.Terminal with { LinqMajor = major } };
+
+        return [.. CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render(), cancellationToken: stop)
+            .GetRoot(stop).DescendantNodes()
+            .OfType<VariableDeclaratorSyntax>()
+            .Where(variable => variable.Identifier.ValueText == "slice")
+            .Where(slice => !Tests(slice).Any(test => test.Condition.ToString() == "count != 0"))];
+    }
+
+    private static bool BehindAnEmptyOperand(VariableDeclaratorSyntax copy) => Tests(copy).Any(test =>
+        test.Condition.ToString() is var asked && asked.StartsWith("concat", StringComparison.Ordinal)
+        && (asked.EndsWith(".Length == 0", StringComparison.Ordinal)
+            || asked.EndsWith(".Count == 0", StringComparison.Ordinal))
+        && test.Statement.Span.Contains(copy.Span));
+
+    private static IEnumerable<IfStatementSyntax> Tests(VariableDeclaratorSyntax copy) =>
+        copy.Ancestors().OfType<IfStatementSyntax>();
 
     [Theory]
     [InlineData(Changed)]
