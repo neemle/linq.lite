@@ -27,7 +27,7 @@ internal sealed class ExtremeSink(TerminalKind kind) : IRaisingSink
             ? Cs.Return(SinkSyntax.Default())
             : SinkSyntax.Asked(node, nothing));
 
-    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => [];
+    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkSyntax.Words(kind);
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {

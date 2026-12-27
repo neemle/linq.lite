@@ -19,7 +19,7 @@ internal sealed class FoldSink(TerminalKind kind) : ISink
             ? SinkSyntax.Raise(SinkSyntax.NoElements)
             : Cs.Return(Finished(node, SinkSyntax.Argument(node, 0))));
 
-    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => [];
+    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkSyntax.Words(kind);
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver) =>
     [

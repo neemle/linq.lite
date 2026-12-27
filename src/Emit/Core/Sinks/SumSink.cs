@@ -20,7 +20,7 @@ internal sealed class SumSink(TerminalKind kind) : ISink
     public CsStatement Empty(SinkNode node, CsType element) =>
         SinkSyntax.Refusing(node, Averages ? OverNothing(node) : Cs.Return(Cs.Literal(0)));
 
-    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => [];
+    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkSyntax.Words(kind);
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {

@@ -20,7 +20,7 @@ internal sealed class ElementSink(TerminalKind kind) : ISink
 
     public CsStatement Empty(SinkNode node, CsType element) => SinkSyntax.Refusing(node, Missing(node));
 
-    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => [];
+    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkSyntax.Words(kind);
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {
@@ -63,8 +63,8 @@ internal sealed class ElementSink(TerminalKind kind) : ISink
         var found = Cs.Id(Found);
         if (TerminalForms.Only(kind))
         {
-            var second = Tests ? "matching element" : "element";
-            body.Add(SinkSyntax.When(found, SinkSyntax.Raise("Sequence contains more than one " + second)));
+            var second = Tests ? SinkSyntax.MoreThanOneMatch : SinkSyntax.MoreThanOneElement;
+            body.Add(SinkSyntax.When(found, SinkSyntax.Raise(second)));
         }
 
         body.Add(SinkSyntax.Set(Cs.Id(Kept), body.Current));

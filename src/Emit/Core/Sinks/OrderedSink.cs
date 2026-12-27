@@ -38,7 +38,8 @@ internal sealed class OrderedSink(TerminalKind kind) : IRaisingSink
         node,
         Answer(Held(node, element), null, SinkSyntax.Asked(node, nothing, Written(node, element))));
 
-    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) => SinkValues.Helpers();
+    public IEnumerable<CsTypeDeclaration> Helpers(ILoopDriver driver) =>
+        [.. SinkValues.Helpers(), .. SinkSyntax.Words(kind)];
 
     public IEnumerable<CsStatement> Write(SinkNode node, ILoopDriver driver)
     {
