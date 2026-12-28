@@ -3,16 +3,19 @@ using System.Linq;
 
 namespace LinqLite.Emit.Core;
 
-// The windows the core does not write; each keeps the chain on the old emitter, under its name.
+// The windows the core does not write, each under its name: where System.Linq's answer is not a counted walk.
 internal static class WindowRefusals
 {
     private static readonly HashSet<TerminalKind> Positioned =
-    [
-        TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
-    ];
+        [TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault];
+
+    private static readonly HashSet<TerminalKind> Ended = [TerminalKind.Last, TerminalKind.LastOrDefault];
 
     private static readonly HashSet<TerminalKind> ReadByPosition =
         [TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any];
+
+    private static readonly HashSet<TerminalKind> ReadFromSpan =
+        [TerminalKind.ToArray, TerminalKind.ToList, TerminalKind.Contains, TerminalKind.Count];
 
     public static CoreRefusal? Of(ChainPlan plan)
     {
@@ -23,9 +26,9 @@ internal static class WindowRefusals
             return null;
         }
 
-        return counts > CoreWindows.Folded(plan.Stages).Length && !Counted(plan, links)
-                ? CoreRefusal.ClosedWindow
-            : plan.Terminal.Kind == TerminalKind.SequenceEqual && !links.All(CoreWindows.Folds)
+        var folded = CoreWindows.Folded(plan.Stages).Length;
+        return counts > folded && !Counted(plan, links) ? CoreRefusal.ClosedWindow
+            : plan.Terminal.Kind == TerminalKind.SequenceEqual && folded > 0 && !links.All(CoreWindows.Folds)
                 ? CoreRefusal.WindowComparison
             : plan.Root == RootKind.List && SkipsBehindAMap(links) ? CoreRefusal.MappedListSkip
             : null;
@@ -33,13 +36,29 @@ internal static class WindowRefusals
 
     private static bool Counted(ChainPlan plan, OperatorKind[] links)
     {
+        var terminal = plan.Terminal.Kind;
         OperatorKind[] behind = [.. links.SkipWhile(CoreWindows.Open)];
         return !links.Any(CoreBarriers.Has)
-            && !Positioned.Contains(plan.Terminal.Kind)
-            && !(ReadByPosition.Contains(plan.Terminal.Kind) && SkipsBehindASelect(links))
-            && !(plan.Root == RootKind.List && behind.Contains(OperatorKind.Skip))
-            && !behind.Zip(behind.Skip(1), (first, second) =>
-                CoreWindows.Cuts(first) && second == OperatorKind.Skip).Any(bounded => bounded);
+            && !Positioned.Contains(terminal)
+            && (!Ended.Contains(terminal) || EndsOnAWalk(behind))
+            && !(ReadByPosition.Contains(terminal) && SkipsBehindASelect(links))
+            && !(plan.Root == RootKind.List && DropsToTheSpan(terminal, links, behind));
+    }
+
+    private static bool EndsOnAWalk(OperatorKind[] behind) =>
+        behind.Any(CoreWindows.Cuts) && !behind.Any(OperatorTraits.Elidable);
+
+    private static bool DropsToTheSpan(TerminalKind terminal, OperatorKind[] links, OperatorKind[] behind)
+    {
+        if (links[0] != OperatorKind.Where || !behind.Contains(OperatorKind.Skip))
+        {
+            return false;
+        }
+
+        var asked = ReadByPosition.Contains(terminal);
+        var filtered = behind.SkipWhile(kind => kind != OperatorKind.Skip)
+            .TakeWhile(kind => !CoreWindows.Cuts(kind)).Contains(OperatorKind.Where);
+        return behind.Any(CoreWindows.Cuts) ? asked && filtered : asked || ReadFromSpan.Contains(terminal);
     }
 
     private static bool SkipsBehindASelect(OperatorKind[] links) => links.Reverse()
