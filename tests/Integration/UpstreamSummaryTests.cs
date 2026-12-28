@@ -153,7 +153,7 @@ public sealed class UpstreamSummaryTests : IDisposable
         Assert.All(runs, run =>
         {
             const string setting = "RunConfiguration.TestSessionTimeout=";
-            var given = Assert.Single(run.Arguments, argument => argument.StartsWith(setting, StringComparison.Ordinal));
+            var given = Assert.Single(run.Arguments, item => item.StartsWith(setting, StringComparison.Ordinal));
             var session = TimeSpan.FromMilliseconds(int.Parse(given[setting.Length..], CultureInfo.InvariantCulture));
             Assert.InRange(session, TimeSpan.FromMinutes(1), run.Limit!.Value - TimeSpan.FromMinutes(1));
         });
