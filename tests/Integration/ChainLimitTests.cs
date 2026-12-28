@@ -91,6 +91,23 @@ public sealed class ChainLimitTests
     }
 
     [Theory]
+    [InlineData("new[] { 1 }.AsQueryable()", "")]
+    [InlineData("new Own { 1 }", ".Where(1)")]
+    public void ALongSelectChainWithACallThatIsNotSystemLinqEnumerableBuildsWithoutTheWarning(string root, string own)
+    {
+        var program = "Console.WriteLine(" + root + own + ".Select(x => new { x })"
+            + string.Concat(Enumerable.Repeat(".Where(y => y.x > 0)", ChainLimit.CallsBeforeTheLast))
+            + ".ToList().Count);\n"
+            + "sealed class Own : List<int> { public Own Where(int least) => this; }\n";
+
+        var build = ConsumerBuild.Run(program);
+
+        Assert.True(build.ExitCode == 0, build.BuildLog);
+        Assert.Empty(Codes(build.BuildLog));
+        Assert.Empty(WarningLines(build.ErrorLog));
+    }
+
+    [Theory]
     [InlineData("false", "false")]
     [InlineData("true", "true")]
     public void AStoodDownGeneratorDoesNotWarn(string enabled, string embedded)
