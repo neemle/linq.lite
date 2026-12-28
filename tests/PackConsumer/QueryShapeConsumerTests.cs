@@ -178,6 +178,54 @@ public sealed class QueryShapeConsumerTests(Candidate candidate)
         }
     }
 
+    // Queries a consumer can hold under every analyzer rule; the last line says whether a warm call allocated.
+    private const string Analysed = """
+        using System;
+        using System.Linq;
+
+        int[] a = [1, 2, 3, 4, 5];
+        Console.WriteLine(Consumer.Own.Queries.Count(a));
+        Console.WriteLine(Consumer.Own.Queries.Sum(a));
+        for (var warm = 0; warm < 3; warm++)
+        {
+            Consumer.Own.Queries.Count(a);
+            Consumer.Own.Queries.Sum(a);
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Consumer.Own.Queries.Count(a);
+        Consumer.Own.Queries.Sum(a);
+        var after = GC.GetAllocatedBytesForCurrentThread();
+        Console.WriteLine(after == before);
+
+        namespace Consumer.Own
+        {
+            internal static class Queries
+            {
+                public static int Count(int[] a) => (from x in a where x > 2 select x).Count();
+
+                public static int Sum(int[] a) => (from x in a where x > 1 select x * 3).Sum();
+            }
+        }
+        """;
+
+    // The settings of StrictConsumerTests: every analyzer rule and an interceptors namespace of the consumer's own.
+    [Fact]
+    public void UnderEveryAnalyzerRuleTheQueriesAreTakenAndTheBuildStaysClean()
+    {
+        const string properties = QueryProgram.Strict + "<AnalysisLevel>latest-all</AnalysisLevel>"
+            + "<InterceptorsNamespaces>$(InterceptorsNamespaces);Consumer.Own</InterceptorsNamespaces>";
+
+        var off = OffAndOn.Once(
+            candidate, consumer => consumer.WriteApp(Analysed, properties), Consumer.App, OffAndOn.Off);
+        var written = OffAndOn.Once(candidate, consumer => consumer.WriteApp(Analysed, properties), Consumer.App);
+
+        Assert.Equal(["3", "42", "True"], written.Output.Split(Environment.NewLine,
+            StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(["3", "42"], off.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[..2]);
+        Assert.NotEqual(0, written.Generated);
+    }
+
     [Fact]
     public void ADesignTimeBuildRunsNoStep()
     {
