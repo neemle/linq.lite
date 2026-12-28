@@ -101,6 +101,14 @@ internal sealed class UpstreamWorkspace : IDisposable
         Write(Path.Join(Work, "on", "report.sarif"), Report);
     }
 
+    public void WriteResults(string directory)
+    {
+        if (Results.TryGetValue(Path.GetFileName(directory), out var cases))
+        {
+            TrxFixture.Write(directory, "tests.trx", cases);
+        }
+    }
+
     public void Dispose()
     {
         output.Dispose();
@@ -134,14 +142,6 @@ internal sealed class UpstreamWorkspace : IDisposable
         }
 
         return new ProcessResult(0, step.Arguments[0] == "--version" ? "10.0.405\n" : "", "");
-    }
-
-    private void WriteResults(string directory)
-    {
-        if (Results.TryGetValue(Path.GetFileName(directory), out var cases))
-        {
-            TrxFixture.Write(directory, "tests.trx", cases);
-        }
     }
 
     private ProcessResult Git(UpstreamStep step)

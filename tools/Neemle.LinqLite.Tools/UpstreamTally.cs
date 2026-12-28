@@ -3,7 +3,12 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-internal sealed record UpstreamTally(int Passed, int Failed, IReadOnlyDictionary<string, int> NotRun)
+// When both runs are cut, neither holds every test, so the count of those not run is only a lower bound.
+internal sealed record UpstreamTally(
+    int Passed,
+    int Failed,
+    IReadOnlyDictionary<string, int> NotRun,
+    bool NotRunIsLowerBound = false)
 {
     private const string NoReason = "no reason given";
 
@@ -19,7 +24,7 @@ internal sealed record UpstreamTally(int Passed, int Failed, IReadOnlyDictionary
             reasons[cut] = UpstreamNames.Minus(Names(other), Names(run)).Count + reasons.GetValueOrDefault(cut);
         }
 
-        return new UpstreamTally(passed, run.Failed.Count, reasons);
+        return new UpstreamTally(passed, run.Failed.Count, reasons, run.Cut is not null && other.Cut is not null);
     }
 
     private static IEnumerable<string> Names(UpstreamRun run)

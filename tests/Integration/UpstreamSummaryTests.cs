@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Neemle.LinqLite.Tools;
 using Xunit;
@@ -132,6 +133,50 @@ public sealed class UpstreamSummaryTests : IDisposable
     }
 
     [Theory]
+    [InlineData(ProcessRunner.LimitExitCode, "", "time limit")]
+    [InlineData(1, "Test Run Aborted.", "host ended")]
+    public void ATestStepThatEndsEarlyIsNamedInTheSummaryAndBothCarryASessionLimit(int exit, string text, string cause)
+    {
+        workspace.Results["off"] =
+        [
+            new("N.C.A", TimeSpan.FromSeconds(1), TrxCase.Passed),
+            new("N.C.B", TimeSpan.FromSeconds(1), TrxCase.Passed),
+        ];
+        workspace.Answer = step => CutShort(step, "on", exit, text);
+
+        Assert.Equal(0, workspace.Run("release/10.0"));
+
+        Assert.Contains($"tests with the generator on: 1 passed, 0 failed, 1 not run ({cause} 1)", workspace.Output);
+        Assert.Contains("tests with the generator off: 2 passed, 0 failed, 0 not run", workspace.Output);
+        var runs = workspace.Steps.Where(step => step.Arguments[0] == "test").ToList();
+        Assert.Equal(2, runs.Count);
+        Assert.All(runs, run =>
+        {
+            const string setting = "RunConfiguration.TestSessionTimeout=";
+            var given = Assert.Single(run.Arguments, argument => argument.StartsWith(setting, StringComparison.Ordinal));
+            var session = TimeSpan.FromMilliseconds(int.Parse(given[setting.Length..], CultureInfo.InvariantCulture));
+            Assert.InRange(session, TimeSpan.FromMinutes(1), run.Limit!.Value - TimeSpan.FromMinutes(1));
+        });
+    }
+
+    [Fact]
+    public void WhenBothRunsAreCutTheCountOfTheNotRunIsSaidToBeALowerBound()
+    {
+        workspace.Answer = step => CutShort(step, "off", ProcessRunner.LimitExitCode, "")
+            ?? CutShort(step, "on", ProcessRunner.LimitExitCode, "");
+
+        Assert.Equal(0, workspace.Run("release/10.0"));
+
+        const string line = "1 passed, 0 failed, at least 0 not run (time limit 0)";
+        Assert.Contains("tests with the generator on: " + line, workspace.Output);
+        Assert.Contains("tests with the generator off: " + line, workspace.Output);
+        using var result = JsonDocument.Parse(File.ReadAllText(Path.Join(workspace.Work, "result.json")));
+        var tests = result.RootElement.GetProperty("Tests");
+        Assert.True(tests.GetProperty("On").GetProperty("NotRunIsLowerBound").GetBoolean());
+        Assert.True(tests.GetProperty("Off").GetProperty("NotRunIsLowerBound").GetBoolean());
+    }
+
+    [Theory]
     [InlineData("off")]
     [InlineData("on")]
     public void ARunWithoutAnyResultIsPublishedAndIsAFailureOfTheTool(string mode)
@@ -169,6 +214,19 @@ public sealed class UpstreamSummaryTests : IDisposable
     public void Dispose()
     {
         workspace.Dispose();
+    }
+
+    // The test step of one side writes its results and ends before its last test.
+    private ProcessResult? CutShort(UpstreamStep step, string side, int exit, string text)
+    {
+        var folder = Path.Join(workspace.Work, side);
+        if (step.Arguments[0] != "test" || !step.Arguments.Contains(folder))
+        {
+            return null;
+        }
+
+        workspace.WriteResults(folder);
+        return new ProcessResult(exit, text, "");
     }
 
     private static string[] Lines(UpstreamResult result)
