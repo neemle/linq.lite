@@ -7,6 +7,9 @@ internal sealed class StubRuns(string listing)
 {
     public const long ListCall = 0;
 
+    // Any other call than the listing and a DELETE is recorded as this and fails, so no expected list of calls fits.
+    private const long OtherCall = 999999999;
+
     public List<long> Calls { get; } = [];
 
     public string[] NotFound { get; init; } = [];
@@ -26,6 +29,13 @@ internal sealed class StubRuns(string listing)
         {
             Calls.Add(ListCall);
             return ListingFails ? new ProcessResult(1, "", "gh: listing broke\n") : new ProcessResult(0, listing, "");
+        }
+
+        if (call.File != "gh" || !call.Arguments.SkipWhile(argument => argument != "-X").Skip(1)
+            .Take(1).SequenceEqual(["DELETE"]))
+        {
+            Calls.Add(OtherCall);
+            return new ProcessResult(1, "", "gh: unexpected call\n");
         }
 
         var id = call.Arguments[^1].Split('/')[^1];
