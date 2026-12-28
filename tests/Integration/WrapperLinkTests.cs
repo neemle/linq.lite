@@ -117,12 +117,29 @@ public sealed class WrapperLinkTests
     public void AChainWithAnAcceptedOperandIsIntercepted(string operand, string type, RootKind kind)
     {
         Assert.NotEmpty(type + kind);
-        var source = Program("Console.WriteLine(a.Concat(" + operand + ").Count());");
+        AssertRunsAsSystemLinq("a.Concat(" + operand + ")", string.Empty);
+    }
 
-        var chains = ReportReader.Chains(Harness.Report(source).Report);
+    // The chain runs with the generator and without it, and either prints what the chain gives or what it raises.
+    private static void AssertRunsAsSystemLinq(string chain, string reason)
+    {
+        var source = Program(
+            "try { Console.WriteLine(" + chain + ".Count()); }\n"
+            + "catch (ArgumentNullException x) { Console.WriteLine(\"ANE \" + x.ParamName); }\n"
+            + "try { foreach (var x in " + chain + ".ToList()) Console.WriteLine(x); }\n"
+            + "catch (ArgumentNullException x) { Console.WriteLine(\"ANE \" + x.ParamName); }");
 
-        var entry = Assert.Single(chains, one => one.Chain == "Concat.Count");
-        Assert.Equal(string.Empty, entry.Reason);
+        var classic = Harness.Classic(source);
+        var run = Harness.Report(source);
+
+        Assert.Empty(classic.Diagnostics);
+        Assert.Empty(run.Result.Diagnostics);
+        Parity.AssertSame(classic, run.Result);
+        var chains = ReportReader.Chains(run.Report);
+        foreach (var text in new[] { "Concat.Count", "Concat.ToList" })
+        {
+            Assert.Equal(reason, Assert.Single(chains, one => one.Chain == text).Reason);
+        }
     }
 
     [Fact]
@@ -166,7 +183,14 @@ public sealed class WrapperLinkTests
             RootKind.Collection,
             OperandShape: chain.Contains("(new ", StringComparison.Ordinal) ? OperandShape.Closed : OperandShape.Open);
         Assert.Equal(expected, Assert.Single(stages));
+        AssertRunsAsSystemLinq(chain, string.Empty);
     }
+
+    [Theory]
+    [InlineData("objects.Concat(words)")]
+    [InlineData("words.Concat(objects)")]
+    public void AnOperandOrARootReadAsAnArrayOfAWiderElementRunsAsSystemLinq(string chain) =>
+        AssertRunsAsSystemLinq(chain, string.Empty);
 
     [Theory]
     [InlineData("objects.Concat(new List<string>(words))", "object")]
@@ -178,6 +202,7 @@ public sealed class WrapperLinkTests
         Assert.Equal(
             ("global::System.Collections.Generic.IEnumerable<" + element + ">", element),
             (Assert.Single(stages).ArgumentType, stages[0].ResultElementType));
+        AssertRunsAsSystemLinq(chain, string.Empty);
     }
 
     [Theory]
