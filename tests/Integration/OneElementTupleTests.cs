@@ -82,6 +82,19 @@ public sealed class OneElementTupleTests
         Assert.Equal(ReportDescriptors.InterceptedId, chains.Single(chain => chain.Start == healthy).Id);
     }
 
+    // A refused chain runs System.Linq on both sides, so what the comparisons measure must be named as intercepted.
+    [Theory]
+    [InlineData("plain.Where")]
+    [InlineData("arrays.Where")]
+    [InlineData("lists.Where")]
+    public void AChainOverAOneElementTupleOfAPrivateTypeIsIntercepted(string start)
+    {
+        var chains = ReportReader.Chains(Harness.Report(Program).Report);
+
+        var at = Program.IndexOf(start, StringComparison.Ordinal);
+        Assert.Equal(ReportDescriptors.InterceptedId, chains.Single(chain => chain.Start == at).Id);
+    }
+
     private static void AssertBuilt(HarnessResult run)
     {
         Assert.DoesNotContain(run.Diagnostics,
