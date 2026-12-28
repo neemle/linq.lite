@@ -19,8 +19,7 @@ public sealed class OracleMissingRecordTests
 
         // Of a record the gates read its line and its id, so a short stand-in serves: the real records of the whole
         // program, packed and read back, need more memory than a test shard on a CI runner has.
-        var records = run.Recorded.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(id => id + "\toutcomes\tcalls").ToArray();
+        var records = OracleGeneratorRun.Lines(run.Recorded).Select(id => id + "\toutcomes\tcalls").ToArray();
 
         Assert.Equal(OracleCounts.Records(OracleCounts.LastLine(run.Printed)), records.Length);
         Assert.True(records.Length > 1);
