@@ -12,13 +12,16 @@ public sealed class BareSequenceEqualTests
         using System.Linq;
 
         var other = new[] { 1, 2 };
-        var set = new HashSet<int>(other);
-        var queue = new Queue<int>(other);
-        Row(() => set.SequenceEqual(other));
-        Row(() => queue.SequenceEqual(other));
-        Row(() => ((HashSet<int>)null!).SequenceEqual(other));
-        Row(() => ((Queue<int>)null!).SequenceEqual(other));
-        Row(() => set.SequenceEqual((IEnumerable<int>)null!));
+        var array = new[] { 1, 2 };
+        var list = new List<int>(other);
+        int[] noArray = null!;
+        List<int> noList = null!;
+        Row(() => array.SequenceEqual(other));
+        Row(() => noArray.SequenceEqual(other));
+        Row(() => array.SequenceEqual((IEnumerable<int>)null!));
+        Row(() => list.SequenceEqual(other));
+        Row(() => noList.SequenceEqual(other));
+        Row(() => list.SequenceEqual((IEnumerable<int>)null!));
 
         static void Row(Func<bool> run)
         {
