@@ -12,7 +12,8 @@ internal static class ShellRules
     private const string Hook = "#!/usr/bin/env -S dotnet ";
 
     private const string Made = @"\$\{\{((?!\}\}).)*"
-        + @"(\b(needs|steps|inputs)\b|\bgithub\.(event|head_ref|base_ref|ref|ref_name)\b|\bmatrix\.(sdk\b|leg\.))";
+        + @"(\[|\b(needs|steps|inputs)\b|\bmatrix\.(sdk\b|leg\.)|\bgithub\b(?!"
+        + @"\.(event_name|job|repository|run_attempt|run_id|run_number|sha|workflow|workspace)\b))";
 
     public static IEnumerable<string> Steps(string file, string[] lines)
     {
@@ -25,7 +26,7 @@ internal static class ShellRules
             {
                 yield return $"line {at + 1} of {file}: a step is one dotnet command, not a shell script";
             }
-            else if (command is not null && Regex.IsMatch(command, Made))
+            else if (command is not null && Regex.IsMatch(command, Made, RegexOptions.IgnoreCase))
             {
                 yield return $"line {at + 1} of {file}: a command takes a value made outside the workflow file "
                     + "through env, never as an expression";
