@@ -16,6 +16,7 @@ public sealed class SizeOptRootTests
     [InlineData("Dictionary")]
     [InlineData("String")]
     [InlineData("ImmutableArray")]
+    [InlineData("ArraySegment")]
     public void ARootAnswersAsTheSizeOptimisedSystemLinqDoes(string name)
     {
         var root = CollectionCases.All.Single(candidate => candidate.Name == name);
