@@ -395,11 +395,21 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        shard: ["0/10", "1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10"]
+        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
+        shard: ["0/64", "1/64", "2/64", "3/64", "4/64", "5/64", "6/64", "7/64", "8/64", "9/64", "10/64", "11/64",
+          "12/64", "13/64", "14/64", "15/64", "16/64", "17/64", "18/64", "19/64", "20/64", "21/64", "22/64", "23/64",
+          "24/64", "25/64", "26/64", "27/64", "28/64", "29/64", "30/64", "31/64", "32/64", "33/64", "34/64", "35/64",
+          "36/64", "37/64", "38/64", "39/64", "40/64", "41/64", "42/64", "43/64", "44/64", "45/64", "46/64", "47/64",
+          "48/64", "49/64", "50/64", "51/64", "52/64", "53/64", "54/64", "55/64", "56/64", "57/64", "58/64", "59/64",
+          "60/64", "61/64", "62/64", "63/64"]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
+      # For the whole job: the compiler server an early step starts keeps the settings of that step.
+      DOTNET_GCHeapHardLimit: "0x300000000"
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "5"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -408,6 +418,7 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
@@ -600,7 +611,13 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # default: the System.Linq the package sets; compact: UseSizeOptimizedLinq=true, the compact bodies.
         linq: ["default", "compact"]
-        shard: ["0/10", "1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10"]
+        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
+        shard: ["0/64", "1/64", "2/64", "3/64", "4/64", "5/64", "6/64", "7/64", "8/64", "9/64", "10/64", "11/64",
+          "12/64", "13/64", "14/64", "15/64", "16/64", "17/64", "18/64", "19/64", "20/64", "21/64", "22/64", "23/64",
+          "24/64", "25/64", "26/64", "27/64", "28/64", "29/64", "30/64", "31/64", "32/64", "33/64", "34/64", "35/64",
+          "36/64", "37/64", "38/64", "39/64", "40/64", "41/64", "42/64", "43/64", "44/64", "45/64", "46/64", "47/64",
+          "48/64", "49/64", "50/64", "51/64", "52/64", "53/64", "54/64", "55/64", "56/64", "57/64", "58/64", "59/64",
+          "60/64", "61/64", "62/64", "63/64"]
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
@@ -613,6 +630,7 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: nupkg-${{ matrix.sdk }}
