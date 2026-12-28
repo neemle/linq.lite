@@ -26,6 +26,6 @@ internal sealed partial record UpstreamBuildResult(bool Built, IReadOnlyList<str
         return new UpstreamBuildResult(false, [.. limit, .. errors.Count > 0 ? errors : lines.TakeLast(MaxErrors)]);
     }
 
-    [GeneratedRegex(@"\berror(?: [A-Z]+[0-9]+\b| ?:)")]
+    [GeneratedRegex(@"\berror [A-Z]+[0-9]+\b|(?:^|: )error ?:")]
     private static partial Regex Error();
 }

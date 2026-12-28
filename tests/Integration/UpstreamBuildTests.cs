@@ -240,6 +240,29 @@ public sealed class UpstreamBuildTests : IDisposable
         Assert.DoesNotContain("error CS0020", workspace.Output);
     }
 
+    // Provenance: LINQ-393, FULL, round 2.
+    [Fact]
+    public void AWarningMentioningAnErrorDoesNotDisplaceTheTwentiethError()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        const string warning =
+            "A.cs(1,10): warning CS1030: #warning: 'Temporary workaround for error: invalid input'";
+
+        var errors = Enumerable.Range(1, 20)
+            .Select(i => $"A.cs({i + 1},1): error CS0103: The name 'missing{i}' does not exist in the current context");
+
+        var log = string.Join('\n', errors.Prepend(warning));
+
+        workspace.Answer = step => IsBuild(step, false)
+            ? new ProcessResult(1, log, "")
+            : null;
+
+        Assert.Equal(1, workspace.Run("release/10.0"));
+        Assert.Contains("missing20", workspace.Output);
+        Assert.DoesNotContain(warning, workspace.Output);
+    }
+
     public void Dispose()
     {
         workspace.Dispose();
