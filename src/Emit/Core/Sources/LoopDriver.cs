@@ -118,9 +118,9 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
             yield return Cs.Binary(CsOperator.Equal, Length, Cs.Literal(0));
         }
 
-        foreach (var node in segment.Stages.Where(node => Stepped(node) && CoreWindows.Cuts(node.Operator)))
+        foreach (var test in CountedEmptiness.Of(segment.Stages.Where(Stepped)))
         {
-            yield return Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(node.Local), Cs.Literal(0));
+            yield return test;
         }
     }
 
