@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A link behind a Concat that handed on one side starts the carrier with it alone: a part that is null reads as empty.
+// A link behind a Concat that handed on one side starts the carrier with it alone: null before it is an empty part.
 internal static class HandedStart
 {
     private const string Array = "array";
@@ -99,6 +99,17 @@ internal static class HandedStart
         array && Covers(shape)
             ? Cs.Binary(CsOperator.Coalesce, held, EmptyArray.Of(shape.Element(position)))
             : NodeFactory.NullForgiving(held);
+
+    public static CsExpression Replayed(ChainShape shape, int link, CsExpression holder, CsExpression called)
+    {
+        var after = Enumerable.Range(link + 1, shape.Plan.Stages.Length - link - 1);
+        return shape.IsDelegate(link) && after.Any(stage => Applies(shape, stage))
+            ? NodeFactory.Conditional(
+                Cs.Binary(CsOperator.Equal, holder.Member(shape.Field(link)), Cs.Literal(null)),
+                EmptyArray.Result(shape, link),
+                called)
+            : called;
+    }
 
     private static CsType Part(ChainShape shape, int position) =>
         Cs.Generic("global::System.ReadOnlySpan", shape.Element(position));

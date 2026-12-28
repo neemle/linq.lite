@@ -197,12 +197,12 @@ internal static class Handback
         CsExpression? root = null) =>
         Enumerable.Range(0, links).Where(link => !owner.Narrows(link)).Aggregate(
             root ?? Source(owner, holder(1)),
-            (source, link) => StandDown.Called(
+            (source, link) => HandedStart.Replayed(owner, link, holder(owner.HolderLevel(link)), StandDown.Called(
                 owner,
                 link,
                 source,
                 Held(owner, link, holder(owner.HolderLevel(link))),
-                Rest(owner, link, holder(owner.HolderLevel(link)))));
+                Rest(owner, link, holder(owner.HolderLevel(link))))));
 
     private static CsExpression[] Rest(ChainShape owner, int link, CsExpression holder) =>
     [
