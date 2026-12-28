@@ -16,6 +16,7 @@ public static class FrameworkNames
     public static IReadOnlyList<string> All { get; } =
     [
         "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
+        "System.ArraySegment`1",
         "System.Attribute", "System.AttributeTargets", "System.AttributeUsageAttribute", "System.BitConverter",
         "System.Buffers.ArrayPool`1",
         "System.Collections.Generic.Comparer`1", "System.Comparison`1",
