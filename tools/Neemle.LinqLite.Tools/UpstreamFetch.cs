@@ -53,18 +53,32 @@ internal sealed class UpstreamFetch(string branch, string work, Func<UpstreamSte
     private string Clone(string name, string[] paths)
     {
         var url = $"https://github.com/dotnet/{name}";
-        Git(["clone", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", branch, url, name]);
+        Git(["clone", "--depth", "1", "--filter=blob:none", "--sparse", "--branch", branch, url, name], name);
         Git(["-C", name, "sparse-checkout", "set", .. paths]);
         return Git(["-C", name, "rev-parse", "HEAD"]).Output.Trim();
     }
 
-    private ProcessResult Git(string[] arguments)
+    private ProcessResult Git(string[] arguments, string? made = null)
     {
         var step = new UpstreamStep("git", arguments, work, Variables, Limit);
         var first = run(step);
+        if (first.ExitCode != 0 && made is not null)
+        {
+            Remove(Path.Join(work, made));
+        }
+
         var last = first.ExitCode == 0 ? first : run(step);
         return last.ExitCode == 0
             ? last
             : throw new ToolFailure($"git {string.Join(' ', arguments)} failed twice: {last.Errors.Trim().Safe()}");
+    }
+
+    // A clone stopped part way leaves its folder, and git refuses to clone into it.
+    private static void Remove(string folder)
+    {
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

@@ -113,6 +113,34 @@ public sealed class UpstreamCommandTests : IDisposable
     }
 
     [Fact]
+    public void AKilledCloneLeavesNoFolderInTheWayOfItsRepetition()
+    {
+        var folder = Path.Join(workspace.Work, "runtime");
+        var left = Path.Join(folder, "partial");
+        workspace.Answer = step =>
+        {
+            if (step.Arguments[0] != "clone" || step.Arguments[^1] != "runtime")
+            {
+                return null;
+            }
+
+            if (Repeated(step))
+            {
+                return Directory.Exists(folder) ? new ProcessResult(128, "", "already exists") : null;
+            }
+
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(left, "");
+            return new ProcessResult(ProcessRunner.LimitExitCode, "", "killed");
+        };
+
+        workspace.Run("main");
+
+        Assert.False(File.Exists(left));
+        Assert.True(File.Exists(Path.Join(workspace.Glue, "System.Linq.Tests.csproj")));
+    }
+
+    [Fact]
     public void AFetchThatFailsTwiceIsAFailureOfTheTool()
     {
         workspace.Answer = step => step.Arguments[0] == "clone" ? new ProcessResult(128, "", "no route") : null;

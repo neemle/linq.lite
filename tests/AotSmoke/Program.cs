@@ -15,6 +15,7 @@ internal static class Program
         Answers.Run(array, list);
         Modes.Run(array, list);
         Raising.Run(array, list);
+        Statics.Run(array, list);
         Generics.Run(array, list);
         Generics.Run<string>(["a", "b", "c"], ["a", "b", "c"]);
     }

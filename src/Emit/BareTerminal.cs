@@ -94,8 +94,6 @@ internal static class BareTerminal
     ];
 
     private static CsStatement Sourced(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.SequenceEqual
-        ? Cs.If(
-            Cs.Binary(CsOperator.Equal, Cs.Id(Source), Cs.Literal(null)),
-            Cs.Body(Cs.Throw(NodeFactory.New(Cs.Type("ArgumentNullException"), Cs.Literal("first")))))
+        ? ArgumentChecks.Named(Source, "first")
         : ArgumentChecks.Rejected(Source);
 }
