@@ -53,7 +53,22 @@ internal static class ListChainPrograms
     };
 
     public static string Source(string name, int length) =>
-        Wrap("List<int> a = new() { " + string.Join(", ", Enumerable.Range(1, length)) + " };", Statement(name));
+        Wrap("List<int> a = new() { " + Items(length) + " };", Statement(name));
+
+    // Every chain over a list and then over an array, as one program.
+    public static string Every(int length) =>
+        Wrap(
+            EveryOver("List<int> a = new() { " + Items(length) + " };"),
+            EveryOver("int[] a = { " + Items(length) + " };"));
+
+    // Every chain over a list, in a public method of a class library.
+    public static string Library(int length) =>
+        Wrap(string.Empty, "public static class Shared\n{\npublic static void Run()\n"
+            + EveryOver("List<int> a = new() { " + Items(length) + " };") + "\n}");
+
+    // The application over that library: it calls it and then runs one chain of its own.
+    public static string Caller(string name, int length) =>
+        Wrap("Shared.Run();\nList<int> a = new() { " + Items(length) + " };", Statement(name));
 
     public static string Wrap(string declaration, string statement) =>
         "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n" + declaration + "\n" + statement
@@ -64,6 +79,11 @@ internal static class ListChainPrograms
     public static int Links(string name) => Chain(name).Split('.').Length;
 
     public static bool IsToList(string name) => name.EndsWith("ToList", StringComparison.Ordinal);
+
+    private static string Items(int length) => string.Join(", ", Enumerable.Range(1, length));
+
+    private static string EveryOver(string declaration) =>
+        "{\n" + declaration + "\n" + string.Join("\n", Names.Select(Statement)) + "\n}";
 
     private static string Statement(string name) => Text(Statements, name);
 

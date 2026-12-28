@@ -12,7 +12,7 @@ internal static class OwnListing
     public static string Executable()
     {
         var name = Assembly.GetExecutingAssembly().GetName().Name ?? throw new InvalidOperationException("no name");
-        return Path.Combine(AppContext.BaseDirectory, name);
+        return Path.Join(AppContext.BaseDirectory, name);
     }
 
     private static IReadOnlyList<TestCase> Read()

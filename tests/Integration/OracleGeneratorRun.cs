@@ -3,7 +3,8 @@ using LinqLite.Oracle;
 
 namespace LinqLite.Integration.Tests;
 
-internal sealed partial record OracleGeneratorRun(int Code, string Printed, string Source)
+internal sealed partial record OracleGeneratorRun(
+    int Code, string Printed, IEnumerable<string> Source, IEnumerable<string> Recorded)
 {
     public string CountsLine => Printed.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
 
@@ -13,10 +14,10 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, stri
         try
         {
             var path = Path.Join(directory, "OracleProgram.cs");
+            var ids = Path.Join(directory, "ids.txt");
             using var printed = new StringWriter();
-            var code = Cli.Run([path, .. options], printed);
-            var source = File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-            return new OracleGeneratorRun(code, printed.ToString(), source);
+            var code = Cli.Run([path, "--ids", ids, .. options], printed);
+            return new OracleGeneratorRun(code, printed.ToString(), OracleText.Read(path), OracleText.Read(ids));
         }
         finally
         {
@@ -24,16 +25,29 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, stri
         }
     }
 
+    // The ids of a file of ids, one to a line.
+    public static IEnumerable<string> Lines(IEnumerable<string> pieces) =>
+        pieces.SelectMany(piece => piece.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+
     public static OracleGeneratorRun Shard(int index, int count)
     {
         return With("--shard", $"{index}/{count}");
     }
 
-    public static IReadOnlyList<string> Ids(string source, IReadOnlySet<string> known)
+    // The quoted ids of the whole text first, then the ids of its rows, in one reading of the pieces.
+    public static IReadOnlyList<string> Ids(IEnumerable<string> source, IReadOnlySet<string> known)
     {
-        return Quoted().Matches(source).Select(m => m.Groups[1].Value).Where(known.Contains).Distinct().ToList();
+        var quoted = new List<string>();
+        var rows = new List<string>();
+        foreach (var chunk in source)
+        {
+            quoted.AddRange(Quoted().Matches(chunk).Select(m => m.Groups[1].Value).Where(known.Contains));
+            rows.AddRange(OracleRowIds.In(chunk).Where(known.Contains));
+        }
+
+        return quoted.Concat(rows).Distinct().ToList();
     }
 
-    [GeneratedRegex("\"([A-Za-z0-9_.>-]+)\"")]
+    [GeneratedRegex("\"([A-Za-z0-9_.>\\[\\]()=,-]+)\"")]
     private static partial Regex Quoted();
 }

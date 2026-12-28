@@ -3,8 +3,9 @@ using System.Text;
 namespace LinqLite.Integration.Tests;
 
 // The text of a consumer program with one static class per chain shape. A shape is a string of S (a Select of the
-// element to itself) and W (a Where) ending in a Count with a predicate, written once as the fluent call that the
-// generator intercepts and once as the nested static calls of System.Linq that it does not.
+// element to itself), W (a Where), K (a Skip of 1) and T (a Take of 5) ending in a Count with a predicate, written
+// once as the fluent call that the generator intercepts and once as the nested static calls of System.Linq that it
+// does not.
 internal static class SiteText
 {
     public static IEnumerable<string> Shapes(int longest)
@@ -23,14 +24,15 @@ internal static class SiteText
         bool generic,
         string support,
         Func<int, bool, string> argument,
-        Func<string, string, string, string, string> run)
+        Func<string, string, string, string, string> run,
+        Func<int, string, string>? count = null)
     {
         var calls = new StringBuilder();
         var sites = new StringBuilder();
         for (var index = 0; index < shapes.Count; index++)
         {
             calls.Append("S" + index + ".Run();\n");
-            sites.Append(Site(index, shapes[index], generic, argument, run));
+            sites.Append(Site(index, shapes[index], generic, argument, run, count ?? ((_, literal) => literal)));
         }
 
         const string usings =
@@ -45,7 +47,8 @@ internal static class SiteText
         string ops,
         bool generic,
         Func<int, bool, string> argument,
-        Func<string, string, string, string, string> run)
+        Func<string, string, string, string, string> run,
+        Func<int, string, string> count)
     {
         var type = generic ? "T" : "int";
         var open = generic ? "<T>" : string.Empty;
@@ -53,33 +56,46 @@ internal static class SiteText
         var parameters = "(" + type + "[] a, Func<" + type + ", " + type + "> f, Func<" + type + ", bool> p)";
         var label = (generic ? "generic " : "closed ") + ops;
         return "static class S" + index + "\n{\n"
-            + "    static int Fused" + open + parameters + " =>\n        " + Fluent(ops, argument) + ";\n\n"
-            + "    static int Linq" + open + parameters + " =>\n        " + Nested(ops, argument) + ";\n\n"
+            + "    static int Fused" + open + parameters + " =>\n        " + Fluent(ops, argument, count) + ";\n\n"
+            + "    static int Linq" + open + parameters + " =>\n        " + Nested(ops, argument, count) + ";\n\n"
             + "    public static void Run()\n    {\n"
             + run(label, ops, "Fused" + closed + "(x, f, p)", "Linq" + closed + "(x, f, p)") + "    }\n}\n";
     }
 
-    private static string Fluent(string ops, Func<int, bool, string> argument)
+    private static string Fluent(string ops, Func<int, bool, string> argument, Func<int, string, string> count)
     {
         var text = "a";
         for (var link = 0; link < ops.Length; link++)
         {
-            var select = ops[link] == 'S';
-            text += (select ? ".Select(" : ".Where(") + argument(link, select) + ")";
+            text += "." + Method(ops[link]) + "(" + Argument(ops[link], link, argument, count) + ")";
         }
 
         return text + ".Count(" + argument(ops.Length, false) + ")";
     }
 
-    private static string Nested(string ops, Func<int, bool, string> argument)
+    private static string Nested(string ops, Func<int, bool, string> argument, Func<int, string, string> count)
     {
         var text = "a";
         for (var link = 0; link < ops.Length; link++)
         {
-            var select = ops[link] == 'S';
-            text = "Enumerable." + (select ? "Select" : "Where") + "(" + text + ", " + argument(link, select) + ")";
+            text = "Enumerable." + Method(ops[link]) + "(" + text + ", "
+                + Argument(ops[link], link, argument, count) + ")";
         }
 
         return "Enumerable.Count(" + text + ", " + argument(ops.Length, false) + ")";
     }
+
+    private static string Method(char op) => op switch { 'S' => "Select", 'W' => "Where", 'K' => "Skip", _ => "Take" };
+
+    private static string Argument(
+        char op,
+        int link,
+        Func<int, bool, string> argument,
+        Func<int, string, string> count) =>
+        op switch
+        {
+            'K' => count(link, "1"),
+            'T' => count(link, "5"),
+            _ => argument(link, op == 'S'),
+        };
 }

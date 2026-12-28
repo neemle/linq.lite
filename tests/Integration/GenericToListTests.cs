@@ -62,7 +62,7 @@ public sealed class GenericToListTests
         var source = ToListCallSitePrograms.Source(overList, length, Setup, Chains[chain], Methods(overList));
 
         var classic = Harness.Classic(source);
-        var generated = Parity.Intercepted(source);
+        var generated = Parity.Intercepted(source, left: ToListCallSitePrograms.Left);
 
         Assert.Equal(CallSite, classic.Output);
         Assert.Equal(CallSite, generated.Output);

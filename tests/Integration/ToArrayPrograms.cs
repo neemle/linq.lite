@@ -19,6 +19,24 @@ internal static class ToArrayPrograms
         "a.Select(x => (object)T.Text(x)).ToArray()",
     ];
 
+    // One chain per partition state; the counts of the first three leave the whole source.
+    public static readonly string[] Partitioned =
+    [
+        "a.Skip(0).ToArray()",
+        "a.Take(int.MaxValue).ToArray()",
+        "a.Skip(0).Take(40).ToArray()",
+        "a.Skip(1).Take(3).ToArray()",
+        "a.Select(x => T.S(0, x)).Skip(0).ToArray()",
+        "a.Select(x => T.S(0, x)).Skip(1).Take(3).ToArray()",
+        "a.Skip(1).Where(x => T.W(1, x)).ToArray()",
+        "a.Where(x => T.W(0, x)).Skip(0).ToArray()",
+        "a.Where(x => T.W(0, x)).Skip(1).Take(2).ToArray()",
+        "a.Where(x => T.W(0, x)).Select(x => T.S(1, x)).Take(9).ToArray()",
+        "a.Where(x => T.W(0, x)).Skip(1).Where(x => T.W(2, x)).Take(2).ToArray()",
+        "a.Where(x => T.W(0, x)).Skip(1).Select(x => T.S(2, x)).ToArray()",
+        "a.Where(x => T.W(0, x)).Take(2).Skip(2).ToArray()",
+    ];
+
     private const string Header = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n\n";
 
     public static string Helpers => """
@@ -85,6 +103,15 @@ internal static class ToArrayPrograms
         + "Console.WriteLine(\"independent \" + (result.Length == 0 || !ReferenceEquals(result, again)));\n"
         + "Console.WriteLine(\"alias \" + ReferenceEquals(result, " + root + "));\n"
         + "Console.WriteLine(\"source \" + string.Join(\",\", " + root + "));\n";
+
+    // Writes over every element of the result and prints whether the source still holds its own.
+    public static string Overwritten(string expression) =>
+        "{\nvar before = string.Join(\",\", a);\nvar result = " + expression + ";\n"
+        + "Array.Fill(result, -7);\n"
+        + "Console.WriteLine(\"kept \" + (before == string.Join(\",\", a)));\n}\n";
+
+    public static string Program(string root, int length, IEnumerable<string> statements) =>
+        Header + Declaration(root, length) + string.Concat(statements) + "\n" + Helpers;
 
     public static string Declaration(string root, int length)
     {

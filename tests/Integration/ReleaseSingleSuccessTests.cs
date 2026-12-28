@@ -25,7 +25,8 @@ public sealed class ReleaseSingleSuccessTests
         get
         {
             var data = new TheoryData<string>();
-            foreach (var name in ReleaseShapes.Batches().Where(name => Terminals.Contains(name.Split('.')[2])))
+            var single = ReleaseShapes.Batches().Where(name => Terminals.Contains(name.Split('.')[2]));
+            foreach (var name in single.Where(name => Answering(name).Length > 0))
             {
                 data.Add(name);
             }
@@ -38,7 +39,7 @@ public sealed class ReleaseSingleSuccessTests
     [MemberData(nameof(Batches))]
     public void ASingleThatAnswersLeavesEveryCarrierFreeWithNothingKept(string batch)
     {
-        var shapes = ReleaseShapes.Batch(batch);
+        var shapes = Answering(batch);
         var source = Source(shapes);
 
         var classic = Harness.Classic(source);
@@ -61,6 +62,11 @@ public sealed class ReleaseSingleSuccessTests
         Assert.All(carriers, line => Assert.NotEqual("0", line.Split(' ')[2]));
         Assert.DoesNotContain(lines, line => line.StartsWith("~LEAK", StringComparison.Ordinal));
     }
+
+    // A window over one element and a chain with an added one have no single survivor to give; other tests answer
+    // Single over them.
+    private static ReleaseShape[] Answering(string batch) =>
+        [.. ReleaseShapes.Batch(batch).Where(shape => !shape.Windowed && !shape.Adds)];
 
     private static string[] Outcomes(string output) =>
         [.. output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith('~'))];
@@ -86,9 +92,12 @@ public sealed class ReleaseSingleSuccessTests
         return text.ToString();
     }
 
-    // The shared Where rejects multiples of five, and each earlier Select adds one to the element.
+    // The Where rejects multiples of five, the index Where of seven; a Select adds one, an index Select two.
     private static int Survivor(string operators) =>
-        Enumerable.Range(1, ReleaseShapes.LongestChain).First(value => Enumerable.Range(0, operators.Length)
-            .Where(link => operators[link] == 'W')
-            .All(link => (value + operators[..link].Count(o => o == 'S')) % 5 != 0));
+        Enumerable.Range(1, 40).First(value => Enumerable.Range(0, operators.Length)
+            .All(link => Passes(operators[link], value + Added(operators[..link]))));
+
+    private static int Added(string operators) => operators.Sum(o => o == 'S' ? 1 : o == 'Y' ? 2 : 0);
+
+    private static bool Passes(char op, int value) => (op != 'W' || value % 5 != 0) && (op != 'X' || value % 7 != 0);
 }

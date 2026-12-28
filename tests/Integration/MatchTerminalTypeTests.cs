@@ -85,7 +85,33 @@ public sealed class MatchTerminalTypeTests
         Assert.NotEmpty(result.Output);
     }
 
-    private static string Sites((string Type, string Value)[] elements, bool generic, bool? annotated)
+    // One chain per partition state behind the Select that makes the element.
+    [Theory]
+    [InlineData(".Take(1)", true)]
+    [InlineData(".Take(1)", false)]
+    [InlineData(".Take(1).Where(y => true)", true)]
+    [InlineData(".Take(1).Where(y => true)", false)]
+    [InlineData(".Where(y => true).Take(1)", true)]
+    [InlineData(".Where(y => true).Take(1)", false)]
+    [InlineData(".Where(y => true).Skip(1).Select(y => y)", true)]
+    [InlineData(".Where(y => true).Skip(1).Select(y => y)", false)]
+    public void TheResultTypesOverAPartitionCompileWithoutAWarning(string tail, bool enabled)
+    {
+        var context = enabled ? "#nullable enable\n" : "#nullable disable\n";
+
+        var result = Parity.Intercepted(
+            context + Header + Sites(Declared, generic: false, annotated: enabled, tail) + Runtime);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(
+            Declared.Length * Calls.Length * (Parity.Links("a" + tail) + 2), Parity.InterceptorCount(result));
+    }
+
+    private static string Sites(
+        (string Type, string Value)[] elements,
+        bool generic,
+        bool? annotated,
+        string tail = "")
     {
         var calls = new StringBuilder("foreach (var n in new[] { 1, 2 })\n{\n");
         var classes = new StringBuilder();
@@ -98,7 +124,7 @@ public sealed class MatchTerminalTypeTests
                 calls.Append("    H.Run(" + label + ", () => S" + index + ".Go(n));\n");
                 classes.Append(generic
                     ? Generic(index, type, value, call, annotated)
-                    : Closed(index, type, value, call, annotated));
+                    : Closed(index, type, value, tail + "." + call, annotated));
                 index++;
             }
         }
@@ -120,7 +146,7 @@ public sealed class MatchTerminalTypeTests
 
     private static string Closed(int index, string type, string value, string call, bool? annotated) =>
         "static class S" + index + "\n{\n    public static " + Result(type, call, annotated) + " Go(int n)\n"
-        + "        => " + Items + ".Select(" + type + " (x) => " + value + ")." + call + ";\n}\n";
+        + "        => " + Items + ".Select(" + type + " (x) => " + value + ")" + call + ";\n}\n";
 
     private static string Generic(int index, string type, string value, string call, bool? annotated)
     {

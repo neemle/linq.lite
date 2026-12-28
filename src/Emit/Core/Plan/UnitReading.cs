@@ -1,0 +1,64 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LinqLite.Emit.Core;
+
+// What the unit table says System.Linq does besides walking; null where some link has no row in it.
+internal static class UnitReading
+{
+    private static readonly HashSet<TerminalEmission> ByCount = [TerminalEmission.AnyCheapLength];
+
+    private static readonly HashSet<TerminalEmission> FromEnd =
+        [TerminalEmission.LastFromEnd, TerminalEmission.LastOrDefaultFromEnd];
+
+    private static readonly HashSet<TerminalEmission> OneElement =
+    [
+        TerminalEmission.LastAtEnd, TerminalEmission.LastOrDefaultAtEnd,
+        TerminalEmission.LastFromEnd, TerminalEmission.LastOrDefaultFromEnd,
+        TerminalEmission.LastFullScan, TerminalEmission.LastOrDefaultFullScan,
+        TerminalEmission.ElementAtIndexed, TerminalEmission.ElementAtOrDefaultIndexed,
+        TerminalEmission.ElementAtCounted, TerminalEmission.ElementAtOrDefaultCounted,
+    ];
+
+    public static (int[] Elided, bool FromEnd)? Of(ChainPlan plan)
+    {
+        var state = UnitTable.Start(plan.Root);
+        List<int> maps = [];
+        var filtered = -1;
+        for (var link = 0; link < plan.Stages.Length; link++)
+        {
+            var stage = plan.Stages[link];
+            if (state.Edge(LinkStep.Of(stage)) is not { } edge)
+            {
+                return null;
+            }
+
+            state = edge.Next;
+            if (OperatorTraits.Elidable(stage.Operator))
+            {
+                maps.Add(link);
+            }
+            else
+            {
+                filtered = link;
+            }
+        }
+
+        return (Left(state, plan.Terminal.Kind, maps, filtered), Backward(state, plan.Terminal.Kind));
+    }
+
+    private static int[] Left(UnitState state, TerminalKind terminal, List<int> maps, int filtered)
+    {
+        var emission = state.Answer(terminal);
+        if (emission is { } one && OneElement.Contains(one))
+        {
+            return [.. maps.Where(link => link > filtered)];
+        }
+
+        var counted = emission is { } count && ByCount.Contains(count);
+        return counted || state.Kind == UnitKind.IListSkipTakeSelect ? [.. maps] : [];
+    }
+
+    private static bool Backward(UnitState state, TerminalKind terminal) =>
+        state.Answer(terminal) is { } emission && FromEnd.Contains(emission);
+}

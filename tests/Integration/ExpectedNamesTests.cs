@@ -8,7 +8,7 @@ public sealed class ExpectedNamesTests
     [Fact]
     public void TheNamesAreTheTextBeforeTheFirstColonOfEveryLineOfTheRealFileInItsOrder()
     {
-        var lines = File.ReadAllLines(Path.Combine(RepoRoot.Find(), "samples", "Demo", "expected.txt"));
+        var lines = File.ReadAllLines(Path.Join(RepoRoot.Find(), "samples", "Demo", "expected.txt"));
 
         var names = InstrManifests.RealNames();
 

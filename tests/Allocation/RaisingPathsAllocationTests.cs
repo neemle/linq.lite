@@ -72,6 +72,12 @@ public sealed class RaisingPathsAllocationTests
 
     private static readonly string[] Layouts = ["W", "S", "WS", "SW", "SS", "WW", "SWS", "WSWS"];
 
+    // Every pair of adjacent links with an index form, ending in every state such a form leads to; at a generic site
+    // without the Selects that stay on System.Linq behind an earlier Select.
+    private static readonly string[] IndexLayouts = ["X", "Y", "SXXYW", "WYYXS", "WXW", "SYS"];
+
+    private static readonly string[] GenericIndexLayouts = ["XS", "WXXYX", "SXW", "WYW"];
+
     private static readonly (string Element, string One, string Three)[] Elements =
     [
         ("int", "1", "1, 2, 3"),
@@ -113,15 +119,13 @@ public sealed class RaisingPathsAllocationTests
         var links = 0;
         var index = 0;
         var shapes =
-            from element in Elements
-            from generic in new[] { false, true }
+            from site in Sites()
             from list in new[] { false, true }
-            from layout in Layouts
             from terminal in RaisingShape.Terminals
             from outcome in RaisingShape.Outcomes
-            select (element, shape: new RaisingShape(
-                terminal.Terminal, terminal.Takes, outcome, list, layout, generic, element.Element));
-        foreach (var (element, shape) in shapes.Where(row => row.shape.Raises))
+            select (site.Element, Shape: new RaisingShape(
+                terminal.Terminal, terminal.Takes, outcome, list, site.Layout, site.Generic, site.Element.Element));
+        foreach (var (element, shape) in shapes.Where(row => row.Shape.Raises))
         {
             calls.Append("S" + index + ".Run(\"" + shape.Name + "\");\n");
             chains.Append(Site(index++, shape, element.One, element.Three));
@@ -133,6 +137,17 @@ public sealed class RaisingPathsAllocationTests
             .Replace("@CHAINS@", chains.ToString(), StringComparison.Ordinal);
         return (source, links, index);
     }
+
+    private static IEnumerable<((string Element, string One, string Three) Element, bool Generic, string Layout)>
+        Sites() =>
+    [
+        .. from element in Elements
+           from generic in new[] { false, true }
+           from layout in Layouts
+           select (element, generic, layout),
+        .. IndexLayouts.Select(layout => (Elements[0], false, layout)),
+        .. GenericIndexLayouts.Select(layout => (Elements[1], true, layout)),
+    ];
 
     private static string Site(int index, RaisingShape shape, string one, string three)
     {

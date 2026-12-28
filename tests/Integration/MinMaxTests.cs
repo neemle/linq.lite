@@ -1,9 +1,61 @@
+using LinqLite.Emit;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
 public sealed class MinMaxTests
 {
+    private const string Extremes = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        foreach (var values in new[]
+        {
+            new int[0],
+            [int.MaxValue],
+            [int.MinValue],
+            [int.MaxValue, int.MaxValue],
+            [int.MinValue, int.MinValue],
+            [int.MaxValue, int.MinValue, int.MaxValue],
+            [0, 0],
+        })
+        {
+            var list = new List<int>(values);
+            Show(() => values.Where(x => true).Min());
+            Show(() => values.Where(x => true).Max());
+            Show(() => list.Select(x => x).Min());
+            Show(() => list.Select(x => x).Max());
+            Show(() => values.Where(x => x != 0).Skip(1).Min());
+            Show(() => list.Where(x => x != 0).Take(1).Max());
+        }
+
+        static void Show(Func<int> go)
+        {
+            try { Console.WriteLine(go()); }
+            catch (InvalidOperationException) { Console.WriteLine("empty"); }
+        }
+        """;
+
+    [Fact]
+    public void ExtremeOfTheSeedValuesAnswersAsSystemLinq()
+    {
+        Assert.NotEqual(0, Parity.InterceptorCount(Parity.Intercepted(Extremes)));
+    }
+
+    [Theory]
+    [InlineData("W", TerminalKind.Min, "<= ", "Int32.MaxValue")]
+    [InlineData("S", TerminalKind.Max, ">= ", "Int32.MinValue")]
+    [InlineData("WSKT", TerminalKind.Min, "<= ", "Int32.MaxValue")]
+    public void TheExtremeLoopTestsNoFlag(string chain, TerminalKind kind, string compares, string seed)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, kind)).Render();
+
+        Assert.DoesNotContain("!found ||", text, StringComparison.Ordinal);
+        Assert.Contains(compares, text, StringComparison.Ordinal);
+        Assert.Contains(seed, text, StringComparison.Ordinal);
+    }
+
     public static TheoryData<string, bool> Forms
     {
         get

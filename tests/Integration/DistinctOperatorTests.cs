@@ -1,0 +1,146 @@
+using Microsoft.CodeAnalysis;
+using Xunit;
+
+namespace LinqLite.Integration.Tests;
+
+public sealed class DistinctOperatorTests
+{
+    private const string Locals = """
+        Key[] keys = { new(1), new(2), new(1), new(3), new(2) };
+
+        """;
+
+    private const string Types = """
+
+        sealed class Key(int value)
+        {
+            public int Value => value;
+            public override int GetHashCode() { Console.Write("h" + value + " "); return value % 2; }
+            public override bool Equals(object? other)
+            {
+                Console.Write("e" + value + ((Key)other!).Value + " ");
+                return other is Key key && key.Value == value;
+            }
+            public override string ToString() => "k" + value;
+        }
+
+        """;
+
+    private const string Comparer = """
+
+        sealed class Logged : System.Collections.Generic.IEqualityComparer<int>
+        {
+            public bool Equals(int x, int y)
+            {
+                Console.Write("e" + x + y + " ");
+                return x % 3 == y % 3;
+            }
+
+            public int GetHashCode(int value)
+            {
+                Console.Write("h" + value + " ");
+                return value % 3;
+            }
+        }
+
+        """;
+
+    private static readonly string[] Terminals =
+    [
+        ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".LastOrDefault()", ".Single()",
+        ".ToList()", ".ToArray()", ".Where(_ => true).Count()", ".Where(_ => true).First()", ".Count(_ => true)",
+        ".Select(x => { Console.Write(\"s\" + x); return x; }).ToList()",
+        ".Select(x => { Console.Write(\"s\" + x); return x; }).First()",
+        ".Select(x => { Console.Write(\"s\" + x); return x; }).Count()",
+        ".Take(2).ToList()", ".Skip(1).ToArray()",
+    ];
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("l")]
+    [InlineData("none")]
+    [InlineData("a.Where(p)")]
+    [InlineData("l.Select(f)")]
+    [InlineData("keys")]
+    public void EveryTerminalAnswersAndComparesAsSystemLinqDoes(string source)
+    {
+        var chains = Terminals.Select(terminal => source + ".Distinct()" + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Distinct");
+    }
+
+    [Theory]
+    [InlineData("a.Distinct(new Logged())")]
+    [InlineData("l.Where(p).Distinct(new Logged())")]
+    [InlineData("none.Distinct(new Logged())")]
+    [InlineData("a.Distinct((IEqualityComparer<int>?)null)")]
+    public void EveryTerminalWithAComparerAnswersAndComparesAsSystemLinqDoes(string source)
+    {
+        var chains = Terminals.Select(terminal => source + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types + Comparer, "Distinct");
+    }
+
+    // More kept elements than the builder's first segment, so that the copy out of the set is what is read.
+    [Fact]
+    public void TheArraysAndListsCopiedOutOfTheSetAreSystemLinqs()
+    {
+        string[] chains =
+        [
+            "many.Distinct().ToArray()",
+            "many.Distinct().ToList()",
+            "many.Where(p).Distinct().ToArray()",
+            "many.Select(f).Distinct().ToList()",
+            "many.Skip(3).Take(30).Distinct().ToArray()",
+            "many.Distinct(new Logged()).ToArray()",
+            "many.Union(a).ToArray()",
+            "a.Where(q).Union(many).ToList()",
+            "many.Union(l, new Logged()).ToList()",
+            "none.Union(none).ToArray()",
+            "none.Where(p).Distinct().ToArray()",
+            "ln.Distinct().ToList()",
+            "many.Where(boom).Distinct().ToArray()",
+        ];
+        const string locals = """
+            int[] many = new int[60];
+            for (var i = 0; i < many.Length; i++) many[i] = (i * 7) % 41;
+
+            """;
+        var source = LaterOperatorPrograms.Wrap(chains, Locals + locals) + Types + Comparer;
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(source, "To");
+        Parity.AssertSame(Harness.Classic(source), Harness.Run(source, OptimizationLevel.Release));
+    }
+
+    [Fact]
+    public void ContainsBehindAComparerIsSystemLinqs()
+    {
+        var source = LaterOperatorPrograms.Wrap(["a.Distinct(new Logged()).Contains(2)"], Locals) + Types + Comparer;
+
+        Parity.Untouched(source);
+        var reported = ReportReader.Chains(Harness.Report(source).Report);
+        Assert.Contains(reported, chain => chain is { Chain: "Distinct.Contains", Reason: "LinkOutsideUnitTable" });
+    }
+
+    [Fact]
+    public void ContainsAndTheFailuresAreSystemLinqs()
+    {
+        string[] chains =
+        [
+            "a.Distinct().Contains(2)",
+            "a.Distinct().Distinct().First()",
+            "keys.Distinct().Distinct().Any()",
+            "keys.Distinct().Distinct().Contains(keys[3])",
+            "keys.Distinct().Contains(keys[3])",
+            "l.Where(p).Distinct().Contains(9)",
+            "((int[])null!).Distinct().Count()",
+            "((List<int>)null!).Distinct().ToList()",
+            "a.Where(boom).Distinct().Count()",
+        ];
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Distinct");
+    }
+}

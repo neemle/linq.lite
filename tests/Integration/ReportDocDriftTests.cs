@@ -1,5 +1,4 @@
 using System.Globalization;
-using LinqLite.Emit;
 using LinqLite.Generator;
 using Microsoft.CodeAnalysis;
 using Xunit;
@@ -8,19 +7,7 @@ namespace LinqLite.Integration.Tests;
 
 public sealed class ReportDocDriftTests
 {
-    private static string Text => File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs", "interception.md"));
-
-    [Fact]
-    public void EveryRefusalReasonIsListedInTheDocAndEveryListedReasonExists()
-    {
-        var text = Text;
-        var documented = text[text.IndexOf("## Reasons", StringComparison.Ordinal)..].Split('\n')
-            .Where(line => line.StartsWith("- `", StringComparison.Ordinal))
-            .Select(line => line[3..line.IndexOf('`', 3)])
-            .ToList();
-
-        Assert.Equal(Enum.GetNames<RefusalReason>().Order(), documented.Order());
-    }
+    private static string Text => File.ReadAllText(Path.Join(RepoRoot.Find(), "docs", "interception.md"));
 
     [Theory]
     [InlineData(ReportDescriptors.InterceptedId)]

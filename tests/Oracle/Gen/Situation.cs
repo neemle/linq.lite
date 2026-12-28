@@ -17,4 +17,5 @@ internal enum Situation
     TerminalDecides,
     NoMatch,
     NullResult,
+    RootThrows,
 }

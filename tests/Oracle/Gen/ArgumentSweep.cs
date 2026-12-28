@@ -37,11 +37,11 @@ internal static class ArgumentSweep
         : TerminalForms.Folds(shape.Terminal) ? FoldShapes.Accumulator(shape).Make(NoElement)
         : shape.At(shape.Operators.Count).Make("0");
 
-    public static string Statements(string id, ChainSpec chain, string expression)
+    public static string Statements(string id, ChainSpec chain, string expression, string counts)
     {
         var counted = ArgumentSlots.Of(chain.Shape).Count > 0;
         var text = new StringBuilder("            var outcomes = new List<string>();\n");
-        text.Append(Loops(chain, counted)).Append("            {\n");
+        text.Append(Loops(chain, counted, counts)).Append("            {\n");
         text.Append(counted ? "                Trace.Rearm();\n" : string.Empty);
         text.Append("                " + Boundary + "\n                try\n                {\n");
         text.Append("                    var result = " + expression + ";\n");
@@ -74,8 +74,9 @@ internal static class ArgumentSweep
             current = op switch
             {
                 _ when OperatorTraits.Filters(op) =>
-                    [.. current.Where(x => accepts || Predicates[occurrence % Predicates.Length](x))],
-                _ when OperatorTraits.Maps(op) => [.. current.Select(Selectors[occurrence % Selectors.Length])],
+                    [.. current.Where((x, i) => accepts || Predicates[occurrence % Predicates.Length](Read(op, x, i)))],
+                _ when OperatorTraits.Maps(op) =>
+                    [.. current.Select((x, i) => Selectors[occurrence % Selectors.Length](Read(op, x, i)))],
                 _ => current,
             };
         }
@@ -83,9 +84,12 @@ internal static class ArgumentSweep
         return current;
     }
 
-    private static string Loops(ChainSpec chain, bool counted)
+    // What the lambda of a link computes from: an index lambda reads its element plus its index.
+    private static int Read(OperatorKind op, int x, int i) => OperatorTraits.Indexed(op) ? unchecked(x + i) : x;
+
+    private static string Loops(ChainSpec chain, bool counted, string rows)
     {
-        var counts = counted ? "            foreach (var counts in row.Counts!)\n" : string.Empty;
+        var counts = counted ? "            foreach (var counts in " + rows + ")\n" : string.Empty;
         if (!Applies(chain.Terminal))
         {
             return counts;

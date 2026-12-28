@@ -23,7 +23,7 @@ internal static partial class OraclePacker
 
     private static void Validate(ArtifactIdentity identity)
     {
-        var kinds = new[] { OracleArtifacts.Jit, OracleArtifacts.Aot };
+        var kinds = new[] { OracleArtifacts.Jit, OracleArtifacts.Aot, OracleArtifacts.AotCompact };
         var modes = new[] { OracleArtifacts.Off, OracleArtifacts.On };
         if (!kinds.Contains(identity.Kind))
         {
@@ -75,6 +75,11 @@ internal static partial class OraclePacker
 
     private static string SourcePath(ArtifactIdentity identity, string work, string name)
     {
+        if (name == OracleArtifacts.OffOutput)
+        {
+            return Path.Join(work, OracleArtifacts.Off, OracleArtifacts.Output);
+        }
+
         var perMode = name is OracleArtifacts.Output or OracleArtifacts.Report;
         return perMode ? Path.Join(work, identity.Mode, name) : Path.Join(work, name);
     }
@@ -91,18 +96,33 @@ internal static partial class OraclePacker
         {
             [OracleArtifacts.ProgramFact] = ArtifactDigest.Sha256(program),
             [OracleArtifacts.CountsFact] = OracleCounts.LastLine(gen),
+            [OracleArtifacts.SwitchFact] = Seen(Path.Join(work, identity.Mode, OracleArtifacts.SwitchFile)),
         };
         if (OracleShardLine.Read(gen) is { } shard)
         {
             facts[OracleArtifacts.ShardFact] = OracleShardLine.Text(shard);
         }
 
-        if (identity.Kind == OracleArtifacts.Aot)
+        if (identity.Kind != OracleArtifacts.Jit)
         {
             AddInfo(facts, identity.Mode, Path.Join(work, OracleArtifacts.Log));
         }
 
         return facts;
+    }
+
+    // The value of the System.Linq switch that the run itself printed on standard error.
+    private static string Seen(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new ToolFailure($"{OracleArtifacts.SwitchFile} is missing: expected at {path.Safe()}");
+        }
+
+        var seen = File.ReadAllLines(path).Select(l => SwitchLine().Match(l)).Where(m => m.Success).ToList();
+        return seen.Count == 1
+            ? seen[0].Groups[1].Value
+            : throw new ToolFailure($"{OracleArtifacts.SwitchFile} holds {seen.Count} switch lines, expected one");
     }
 
     private static void AddInfo(Dictionary<string, string> facts, string mode, string log)
@@ -150,4 +170,7 @@ internal static partial class OraclePacker
 
     [GeneratedRegex(@"^\S+ (off|on): .*IL2xxx_IL3xxx_warnings=([0-9]+)$")]
     private static partial Regex InfoLine();
+
+    [GeneratedRegex(@"^System\.Linq\.Enumerable\.IsSizeOptimized=(True|False)$")]
+    private static partial Regex SwitchLine();
 }

@@ -71,7 +71,7 @@ public sealed class ArrayRankSpellingTests
         IEnumerable<string[]> orders = [[]];
         for (var level = 0; level < depth; level++)
         {
-            orders = [.. orders.SelectMany(order => Ranks.Select(rank => (string[])[.. order, rank]))];
+            orders = [.. orders.SelectMany(order => Ranks.Select<string, string[]>(rank => [.. order, rank]))];
         }
 
         return orders.SelectMany(order => Annotated(element, order).SelectMany(annotated => orders

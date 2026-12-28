@@ -16,6 +16,7 @@ internal static class InstrSummary
             text.Append(Row(row, calls)).Append('\n');
         }
 
+        text.Append(Startup(rows));
         text.Append("\nRaw Ir of every run, net = (N Ir - N=0 Ir) / N (scenario, generator-binary, N=0, N):\n\n");
         foreach (var row in rows)
         {
@@ -28,6 +29,19 @@ internal static class InstrSummary
         }
 
         return text.ToString();
+    }
+
+    public static string NotStrictlyBetter(
+        string sdk, IEnumerable<ScenarioMeasure> rows, long calls, string? architecture)
+    {
+        var jit = NotBetter.Platform("JIT", architecture);
+        var aot = NotBetter.Platform("NativeAOT", architecture);
+        var pairs = rows.SelectMany(row => new ShapePair[]
+        {
+            new(row.Name, jit, row.NetOf(InstrBinaries.OffJit), row.NetOf(InstrBinaries.OnJit), calls),
+            new(row.Name, aot, row.NetOf(InstrBinaries.OffAot), row.NetOf(InstrBinaries.OnAot), calls),
+        });
+        return NotBetter.Instructions(sdk, pairs);
     }
 
     public static string Row(ScenarioMeasure row, long calls)
@@ -55,6 +69,13 @@ internal static class InstrSummary
         return string.Join(", ", indexes);
     }
 
+    // The N=0 run starts the demo and calls no chain, so it is what the process costs before any chain.
+    private static string Startup(IReadOnlyList<ScenarioMeasure> rows)
+    {
+        var figures = rows.Take(1).SelectMany(row => row.Runs).Select(run => $"{run.Binary} {run.Baseline}");
+        return $"\nStart-up, Ir of a run that calls no chain, not gated here: {string.Join(", ", figures)}\n";
+    }
+
     private static string RawLines(ScenarioMeasure row, long calls)
     {
         var text = new StringBuilder();
@@ -79,9 +100,9 @@ internal static class InstrSummary
         var valgrind = Distinct(legs, l => l.Valgrind);
         return $"### {sdk}: instructions per call, cachegrind Ir, net of the N=0 run, N={calls} calls\n\n"
             + $"Host CPU: {cpu}. Instrument: {valgrind}, --cache-sim=no, Ir from the I refs line. "
-            + "JIT untiered (DOTNET_TieredCompilation=0), gated like NativeAOT except the scenarios of the JIT "
-            + "informational list. NativeAOT: the static musl binary of the "
-            + "scratch image on the host; the off build uses the size-optimised System.Linq. "
+            + "JIT untiered (DOTNET_TieredCompilation=0, DOTNET_ReadyToRun=0), gated like NativeAOT except the "
+            + "scenarios of the JIT informational list. NativeAOT: the static musl binary of the "
+            + "scratch image on the host; both builds use the speed-optimised System.Linq the package sets. "
             + "On versus off is compared only inside one leg of this run.\n\n"
             + "| scenario | gate | off JIT | on JIT | off NativeAOT | on NativeAOT | on/off NativeAOT |\n"
             + "|---|---|---|---|---|---|---|\n";

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Build/Build.csproj" />
     <Project Path="src/Emit/Emit.csproj" />
     <Project Path="src/Generator/Generator.csproj" />
     <Project Path="src/Package/Package.csproj" />
@@ -11,5 +12,6 @@
     <Project Path="tests/Allocation/Allocation.csproj" />
     <Project Path="tests/Integration/Integration.csproj" />
     <Project Path="tests/Oracle/Gen/Gen.csproj" />
+    <Project Path="tests/PackConsumer/PackConsumer.csproj" />
   </Folder>
 </Solution>

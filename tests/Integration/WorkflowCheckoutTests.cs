@@ -10,7 +10,7 @@ public sealed class WorkflowCheckoutTests
     [Fact]
     public void NoCheckoutOfTheRepositoryLeavesTheTokenInTheWorkFolder()
     {
-        var root = Path.Combine(RepoRoot.Find(), ".github");
+        var root = Path.Join(RepoRoot.Find(), ".github");
         var files = Directory.EnumerateFiles(root, "*.*", SearchOption.AllDirectories)
             .Where(path => path.EndsWith(".yml", StringComparison.Ordinal)
                 || path.EndsWith(".yaml", StringComparison.Ordinal))

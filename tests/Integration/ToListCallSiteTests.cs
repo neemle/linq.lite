@@ -39,7 +39,7 @@ public sealed class ToListCallSiteTests
         var source = ToListCallSitePrograms.Source(overList, length, string.Empty, Chains[chain], string.Empty);
 
         var classic = Harness.Classic(source);
-        var generated = Parity.Intercepted(source);
+        var generated = Parity.Intercepted(source, left: ToListCallSitePrograms.Left);
 
         var expected = string.Concat("distinct True", Environment.NewLine, "unchanged True", Environment.NewLine,
             "isolated True", Environment.NewLine);

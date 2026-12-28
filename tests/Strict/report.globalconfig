@@ -1,0 +1,3 @@
+is_global = true
+dotnet_diagnostic.LQL0001.severity = warning
+dotnet_diagnostic.LQL0002.severity = warning

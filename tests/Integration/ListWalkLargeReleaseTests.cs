@@ -60,11 +60,20 @@ public sealed class ListWalkLargeReleaseTests
                 Verify();
             }
 
-            private static List<Item> Source() =>
-                Enumerable.Range(0, 40).Select(index => new Item("i" + index)).ToList();
+            // No LINQ: only the chain of the site is intercepted.
+            private static List<Item> Source()
+            {
+                var made = new List<Item>();
+                for (var index = 0; index < 40; index++) made.Add(new Item("i" + index));
+                return made;
+            }
 
-            private static Type[] Items(Type open) =>
-                Enumerable.Repeat(typeof(Item), open.GetGenericArguments().Length).ToArray();
+            private static Type[] Items(Type open)
+            {
+                var made = new Type[open.GetGenericArguments().Length];
+                Array.Fill(made, typeof(Item));
+                return made;
+            }
 
             private static bool Cleared()
             {

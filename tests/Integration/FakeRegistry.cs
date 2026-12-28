@@ -13,6 +13,8 @@ internal sealed class FakeRegistry : HttpMessageHandler
 
     public bool Unreachable { get; set; }
 
+    public string? TagListBody { get; set; }
+
     public static string DigestOf(string tag)
     {
         return "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tag))).ToLowerInvariant();
@@ -53,7 +55,7 @@ internal sealed class FakeRegistry : HttpMessageHandler
         return path switch
         {
             _ when path.EndsWith("/releases-index.json", StringComparison.Ordinal) => Json(ReleaseIndex()),
-            _ when path.EndsWith("/tags/list", StringComparison.Ordinal) => Json(TagList()),
+            _ when path.EndsWith("/tags/list", StringComparison.Ordinal) => Json(TagListBody ?? TagList()),
             _ => Manifest(path[(path.LastIndexOf('/') + 1)..]),
         };
     }

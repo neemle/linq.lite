@@ -7,7 +7,7 @@ internal static class RequiredBranches
     public static IReadOnlySet<string> All(OracleSet set)
     {
         var branches = new HashSet<string>();
-        foreach (var root in Enum.GetValues<RootKind>())
+        foreach (var root in CorpusRoots.All)
         {
             var start = UnitTable.Start(root);
             var paths = StatePaths.From(start);
@@ -16,10 +16,15 @@ internal static class RequiredBranches
                 branches.Add(Branches.NullSource(root, op));
             }
 
-            foreach (var state in UnitTable.States.Where(paths.ContainsKey))
+            if (start.Next(OperatorKind.Concat) is not null)
+            {
+                AddOperands(branches, root);
+            }
+
+            foreach (var state in StatePaths.Rows(root))
             {
                 AddArguments(branches, root, state, state == start);
-                AddTerminals(branches, state, paths[state]);
+                AddTerminals(branches, start, state, paths[state]);
             }
         }
 
@@ -32,6 +37,16 @@ internal static class RequiredBranches
         }
 
         return branches;
+    }
+
+    private static void AddOperands(HashSet<string> branches, RootKind root)
+    {
+        foreach (var operand in CorpusRoots.All)
+        {
+            branches.Add(Branches.Operand(root, operand, Branches.EmptyFirst));
+            branches.Add(Branches.Operand(root, operand, Branches.EmptySecond));
+            branches.Add(Branches.Operand(root, operand, Branches.NullSecond));
+        }
     }
 
     private static void AddShape(HashSet<string> branches, ChainFamily family, Shape shape)
@@ -52,9 +67,20 @@ internal static class RequiredBranches
             branches.Add(Branches.OverflowTail(family, shape));
         }
 
-        foreach (var op in shape.Operators.Distinct())
+        if (RootTraits.Generated(shape.Root))
         {
-            branches.Add(Branches.NullAt(shape.Root, op, shape.Operators.ToList().LastIndexOf(op)));
+            branches.Add(Branches.RootThrows(family, shape));
+        }
+
+        // The null entries null the last link that filters and the last one that maps.
+        int[] nulled =
+        [
+            ChainText.LastAt(shape.Operators, OperatorTraits.Filters),
+            ChainText.LastAt(shape.Operators, OperatorTraits.Maps),
+        ];
+        foreach (var link in nulled.Where(link => link >= 0))
+        {
+            branches.Add(Branches.NullAt(shape.Root, shape.Operators[link], link));
         }
 
         foreach (var argument in Branches.Checked(shape.Terminal))
@@ -65,15 +91,20 @@ internal static class RequiredBranches
 
     private static void AddArguments(HashSet<string> branches, RootKind root, UnitState state, bool first)
     {
-        foreach (var op in Enum.GetValues<OperatorKind>().Where(op => state.Next(op) is not null))
+        var delegates = Enum.GetValues<OperatorKind>().Where(op => !ArgumentSlots.Holds(op));
+        foreach (var op in delegates.Where(op => state.Next(op) is not null))
         {
             branches.Add(Branches.Argument(root, op, first));
         }
     }
 
-    private static void AddTerminals(HashSet<string> branches, UnitState state, IReadOnlyList<OperatorKind> path)
+    private static void AddTerminals(
+        HashSet<string> branches,
+        UnitState start,
+        UnitState state,
+        IReadOnlyList<OperatorKind> path)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             if (state.Answer(terminal) is not { } emission)
             {
@@ -82,6 +113,8 @@ internal static class RequiredBranches
 
             branches.UnionWith(
                 Branches.Sources.Select(source => Branches.Terminal(state, terminal, emission, path, source)));
+            branches.UnionWith(
+                CountOutcomes.Possible(start, path).Select(collapsed => Branches.Outcome(state, terminal, collapsed)));
             if (terminal == TerminalKind.Sum)
             {
                 branches.Add(Branches.TableOverflowTail(state));

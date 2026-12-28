@@ -115,6 +115,7 @@ public sealed class SlotHammerEveryTerminalTests
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Configuration=Release", "-p:DynamicCodeSupport=false")]
     public void EveryTerminalFormAnswersAsSystemLinqWhileThreadsRunTheSameSitesAtOnce(params string[] properties)
     {
         var result = AllocationConsumer.Run(Program, properties);

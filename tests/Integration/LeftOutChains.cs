@@ -1,0 +1,137 @@
+using LinqLite.Emit;
+using LinqLite.Oracle;
+
+namespace LinqLite.Integration.Tests;
+
+// The chains of family 1 that stay on System.Linq, one program each. The record LEFT OUT OF FAMILY 1 names the same
+// entries with their reasons: a chain that gets generated code leaves both.
+internal static class LeftOutChains
+{
+    private const string P = "x => T.P(x)";
+
+    private const string F = "x => T.F(x)";
+
+    private const string Kept = "a.Where(" + P + ")";
+
+    private const string Inner = "new[] { 1, 3 }";
+
+    private const string Keys = "x => x, y => y";
+
+    // A call named by a method the unit table does not have. An upstream release adds methods: a missing one is left.
+    private static readonly (string Method, string Call)[] Methods =
+    [
+        ("AggregateBy", "AggregateBy(x => x % 2, 0, (t, x) => t + x).Count()"),
+        ("Cast", "Cast<int>().Count()"),
+        ("CountBy", "CountBy(x => x % 2).Count()"),
+        ("FullJoin", "FullJoin(" + Inner + ", " + Keys + ", (x, y) => x).Count()"),
+        ("OfType", "OfType<int>().Count()"),
+        ("Shuffle", "Shuffle().Count()"),
+        ("ToLookup", "ToLookup(x => x % 2).Count"),
+        ("TryGetNonEnumeratedCount", "TryGetNonEnumeratedCount(out _)"),
+    ];
+
+    private static readonly LeftOutChain[] Forms =
+    [
+        new("a terminal directly on the source", "Console.WriteLine(a.Count());",
+            RefusalReason.LinkOutsideUnitTable, "Count"),
+        new("a Skip behind a link that reads the elements as a base type",
+            "Console.WriteLine(a.Select(x => \"s\" + x).Where<object>(x => true).Skip(1).Count());",
+            RefusalReason.LinkOutsideUnitTable, "Skip"),
+        new("generic site: the last element behind a filter and an added one",
+            "static T Go<T>(T[] s) => s.Where(x => x != null).Append(s[0]).Last(); Console.WriteLine(Go(a));",
+            RefusalReason.TerminalNotEmitted, "Last"),
+        new("a chain with no terminal", "foreach (var v in " + Kept + ") Console.WriteLine(v);",
+            RefusalReason.NoTerminal, string.Empty),
+        new("query syntax", "Console.WriteLine((from x in a where T.P(x) select x).Count());",
+            RefusalReason.QuerySyntax, string.Empty),
+        new("a source typed as an interface",
+            "IEnumerable<int> e = a; Console.WriteLine(e.Where(" + P + ").Count());",
+            RefusalReason.RootTypeNotSupported, string.Empty),
+        new("a range of a source of another collection type",
+            "Console.WriteLine(new HashSet<int>(a).Take(1..3).Count());", RefusalReason.LinkOutsideUnitTable, "Take"),
+        new("a Concat with a source of another collection type behind a link",
+            "Console.WriteLine(" + Kept + ".Concat(new HashSet<int>(a)).Count());",
+            RefusalReason.LinkOutsideUnitTable, "Concat"),
+        new("a chain behind a conditional access in parentheses",
+            "int[]? n = a; Console.WriteLine((n?.Where(" + P + "))!.Count());",
+            RefusalReason.RootTypeNotSupported, string.Empty),
+        new("a chain inside an expression tree",
+            "System.Linq.Expressions.Expression<Func<int[], int>> tree = v => v.Where(x => x > 1).Count(); "
+            + "Console.WriteLine(tree.Compile()(a));",
+            RefusalReason.ChainShapeNotSupported, string.Empty),
+        // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
+        new("an element type that generated code cannot name, between two Selects",
+            "static int Hidden<TUnwritten0>(TUnwritten0[] s) => s.Select(x => new { V = x }).Select(y => y.V).Count(); "
+            + "Console.WriteLine(Hidden(a));",
+            RefusalReason.TypeNotNameable, string.Empty),
+        new("generic site: a chain with a Select past the length limit",
+            "static int Go<T>(T[] s) => s"
+            + string.Concat(Enumerable.Range(0, 66).Select(link => ".Select(x => new N" + link + "())"))
+            + ".Count(); "
+            + "Console.WriteLine(Go(a));",
+            RefusalReason.ChainTooLong, string.Empty),
+    ];
+
+    // A state behind an index form with the links that do not leave it, and a state no index form leaves; [] marks a
+    // state over another one. The table has none now.
+    private static readonly (string State, OperatorKind[] Links)[] Cells = [];
+
+    public static IEnumerable<(string State, OperatorKind Link)> ListedCells =>
+        Cells.SelectMany(cell => cell.Links.Select(link => (cell.State, link)));
+
+    public static IEnumerable<(string State, OperatorKind Link)> RefusedCells =>
+        TableStates.All.SelectMany(RefusedAt).Distinct();
+
+    public static IReadOnlyList<LeftOutChain> All { get; } =
+    [
+        .. Methods.Where(row => typeof(Enumerable).GetMethods().Any(method => method.Name == row.Method))
+            .Select(row => Outside(row.Method, row.Method, row.Call)),
+        .. Forms,
+        .. CorpusRoots.All.SelectMany(CellChains),
+    ];
+
+    public static string Source() => ChainPrograms.Wrap(
+        ChainPrograms.Array(5), string.Join('\n', All.Select(chain => chain.Line)))
+        + string.Concat(Enumerable.Range(0, 66).Select(link => "sealed class N" + link + ";\n"));
+
+    private static LeftOutChain Outside(string name, string method, string call) =>
+        new(name, "Console.WriteLine(" + Kept + "." + call + ");", RefusalReason.LinkOutsideUnitTable, method);
+
+    private static IEnumerable<(string State, OperatorKind Link)> RefusedAt(UnitState state) =>
+        from link in Enum.GetValues<OperatorKind>().Where(LaterOperators.First)
+        where state.Next(link) is null
+        where OperatorTraits.Indexed(link) || Label(state) is "OpaqueSequence" or "IEnumerableSelect"
+        select (Label(state), link);
+
+    private static string Label(UnitState state)
+    {
+        var kind = state.Kind.ToString();
+        return state.Source is not null ? kind + "[]"
+            : kind[(kind.StartsWith("Array", StringComparison.Ordinal) ? "Array" : "List").Length..];
+    }
+
+    private static IEnumerable<LeftOutChain> CellChains(RootKind root)
+    {
+        var paths = StatePaths.From(UnitTable.Start(root));
+        return ListedCells.SelectMany(cell => paths
+            .Where(path => Label(path.Key) == cell.State && path.Key.Next(cell.Link) is null)
+            .Take(1)
+            .Select(path => new LeftOutChain(
+                root + " " + cell.State + " then " + cell.Link,
+                "Console.WriteLine(" + (root == RootKind.Array ? "a" : "new List<int>(a)")
+                    + string.Concat(path.Value.Append(cell.Link).Select(Text)) + ".Count());",
+                RefusalReason.LinkOutsideUnitTable,
+                OperatorTraits.Method(cell.Link))));
+    }
+
+    private static string Text(OperatorKind link) => link switch
+    {
+        OperatorKind.Where => ".Where(" + P + ")",
+        OperatorKind.Select => ".Select(" + F + ")",
+        OperatorKind.WhereIndexed => ".Where((x, i) => T.P(x + i))",
+        OperatorKind.SelectIndexed => ".Select((x, i) => T.F(x) + i)",
+        OperatorKind.TakeRange => ".Take(1..3)",
+        OperatorKind.Concat => ".Concat(" + Inner + ")",
+        _ => "." + link + "(1)",
+    };
+}

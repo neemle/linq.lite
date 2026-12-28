@@ -43,6 +43,30 @@ public sealed class ToArrayFirstCallAllocationTests
             + "Enumerable.Select(items, f), p), f), p), f)",
             ["half"],
             Ending.ToArray),
+        new(
+            "window",
+            ".Skip(1).Take(50)",
+            "Enumerable.Take(Enumerable.Skip(items, 1), 50)",
+            ["all"],
+            Ending.ToArray),
+        new(
+            "select-window",
+            ".Select(f).Skip(1)",
+            "Enumerable.Skip(Enumerable.Select(items, f), 1)",
+            ["all"],
+            Ending.ToArray),
+        new(
+            "skip-take",
+            ".Where(p).Skip(1).Take(int.MaxValue)",
+            "Enumerable.Take(Enumerable.Skip(Enumerable.Where(items, p), 1), int.MaxValue)",
+            ["half"],
+            Ending.ToArray),
+        new(
+            "iterator-select",
+            ".Where(p).Skip(1).Select(f)",
+            "Enumerable.Select(Enumerable.Skip(Enumerable.Where(items, p), 1), f)",
+            ["half"],
+            Ending.ToArray),
         new("to-list", ".Where(p)", "Enumerable.Where(items, p)", ["few", "all"], Ending.ToList),
         new("to-list-select", ".Select(f)", "Enumerable.Select(items, f)", ["all"], Ending.ToList),
         new("count", ".Where(p)", "Enumerable.Where(items, p)", ["half"], Ending.Count),
@@ -135,7 +159,7 @@ public sealed class ToArrayFirstCallAllocationTests
             rows.Add(Row(index++, new Shape(reference, list, generic, length), chain, kept, order == GeneratedFirst));
         }
 
-        return (SegmentedRowProcesses.Program(names, rows), index);
+        return (SegmentedRowProcesses.Program(names, rows, pooled: true), index);
     }
 
     private const string Fill = "    static T[] Fill<T>(T[] items, Func<int, T> make)\n    {\n"

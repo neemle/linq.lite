@@ -21,6 +21,11 @@ public sealed class SlotHammerAllocationTests
         var expectedSelect = Sum(Enumerable.ToArray(Enumerable.Select(items, f)));
         var expectedWhere = Enumerable.ToList(Enumerable.Where(items, p)).Sum();
         var expectedSw = Sum(Enumerable.ToArray(Enumerable.Where(Enumerable.Select(items, f), p)));
+        var list = new List<int>(items);
+        var g = (Func<int, int, int>)((t, x) => t * 31 + x);
+        var r = (Func<int, int>)(t => t + 1);
+        var expectedSeed = Enumerable.Aggregate(Enumerable.Select(items, f), 0, g);
+        var expectedSelector = Enumerable.Aggregate(Enumerable.Select(Enumerable.Select(list, f), f), 0, g, r);
         var cases = new (string Name, Func<int> Generated, Func<int> Linq, int Expected)[]
         {
             ("select-toarray", () => Sum(Sites.Select(items, f)),
@@ -31,6 +36,11 @@ public sealed class SlotHammerAllocationTests
                 () => Sum(Enumerable.ToArray(Enumerable.Where(Enumerable.Select(items, f), p))), expectedSw),
             ("generic-select-toarray", () => Sum(Sites.Generic(items, f)),
                 () => Sum(Enumerable.ToArray(Enumerable.Select(items, f))), expectedSelect),
+            ("generic-open-aggregate", () => Sites.Open(items, f, 0, g),
+                () => Enumerable.Aggregate(Enumerable.Select(items, f), 0, g), expectedSeed),
+            ("generic-list-open-selector", () => Sites.Selected(list, f, 0, g, r),
+                () => Enumerable.Aggregate(Enumerable.Select(Enumerable.Select(list, f), f), 0, g, r),
+                expectedSelector),
         };
         const int Iterations = 60000;
         foreach (var (name, generated, linq, expected) in cases)
@@ -128,12 +138,20 @@ public sealed class SlotHammerAllocationTests
                 a.Select(f).Where(p).ToArray();
 
             public static T[] Generic<T>(T[] a, Func<T, T> f) => a.Select(f).ToArray();
+
+            public static TAcc Open<T, TAcc>(T[] a, Func<T, int> f, TAcc seed, Func<TAcc, int, TAcc> g) =>
+                a.Select(f).Aggregate(seed, g);
+
+            public static TAcc Selected<TAcc>(
+                List<int> a, Func<int, int> f, TAcc seed, Func<TAcc, int, TAcc> g, Func<TAcc, TAcc> r) =>
+                a.Select(f).Select(f).Aggregate(seed, g, r);
         }
         """;
 
     [Theory]
     [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
     [InlineData("-p:Configuration=Debug", "-p:TieredCompilation=false", "-p:TieredPGO=false")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false", "-p:DynamicCodeSupport=false")]
     public void ThreadsOnOneSiteAllocateNoMoreThanSystemLinqAtEveryCountAndAFreshThreadPaysNoTableGrowth(
         params string[] properties)
     {

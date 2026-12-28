@@ -84,10 +84,10 @@ public sealed class EmitterTests
     {
         var root = Parse(Render(EmitterPlans.Build("WS", TerminalKind.Count)));
 
-        foreach (var name in new[] { "Carrier", "Interceptors" })
+        var declarations = new[] { "Carrier", "Interceptors" }.Select(name => Assert.Single(
+            root.DescendantNodes().OfType<ClassDeclarationSyntax>(), c => c.Identifier.Text == name));
+        foreach (var declaration in declarations)
         {
-            var declaration = Assert.Single(root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
-                c => c.Identifier.Text == name);
             Assert.Contains(declaration.Modifiers, m => m.IsKind(SyntaxKind.FileKeyword));
             var scope = Assert.IsType<NamespaceDeclarationSyntax>(declaration.Parent).Name.ToString();
             Assert.StartsWith(Emitter.GeneratedNamespace + ".", scope, StringComparison.Ordinal);
@@ -158,19 +158,24 @@ public sealed class EmitterTests
     {
         var text = Render(EmitterPlans.Build("SS", TerminalKind.Count));
 
-        Assert.Contains("string value0 = select0(item);", text);
+        Assert.Contains("string value0 = select0(items[position]);", text);
         Assert.Contains("select1(value0);", text);
         Assert.DoesNotContain("value1", text);
     }
 
-    [Fact]
-    public void TerminalReleasesTheCarrierBeforeItRunsUserCode()
+    // The only site of a shape names its slot accessor; a shared body takes the slot by reference.
+    [Theory]
+    [InlineData(1, "Volatile.Write(ref Home0(), chain);")]
+    [InlineData(2, "Volatile.Write(ref slot, chain);")]
+    public void TerminalReleasesTheCarrierBeforeItRunsUserCode(int sites, string released)
     {
-        var text = Render(EmitterPlans.Build("WS", TerminalKind.Count));
+        var plan = EmitterPlans.Build("WS", TerminalKind.Count);
 
-        var release = text.IndexOf("Volatile.Write(ref slot, chain);", StringComparison.Ordinal);
+        var text = Emitter.Emit([.. Enumerable.Repeat(plan, sites)]).Render();
+
+        var release = text.IndexOf(released, StringComparison.Ordinal);
         Assert.True(release >= 0);
-        Assert.True(release < text.IndexOf("foreach", StringComparison.Ordinal));
+        Assert.True(release < text.IndexOf("for (", StringComparison.Ordinal));
     }
 
     [Fact]

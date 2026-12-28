@@ -47,7 +47,7 @@ internal sealed class InstrLegCommand(ToolContext? context = null) : ICommand
         }
     }
 
-    private static IReadOnlyList<ScenarioMeasure> Scenarios(
+    internal static IReadOnlyList<ScenarioMeasure> Scenarios(
         LegPlan plan,
         IReadOnlyList<InstrBinary> binaries,
         string directory,

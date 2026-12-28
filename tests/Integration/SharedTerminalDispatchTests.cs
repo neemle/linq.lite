@@ -1,4 +1,5 @@
 // Review provenance: LINQ-289, FULL pass, round 2.
+using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Xunit;
@@ -17,22 +18,23 @@ public sealed class SharedTerminalDispatchTests
         var cancel = TestContext.Current.CancellationToken;
         var root = CSharpSyntaxTree.ParseText(Assert.Single(run.GeneratedSources), cancellationToken: cancel)
             .GetRoot(cancel);
-        var returns = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
+        var bodies = root.DescendantNodes().OfType<MethodDeclarationSyntax>()
             .Where(method => method.AttributeLists.SelectMany(list => list.Attributes)
                 .Any(attribute => attribute.Name.ToString() == "InterceptsLocation"))
-            .SelectMany(method => method.DescendantNodes().OfType<ReturnStatementSyntax>())
-            .Select(statement => statement.Expression).ToArray();
+            .Select(method => method.Body!).ToArray();
 
-        var branches = returns.OfType<ConditionalExpressionSyntax>().ToArray();
+        var branches = bodies.SelectMany(body => body.DescendantNodes(Runs).OfType<IfStatementSyntax>())
+            .Where(test => test.Condition.ToString().EndsWith(".IsDynamicCodeSupported", StringComparison.Ordinal))
+            .ToArray();
         Assert.NotEmpty(branches);
-        var first = Assert.Single(returns.OfType<InvocationExpressionSyntax>(),
-            call => call.Expression is GenericNameSyntax);
+        var first = Assert.Single(bodies.Except(branches.Select(Holder)).SelectMany(Tagged));
         var jitTags = new HashSet<string> { Tag(first) };
 
         foreach (var branch in branches)
         {
-            var jit = Assert.IsType<InvocationExpressionSyntax>(branch.WhenTrue);
-            var shared = Assert.IsType<InvocationExpressionSyntax>(branch.WhenFalse);
+            var jit = Assert.Single(Tagged(branch));
+            var statements = ((BlockSyntax)branch.Parent!).Statements;
+            var shared = Assert.Single(Tagged(statements[statements.IndexOf(branch) + 1]));
             Assert.Equal(Tag(first), Tag(shared));
             Assert.True(jitTags.Add(Tag(jit)));
             var slot = jit.ArgumentList.Arguments.Last();
@@ -40,6 +42,18 @@ public sealed class SharedTerminalDispatchTests
             Assert.Equal(slot.ToString(), shared.ArgumentList.Arguments.Last().ToString());
         }
     }
+
+    // The stand-down under the size-optimised System.Linq calls a body of its own.
+    private static bool Runs(SyntaxNode node) => node is not IfStatementSyntax guard
+        || !guard.Condition.ToString().StartsWith("Mode.IsSizeOptimized", StringComparison.Ordinal);
+
+    private static BlockSyntax Holder(IfStatementSyntax branch) =>
+        branch.Ancestors().OfType<MethodDeclarationSyntax>().First().Body!;
+
+    private static IEnumerable<InvocationExpressionSyntax> Tagged(SyntaxNode node) =>
+        node.DescendantNodesAndSelf(Runs).Where(Runs).OfType<ReturnStatementSyntax>()
+            .Select(statement => statement.Expression).OfType<InvocationExpressionSyntax>()
+            .Where(call => call.Expression is GenericNameSyntax);
 
     private static string Tag(InvocationExpressionSyntax call) =>
         Assert.IsType<GenericNameSyntax>(call.Expression).TypeArgumentList.Arguments.Last().ToString();

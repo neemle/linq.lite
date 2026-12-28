@@ -63,19 +63,23 @@ public sealed class ThrowingArgumentTests
         """;
 
     [Theory]
-    [InlineData("int[]", "{ 1, 2, 3, 4, 5, 6, 7, 8 }")]
-    [InlineData("List<int>", "new() { 1, 2, 3, 4, 5, 6, 7, 8 }")]
+    [InlineData("int[]", "{ 1, 2, 3, 4, 5, 6, 7, 8 }", "a")]
+    [InlineData("List<int>", "new() { 1, 2, 3, 4, 5, 6, 7, 8 }", "a")]
+    [InlineData("int[]", "{ 1 }", "Enumerable.Range(1, 8)")]
+    [InlineData("int[]", "{ 1 }", "Enumerable.Repeat(3, 8)")]
     public void ArgumentThatThrowsBetweenTheFirstLinkAndTheTerminalCostsOneCarrierAtTheNextCallOfTheSite(
         string root,
-        string value)
+        string value,
+        string start)
     {
-        var source = Program.Replace("ROOT", root).Replace("VALUE", value);
+        var source = Program.Replace("ROOT", root).Replace("VALUE", value).Replace("a.Where", start + ".Where");
 
         var on = ThrowCosts.Of(Harness.Run(source));
         var off = ThrowCosts.Of(Harness.Classic(source));
 
         TestContext.Current.TestOutputHelper?.WriteLine(
-            root + " bytes: throwing call, next call, call after that, worst next call, worst call after that: "
+            root + " from " + start
+            + " bytes: throwing call, next call, call after that, worst next call, worst call after that: "
             + "generator on " + on + ", generator off " + off);
         Assert.True(on.AfterThrow > 0, "the orphaned carrier is replaced by a new one");
         Assert.True(on.WorstAfterThrow <= MaxCarrierBytes, "more than one carrier: " + on.WorstAfterThrow);

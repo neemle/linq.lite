@@ -32,7 +32,6 @@ public sealed class LayoutCommandTests
 
     [Theory]
     [InlineData("tests/A.cs", "// ")]
-    [InlineData("scripts/a.sh", "# ")]
     [InlineData(".githooks/pre-commit", "# ")]
     [InlineData("docker/a.Dockerfile", "# ")]
     public void ALineOverTheLimitFailsAndOneAtTheLimitPasses(string path, string start)
@@ -51,7 +50,7 @@ public sealed class LayoutCommandTests
     {
         Assert.Equal(0, Run("docker/a.Dockerfile", Pin).Code);
         Assert.Equal(1, Run("docker/a.Dockerfile", Pin.Replace("@sha256:", "-sha256-")).Code);
-        Assert.Equal(1, Run("scripts/a.sh", Pin).Code);
+        Assert.Equal(1, Run(".githooks/pre-commit", Pin).Code);
     }
 
     [Fact]
@@ -66,8 +65,8 @@ public sealed class LayoutCommandTests
     [InlineData("docs")]
     public void ARootThatHoldsNothingToReadFails(string folder)
     {
-        var output = new StringWriter();
-        var root = Path.Combine(RepoRoot.Find(), folder);
+        using var output = new StringWriter();
+        var root = Path.Join(RepoRoot.Find(), folder);
 
         Assert.Equal(2, LayoutCommand.Execute(root, output));
         Assert.Contains("nothing to read under " + root, output.ToString(), StringComparison.Ordinal);
@@ -77,10 +76,10 @@ public sealed class LayoutCommandTests
     {
         var root = Directory.CreateTempSubdirectory("layout").FullName;
         Assert.Equal(0, ProcessRunner.Capture("git", ["-C", root, "init", "-q"]).ExitCode);
-        var file = Path.Combine(root, path);
+        var file = Path.Join(root, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);
-        var output = new StringWriter();
+        using var output = new StringWriter();
         var code = LayoutCommand.Execute(root, output);
         Directory.Delete(root, true);
         return (code, output.ToString());

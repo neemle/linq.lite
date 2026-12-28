@@ -84,11 +84,12 @@ public sealed class EmptyArrayRowsAllocationTests
     public void AnEmptyArrayAllocatesNoMoreThanSystemLinqWhenAnArgumentThrowsAtAnyLinkOrIsNestedOrFollowsAThrow(
         params string[] properties)
     {
-        var (source, throwing, steady) = Source();
+        var (source, throwing, steady, sites) = Source();
 
         var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        Assert.Equal(sites, Parity.InterceptorCount(result.GeneratedFiles));
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))
@@ -106,12 +107,13 @@ public sealed class EmptyArrayRowsAllocationTests
 
     private static long Bytes(string text) => long.Parse(text, CultureInfo.InvariantCulture);
 
-    private static (string Source, int Throwing, int Steady) Source()
+    private static (string Source, int Throwing, int Steady, int Sites) Source()
     {
         var calls = new StringBuilder();
         var chains = new StringBuilder();
         var throwing = 0;
         var steady = 0;
+        var sites = 0;
         var index = 0;
         foreach (var (name, links) in Layouts)
         {
@@ -123,6 +125,7 @@ public sealed class EmptyArrayRowsAllocationTests
                     var where = at == links.Length + 1 ? "terminal" : at.ToString(CultureInfo.InvariantCulture);
                     calls.Append("S" + index + ".Run(\"" + kind + name + " throws at " + where + "\");\n");
                     chains.Append(Site(index++, links, at, generic, "throwing"));
+                    sites += links.Length + 1;
                     throwing++;
                 }
 
@@ -131,12 +134,13 @@ public sealed class EmptyArrayRowsAllocationTests
                 throwing++;
                 calls.Append("S" + index + ".Run(\"" + kind + name + " nested\");\n");
                 chains.Append(Site(index++, links, links.Length, generic, "nested"));
+                sites += 2 * (links.Length + 1);
                 steady++;
             }
         }
 
         return (Program.Replace("@CALLS@", calls.ToString(), StringComparison.Ordinal)
-            .Replace("@CHAINS@", chains.ToString(), StringComparison.Ordinal), throwing, steady);
+            .Replace("@CHAINS@", chains.ToString(), StringComparison.Ordinal), throwing, steady, sites);
     }
 
     private static string Chain(string[] links, int at, string mode, bool fluent)

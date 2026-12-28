@@ -6,7 +6,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class ReviewedNameTests
 {
     [Fact]
-    public void ClosedExperimentalElementIsRefused()
+    public void ClosedExperimentalElementIsIntercepted()
     {
         const string source = """
             using System;
@@ -22,12 +22,12 @@ public sealed class ReviewedNameTests
             class Preview { }
             """;
 
-        var result = Parity.Untouched(source);
+        var result = Parity.Intercepted(source);
 
         Assert.Null(result.Failure);
-        var refused = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-        Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
-        Assert.Equal("TypeNotNameable", refused.Reason);
+        var chain = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
+        Assert.Equal(ReportDescriptors.InterceptedId, chain.Id);
+        Assert.Equal(2, Parity.InterceptorCount(result));
     }
 
     [Fact]

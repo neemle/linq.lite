@@ -8,4 +8,5 @@ internal sealed record ObjectSpec(
     IReadOnlyList<string>? Signatures,
     bool PerSite,
     int Stages,
-    IReadOnlyList<string>? Implemented);
+    IReadOnlyList<string>? Implemented,
+    bool Stepped = false);

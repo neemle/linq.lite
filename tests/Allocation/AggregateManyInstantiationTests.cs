@@ -50,6 +50,15 @@ public sealed class AggregateManyInstantiationTests
         "var a = new T[3];\n        return a.Select(x => x).Aggregate((p, q) => p) is null ? a.Length : 0;",
         "var a = new T[3];\n        return Enumerable.Aggregate(Enumerable.Select(a, x => x), (p, q) => p) is null\n"
             + "            ? a.Length\n            : 0;")]
+    [InlineData(
+        "var a = new T[3];\n        return a.Select(x => x).Aggregate(default(T), (t, x) => t) is null"
+            + " ? a.Length : 0;",
+        "var a = new T[3];\n        return Enumerable.Aggregate(\n"
+            + "            Enumerable.Select(a, x => x), default(T), (t, x) => t) is null ? a.Length : 0;")]
+    [InlineData(
+        "var a = new T[3];\n        return a.Select(x => x).Aggregate(default(T), (t, x) => x, t => a.Length);",
+        "var a = new T[3];\n        return Enumerable.Aggregate(\n"
+            + "            Enumerable.Select(a, x => x), default(T), (t, x) => x, t => a.Length);")]
     public void TheFirstCallsOfManyInstantiationsOfOneGenericSiteAllocateNoMoreInSumThanSystemLinq(
         string fused,
         string classic)

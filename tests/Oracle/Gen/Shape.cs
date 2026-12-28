@@ -11,13 +11,20 @@ internal sealed record Shape(
     Outside? Outside = null,
     IReadOnlyList<RootKind>? Operands = null)
 {
-    public IReadOnlyList<string> Links => Names(TerminalForms.Method(Terminal), (op, _) => op.ToString());
+    public IReadOnlyList<string>? Calls { get; init; }
+
+    public SpelledKind? Kind { get; init; }
+
+    // The names the report gives: an index overload is written as its method. Text keeps the forms apart.
+    public IReadOnlyList<string> Links =>
+        Names(TerminalForms.Method(Terminal), (op, _) => OperatorTraits.Method(op));
 
     public string Text => string.Join('.', Names(Terminal.ToString(), Operand));
 
     public string ReportText => string.Join('.', Links);
 
-    public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text);
+    public string Label => Text + Variant + (Inner is null ? string.Empty : " around " + Inner.Text)
+        + (Kind is null ? string.Empty : " by " + Kind.Name);
 
     public string Key => Root + ":" + Label;
 
@@ -27,8 +34,32 @@ internal sealed record Shape(
 
     public RootKind OperandAt(int link) => Operands![Operators.Take(link).Count(op => op == OperatorKind.Concat)];
 
+    public IEnumerable<Shape> OverOperands()
+    {
+        IEnumerable<RootKind[]> choices = [[]];
+        foreach (var _ in Operators.Where(op => op == OperatorKind.Concat))
+        {
+            choices = choices.SelectMany(chosen => CorpusRoots.All
+                .Select<RootKind, RootKind[]>(kind => [.. chosen, kind])).ToList();
+        }
+
+        return choices.Select(chosen => chosen.Length == 0 ? this : this with { Operands = chosen });
+    }
+
+    public IEnumerable<Shape> Alternating()
+    {
+        var operands = Operators.Count(op => op == OperatorKind.Concat);
+        var kinds = CorpusRoots.All;
+        return operands == 0
+            ? [this]
+            : kinds.Select((_, first) => this with
+            {
+                Operands = [.. Enumerable.Range(first, operands).Select(at => kinds[at % kinds.Count])],
+            });
+    }
+
     public string LinkName(int index) =>
-        index < Operators.Count ? Operators[index].ToString() : TerminalForms.Method(Terminal);
+        index < Operators.Count ? OperatorTraits.Method(Operators[index]) : TerminalForms.Method(Terminal);
 
     public IEnumerable<Site> Sites => Inner is null ? Own : [.. Own, .. Inner.Sites];
 
@@ -43,7 +74,7 @@ internal sealed record Shape(
         null => [Plain()],
         _ =>
         [
-            Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Distinct)),
+            Refused(string.Join('.', Links.Take(Outside.At + 1)), nameof(OutsideLink.Cast)),
             new Site(
                 Root,
                 string.Join('.', Links.Skip(Outside.At + 1)),
@@ -58,7 +89,10 @@ internal sealed record Shape(
         ReportText,
         Operators.Count,
         Fold.Refusal,
-        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink));
+        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink))
+    {
+        Generated = Operands?.Count(RootTraits.Generated) ?? 0,
+    };
 
     private Site Refused(string text, string link) =>
         new(Root, text, Operators.Count, RefusalReason.LinkOutsideUnitTable, link);
@@ -68,7 +102,7 @@ internal sealed record Shape(
         var names = Operators.Select(name).ToList();
         if (Outside is not null)
         {
-            names.Insert(Outside.At, nameof(OutsideLink.Distinct));
+            names.Insert(Outside.At, nameof(OutsideLink.Cast));
         }
 
         return [.. names, terminal];
