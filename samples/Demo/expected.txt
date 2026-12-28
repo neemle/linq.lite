@@ -1620,3 +1620,19 @@ conditional-twice-where-count: 8
 conditional-list-where-select-sum: 80
 conditional-list-select-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 conditional-null-where-count: -1
+hash-set-empty-first-throws: -1
+hash-set-empty-max-throws: -1
+hash-set-lambda-throws: -1
+queue-empty-first-throws: -1
+queue-lambda-throws: -1
+stack-empty-first-throws: -1
+stack-lambda-throws: -1
+subclass-list-empty-first-throws: -1
+subclass-list-lambda-throws: -1
+open-list-where-count: 8
+open-list-where-select-sum: 80
+open-list-sum: 44
+open-list-first-throws: -1
+carried-where-first-throws: -1
+carried-select-first-throws: -1
+carried-hidden-first-throws: -1
