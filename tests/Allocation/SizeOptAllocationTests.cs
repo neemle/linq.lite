@@ -172,6 +172,48 @@ public sealed class SizeOptAllocationTests
         }
     }
 
+    // The first call of a site, each side measured in a run where it goes before the other.
+    [Fact]
+    public void TheFirstCallOfACompactChainAllocatesNoMoreThanSystemLinq()
+    {
+        var rows = AllRows().Concat(CollectionRows()).ToList();
+        var generated = FirstCalls(rows, linqFirst: false);
+        var linq = FirstCalls(rows, linqFirst: true);
+
+        Assert.Equal(rows.Count, generated.Count);
+        Assert.Equal(generated.Select(row => row.Name), linq.Select(row => row.Name));
+        var over = generated.Zip(linq)
+            .Where(pair => pair.First.Generated > pair.Second.Linq)
+            .Select(pair => $"{pair.First.Name}: {pair.First.Generated} > {pair.Second.Linq}");
+        Assert.Empty(over);
+    }
+
+    private static List<(string Name, long Generated, long Linq)> FirstCalls(
+        List<(string Line, int Links)> rows,
+        bool linqFirst)
+    {
+        const string Least = "if (round >= 30 && bytes < least) least = bytes;";
+        const string Both = "Console.WriteLine(name + \"|\" + Of(generated) + \"|\" + Of(linq));";
+        const string Swapped = "Console.WriteLine(name + \"|\" + Of(linq) + \"|\" + Of(generated));";
+        var (ours, theirs) = linqFirst ? (2, 1) : (1, 2);
+        var program = Program.Replace("ROWS", string.Join("\n", rows.Select(row => row.Line)))
+            .Replace("OPEN", string.Join("\n", OpenMethods()))
+            .Replace(Least, "if (round == 0) least = bytes;");
+        Assert.Contains(Both, program);
+        var result = AllocationConsumer.Run(
+            linqFirst ? program.Replace(Both, Swapped) : program,
+            "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("size-optimised True", lines[0].Trim());
+        return lines.Skip(1).Select(line => line.Trim().Split('|'))
+            .Where(row => row[0].StartsWith("answering", StringComparison.Ordinal))
+            .Select(row => (row[0], long.Parse(row[ours], CultureInfo.InvariantCulture),
+                long.Parse(row[theirs], CultureInfo.InvariantCulture)))
+            .ToList();
+    }
+
     private static IEnumerable<(string Line, int Links)> CollectionRows() =>
         from root in new[] { "set", "queue", "ruled" }
         from chain in OverCollection

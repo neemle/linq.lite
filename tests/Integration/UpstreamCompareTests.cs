@@ -137,6 +137,23 @@ public sealed class UpstreamCompareTests : IDisposable
     }
 
     [Fact]
+    public void ARowWhoseTestDidNotRunWithTheGeneratorOnIsNotSaidToNoLongerFail()
+    {
+        var table = new Dictionary<string, string>
+        {
+            ["N.C.Skipped"] = "defect LINQ-1",
+            ["N.C.Theory"] = "defect LINQ-2",
+            ["N.C.Fixed"] = "defect LINQ-3",
+        };
+        TrxCase[] cases = [Skip("N.C.Skipped", "later"), Pass("N.C.Theory(x: 1)"), Skip("N.C.Theory(x: 2)", "later")];
+
+        var on = new UpstreamRun([.. cases, Pass("N.C.Fixed")], null);
+        var tests = UpstreamComparison.Of(new UpstreamRun([], null), on, table);
+
+        Assert.Equal(["N.C.Fixed"], tests.NoLongerFailing);
+    }
+
+    [Fact]
     public void EveryRowOfTheCommittedTableIsADefectWithItsItemOrOneLineOnReferenceInternals()
     {
         Assert.All(

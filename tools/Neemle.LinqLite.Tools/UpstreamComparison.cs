@@ -16,7 +16,8 @@ internal sealed record UpstreamComparison(
     {
         var onlyOn = UpstreamNames.Minus(on.Failed, off.Failed);
         var marked = onlyOn.Select(name => UpstreamClassified.Mark(name, table)).ToList();
-        var gone = table.Keys.Where(row => !on.Failed.Any(name => UpstreamClassified.Covers(row, name)));
+        var unpassed = on.Cases.Where(c => c.Outcome != TrxCase.Passed).Select(c => c.Name).ToList();
+        var gone = table.Keys.Where(row => !unpassed.Any(name => UpstreamClassified.Covers(row, name)));
         return new UpstreamComparison(
             UpstreamTally.Of(on, off),
             UpstreamTally.Of(off, on),
