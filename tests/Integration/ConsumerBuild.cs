@@ -134,6 +134,7 @@ internal static class ConsumerBuild
         start.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         start.Environment["DOTNET_NOLOGO"] = "1";
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        start.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
         using var process = Process.Start(start)!;
         var text = new StringBuilder();
         process.OutputDataReceived += (_, e) => Append(text, e.Data);
