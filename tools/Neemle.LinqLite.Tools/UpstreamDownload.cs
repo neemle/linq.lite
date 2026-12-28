@@ -32,7 +32,6 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
         }
     }
 
-    // Both names go into the address and into a path under the target, so neither may lead out or share a folder.
     private void Refuse(string[] branches)
     {
         var refused = (files ?? Files).FirstOrDefault(file => !IsSourceName(file))
@@ -51,7 +50,6 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
     private static bool IsBranchName(string branch) =>
         IsPlain(branch) && !branch.Split('/').Any(part => part is "" or "." or "..");
 
-    // A backslash is a separator on Windows; the other three change what an address means.
     private static bool IsPlain(string name) => name.AsSpan().IndexOfAny("\\?#%") < 0;
 
     private static string LocalName(string branch) => branch.Replace('/', '_');
