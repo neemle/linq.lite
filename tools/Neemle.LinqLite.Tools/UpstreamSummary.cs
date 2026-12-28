@@ -53,7 +53,8 @@ internal static class UpstreamSummary
             return $"not run: {builds.Problem}";
         }
 
-        var rest = $"{tally.NotRun.Values.Sum()} not run{Reasons(tally.NotRun)}";
+        var least = tally.NotRunIsLowerBound ? "at least " : "";
+        var rest = $"{least}{tally.NotRun.Values.Sum()} not run{Reasons(tally.NotRun)}";
         return $"{tally.Passed} passed, {tally.Failed} failed, {rest}";
     }
 
