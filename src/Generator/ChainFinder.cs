@@ -18,9 +18,6 @@ internal static class ChainFinder
         } call
         && TerminalNames.TryGet(LinkName.Of(call), out _);
 
-    public static bool IsQueryCandidate(SyntaxNode node, CancellationToken cancellationToken) =>
-        IsCandidate(node, cancellationToken) && QuerySyntaxBelow.Of((InvocationExpressionSyntax)node);
-
     // The plan of a chain with its query walked as clause links, which only a build with the patch step uses.
     public static ChainPlan? FindQuery(
         SemanticModel model,
