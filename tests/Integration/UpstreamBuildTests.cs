@@ -217,6 +217,29 @@ public sealed class UpstreamBuildTests : IDisposable
         Assert.Null(UpstreamReport.Read(report, workspace.Root));
     }
 
+    // Provenance: LINQ-393, FULL, round 1.
+    [Fact]
+    public void TheFirstTwentyErrorsIncludeUncodedMsBuildErrors()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        const string first =
+            "NuGet.targets(174,5): error : Unable to load the service index.";
+
+        var coded = Enumerable.Range(1, 20)
+            .Select(i => $"A.cs(1,1): error CS{i:0000}: failure");
+        var log = string.Join('\n', coded.Prepend(first));
+
+        workspace.Answer = step => IsBuild(step, false)
+            ? new ProcessResult(1, log, "")
+            : null;
+
+        Assert.Equal(1, workspace.Run("release/10.0"));
+        Assert.Contains(first, workspace.Output);
+        Assert.Contains("error CS0019", workspace.Output);
+        Assert.DoesNotContain("error CS0020", workspace.Output);
+    }
+
     public void Dispose()
     {
         workspace.Dispose();
