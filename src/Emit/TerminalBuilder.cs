@@ -275,7 +275,6 @@ internal static class TerminalBuilder
         return Instance(StaticBody(type, shape), shape, body);
     }
 
-    // The walk of NativeAOT in a method of its own: beside the call of the JIT's it doubles that frame's buffers.
     private static TypeBuilder<FileBuilder> Precompiled(
         TypeBuilder<FileBuilder> type,
         ChainShape shape,
