@@ -100,7 +100,7 @@ internal sealed class SkipTree
         private static bool Splitting(UnitState state, LinkStep step) =>
             step.Operator == OperatorKind.Skip && state.Edge(step) is { SplitsAnswers: true };
 
-        // A later Skip passes under a glued selector and not a composed one, unless a filter or another link parts them.
+        // A later Skip passes under a glued selector, not a composed one, unless a filter or another link parts them.
         private bool PassedUnder(int selector) => steps
             .Skip(selector + 1)
             .TakeWhile(step => step.Operator == OperatorKind.Select || Partitions(step))
