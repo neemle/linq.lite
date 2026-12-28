@@ -12,6 +12,5 @@ internal sealed class RangeSource : SizedSource
 
     public override CsType Type(SourceNode node) => Cs.Int;
 
-    public override CsExpression Read(CsExpression items, CsExpression index) =>
-        Cs.Binary(CsOperator.Add, items, index);
+    public override CsExpression Read(CsExpression items, CsExpression index) => Arithmetic.Sum(items, index);
 }

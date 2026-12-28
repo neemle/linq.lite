@@ -46,14 +46,15 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
     public IEnumerable<CsStatement> Opening(Func<CsStatement>? empty)
     {
         CsStatement[] declared = _window is null ? [] : [.. _window.Declared(_source.Length(Items))];
-        CsExpression[] nothing = [.. Nothing()];
+        List<CsStatement> bounds = [];
+        CsExpression[] nothing = [.. Nothing(bounds)];
         if (empty is null || nothing.Length == 0)
         {
             return declared;
         }
 
         var none = nothing.Aggregate((left, right) => Cs.Binary(CsOperator.OrElse, left, right));
-        return [.. declared, Cs.If(none, Cs.Body(empty()))];
+        return [.. declared, .. bounds, Cs.If(none, Cs.Body(empty()))];
     }
 
     public CsStatement Walk(Action<LoopBody> each) => Rounds(segment.Stages, each);
@@ -111,14 +112,14 @@ internal sealed class LoopDriver(PlanSegment segment, CoreRoles? roles = null, I
     private IStage Role(StageNode node) =>
         CoreWindows.Folds(node.Operator) ? new CountStage(node.Operator) : _roles.Stage(node.Operator);
 
-    private IEnumerable<CsExpression> Nothing()
+    private IEnumerable<CsExpression> Nothing(ICollection<CsStatement> bounds)
     {
         if (_window is not null)
         {
             yield return Cs.Binary(CsOperator.Equal, Length, Cs.Literal(0));
         }
 
-        foreach (var test in CountedEmptiness.Of(segment.Stages.Where(Stepped)))
+        foreach (var test in CountedEmptiness.Of(segment.Stages.Where(Stepped), bounds))
         {
             yield return test;
         }

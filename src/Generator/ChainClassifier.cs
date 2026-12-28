@@ -66,8 +66,6 @@ internal static class ChainClassifier
         new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
             SourcePlace.Of(query));
 
-    // The warning is for a chain the planner takes but for its length, or for a type it cannot write. Past twice
-    // the limit only the root and the owner of each link are asked, so that no walk of its types runs deep.
     private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
         if (walk.Links.Length <= 2 * ChainLimit.CallsBeforeTheLast)
