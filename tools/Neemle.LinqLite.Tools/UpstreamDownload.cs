@@ -22,7 +22,7 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
         Refuse(branches);
         foreach (var branch in branches)
         {
-            var target = Path.Join(directory, branch.Replace('/', '_'));
+            var target = Path.Join(directory, LocalName(branch));
             Directory.CreateDirectory(target);
             foreach (var file in files ?? Files)
             {
@@ -32,11 +32,13 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
         }
     }
 
-    // Both names become paths under the target folder, so neither may lead out of it.
+    // Both names go into the address and into a path under the target, so neither may lead out or share a folder.
     private void Refuse(string[] branches)
     {
         var refused = (files ?? Files).FirstOrDefault(file => !IsSourceName(file))
-            ?? branches.FirstOrDefault(branch => branch is "." or ".." || branch.Contains('\\'));
+            ?? branches.FirstOrDefault(branch => !IsBranchName(branch))
+            ?? branches.Distinct().GroupBy(LocalName, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault(shared => shared.Count() > 1)?.Last();
         if (refused is not null)
         {
             throw new InvalidDataException($"not a plain name, nothing is fetched: {refused}");
@@ -44,7 +46,15 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
     }
 
     private static bool IsSourceName(string file) =>
-        file.EndsWith(".cs", StringComparison.Ordinal) && file.AsSpan().IndexOfAny('/', '\\', ':') < 0;
+        file.EndsWith(".cs", StringComparison.Ordinal) && IsPlain(file) && file.AsSpan().IndexOfAny('/', ':') < 0;
+
+    private static bool IsBranchName(string branch) =>
+        IsPlain(branch) && !branch.Split('/').Any(part => part is "" or "." or "..");
+
+    // A backslash is a separator on Windows; the other three change what an address means.
+    private static bool IsPlain(string name) => name.AsSpan().IndexOfAny("\\?#%") < 0;
+
+    private static string LocalName(string branch) => branch.Replace('/', '_');
 
     private byte[] Download(string url)
     {
