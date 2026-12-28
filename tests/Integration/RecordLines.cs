@@ -11,8 +11,8 @@ internal sealed class RecordLines : IReadOnlyList<string>, IDisposable
     // A character that UTF-8 cannot hold stops the run, it is not replaced.
     private static readonly UTF8Encoding Exact = new(false, true);
 
-    private readonly SafeFileHandle file = File.OpenHandle(Path.Join(Path.GetTempPath(), Path.GetRandomFileName()),
-        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
+    private readonly SafeFileHandle file = File.OpenHandle(Path.GetTempFileName(), FileMode.Open,
+        FileAccess.ReadWrite, FileShare.None, FileOptions.DeleteOnClose);
 
     // Where each record starts, and at the end where the next one will.
     private readonly List<long> starts = [0];
