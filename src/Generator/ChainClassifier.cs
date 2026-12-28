@@ -75,7 +75,22 @@ internal static class ChainClassifier
 
         return ForeignLink(model, walk, cancellationToken) is { } foreign
             ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, LinkName.Of(foreign))
-            : null;
+            : AtTheEnds(model, walk, cancellationToken);
+    }
+
+    // What the planner would refuse at the first and last link at any length, so that no such chain takes the warning.
+    private static PlanAttempt? AtTheEnds(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
+    {
+        var first = walk.Links[0];
+        var last = walk.Links[^1];
+        if (ExpressionTreeContext.Contains(model, last, cancellationToken))
+        {
+            return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
+        }
+
+        return first is InvocationExpressionSyntax call && LinkLocation.Of(model, call, cancellationToken) is null
+            ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, LinkName.Of(first))
+            : PlanBuilder.NoEnd(model, last, cancellationToken);
     }
 
     private static SyntaxNode? ForeignLink(

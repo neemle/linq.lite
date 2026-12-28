@@ -554,6 +554,20 @@ internal static class PlanBuilder
     private static string FailingLink(ChainWalk walk, int index) =>
         index >= 0 && index < walk.Links.Length ? LinkName.Of(walk.Links[index]) : string.Empty;
 
+    // Null for an end that is a terminal; the last link alone is asked, not the chain under it.
+    public static PlanAttempt? NoEnd(SemanticModel model, SyntaxNode last, CancellationToken cancellationToken)
+    {
+        var call = Bound(model, last, cancellationToken);
+        if (call?.Terminal is not null)
+        {
+            return null;
+        }
+
+        return call?.Operator is null && Converting(model, last, cancellationToken) is null
+            ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, LinkName.Of(last))
+            : PlanAttempt.Refuse(RefusalReason.NoTerminal, string.Empty);
+    }
+
     private static Terminal? Terminal(
         SemanticModel model,
         ChainWalk walk,
@@ -567,9 +581,7 @@ internal static class PlanBuilder
         refusal = null;
         if (call?.Terminal is not { } kind)
         {
-            refusal = call?.Operator is null && Converting(model, last, cancellationToken) is null
-                ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, name)
-                : PlanAttempt.Refuse(RefusalReason.NoTerminal, string.Empty);
+            refusal = NoEnd(model, last, cancellationToken);
             return null;
         }
 
