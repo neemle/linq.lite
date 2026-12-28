@@ -199,6 +199,25 @@ public sealed class WrapperOverIteratorTests
     }
 
     [Fact]
+    public void AnArrayOfNullableReferencesUnderAnAppendOrAJoinCompilesAndAnswersAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            var a = new[] { 1, 2 };
+            string?[] words = { "b", null, "dd" };
+            Console.WriteLine(string.Join(",", a.Select(x => x > 1 ? "b" : null).Append("c").ToList()));
+            Console.WriteLine(string.Join(",", a.Join(words, x => x, w => w?.Length ?? 0, (x, w) => w + x).ToList()));
+            Console.WriteLine(string.Join(",", words.Join(words, w => w, v => v, (w, v) => w + v).ToList()));
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.Null(result.Failure);
+    }
+
+    [Fact]
     public void OnlyARootASelectAndAWindowAreCountedWithoutALambda()
     {
         var cheap = UnitTable.States.Where(state => state.CheapCount).Select(state => state.Kind);
