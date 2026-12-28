@@ -206,6 +206,58 @@ public sealed class PerSiteTerminalShapeTests
         Assert.Empty(Functions(target).Concat(Functions(terminal)));
     }
 
+    // A mapped window fills by a member of its carrier, over a list too and under both bodies of a dead Skip.
+    [Theory]
+    [InlineData("T[]", ".Select(selector).Skip(skip).Take(take)", "ToArray")]
+    [InlineData("List<T>", ".Select(selector).Skip(1).Take(3)", "ToArray")]
+    [InlineData("List<T>", ".Select(selector).Skip(1).Take(3)", "ToList")]
+    [InlineData("List<T>", ".Select(selector).Skip(skip).Take(take)", "ToArray")]
+    [InlineData("List<T>", ".Select(selector).Skip(skip).Take(take)", "ToList")]
+    public void TheFillOfAMappedWindowIsAMemberCalledByEveryBody(string source, string links, string terminal)
+    {
+        var made = source.StartsWith("T[", StringComparison.Ordinal) ? "data" : "new List<int>(data)";
+        var program = $$"""
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var data in new[] { new[] { 1, 2, 3, 4, 5 }, new[] { 7 }, new int[0] })
+                foreach (var skip in new[] { -1, 0, 2 })
+                    foreach (var take in new[] { 0, 3 })
+                        Console.WriteLine(string.Join(",", G.Head({{made}}, x => x + 1, skip, take)));
+
+            static class G
+            {
+                public static IEnumerable<T> Head<T>({{source}} source, Func<T, T> selector, int skip, int take) =>
+                    source{{links}}.{{terminal}}();
+            }
+            """;
+        var generated = Harness.Run(program, OptimizationLevel.Release);
+
+        Assert.Empty(generated.Diagnostics);
+        Assert.Null(generated.Failure);
+        Assert.Equal(Harness.Classic(program).Output, generated.Output);
+        var documents = generated.GeneratedSources.Select(Document).ToList();
+        Assert.DoesNotContain(
+            documents.SelectMany(document => document.DescendantNodes().OfType<LocalFunctionStatementSyntax>()),
+            function => function.Identifier.Text.StartsWith("Fill", StringComparison.Ordinal));
+        var holders = documents.SelectMany(document => document.DescendantNodes().OfType<ClassDeclarationSyntax>())
+            .Where(type => type.Members.OfType<MethodDeclarationSyntax>().Any(method => Fills(method.Identifier.Text)))
+            .ToList();
+        Assert.NotEmpty(holders);
+        Assert.All(holders, type =>
+        {
+            var members = type.Members.OfType<MethodDeclarationSyntax>()
+                .Select(method => method.Identifier.Text).Where(Fills).ToList();
+            Assert.Equal(members.Distinct(), members);
+            Assert.All(members, name => Assert.Contains(
+                type.DescendantNodes().OfType<InvocationExpressionSyntax>(),
+                call => call.Expression.ToString() == name));
+        });
+    }
+
+    private static bool Fills(string name) => name is "Fill" or "FillList";
+
     private static MethodDeclarationSyntax Intercepted(string links, TerminalKind kind)
     {
         var chain = string.Concat(links.Split('.').Select(link => link[0] switch

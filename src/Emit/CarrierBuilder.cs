@@ -41,7 +41,7 @@ internal static class CarrierBuilder
 
         type = shape.OrderedTexts.Aggregate(type, Refusing);
         type = CarrierBounds.AddTo(type, shape);
-        return type.End().Build().Types[0];
+        return FillMembers.Lifted(type.End().Build().Types[0]);
     }
 
     private static TypeBuilder<FileBuilder> Refusing(TypeBuilder<FileBuilder> type, string text)
