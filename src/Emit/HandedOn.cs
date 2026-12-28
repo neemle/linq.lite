@@ -17,6 +17,8 @@ internal static class HandedOn
 
     private const string Walking = "walking";
 
+    private const int SpannedExtremeMajor = 11;
+
     public static bool Applies(ChainShape shape) => HandedStart.Covers(shape)
         || (Walks(shape) && shape is { LeavesAtTheLink: true, TakesReturned: false });
 
@@ -46,7 +48,7 @@ internal static class HandedOn
         [
             Cs.Var(Array, NodeFactory.As(TypeSpelling.ArrayOf(element), Cs.Id(Source))),
             Cs.Var(Listed, NodeFactory.As(list, Cs.Id(Source))),
-            .. ReadsASpan(shape) ? Spanned(shape, element, list) : Enumerated(shape, element, list),
+            .. Sides(shape, element, list),
             .. OtherSequence(shape, element),
         ];
         return OrderedExtreme.Compares(shape) is { } compares
@@ -56,7 +58,29 @@ internal static class HandedOn
 
     private static bool ReadsASpan(ChainShape shape) => !shape.Plan.Terminal.Viewed
         && (!TerminalForms.Reduces(shape.Plan.Terminal.Kind)
-            || shape.Plan.Terminal.Kind == TerminalKind.ContainsComparer);
+            || shape.Plan.Terminal.Kind == TerminalKind.ContainsComparer
+            || (shape.Plan.Terminal.LinqMajor >= SpannedExtremeMajor && IsExtreme(shape)));
+
+    private static bool IsExtreme(ChainShape shape) => shape.Plan.Terminal.Kind
+        is TerminalKind.MinElement or TerminalKind.MaxElement
+        or TerminalKind.MinComparer or TerminalKind.MaxComparer;
+
+    private static CsStatement[] Sides(ChainShape shape, CsType element, CsType list)
+    {
+        if (ReadsASpan(shape))
+        {
+            return Spanned(shape, element, list);
+        }
+
+        var enumerated = Enumerated(shape, element, list);
+        if (shape.Plan.Terminal.Viewed || !IsExtreme(shape))
+        {
+            return enumerated;
+        }
+
+        var older = Cs.Binary(CsOperator.LessThan, ForeignList.RunningMajor, Cs.Literal(SpannedExtremeMajor));
+        return [Cs.If(older, Cs.Body(enumerated), Cs.Block([.. Spanned(shape, element, list)]))];
+    }
 
     private static CsStatement[] Spanned(ChainShape shape, CsType element, CsType list) =>
     [

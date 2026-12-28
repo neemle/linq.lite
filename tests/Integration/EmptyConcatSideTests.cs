@@ -141,6 +141,50 @@ public sealed class EmptyConcatSideTests
             """,
             StringComparison.Ordinal));
 
+    [Fact]
+    public void AnExtremeThatGrowsTheListItWalksAnswersAsSystemLinqDoes() => Parity.Intercepted(
+        Source.Replace(
+            "ROWS",
+            """
+                    var bare = emptied ? new Item[0] : new[] { new Item(0, null), new Item(9, null) };
+                    Row(() => bare.Concat(Item.Of(grows)).Min());
+                    Row(() => bare.Concat(Item.Of(grows)).Max());
+                    Row(() => Item.Of(grows).Concat(bare).Min(Comparer<Item>.Default));
+                    Row(() => bare.Concat(Item.Of(grows)).Max((IComparer<Item>)null!));
+                    Row(() => bare.Concat(Item.Of(grows)).Min(new Reversed()));
+                    Row(() => bare.Concat(Item.Of(grows)).Max(new Reversed()));
+            """,
+            StringComparison.Ordinal)
+        + """
+
+        sealed class Item : IComparable<Item>
+        {
+            private readonly int _value;
+            private readonly List<Item>? _grown;
+            public Item(int value, List<Item>? grown) { _value = value; _grown = grown; }
+            public static List<Item> Of(bool grows)
+            {
+                var items = new List<Item>();
+                foreach (var value in new[] { 2, 1, 3 }) items.Add(new Item(value, grows ? items : null));
+                return items;
+            }
+
+            public int CompareTo(Item? other)
+            {
+                T.Calls += "c" + _value;
+                _grown?.Add(this);
+                return _value.CompareTo(other!._value);
+            }
+
+            public override string ToString() => "i" + _value;
+        }
+
+        sealed class Reversed : IComparer<Item>
+        {
+            public int Compare(Item? a, Item? b) => b!.CompareTo(a);
+        }
+        """);
+
     private static string Program(string chain)
     {
         var rows = Terminals.Select(terminal => """
