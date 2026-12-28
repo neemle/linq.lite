@@ -21,6 +21,8 @@ public sealed class FrameworkShadowTests
         global::System.Console.WriteLine(values.Where(x => x > 1).First());
         global::System.Console.WriteLine(values.Select(x => x + 1).Contains(2));
         global::System.Console.WriteLine(values.Select(x => x + 1).ElementAt(1));
+        global::System.Console.WriteLine(
+            global::System.Linq.Enumerable.Range(0, 3).Where(x => x > 0).ToList().Count);
 
         #pragma warning disable CS8981
 
