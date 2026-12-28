@@ -16,8 +16,10 @@ internal static class ArgumentChecks
     public static CsStatement Chained(ChainShape shape, CsExpression chain, string name, CsExpression slot) =>
         Rejected(name, [.. CarrierRelease.Statements(shape, chain, slot)]);
 
-    public static CsStatement Rejected(string name, params CsStatement[] first) =>
-        Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(name), Cs.Literal(null)), Cs.Body([.. first, Throw(name)]));
+    public static CsStatement Rejected(string name, params CsStatement[] first) => Named(name, name, first);
+
+    public static CsStatement Named(string tested, string reported, params CsStatement[] first) =>
+        Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(tested), Cs.Literal(null)), Cs.Body([.. first, Throw(reported)]));
 
     public static CsStatement BelowOne(string name, params CsStatement[] first) => Cs.If(
         Cs.Binary(CsOperator.LessThan, Cs.Id(name), Cs.Literal(1)),
