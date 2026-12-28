@@ -62,7 +62,7 @@ internal static class WrappedLoop
         var inside = Cs.Binary(CsOperator.LessThan, at, operand.Member("Length"));
         var step = new Values<CsExpression>([Arithmetic.Next(at)]);
         return Cs.For(
-            Cs.ForVar(At + link, Cs.Literal(0)),
+            NodeFactory.Counter(At + link, Cs.Literal(0)),
             FusedLoop.Limited(left, inside),
             step,
             run(NodeFactory.Index(operand, at)));
@@ -82,11 +82,16 @@ internal static class WrappedLoop
         var walked = Cs.While(
             FusedLoop.Limited(left, enumerator.Member("MoveNext").Call()),
             run(enumerator.Member("Current")));
-        yield return Cs.Var(Enumerator + link, read.Member("GetEnumerator").Call());
+        yield return Cs.Local(Walker(shape, link), Enumerator + link, read.Member("GetEnumerator").Call());
         yield return shape.IteratesSpan
             ? walked
             : Cs.Try(Cs.Body(walked), null, Cs.Body(Cs.Statement(enumerator.Member("Dispose").Call())));
     }
+
+    private static CsType Walker(ChainShape shape, int link) =>
+        shape.IteratesSpan ? NodeFactory.Enumerator(ToListNames.SpanOver(shape.HeldType(link)))
+        : link == 0 ? NodeFactory.Enumerator(shape.HeldType(link))
+        : Interface("IEnumerator", shape, link);
 
     private static CsType Interface(string name, ChainShape shape, int link) =>
         Cs.Generic("global::System.Collections.Generic." + name, shape.Element(link));

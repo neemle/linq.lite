@@ -52,7 +52,13 @@ internal sealed class CompareSink : ISink
         var equality = given is null ? standard : Cs.Id(Equality);
         CsStatement[] defaulted = given is null
             ? []
-            : [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, given, standard))];
+            :
+            [
+                Cs.Local(
+                    Cs.Generic(Generics + "IEqualityComparer", driver.Element),
+                    Equality,
+                    Cs.Binary(CsOperator.Coalesce, given, standard)),
+            ];
         var walk = driver.Walk(body => body.Add(SinkSyntax.When(
             Cs.Binary(
                 CsOperator.OrElse,

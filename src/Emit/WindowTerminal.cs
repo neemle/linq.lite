@@ -200,14 +200,14 @@ internal static class WindowTerminal
 
         var position = Cs.Id(Position);
         List<CsStatement> body = shape.Plan.Root == RootKind.Array ? [] : [.. Indexed(shape, position)];
-        body.Add(Cs.Var(FusedLoop.Item, Element(Offset(position))));
+        body.Add(Cs.Local(shape.Element(0), FusedLoop.Item, Element(Offset(position))));
         var item = Cs.Id(FusedLoop.Item);
         var accepted = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(item);
         body.Add(Cs.If(accepted, Cs.Body([.. exit.Answer(item)])));
         var start = Arithmetic.Difference(Cs.Id(Count), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, position, Cs.Literal(0));
         var step = new Values<CsExpression>([Arithmetic.Previous(position)]);
-        yield return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body([.. body]));
+        yield return Cs.For(NodeFactory.Counter(Position, start), more, step, Cs.Body([.. body]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;

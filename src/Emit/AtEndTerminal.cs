@@ -34,7 +34,7 @@ internal static class AtEndTerminal
             yield break;
         }
 
-        yield return Cs.Var(Length, held);
+        yield return NodeFactory.Int(Length, held);
         var last = Arithmetic.Difference(length, Cs.Literal(1));
         yield return Read(shape, length, last, exit.Answer);
         foreach (var statement in exit.Missing)

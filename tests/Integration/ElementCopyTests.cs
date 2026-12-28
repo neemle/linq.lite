@@ -183,7 +183,8 @@ public sealed class ElementCopyTests
     {
         var text = Emitter.Emit(EmitterPlans.Build("WS", kind)).Render();
 
-        Assert.Contains("var builder = new ListBuilders.Builder<string>(", text, StringComparison.Ordinal);
+        Assert.Contains(
+            "ListBuilders.Builder<string> builder = new ListBuilders.Builder<string>(", text, StringComparison.Ordinal);
         Assert.Contains("builder.Add(ref value1);", text, StringComparison.Ordinal);
         Assert.Contains("void Add(ref T item)", text, StringComparison.Ordinal);
     }

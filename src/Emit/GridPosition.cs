@@ -68,8 +68,9 @@ internal static class GridPosition
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var (position, inside) = Sought(shape, Cs.Id(Cells).Member("Length"), Cs.Id(At));
-        yield return Cs.Var(Cells, GridLoop.Span(shape.Plan.Opening!));
-        yield return Cs.Var(At, position);
+        var opening = shape.Plan.Opening!;
+        yield return Cs.Local(GridLoop.CellSpan(opening), Cells, GridLoop.Span(opening));
+        yield return Cs.Local(Cs.Type("long"), At, position);
         yield return Cs.If(inside, Cs.Body([.. Answered(shape, exit)]));
         foreach (var statement in exit.Missing)
         {

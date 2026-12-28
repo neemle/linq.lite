@@ -55,7 +55,11 @@ internal static class SummingTerminal
         var dividend = whole ? NodeFactory.Cast(Cs.Type("double"), total) : total;
         CsExpression quotient = Cs.Binary(CsOperator.Divide, dividend, tally);
         CsStatement[] answered = core == "float"
-            ? [Cs.Var(Quotient, quotient), .. exit.Answer(NodeFactory.Cast(Cs.Type(core), Cs.Id(Quotient)))]
+            ?
+            [
+                Cs.Local(Cs.Type("double"), Quotient, quotient),
+                .. exit.Answer(NodeFactory.Cast(Cs.Type(core), Cs.Id(Quotient))),
+            ]
             : [.. exit.Answer(quotient)];
         var parts = ReducingTerminal.Over(
             shape,

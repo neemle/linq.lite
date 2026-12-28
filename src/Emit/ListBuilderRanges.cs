@@ -51,7 +51,7 @@ internal static class ListBuilderRanges
         return type.Method(Cs.Type("void"), SelectManyTerminal.AddRange).Public()
             .Parameter(sequence, Source, null, null)
             .Body(
-                Cs.Var(Collection, NodeFactory.As(counted, source)),
+                Cs.Local(Cs.Nullable(counted), Collection, NodeFactory.As(counted, source)),
                 Cs.If(
                     Cs.Binary(CsOperator.NotEqual, collection, Cs.Literal(null)),
                     Cs.Body(

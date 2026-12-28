@@ -70,9 +70,10 @@ internal static class SteppedParts
         var sequence = Cs.Generic("global::System.Collections.Generic.IEnumerable", shape.Element(link));
         var opened = NodeFactory.Cast(sequence, Cs.Id(shape.Local(link))).Member("GetEnumerator").Call();
         var enumerator = Cs.Id(Added + "At" + link);
+        var type = Cs.Generic("global::System.Collections.Generic.IEnumerator", shape.Element(link));
         return
         [
-            Cs.Var(Added + "At" + link, Cs.Binary(CsOperator.Coalesce, held, opened)),
+            Cs.Local(type, Added + "At" + link, Cs.Binary(CsOperator.Coalesce, held, opened)),
             Cs.Statement(Cs.Assign(held, enumerator)),
             Cs.While(
                 FusedLoop.Limited(left, enumerator.Member("MoveNext").Call()),

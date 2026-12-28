@@ -22,8 +22,8 @@ internal static class GridLoop
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         return
         [
-            Cs.Var(Cells, Span(shape.Plan.Opening!)),
-            Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(Read(shape, body))),
+            Cs.Local(CellSpan(shape.Plan.Opening!), Cells, Span(shape.Plan.Opening!)),
+            Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body(Read(shape, body))),
         ];
     }
 
@@ -41,7 +41,7 @@ internal static class GridLoop
         [
             .. none,
             Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(shape.ReadElement, Length())),
-            Cs.Var(Next, Cs.Literal(0)),
+            NodeFactory.Int(Next, Cs.Literal(0)),
             .. Filled(shape, value => Cs.Assign(slot, value)),
             .. exit.Answer(array),
         ];
@@ -66,7 +66,7 @@ internal static class GridLoop
         var read = Cs.Local(shape.Element(0), FusedLoop.Item, Value(shape, NodeFactory.Index(Cs.Id(Cells), index)));
         yield return Cs.If(inside, Cs.Body(
         [
-            Cs.Var(Cells, Span(shape.Plan.Opening!)),
+            Cs.Local(CellSpan(shape.Plan.Opening!), Cells, Span(shape.Plan.Opening!)),
             read,
             .. exit.Answer(Cs.Id(FusedLoop.Item)),
         ]));
@@ -121,6 +121,9 @@ internal static class GridLoop
             ? NodeFactory.Cast(shape.Element(0), NodeFactory.Cast(Cs.Type("object"), read))
             : read;
     }
+
+    public static CsType CellSpan(SourceCall opening) =>
+        Cs.Generic("global::System.ReadOnlySpan", TypeText.Parse(opening.Cell));
 
     public static CsExpression Span(SourceCall opening)
     {

@@ -83,7 +83,7 @@ internal static class FarStripes
         var planted = Cs.Id(Plant).Call(NodeFactory.Ref(Cs.Id(Handle)), NodeFactory.Ref(Cs.Id(Home)));
         return
         [
-            Cs.Var(Seen, Static(Threading + "Volatile", "Read", NodeFactory.Ref(Cs.Id(Handle)))),
+            Cs.Local(Address(), Seen, Static(Threading + "Volatile", "Read", NodeFactory.Ref(Cs.Id(Handle)))),
             Cs.If(
                 Cs.Binary(CsOperator.NotEqual, at, None()),
                 Cs.Body(Cs.Return(NodeFactory.RefValue(there)))),
@@ -108,8 +108,8 @@ internal static class FarStripes
         return
         [
             Cs.If(NodeFactory.TypeOf(Cs.TypeParameter(Carried)).Member("IsCollectible"), Cs.Body(home)),
-            Cs.Var(Created, NodeFactory.New(CellOf())),
-            Cs.Var(Made, NodeFactory.New(Handled(), cell)),
+            Cs.Local(CellOf(), Created, NodeFactory.New(CellOf())),
+            Cs.Local(Handled(), Made, NodeFactory.New(Handled(), cell)),
             Cs.If(lost, Cs.Body(Cs.Statement(made.Member("Dispose").Call()), home)),
             Cs.Return(NodeFactory.RefValue(cell.Member(Held))),
         ];

@@ -43,9 +43,9 @@ internal sealed record SlotGate(CsType Slot, string Suffix, CsExpression Wide, C
         var returned = Arithmetic.Negated(id);
         return
         [
-            Cs.Var(Seen, Mark),
+            NodeFactory.Int(Seen, Mark),
             Cs.If(IsWide(mark), Cs.Body(Widened)),
-            Cs.Var(Id, thread),
+            NodeFactory.Int(Id, thread),
             Marks(
                 Cs.Binary(CsOperator.Equal, mark, id),
                 NodeFactory.Conditional(away, returned, Cs.Literal(0))),

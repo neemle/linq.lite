@@ -77,6 +77,18 @@ public sealed class FrameworkNameTests
         Assert.Empty(named.Except(FrameworkNames.All));
     }
 
+    [Fact]
+    public void NoGeneratedDocumentDeclaresAnImplicitlyTypedLocal()
+    {
+        var documents = Documents().Concat(TupleDocuments()).ToList();
+
+        Assert.NotEmpty(documents);
+        Assert.All(documents, document => Assert.DoesNotContain(Names(document), name => name.IsVar));
+    }
+
+    private static IEnumerable<IdentifierNameSyntax> Names(string document) =>
+        Harness.Parse(document).GetRoot().DescendantNodes().OfType<IdentifierNameSyntax>();
+
     // Every other way a name of the consumer's could be bound: an unqualified name, an attribute, a namespace on the
     // way to a type, and an extension method, which any namespace in scope could supply.
     private static IEnumerable<string> Open(SemanticModel model)
@@ -112,7 +124,7 @@ public sealed class FrameworkNameTests
         };
 
     private static bool Unlisted(SimpleNameSyntax name, INamedTypeSymbol type) =>
-        !Own(type) && Unqualified(name) && !name.IsVar && !name.IsNint
+        !Own(type) && Unqualified(name) && !name.IsNint
         && !FrameworkNames.Unqualified.Contains(type.MetadataName);
 
     private static bool Own(ISymbol symbol) => symbol.Locations.Any(location => location.IsInSource);

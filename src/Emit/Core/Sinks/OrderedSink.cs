@@ -67,7 +67,8 @@ internal sealed class OrderedSink(TerminalKind kind) : IRaisingSink
         if (SinkSyntax.Given(node, Comparer) is { } given)
         {
             var standard = SinkSyntax.Comparer("Comparer", read);
-            yield return Cs.Var(Order, Cs.Binary(CsOperator.Coalesce, given, standard));
+            var comparer = Cs.Generic("global::System.Collections.Generic.IComparer", read);
+            yield return Cs.Local(comparer, Order, Cs.Binary(CsOperator.Coalesce, given, standard));
         }
     }
 
@@ -101,7 +102,7 @@ internal sealed class OrderedSink(TerminalKind kind) : IRaisingSink
         if (node.Arguments.Length > 0 && TerminalForms.Argument(kind) != TerminalArgumentForm.Comparer)
         {
             var name = Keyed ? CandidateKey : Candidate;
-            body.Add(Cs.Var(name, SinkSyntax.Argument(node, 0).Call(element)));
+            body.Add(Cs.Local(read, name, SinkSyntax.Argument(node, 0).Call(element)));
             value = Cs.Id(name);
         }
 

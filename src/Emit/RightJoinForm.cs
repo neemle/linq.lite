@@ -31,7 +31,7 @@ internal sealed class RightJoinForm : IStageForm
     {
         var arguments = shape.Plan.Stages[stage].TypeArguments.ToList();
         var held = GroupingType.LookupOf(TypeText.Parse(arguments[2]), TypeText.Parse(arguments[0]));
-        return [Cs.Var(Table(stage), NodeFactory.New(held, JoinForm.Comparer(shape, stage)))];
+        return [Cs.Local(held, Table(stage), NodeFactory.New(held, JoinForm.Comparer(shape, stage)))];
     }
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
@@ -87,13 +87,14 @@ internal sealed class RightJoinForm : IStageForm
 
     private static List<CsStatement> Sought(ChainShape shape, int stage, List<CsStatement> rest)
     {
+        var link = shape.Plan.Stages[stage];
         var cursor = Cs.Id(Cursor(stage));
         var sought = Cs.Id("sought" + stage);
         var key = Cs.Id(shape.RestLocal(stage, 1)).Call(sought);
         List<CsStatement> body =
         [
-            Cs.Var("sought" + stage, cursor.Member("Current")),
-            Cs.Var("found" + stage, Cs.Id(Table(stage)).Member(GroupingType.Find).Call(key)),
+            Cs.Local(TypeText.Parse(link.TypeArguments[1]), "sought" + stage, cursor.Member("Current")),
+            Cs.Local(JoinForm.Found(link), "found" + stage, Cs.Id(Table(stage)).Member(GroupingType.Find).Call(key)),
         ];
         CsExpression Paired(CsExpression matched) => Cs.Id(shape.RestLocal(stage, 2)).Call(matched, sought);
         JoinForm.Matched(shape, stage, true, Paired, body);

@@ -87,7 +87,7 @@ internal static class OrderingType
         ? NodeFactory.GenericName(Name, [Cs.TypeParameter(name)])
         : Cs.Id(Name);
 
-    private static CsType Self(OrderedPlan plan) => plan.Unnamed is { } name
+    public static CsType Self(OrderedPlan plan) => plan.Unnamed is { } name
         ? Cs.Generic(Name, Cs.TypeParameter(name))
         : Cs.Type(Name);
 
@@ -308,7 +308,7 @@ internal static class OrderingType
         {
             var level = plan.Levels[at];
             var compared = Compared(level, at, Cs.Id("first"), Cs.Id("second"));
-            body.Add(at == 0 ? Cs.Var("order", compared) : Cs.Statement(Cs.Assign(order, compared)));
+            body.Add(at == 0 ? NodeFactory.Int("order", compared) : Cs.Statement(Cs.Assign(order, compared)));
             var told = NodeFactory.Conditional(
                 Cs.Binary(CsOperator.GreaterThan, order, Cs.Literal(0)),
                 Cs.Literal(level.Descending ? -1 : 1),
@@ -327,7 +327,7 @@ internal static class OrderingType
         var first = Cs.Id(level.Descending ? "second" : "first");
         var second = Cs.Id(level.Descending ? "first" : "second");
         var keys = NodeFactory.NullForgiving(NodeFactory.This().Member(Keys(0)));
-        yield return Cs.Var("order", Default(level.Type).Member("Compare").Call(
+        yield return NodeFactory.Int("order", Default(level.Type).Member("Compare").Call(
             NodeFactory.Index(keys, first), NodeFactory.Index(keys, second)));
         yield return Cs.Return(NodeFactory.Conditional(
             Cs.Binary(CsOperator.Equal, order, Cs.Literal(0)),
@@ -420,7 +420,7 @@ internal static class OrderingType
         ];
         return type.Method(Int, Selected).Internal().Parameter(Int, "right").Parameter(Int, "index")
             .Body(
-                Cs.Var(Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
+                Cs.Local(Cs.Array(Int), Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
                 NodeFactory.Int("length", Arithmetic.Sum(right, Cs.Literal(1))),
                 NodeFactory.Int("left", Cs.Literal(0)),
                 Cs.DoWhile(Cs.Body(pass), Less(left, right)),
@@ -439,8 +439,8 @@ internal static class OrderingType
             Cs.Literal(0));
         return type.Method(Int, Smallest).Internal().Parameter(Int, "count")
             .Body(
-                Cs.Var(Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
-                Cs.Var("least", Cs.Literal(0)),
+                Cs.Local(Cs.Array(Int), Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
+                NodeFactory.Int("least", Cs.Literal(0)),
                 OrderedSource.Ranged(
                     "at",
                     Cs.Literal(1),
@@ -481,7 +481,7 @@ internal static class OrderingType
             .Parameter(Int, "left").Parameter(Int, "right").Parameter(Int, "low").Parameter(Int, "high")
             .Parameter(Int, "length")
             .Body(
-                Cs.Var(Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
+                Cs.Local(Cs.Array(Int), Map, NodeFactory.NullForgiving(NodeFactory.This().Member(Map))),
                 Cs.DoWhile(Cs.Body(pass), Less(left, right)))
             .End();
     }
@@ -503,7 +503,7 @@ internal static class OrderingType
         yield return NodeFactory.Int("i", Cs.Id("left"));
         yield return NodeFactory.Int("j", Cs.Id("right"));
         yield return NodeFactory.Int("half", half);
-        yield return Cs.Var("pivot", NodeFactory.Index(map, Arithmetic.Sum(i, Cs.Id("half"))));
+        yield return NodeFactory.Int("pivot", NodeFactory.Index(map, Arithmetic.Sum(i, Cs.Id("half"))));
         var atI = NodeFactory.Index(map, i);
         var atJ = NodeFactory.Index(map, j);
         var up = Cs.Binary(
@@ -517,7 +517,7 @@ internal static class OrderingType
         var swap = Cs.If(
             Less(i, j),
             Cs.Body(
-                Cs.Var("swapped", atI),
+                NodeFactory.Int("swapped", atI),
                 Cs.Statement(Cs.Assign(atI, atJ)),
                 Cs.Statement(Cs.Assign(atJ, swapped))));
         yield return Cs.DoWhile(

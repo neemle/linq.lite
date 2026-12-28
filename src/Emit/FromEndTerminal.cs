@@ -28,7 +28,7 @@ internal static class FromEndTerminal
         var start = Arithmetic.Difference(items.Member("Length"), Cs.Literal(1));
         var more = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
         var step = new Values<CsExpression>([Arithmetic.Previous(index)]);
-        yield return Cs.For(Cs.ForVar(Index, start), more, step, Cs.Body(body));
+        yield return Cs.For(NodeFactory.Counter(Index, start), more, step, Cs.Body(body));
         foreach (var statement in exit.Missing)
         {
             yield return statement;

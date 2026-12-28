@@ -100,13 +100,17 @@ internal static class ReversedRoot
     {
         if (shape.Plan.Root == RootKind.List)
         {
-            return [Cs.Var(Produced, Items.Member("ToArray").Call())];
+            var whole = TypeSpelling.ArrayOf(shape.Element(0));
+            return [Cs.Local(whole, Produced, Items.Member("ToArray").Call())];
         }
 
         var copy = NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("Copy");
         return
         [
-            Cs.Var(Produced, NodeFactory.NewArray(shape.Element(shape.TerminalIndex), Length(shape))),
+            Cs.Local(
+                TypeSpelling.ArrayOf(shape.Element(shape.TerminalIndex)),
+                Produced,
+                NodeFactory.NewArray(shape.Element(shape.TerminalIndex), Length(shape))),
             Cs.Statement(copy.Call(Items, Cs.Id(Produced), Length(shape))),
         ];
     }

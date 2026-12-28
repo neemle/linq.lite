@@ -43,7 +43,7 @@ internal static class ConcatCalls
         string name,
         CsExpression source,
         CsExpression? text) =>
-        text is null ? Count(shape, name, source) : [Cs.Var(name, TextPart.Length(text))];
+        text is null ? Count(shape, name, source) : [NodeFactory.Int(name, TextPart.Length(text))];
 
     private static IEnumerable<CsStatement> Count(ChainShape shape, string name, CsExpression source)
     {

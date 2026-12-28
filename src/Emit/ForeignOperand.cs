@@ -34,12 +34,13 @@ internal static class ForeignOperand
         if (shape.Plan.Stages[link].OperandShape == OperandShape.Text)
         {
             var text = NodeFactory.Cast(Cs.Type("string"), operand);
-            return [Cs.Var(Size, Length(shape)), Cs.Var(More, text.Member("Length")), .. exit.Answer(Total())];
+            var length = NodeFactory.Int(More, text.Member("Length"));
+            return [NodeFactory.Int(Size, Length(shape)), length, .. exit.Answer(Total())];
         }
 
         return
         [
-            Cs.Var(Size, Length(shape)),
+            NodeFactory.Int(Size, Length(shape)),
             Cs.If(Cs.Unary(CsOperator.Not, Known(operand)), Cs.Body(Cs.Statement(counted))),
             .. exit.Answer(Total()),
         ];
@@ -57,7 +58,7 @@ internal static class ForeignOperand
             : Cs.Statement(list.Member("AddRange").Call(items));
         return
         [
-            Cs.Var(Size, Length(shape)),
+            NodeFactory.Int(Size, Length(shape)),
             Cs.Local(type, shape.Accumulator, created),
             first,
             Cs.Statement(list.Member("AddRange").Call(operand)),

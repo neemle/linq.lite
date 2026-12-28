@@ -104,7 +104,7 @@ internal sealed class ChunkForm : IStageForm
         ];
         return
         [
-            Cs.Var("start0", Cs.Literal(0)),
+            NodeFactory.Int("start0", Cs.Literal(0)),
             Cs.While(Cs.Binary(CsOperator.LessThan, start, items.Member("Length")), Cs.Body(walked)),
         ];
     }
@@ -139,9 +139,10 @@ internal sealed class ChunkForm : IStageForm
         ];
         return
         [
-            Cs.Var(FusedLoop.Enumerator, items.Member("GetEnumerator").Call()),
-            Cs.Var("taken0", Cs.Literal(0)),
-            Cs.Var("more0", Cs.Literal(true)),
+            Cs.Local(
+                NodeFactory.Enumerator(shape.WalkedType), FusedLoop.Enumerator, items.Member("GetEnumerator").Call()),
+            NodeFactory.Int("taken0", Cs.Literal(0)),
+            Cs.Local(Cs.Type("bool"), "more0", Cs.Literal(true)),
             Cs.While(Cs.Binary(CsOperator.AndAlso, more, moved), Cs.Body(walked)),
         ];
     }

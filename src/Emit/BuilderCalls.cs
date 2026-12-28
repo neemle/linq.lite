@@ -16,7 +16,8 @@ internal static class BuilderCalls
         yield return Cs.Statement(ListBuilderNames.Skipped(ListBuilderNames.SegmentsOf(element), segments));
         var span = ListBuilderNames.ScratchSpan(element, Cs.Id(scratch));
         var held = ListBuilderNames.RentedSpan(element, Cs.Id(segments));
-        yield return Cs.Var(builder, NodeFactory.New(ListBuilderNames.BuilderOf(element), span, held));
+        var type = ListBuilderNames.BuilderOf(element);
+        yield return Cs.Local(type, builder, NodeFactory.New(type, span, held));
     }
 
     public static CsStatement Added(ChainShape shape, CsExpression builder, CsExpression source) =>

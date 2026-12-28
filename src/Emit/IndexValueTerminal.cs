@@ -21,7 +21,7 @@ internal static class IndexValueTerminal
         Func<ChainShape, TerminalExit, IEnumerable<CsStatement>> positioned)
     {
         var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
-        var declared = Cs.Var(Wanted, index.Member("Value"));
+        var declared = NodeFactory.Int(Wanted, index.Member("Value"));
         var fromEnd = index.Member("IsFromEnd");
         return CheapCount.Known(shape)
             ? [declared, Cs.If(fromEnd, Cs.Body([.. Counted(shape)])), Cs.Block([.. positioned(shape, exit)])]

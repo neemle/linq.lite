@@ -64,7 +64,7 @@ internal static class OrderedWalk
         var counted = Cs.Id(Counted);
         var predicate = body.Kind == TerminalKind.CountPredicate ? body.Argument : null;
         var more = NodeFactory.Checked(Cs.Binary(CsOperator.Add, counted, Cs.Literal(1)));
-        yield return Cs.Var(Counted, Cs.Literal(0));
+        yield return NodeFactory.Int(Counted, Cs.Literal(0));
         yield return Walked(
             body, value => [.. Guarded(predicate, value), Cs.Statement(Cs.Assign(counted, more))]);
         foreach (var statement in body.Exit.Answer(counted))
@@ -109,7 +109,7 @@ internal static class OrderedWalk
         var best = Cs.Id(Best);
         var kept = predicate is null ? body.Kept : body.Shape.Stages;
         var held = body.Shape.Element(kept);
-        yield return Cs.Var(Seen, Cs.Literal(false));
+        yield return Cs.Local(Cs.Type("bool"), Seen, Cs.Literal(false));
         yield return Cs.Local(held, Best, NodeFactory.NullForgiving(NodeFactory.Default()));
         yield return Walked(body, kept, value =>
         [
@@ -143,7 +143,7 @@ internal static class OrderedWalk
         var asked = Cs.Binary(CsOperator.GreaterThanOrEqual, body.Argument, Cs.Literal(0));
         return
         [
-            Cs.If(asked, Cs.Body(Cs.Var(Left, body.Argument), walked)),
+            Cs.If(asked, Cs.Body(NodeFactory.Int(Left, body.Argument), walked)),
             .. body.Exit.Missing,
         ];
     }

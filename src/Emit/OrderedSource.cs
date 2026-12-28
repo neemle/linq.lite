@@ -65,7 +65,10 @@ internal static class OrderedSource
         return Cs.For(NodeFactory.Counter(name, start), more, step, Cs.Body([.. body]));
     }
 
-    public static IEnumerable<CsStatement> Collected(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
+    public static IEnumerable<CsStatement> Collected(
+        OrderedPlan plan,
+        CsType buffer,
+        Func<CsExpression, CsExpression> allocate)
     {
         if (plan.Grouped >= 0 && !plan.FiltersBefore)
         {
@@ -81,7 +84,7 @@ internal static class OrderedSource
             ];
         }
 
-        return plan.First == 0 ? Copied(plan, allocate) : Mapped(plan, allocate);
+        return plan.First == 0 ? Copied(plan, buffer, allocate) : Mapped(plan, buffer, allocate);
     }
 
     public static CsExpression Fresh(CsType element, CsExpression length) => NodeFactory.Conditional(
@@ -111,21 +114,28 @@ internal static class OrderedSource
         return Counted(Position, end, [read, .. body]);
     }
 
-    private static IEnumerable<CsStatement> Copied(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
+    private static IEnumerable<CsStatement> Copied(
+        OrderedPlan plan,
+        CsType buffer,
+        Func<CsExpression, CsExpression> allocate)
     {
         var total = Cs.Id(Count);
         yield return Cs.Statement(Cs.Assign(total, plan.RootSize));
-        yield return Cs.Var(Buffer, allocate(total));
+        yield return Cs.Local(buffer, Buffer, allocate(total));
         yield return Cs.Statement(Span(plan).Member("CopyTo").Call(Cs.Id(Buffer)));
     }
 
-    private static IEnumerable<CsStatement> Mapped(OrderedPlan plan, Func<CsExpression, CsExpression> allocate)
+    private static IEnumerable<CsStatement> Mapped(
+        OrderedPlan plan,
+        CsType buffer,
+        Func<CsExpression, CsExpression> allocate)
     {
         var total = Cs.Id(Count);
         var root = Cs.Id(Root);
-        yield return Cs.Var(Root, plan.OverAnArray ? Cs.Id(ChainShape.ItemsName) : Span(plan));
+        var walked = plan.OverAnArray ? plan.Shape.WalkedType : ListBuilderNames.SpanOf(plan.Shape.Element(0));
+        yield return Cs.Local(walked, Root, plan.OverAnArray ? Cs.Id(ChainShape.ItemsName) : Span(plan));
         yield return Cs.Statement(Cs.Assign(total, root.Member("Length")));
-        yield return Cs.Var(Buffer, allocate(total));
+        yield return Cs.Local(buffer, Buffer, allocate(total));
         var read = Cs.Local(plan.Shape.Element(0), FusedLoop.Item, NodeFactory.Index(root, Cs.Id(Position)));
         var body = Body(
             plan,

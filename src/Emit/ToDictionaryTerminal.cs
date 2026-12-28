@@ -70,7 +70,7 @@ internal static class ToDictionaryTerminal
     {
         var (counting, whole) = CheapCount.Of(shape);
         var capacity = Cs.Id(Capacity);
-        yield return Cs.Var(Capacity, Cs.Literal(0));
+        yield return NodeFactory.Int(Capacity, Cs.Literal(0));
         yield return Cs.Block([.. counting, Cs.Statement(Cs.Assign(capacity, whole))]);
         if (unwalked is not null)
         {
@@ -88,7 +88,7 @@ internal static class ToDictionaryTerminal
         var source = NodeFactory.Cast(Cs.Type("object"), Cs.Id(ChainShape.ItemsName));
         var type = Cs.Generic("global::System.Collections.Generic.IList", shape.Element(0));
         var none = Cs.Binary(CsOperator.Equal, capacity, Cs.Literal(0));
-        yield return Cs.Var(Capacity, Cs.Literal(0));
+        yield return NodeFactory.Int(Capacity, Cs.Literal(0));
         yield return Cs.If(
             NodeFactory.Is(source, Cs.DeclarationPattern(type, Listed)),
             Cs.Body(
@@ -119,7 +119,7 @@ internal static class ToDictionaryTerminal
             total = Wrapping.One(shape, Cs.Id(First));
         }
 
-        yield return Cs.Var(Capacity, Cs.Literal(0));
+        yield return NodeFactory.Int(Capacity, Cs.Literal(0));
         yield return Cs.If(
             known,
             Cs.Body(

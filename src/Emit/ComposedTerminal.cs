@@ -34,7 +34,7 @@ internal static class ComposedTerminal
         TerminalKind.Any => Asked(shape) == TerminalKind.Any ? exit : Found(exit, false),
         TerminalKind.ToArray => exit with
         {
-            Answer = array => Held(array, produced =>
+            Answer = array => Held(Array(shape), array, produced =>
             [
                 Cs.Statement(NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("Reverse")
                     .Call(produced)),
@@ -43,13 +43,13 @@ internal static class ComposedTerminal
         },
         TerminalKind.ToList => exit with
         {
-            Answer = list => Held(list, produced =>
+            Answer = list => Held(List(shape), list, produced =>
                 [Cs.Statement(produced.Member("Reverse").Call()), .. exit.Answer(produced)]),
         },
         var kind when BackwardWalk.Walks(kind) => exit with
         {
             Missing = [],
-            Answer = array => Held(array, produced =>
+            Answer = array => Held(Array(shape), array, produced =>
                 BackwardWalk.Statements(shape, produced, produced.Member("Length"), exit)),
         },
         _ => exit,
@@ -64,13 +64,13 @@ internal static class ComposedTerminal
             TerminalKind.Any => Found(exit, true),
             TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault => First(exit, value),
             TerminalKind.ToArray => Arrayed(shape, exit, value),
-            TerminalKind.ToList => Listed(exit, value),
+            TerminalKind.ToList => Listed(shape, exit, value),
             _ => exit with { Missing = [.. exit.Answer(value)] },
         };
     }
 
     private static TerminalExit Counted(TerminalExit exit) =>
-        exit with { Answer = count => Held(count, produced => [OneIfNone(exit, produced)]) };
+        exit with { Answer = count => Held(Cs.Type("int"), count, produced => [OneIfNone(exit, produced)]) };
 
     private static TerminalExit First(TerminalExit exit, CsExpression value) => exit with
     {
@@ -83,16 +83,21 @@ internal static class ComposedTerminal
 
     private static TerminalExit Arrayed(ChainShape shape, TerminalExit exit, CsExpression value) => exit with
     {
-        Answer = array => Held(array, produced =>
+        Answer = array => Held(Array(shape), array, produced =>
         [
             Cs.If(Empty(produced.Member("Length")), Cs.Body([.. Single(shape, exit, value)])),
             .. exit.Answer(produced),
         ]),
     };
 
-    private static TerminalExit Listed(TerminalExit exit, CsExpression value) => exit with
+    private static CsType Array(ChainShape shape) => TypeSpelling.ArrayOf(shape.Element(shape.TerminalIndex));
+
+    private static CsType List(ChainShape shape) =>
+        Cs.Generic("global::System.Collections.Generic.List", shape.Element(shape.TerminalIndex));
+
+    private static TerminalExit Listed(ChainShape shape, TerminalExit exit, CsExpression value) => exit with
     {
-        Answer = list => Held(list, produced =>
+        Answer = list => Held(List(shape), list, produced =>
         [
             Cs.If(Empty(produced.Member("Count")), Cs.Body(Cs.Statement(produced.Member("Add").Call(value)))),
             .. exit.Answer(produced),
@@ -104,7 +109,7 @@ internal static class ComposedTerminal
         var kind = shape.Plan.Terminal.Kind;
         if (kind is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault)
         {
-            yield return Cs.Var(Wanted, Cs.Id(ElementAtTerminal.IndexName(shape)));
+            yield return NodeFactory.Int(Wanted, Cs.Id(ElementAtTerminal.IndexName(shape)));
         }
 
         if (kind == TerminalKind.ToArray && SizeTells(shape))
@@ -126,9 +131,10 @@ internal static class ComposedTerminal
     };
 
     private static IEnumerable<CsStatement> Held(
+        CsType type,
         CsExpression value,
         System.Func<CsExpression, IEnumerable<CsStatement>> use) =>
-        [Cs.Block([Cs.Var(Produced, value), .. use(Cs.Id(Produced))])];
+        [Cs.Block([Cs.Local(type, Produced, value), .. use(Cs.Id(Produced))])];
 
     private static CsStatement OneIfNone(TerminalExit exit, CsExpression count) => Cs.If(
         Empty(count),
@@ -144,7 +150,7 @@ internal static class ComposedTerminal
         var element = shape.Element(shape.TerminalIndex);
         return
         [
-            Cs.Var("one", NodeFactory.NewArray(element, Cs.Literal(1))),
+            Cs.Local(Array(shape), "one", NodeFactory.NewArray(element, Cs.Literal(1))),
             Cs.Statement(Cs.Assign(NodeFactory.Index(one, Cs.Literal(0)), value)),
             .. exit.Answer(one),
         ];

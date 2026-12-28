@@ -117,7 +117,7 @@ internal static class StagedRange
     {
         foreach (var range in shape.RangeLinks)
         {
-            yield return Cs.Var(Tail + range, RangeBounds.FromEnd(Cs.Id(shape.Local(range))));
+            yield return Cs.Local(Cs.Type("bool"), Tail + range, RangeBounds.FromEnd(Cs.Id(shape.Local(range))));
             yield return Flag(Keeps + range);
             yield return Flag(Holds + range);
         }
@@ -125,8 +125,8 @@ internal static class StagedRange
         foreach (var link in Partitions(shape))
         {
             yield return Flag(Anchor + link);
-            yield return Cs.Var(Pending + link, Cs.Literal(0));
-            yield return Cs.Var(Left + link, Cs.Literal(int.MaxValue));
+            yield return NodeFactory.Int(Pending + link, Cs.Literal(0));
+            yield return NodeFactory.Int(Left + link, Cs.Literal(int.MaxValue));
         }
 
         foreach (var flag in new[] { Barred, Open, Direct }.Where(flag => Read(shape, flag)))
@@ -136,18 +136,18 @@ internal static class StagedRange
 
         if (Read(shape, Place))
         {
-            yield return Cs.Var(Place, Cs.Literal(0));
+            yield return NodeFactory.Int(Place, Cs.Literal(0));
         }
 
         if (Numbered(shape))
         {
-            yield return Cs.Var(Final, Cs.Literal(-1));
+            yield return NodeFactory.Int(Final, Cs.Literal(-1));
         }
 
         if (Windowed(shape))
         {
-            yield return Cs.Var(WindowBounds.Min, Cs.Literal(0));
-            yield return Cs.Var(WindowBounds.Max, Cs.Literal(int.MaxValue));
+            yield return NodeFactory.Int(WindowBounds.Min, Cs.Literal(0));
+            yield return NodeFactory.Int(WindowBounds.Max, Cs.Literal(int.MaxValue));
         }
 
         foreach (var statement in Enumerable.Range(0, shape.Stages).SelectMany(stage => Walked(start, shape, stage)))
@@ -280,8 +280,8 @@ internal static class StagedRange
 
     private static IEnumerable<CsStatement> Composed(ChainShape shape)
     {
-        yield return Cs.Var(Ahead, Cs.Literal(0L));
-        yield return Cs.Var(Width, Cs.Literal(long.MaxValue));
+        yield return Long(Ahead, Cs.Literal(0L));
+        yield return Long(Width, Cs.Literal(long.MaxValue));
         foreach (var link in Partitions(shape).Reverse())
         {
             var held = Cs.Id(shape.Local(link));
@@ -416,18 +416,18 @@ internal static class StagedRange
         var windowed = Windowed(shape);
         if (windowed)
         {
-            yield return Cs.Var(Position, Cs.Id(WindowBounds.Min));
+            yield return NodeFactory.Int(Position, Cs.Id(WindowBounds.Min));
         }
         else if (shape.Plan.Root == RootKind.Array)
         {
-            yield return Cs.Var(Position, Cs.Literal(0));
+            yield return NodeFactory.Int(Position, Cs.Literal(0));
         }
         else
         {
-            yield return Cs.Var(Enumerator, items.Member("GetEnumerator").Call());
+            yield return Cs.Local(shape.CursorType, Enumerator, items.Member("GetEnumerator").Call());
         }
 
-        yield return Cs.Var(Phase, Cs.Literal(0));
+        yield return NodeFactory.Int(Phase, Cs.Literal(0));
         CsStatement[] loop = [.. Pulling(shape, windowed), .. body];
         var released = ranges.Select(range => Cs.Statement(
             Cs.Id(Ring + range).Member(RangeRingType.Release).Call(NodeFactory.Ref(Slot(shape, range)))));
@@ -441,11 +441,11 @@ internal static class StagedRange
         var keeps = Cs.Id(Keeps + range);
         var limit = Cs.Id(Limit + range);
         yield return Cs.Local(RangeRingType.Of(shape.Element(range)), Ring + range, NodeFactory.Default());
-        yield return Cs.Var(
+        yield return NodeFactory.Int(
             Limit + range, NodeFactory.Conditional(keeps, start, held.Member("End").Member("Value")));
-        yield return Cs.Var(Before + range, start);
-        yield return Cs.Var(At + range, Cs.Literal(0));
-        yield return Cs.Var(Feed + range, Cs.Literal(0));
+        yield return NodeFactory.Int(Before + range, start);
+        yield return NodeFactory.Int(At + range, Cs.Literal(0));
+        yield return NodeFactory.Int(Feed + range, Cs.Literal(0));
         var holding = Cs.Binary(
             CsOperator.AndAlso, Cs.Id(Holds + range), Cs.Binary(CsOperator.NotEqual, limit, Cs.Literal(0)));
         yield return Cs.If(
@@ -473,7 +473,7 @@ internal static class StagedRange
                 Cs.Binary(CsOperator.GreaterThan, Cs.Id(Phase), Cs.Literal(link)),
                 Cs.Binary(CsOperator.NotEqual, Cs.Id(Left + link), Cs.Literal(0))))
             .Aggregate((all, one) => Cs.Binary(CsOperator.AndAlso, all, one));
-        yield return Cs.Var(Room, room);
+        yield return Cs.Local(Cs.Type("bool"), Room, room);
         yield return Flag(Pulled);
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, Cs.Id(Phase), Cs.Literal(0)),
@@ -617,8 +617,8 @@ internal static class StagedRange
         var last = Between(shape, FusedLoop.Item, false, body, (stage, current) =>
             cuts.Contains(stage) ? Cs.If(Behind(stage), Cs.Body(Hit(stage, current))) : null);
         body.AddRange(Hit(shape.Stages, last));
-        yield return Cs.Var(Target, Arithmetic.Converted("long", index));
-        yield return Cs.Var(Span, Cs.Literal(long.MaxValue));
+        yield return Long(Target, Arithmetic.Converted("long", index));
+        yield return Long(Span, Cs.Literal(long.MaxValue));
         foreach (var link in Partitions(shape))
         {
             yield return Cs.If(Cs.Binary(CsOperator.Equal, Cs.Id(Final), Cs.Literal(link)), Cs.Body(Joined(link)));
@@ -655,7 +655,9 @@ internal static class StagedRange
     private static CsExpression Behind(int cut) =>
         Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Place), Cs.Literal(cut));
 
-    private static CsStatement Flag(string name) => Cs.Var(name, Cs.Literal(false));
+    private static CsStatement Flag(string name) => Cs.Local(Cs.Type("bool"), name, Cs.Literal(false));
+
+    private static CsStatement Long(string name, CsExpression value) => Cs.Local(Cs.Type("long"), name, value);
 
     private static CsStatement Set(string name, bool value) =>
         Cs.Statement(Cs.Assign(Cs.Id(name), Cs.Literal(value)));

@@ -24,9 +24,9 @@ internal static class WrappedToArray
         CsStatement[] made =
         [
             .. counting,
-            Cs.Var(Whole, whole),
+            NodeFactory.Int(Whole, whole),
             .. WrappedTerminal.Made(shape, Cs.Id(Whole), exit),
-            Cs.Var(WrappedToList.At, Cs.Literal(0)),
+            NodeFactory.Int(WrappedToList.At, Cs.Literal(0)),
         ];
         return made
             .Concat(part.IsWrapper ? Laid(shape, part) : Mapped(shape, part.Start))
@@ -65,12 +65,15 @@ internal static class WrappedToArray
                 walked,
                 builder =>
                 [
-                    Cs.Var(shape.Accumulator, builder.Member("ToArray").Call(rest)),
+                    Cs.Local(
+                        TypeSpelling.ArrayOf(shape.ReadElement),
+                        shape.Accumulator,
+                        builder.Member("ToArray").Call(rest)),
                     .. Shrunk(shape, last, array, at),
                     Cs.Statement(Copied(shape, last, operand, array, at)),
                     .. exit.Answer(array),
                 ])
-            .Prepend(Cs.Var(Rest, WrappedTerminal.OperandLength(shape, last)));
+            .Prepend(NodeFactory.Int(Rest, WrappedTerminal.OperandLength(shape, last)));
     }
 
     private static IEnumerable<CsStatement> Shrunk(ChainShape shape, int link, CsExpression array, CsExpression at)
@@ -147,6 +150,6 @@ internal static class WrappedToArray
         return Segment.Of(shape.Plan)
             .SelectMany(segment => SegmentWalk.Of(
                 shape, segment, run, false, current => WrappedToList.Placed(shape, run, current)))
-            .Prepend(Cs.Var(WrappedToList.Span, NodeFactory.New(span, Cs.Id(shape.Accumulator))));
+            .Prepend(Cs.Local(span, WrappedToList.Span, NodeFactory.New(span, Cs.Id(shape.Accumulator))));
     }
 }

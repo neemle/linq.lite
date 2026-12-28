@@ -58,6 +58,8 @@ internal static class GroupingType
 
     public static CsType LookupOf(CsType key, CsType element) => Cs.Generic(Lookup, key, element);
 
+    public static CsType GroupOf(CsType key, CsType element) => Cs.Generic(Group, key, element);
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         var joined = shape.Plan.Stages.Any(stage => OperatorTraits.Pairs(stage.Operator));
@@ -334,7 +336,7 @@ internal static class GroupingType
                 .. Searched(optimized),
                 Cs.If(Cs.Binary(CsOperator.Equal, count, length), Cs.Body(Cs.Statement(Cs.Id("Resize").Call()))),
                 Cs.Local(Cs.Type("int"), "bucket", Cs.Binary(CsOperator.Modulo, hash, length)),
-                Cs.Var("added", NodeFactory.New(Grouped, key, hash)),
+                Cs.Local(Grouped, "added", NodeFactory.New(Grouped, key, hash)),
                 Set(added.Member(Chain), bucket),
                 Set(bucket, added),
                 chained,
@@ -386,7 +388,7 @@ internal static class GroupingType
             [
                 .. asked,
                 Cs.Local(Cs.Type("int"), "size", grown),
-                Cs.Var("resized", NodeFactory.NewArray(Cs.Nullable(Grouped), size)),
+                Cs.Local(Cs.Array(Cs.Nullable(Grouped)), "resized", NodeFactory.NewArray(Cs.Nullable(Grouped), size)),
                 Cs.Local(Grouped, "group", last),
                 Cs.For(
                     NodeFactory.Counter("at", Cs.Literal(0)),

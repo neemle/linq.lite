@@ -71,7 +71,7 @@ public static class FrameworkNames
     public static IReadOnlyList<string> Unqualified { get; } =
     [
         "ArgumentNullException", "ArgumentOutOfRangeException", "EqualityComparer`1", "IEnumerable", "IEnumerable`1",
-        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", "var", NativeInteger,
+        "IEnumerator", "IEnumerator`1", "InvalidOperationException", "NotSupportedException", NativeInteger,
     ];
 
     public static IReadOnlyList<string> Rivals { get; } =

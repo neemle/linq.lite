@@ -198,11 +198,11 @@ internal static class RangeBounds
             .Body(
             [
                 .. Ends(),
-                Cs.Var(Last, Bound("Min", Minus(Cs.Id(Length), Cs.Literal(1)), upper)),
-                Cs.Var(Count, NodeFactory.Conditional(
+                NodeFactory.Int(Last, Bound("Min", Minus(Cs.Id(Length), Cs.Literal(1)), upper)),
+                NodeFactory.Int(Count, NodeFactory.Conditional(
                     Cs.Binary(CsOperator.LessThanOrEqual, Cs.Id(Length), lower), Cs.Literal(0), held)),
-                Cs.Var(First, NodeFactory.Conditional(Reversed(Start), fromEnd, Value(Start))),
-                Cs.Var(Past, NodeFactory.Conditional(Reversed(End), Minus(count, Value(End)), within)),
+                NodeFactory.Int(First, NodeFactory.Conditional(Reversed(Start), fromEnd, Value(Start))),
+                NodeFactory.Int(Past, NodeFactory.Conditional(Reversed(End), Minus(count, Value(End)), within)),
                 Cs.If(Cs.Binary(CsOperator.GreaterThanOrEqual, Cs.Id(First), Cs.Id(Past)), Cs.Body(
                     Cs.Statement(Cs.Assign(lower, none)),
                     Cs.Statement(Cs.Assign(upper, none)),
@@ -213,8 +213,10 @@ internal static class RangeBounds
             .End();
     }
 
-    private static CsStatement[] Ends() =>
-        [Cs.Var(Start, Cs.Id(Range).Member("Start")), Cs.Var(End, Cs.Id(Range).Member("End"))];
+    private static CsStatement[] Ends() => [Boundary(Start, "Start"), Boundary(End, "End")];
+
+    private static CsStatement Boundary(string name, string member) =>
+        Cs.Local(Cs.Type("global::System.Index"), name, Cs.Id(Range).Member(member));
 
     private static CsExpression Value(string end) => Cs.Id(end).Member("Value");
 

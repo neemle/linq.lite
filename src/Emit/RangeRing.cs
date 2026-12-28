@@ -34,7 +34,7 @@ internal static class RangeRing
             [fed, .. rest.Rings],
             [
                 .. Over(source, first),
-                Cs.Var(Feed + fed, Named(Ring, fed).Member(RangeRingType.Feed).Call(Cs.Id(shape.Local(fed)))),
+                NodeFactory.Int(Feed + fed, Named(Ring, fed).Member(RangeRingType.Feed).Call(Cs.Id(shape.Local(fed)))),
                 .. FusedLoop.Counted(rest),
                 Fed(shape, fed, SkipTakeLoop.Left(rest), body),
             ]);
@@ -68,7 +68,7 @@ internal static class RangeRing
         var read = Cs.Local(
             shape.Element(link + 1), FusedLoop.Item, Named(Ring, link).Member(RangeRingType.At).Call(at));
         var step = new Values<CsExpression>([Arithmetic.Next(at)]);
-        return Cs.For(Cs.ForVar(At + link, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
+        return Cs.For(NodeFactory.Counter(At + link, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 
     private static IEnumerable<CsStatement> Guarded(
@@ -99,13 +99,13 @@ internal static class RangeRing
         yield return Cs.Local(RangeRingType.Of(shape.Element(link)), Ring + link, NodeFactory.Default());
         if (shape.Form(link) == RangeForm.KeepsLast)
         {
-            yield return Cs.Var(Limit + link, start);
+            yield return NodeFactory.Int(Limit + link, start);
             yield return taken;
             yield break;
         }
 
-        yield return Cs.Var(Before + link, start);
-        yield return Cs.Var(Limit + link, range.Member("End").Member("Value"));
+        yield return NodeFactory.Int(Before + link, start);
+        yield return NodeFactory.Int(Limit + link, range.Member("End").Member("Value"));
         yield return Cs.If(
             Cs.Binary(CsOperator.NotEqual, Named(Limit, link), Cs.Literal(0)),
             Cs.Body(taken));

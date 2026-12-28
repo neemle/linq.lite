@@ -14,7 +14,7 @@ internal static class SizedToList
         var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
         if (shape.Plan.Root == RootKind.Listed)
         {
-            yield return Cs.Var(Length, length);
+            yield return NodeFactory.Int(Length, length);
             length = Cs.Id(Length);
         }
 

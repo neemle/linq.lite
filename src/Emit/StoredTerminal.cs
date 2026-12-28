@@ -49,7 +49,8 @@ internal static class StoredTerminal
         var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
         var value = index.Member("Value");
         var back = Arithmetic.Difference(Length(shape), value);
-        yield return Cs.Var(IndexValueTerminal.Wanted, NodeFactory.Conditional(index.Member("IsFromEnd"), back, value));
+        var wanted = NodeFactory.Conditional(index.Member("IsFromEnd"), back, value);
+        yield return NodeFactory.Int(IndexValueTerminal.Wanted, wanted);
         foreach (var statement in ElementAtTerminal.Indexed(shape, TerminalExit.Of(shape)))
         {
             yield return statement;
@@ -96,7 +97,8 @@ internal static class StoredTerminal
         yield return Cs.If(held, Cs.Body([.. Spans(shape, element, second), .. Counted(shape, element)]));
         if (OverList(shape))
         {
-            yield return Cs.Var(FusedLoop.Enumerator, Items.Member("GetEnumerator").Call());
+            var type = NodeFactory.Enumerator(shape.WalkedType);
+            yield return Cs.Local(type, FusedLoop.Enumerator, Items.Member("GetEnumerator").Call());
         }
 
         var last = Cs.Return(Cs.Unary(CsOperator.Not, Cs.Id(Others).Member("MoveNext").Call()));
@@ -162,9 +164,9 @@ internal static class StoredTerminal
             Cs.Body(
             [
                 .. SequenceEqualTerminal.Defaulted(shape, element),
-                Cs.Var(Size, Length(shape)),
+                NodeFactory.Int(Size, Length(shape)),
                 Cs.For(
-                    Cs.ForVar(Position, Cs.Literal(0)),
+                    NodeFactory.Counter(Position, Cs.Literal(0)),
                     more,
                     step,
                     Cs.Body(Cs.If(differs, Cs.Body(Cs.Return(Cs.Literal(false)))))),
@@ -184,7 +186,7 @@ internal static class StoredTerminal
         return OverList(shape)
             ? Cs.While(enumerator.Member("MoveNext").Call(), body)
             : Cs.For(
-                Cs.ForVar(Position, Cs.Literal(0)),
+                NodeFactory.Counter(Position, Cs.Literal(0)),
                 Cs.Binary(CsOperator.LessThan, position, Length(shape)),
                 new Values<CsExpression>([Arithmetic.Next(position)]),
                 body);

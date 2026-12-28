@@ -55,14 +55,14 @@ internal static class WrappedToList
         CsStatement[] sized =
         [
             .. counting,
-            Cs.Var(Whole, whole),
+            NodeFactory.Int(Whole, whole),
             Cs.If(
                 Cs.Binary(CsOperator.Equal, held, Cs.Literal(0)),
                 Cs.Body([.. exit.Answer(NodeFactory.New(type))])),
             Cs.Local(type, shape.Accumulator, NodeFactory.New(type, held)),
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, held)),
-            Cs.Var(Span, ToListNames.Marshal("AsSpan").Call(list)),
-            Cs.Var(At, Cs.Literal(0)),
+            Cs.Local(ToListNames.SpanOver(type), Span, ToListNames.Marshal("AsSpan").Call(list)),
+            NodeFactory.Int(At, Cs.Literal(0)),
         ];
         return sized
             .Concat(Segment.Of(shape.Plan).SelectMany(segment => SegmentWalk.Of(

@@ -40,8 +40,9 @@ internal static class OrderedBuild
         {
             return
             [
-                Cs.Var(OrderedSource.Count, Cs.Literal(0)),
-                .. OrderedSource.Collected(plan, length => OrderedSource.Fresh(plan.Element, length)),
+                NodeFactory.Int(OrderedSource.Count, Cs.Literal(0)),
+                .. OrderedSource.Collected(
+                    plan, TypeSpelling.ArrayOf(plan.Element), length => OrderedSource.Fresh(plan.Element, length)),
                 .. OrderedSort.Alike(plan, NodeFactory.New(
                     Cs.Generic("global::System.Span", plan.Element), Cs.Id(OrderedSource.Buffer))),
                 .. body.Exit.Answer(Cs.Id(OrderedSource.Buffer)),
@@ -60,10 +61,10 @@ internal static class OrderedBuild
 
         return
         [
-            Cs.Var(OrderedSource.Count, plan.RootSize),
-            Cs.Var(Made, NodeFactory.New(ListOf(plan.Element), total)),
+            NodeFactory.Int(OrderedSource.Count, plan.RootSize),
+            Cs.Local(ListOf(plan.Element), Made, NodeFactory.New(ListOf(plan.Element), total)),
             Counting(made, total),
-            .. OrderedSource.Collected(plan, _ => SpanOf(made)),
+            .. OrderedSource.Collected(plan, ListBuilderNames.SpanOf(plan.Element), _ => SpanOf(made)),
             .. OrderedSort.Alike(plan, SpanOf(made)),
             .. body.Exit.Answer(made),
         ];
@@ -83,14 +84,15 @@ internal static class OrderedBuild
         var few = Cs.Binary(CsOperator.LessThanOrEqual, total, Cs.Literal(1));
         if (Listed(body))
         {
-            yield return Cs.Var(Made, NodeFactory.New(ListOf(body.Plan.Element), total));
+            yield return Cs.Local(
+                ListOf(body.Plan.Element), Made, NodeFactory.New(ListOf(body.Plan.Element), total));
             yield return Cs.If(one, Cs.Body(Cs.Statement(made.Member("Add").Call(first))));
             yield return Cs.If(
                 Cs.Binary(CsOperator.GreaterThan, total, Cs.Literal(1)),
                 Cs.Body(
                 [
                     Counting(made, total),
-                    Cs.Var(Into, SpanOf(made)),
+                    Cs.Local(ListBuilderNames.SpanOf(body.Plan.Element), Into, SpanOf(made)),
                     .. Filled(body, Cs.Id(Into)),
                 ]));
         }
@@ -100,13 +102,17 @@ internal static class OrderedBuild
                 ? [.. body.Exit.Answer(Cs.Id(OrderedSource.Buffer))]
                 :
                 [
-                    Cs.Var("single", OrderedSource.Fresh(body.Plan.Element, total)),
+                    Cs.Local(
+                        TypeSpelling.ArrayOf(body.Plan.Element),
+                        "single",
+                        OrderedSource.Fresh(body.Plan.Element, total)),
                     Cs.If(one, Cs.Body(Cs.Statement(
                         Cs.Assign(NodeFactory.Index(Cs.Id("single"), Cs.Literal(0)), first)))),
                     .. body.Exit.Answer(Cs.Id("single")),
                 ];
             yield return Cs.If(few, Cs.Body(small));
-            yield return Cs.Var(Made, NodeFactory.NewArray(body.Plan.Element, total));
+            yield return Cs.Local(
+                TypeSpelling.ArrayOf(body.Plan.Element), Made, NodeFactory.NewArray(body.Plan.Element, total));
             foreach (var statement in Filled(body, made))
             {
                 yield return statement;
@@ -164,14 +170,16 @@ internal static class OrderedBuild
         var into = made;
         if (Listed(body))
         {
-            yield return Cs.Var(Made, NodeFactory.New(ListOf(body.Plan.Result), total));
+            yield return Cs.Local(
+                ListOf(body.Plan.Result), Made, NodeFactory.New(ListOf(body.Plan.Result), total));
             yield return Counting(made, total);
-            yield return Cs.Var(Into, SpanOf(made));
+            yield return Cs.Local(ListBuilderNames.SpanOf(body.Plan.Result), Into, SpanOf(made));
             into = Cs.Id(Into);
         }
         else
         {
-            yield return Cs.Var(Made, NodeFactory.NewArray(body.Plan.Result, total));
+            yield return Cs.Local(
+                TypeSpelling.ArrayOf(body.Plan.Result), Made, NodeFactory.NewArray(body.Plan.Result, total));
         }
 
         var rank = Cs.Id(Rank);

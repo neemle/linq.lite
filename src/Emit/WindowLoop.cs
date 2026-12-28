@@ -51,7 +51,7 @@ internal static class WindowLoop
     private static CsStatement Loop(CsExpression start, CsExpression more, CsStatement[] body)
     {
         var step = new Values<CsExpression>([Arithmetic.Next(Cs.Id(Position))]);
-        return Cs.For(Cs.ForVar(Position, start), more, step, Cs.Body(body));
+        return Cs.For(NodeFactory.Counter(Position, start), more, step, Cs.Body(body));
     }
 
     private static CsStatement Read(ChainShape shape, CsExpression index) =>

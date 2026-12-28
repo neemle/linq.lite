@@ -15,8 +15,7 @@ internal static class CompilationSupport
             return RefusalReason.LanguageVersionNotSupported;
         }
 
-        return Sees(model, site.SpanStart, ReservedNames.Var)
-            || Sees(model, site.SpanStart, FrameworkNames.NativeInteger)
+        return Sees(model, site.SpanStart, FrameworkNames.NativeInteger)
             || ReservedNames.Taken(model.Compilation, cancellationToken)
             || LanguageForms.TakesAttribute(model.Compilation)
             ? RefusalReason.ReservedNameTaken

@@ -36,8 +36,8 @@ internal static class OrderedWindow
     {
         var lower = Cs.Id(Lower);
         var upper = Cs.Id(Upper);
-        yield return Cs.Var(Lower, Cs.Literal(0));
-        yield return Cs.Var(Upper, Greatest);
+        yield return NodeFactory.Int(Lower, Cs.Literal(0));
+        yield return NodeFactory.Int(Upper, Greatest);
         foreach (var stage in plan.Narrowing)
         {
             yield return Narrowed(plan.Shape, stage);
@@ -57,7 +57,7 @@ internal static class OrderedWindow
     {
         var upper = Cs.Id(Upper);
         var end = Arithmetic.Difference(total, Cs.Literal(1));
-        return Cs.Var(Top, NodeFactory.Conditional(Cs.Binary(CsOperator.LessThan, upper, end), upper, end));
+        return NodeFactory.Int(Top, NodeFactory.Conditional(Cs.Binary(CsOperator.LessThan, upper, end), upper, end));
     }
 
     public static IEnumerable<CsStatement> Answers(OrderedBody body) => body.Kind switch
@@ -87,7 +87,7 @@ internal static class OrderedWindow
             return Cs.If(
                 Cs.Binary(CsOperator.AndAlso, skips, left),
                 Cs.Body(
-                    Cs.Var(Edge, NodeFactory.Unchecked(Arithmetic.Sum(lower, count))),
+                    NodeFactory.Int(Edge, NodeFactory.Unchecked(Arithmetic.Sum(lower, count))),
                     Cs.If(past, Cs.Body(none), Cs.Block([Cs.Statement(Cs.Assign(lower, edge))]))));
         }
 
@@ -97,7 +97,7 @@ internal static class OrderedWindow
             Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(0)),
             Cs.Body(none),
             Cs.If(left, Cs.Body(
-                Cs.Var(Edge, NodeFactory.Unchecked(last)),
+                NodeFactory.Int(Edge, NodeFactory.Unchecked(last)),
                 Cs.If(sooner, Cs.Body(Cs.Statement(Cs.Assign(upper, edge)))))));
     }
 
@@ -129,7 +129,7 @@ internal static class OrderedWindow
             var end = NodeFactory.Conditional(within, total, Arithmetic.Sum(upper, Cs.Literal(1)));
             var none = Cs.Binary(CsOperator.LessThanOrEqual, total, lower);
             var kept = NodeFactory.Conditional(none, Cs.Literal(0), Arithmetic.Difference(ranks, lower));
-            return [Cs.Var(Ranks, end), .. answer(kept)];
+            return [NodeFactory.Int(Ranks, end), .. answer(kept)];
         }
 
         return OrderedElement.Count(body with { Exit = body.Exit with { Answer = Clamped } });
@@ -167,7 +167,7 @@ internal static class OrderedWindow
         [
             Cs.If(held, Cs.Body(
             [
-                Cs.Var(Wanted, Arithmetic.Sum(Cs.Id(Lower), body.Argument)),
+                NodeFactory.Int(Wanted, Arithmetic.Sum(Cs.Id(Lower), body.Argument)),
                 .. OrderedElement.Indexed(body, wanted, element => body.Found(element, body.Exit.Answer)),
             ])),
             .. body.Exit.Missing,
@@ -183,7 +183,7 @@ internal static class OrderedWindow
         CsStatement[] bounded =
         [
             .. OrderedSort.Prepared(body),
-            Cs.Var(Chosen, OrderedSort.Single(upper)),
+            NodeFactory.Int(Chosen, OrderedSort.Single(upper)),
             .. Found(NodeFactory.Index(buffer, Cs.Id(Chosen))),
         ];
         var within = Cs.Binary(CsOperator.LessThan, upper, Arithmetic.Difference(total, Cs.Literal(1)));
@@ -226,7 +226,7 @@ internal static class OrderedWindow
         var few = Cs.Binary(CsOperator.LessThanOrEqual, total, lower);
         yield return Cs.If(few, Cs.Body([.. body.Exit.Answer(Empty(body))]));
         yield return Last(total);
-        yield return Cs.Var(Ranks, Arithmetic.Sum(Arithmetic.Difference(Cs.Id(Top), lower), Cs.Literal(1)));
+        yield return NodeFactory.Int(Ranks, Arithmetic.Sum(Arithmetic.Difference(Cs.Id(Top), lower), Cs.Literal(1)));
         var into = Cs.Id(Made);
         foreach (var statement in Sized(body, ranks))
         {
@@ -235,7 +235,8 @@ internal static class OrderedWindow
 
         if (Listed(body))
         {
-            yield return Cs.Var(Into, ToListNames.Marshal("AsSpan").Call(into));
+            var span = ListBuilderNames.SpanOf(body.Plan.Result);
+            yield return Cs.Local(span, Into, ToListNames.Marshal("AsSpan").Call(into));
             into = Cs.Id(Into);
         }
 
@@ -259,7 +260,8 @@ internal static class OrderedWindow
     {
         if (!Listed(body))
         {
-            yield return Cs.Var(Made, NodeFactory.NewArray(body.Plan.Result, ranks));
+            yield return Cs.Local(
+                TypeSpelling.ArrayOf(body.Plan.Result), Made, NodeFactory.NewArray(body.Plan.Result, ranks));
             yield break;
         }
 
@@ -268,7 +270,7 @@ internal static class OrderedWindow
             ? sized
             : NodeFactory.Conditional(
                 Cs.Binary(CsOperator.Equal, ranks, Cs.Literal(1)), sized, NodeFactory.New(ListOf(body)));
-        yield return Cs.Var(Made, list);
+        yield return Cs.Local(ListOf(body), Made, list);
         yield return Cs.Statement(ToListNames.Marshal("SetCount").Call(Cs.Id(Made), ranks));
     }
 }

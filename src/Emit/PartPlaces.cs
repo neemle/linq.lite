@@ -58,7 +58,7 @@ internal static class PartPlaces
         TerminalKind kind = TerminalKind.ElementAt)
     {
         var asked = shape.Before(end, kind, new TerminalArgument(Named, "int"));
-        return new PartTry([Cs.Block([Cs.Var(Named, index), .. PartWalk.Asked(asked, answer).Statements])]);
+        return new PartTry([Cs.Block([NodeFactory.Int(Named, index), .. PartWalk.Asked(asked, answer).Statements])]);
     }
 
     private static PartTry AfterAnItem(
@@ -75,7 +75,7 @@ internal static class PartPlaces
         return new PartTry(
         [
             Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body([.. item])),
-            Cs.Block([Cs.Var(shifted, Arithmetic.Difference(index, Cs.Literal(1))), .. source.Statements]),
+            Cs.Block([NodeFactory.Int(shifted, Arithmetic.Difference(index, Cs.Literal(1))), .. source.Statements]),
         ]);
     }
 
@@ -104,7 +104,7 @@ internal static class PartPlaces
         [
             Cs.If(
                 Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0)),
-                Cs.Body([Cs.Var(left, index), .. body(Cs.Id(left))])),
+                Cs.Body([NodeFactory.Int(left, index), .. body(Cs.Id(left))])),
         ]);
     }
 
@@ -132,14 +132,14 @@ internal static class PartPlaces
         var inside = At(shape, end, left, answer);
         CsStatement[] counted =
         [
-            Cs.Var(known, Cs.Literal(0)),
+            NodeFactory.Int(known, Cs.Literal(0)),
             Cs.Block([.. counting, Cs.Statement(Cs.Assign(held, whole))]),
         ];
         return
         [
             Cs.Block(
             [
-                .. shape.WalksWindow ? counted : [Cs.Var(known, whole)],
+                .. shape.WalksWindow ? counted : [NodeFactory.Int(known, whole)],
                 Cs.If(
                     Cs.Binary(CsOperator.LessThan, left, held),
                     Cs.Body([.. inside.Statements, .. inside.Always ? [] : new[] { Failures.Outside() }])),
