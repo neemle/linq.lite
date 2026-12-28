@@ -171,7 +171,8 @@ internal static class PlanSupport
         for (var index = 0; index < plan.Stages.Length; index++)
         {
             var stage = plan.Stages[index];
-            string[] texts = [stage.ArgumentType, stage.ResultElementType, stage.Consumed ?? stage.ResultElementType];
+            string[] texts = [stage.ArgumentType, stage.ResultElementType, stage.Consumed ?? stage.ResultElementType,
+                .. stage.TypeArguments, .. stage.Rest.Select(argument => argument.Type)];
             if (!texts.All(TypeText.IsUnderstood))
             {
                 return index;

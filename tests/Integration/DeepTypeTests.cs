@@ -20,6 +20,7 @@ public sealed class DeepTypeTests
     }
 
     [Theory]
+    [InlineData(TypeText.Deepest - 1)]
     [InlineData(TypeText.Deepest)]
     [InlineData(200)]
     public void ADeeperTypeIsRefusedAndTheOtherChainStaysIntercepted(int lists)
