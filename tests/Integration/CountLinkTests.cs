@@ -117,6 +117,19 @@ public sealed class CountLinkTests
     }
 
     [Theory]
+    [InlineData("SkipWhile(x => T.P(x))", "SkipWhile")]
+    [InlineData("TakeWhile(x => T.P(x))", "TakeWhile")]
+    [InlineData("SkipLast(1)", "SkipLast")]
+    [InlineData("TakeLast(1)", "TakeLast")]
+    public void TheOtherPartitionOperatorsAreLinksOfOneChainAndAnswerAsSystemLinq(string call, string name)
+    {
+        var source = Program("Console.WriteLine(a." + call + ".Count());\n"
+            + "foreach (var x in a." + call + ".ToList()) Console.WriteLine(x);");
+
+        Parity.Intercepted(source, chains: ["a." + name + "().Count()", "a." + name + "().ToList()"]);
+    }
+
+    [Theory]
     [InlineData("Cast<int>()", "Cast")]
     [InlineData("OfType<int>()", "OfType")]
     public void AnOperatorOutsideTheTableIsNoLinkAndSplitsTheChain(string call, string name)

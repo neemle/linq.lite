@@ -180,6 +180,12 @@ public sealed class ListChainTests
     }
 
     [Theory]
+    [InlineData("Console.WriteLine(a.AsEnumerable().Where(x => T.P(x)).Count());")]
+    [InlineData("Console.WriteLine(a.Where(x => T.P(x)).Distinct().Count());")]
+    public void AListReadAsASequenceAndADistinctBehindAWhereAnswerAsSystemLinq(string statement) =>
+        Parity.Intercepted(ListChainPrograms.Wrap("List<int> a = new() { 1, 2, 3, 1 };", statement));
+
+    [Theory]
     [InlineData("IEnumerable<int> e = a; Console.WriteLine(e.Where(x => T.P(x)).Count());")]
     [InlineData("Console.WriteLine(a.Count());")]
     public void ShapesOutsideTheListUnitsStayOnSystemLinq(string statement)
