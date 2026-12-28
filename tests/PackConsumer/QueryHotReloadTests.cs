@@ -32,6 +32,13 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         }
         """;
 
+    // The program prints before the session has read the sources; an edit made in between is no change to the session.
+    private const string Ready = "Waiting for changes";
+
+    // A build that also writes the generated files names file-local types by another path than the session does, and
+    // the compiler then ends the session with an exception, over [GeneratedRegex] and without this package too.
+    private const string NoFiles = "<EmitCompilerGeneratedFiles>false</EmitCompilerGeneratedFiles>";
+
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(3);
 
     [Theory]
@@ -40,7 +47,7 @@ public sealed class QueryHotReloadTests(Candidate candidate)
     public void AnEditIsAppliedToTheRunningProgramInsideAndOutsideTheQueryMethod(string rewrite)
     {
         using var consumer = new Consumer(candidate);
-        consumer.WriteApp(Program, "<LinqLiteQueryRewrite>" + rewrite + "</LinqLiteQueryRewrite>");
+        consumer.WriteApp(Program, "<LinqLiteQueryRewrite>" + rewrite + "</LinqLiteQueryRewrite>" + NoFiles);
         consumer.Write("app/Queries.cs", Queries);
         consumer.Write("app/Other.cs", Other);
         consumer.Dotnet("restore", Consumer.App);
@@ -49,6 +56,7 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         try
         {
             Await(log, "seen 3 7");
+            Await(log, Ready);
             consumer.Write("app/Other.cs", Other.Replace("=> 7", "=> 8"));
             Await(log, "seen 3 8");
             consumer.Write("app/Queries.cs", Queries.Replace("x > 2", "x > 1"));
@@ -82,7 +90,7 @@ public sealed class QueryHotReloadTests(Candidate candidate)
     private static void Await(ConcurrentQueue<string> log, string expected)
     {
         var clock = Stopwatch.StartNew();
-        while (!log.Contains(expected))
+        while (!log.Any(line => line.EndsWith(expected, StringComparison.Ordinal)))
         {
             Assert.True(clock.Elapsed < Patience, "no line '" + expected + "' in\n" + string.Join('\n', log));
             Thread.Sleep(200);

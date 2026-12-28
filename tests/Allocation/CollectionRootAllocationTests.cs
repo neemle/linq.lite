@@ -136,7 +136,9 @@ public sealed class CollectionRootAllocationTests
         text.Append("var full = new[,] { { 1, 2, 3 }, { 4, 5, 6 } };\n");
         text.Append("var cube = new[,,] { { { 1, 2 }, { 3, 4 } } };\n");
         text.Append("var none = new int[0, 2];\n");
-        foreach (var source in new[] { "full", "cube", "none" })
+        text.Append("var bounded = (int[,])Array.CreateInstance(typeof(int), [2, 3], [1, -1]);\n");
+        text.Append("for (var at = 0; at < 6; at++) bounded[at / 3 + 1, at % 3 - 1] = at + 1;\n");
+        foreach (var source in new[] { "full", "cube", "none", "bounded" })
         {
             Append(text, source, opening + "<int>().");
         }
@@ -145,6 +147,7 @@ public sealed class CollectionRootAllocationTests
 
         Assert.Equal(0, taken["full.Where(x => x > 2).Count()"]);
         Assert.Equal(0, taken["cube.Sum()"]);
+        Assert.Equal(0, taken["bounded.Sum()"]);
         Assert.True(allowed["full.Sum()"] > 0);
     }
 

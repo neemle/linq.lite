@@ -120,6 +120,8 @@ The step runs when the generator is on, the build writes a portable or embedded 
 
 The build step runs only in a build. A method you edit while the program runs, under `dotnet watch` or a debugger, is compiled without it, so the query expressions in that method run on System.Linq until the next build. Edit and Continue in a debugger has not been tested.
 
+Leave `EmitCompilerGeneratedFiles` off for a `dotnet watch` session. With it on, a compiler defect can end the session when you edit a method that has generated code, from this package or from another generator such as `[GeneratedRegex]`.
+
 ## See what was rewritten
 
 The report messages are off by default. Turn them on in `.editorconfig`:
