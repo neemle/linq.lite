@@ -63,6 +63,29 @@ public sealed class PointerElementTests
     }
 
     [Fact]
+    public void AnArrayOfFunctionPointersIsTheResultOfASelect()
+    {
+        const string program = """
+            using System;
+            using System.Linq;
+
+            unsafe
+            {
+                delegate*<int, int>[][] f = { new delegate*<int, int>[1], new delegate*<int, int>[0] };
+                Console.WriteLine(f.Select(x => new delegate*<int, int>[x.Length + 1]).ToList()[0].Length);
+                Console.WriteLine(f.Where(x => x.Length > 0).Select(x => x).First().Length);
+                Console.WriteLine(new[] { 3 }.Select(x => new delegate*<int, int>[x]).ToArray()[0].Length);
+            }
+            """;
+
+        var on = OffAndOn.Run(program, Unsafe, "-p:ReportOn=true");
+
+        var reported = BuildDiagnostic.Read(on.ErrorLog);
+        Assert.Equal(3, reported.Count(d => d.Id == ReportDescriptors.InterceptedId));
+        Assert.DoesNotContain(reported, d => d.Id == ReportDescriptors.RefusedId);
+    }
+
+    [Fact]
     public void WithoutTheUnsafeOptionATypeWithAPointerInItIsNotWrittenAndTheReportSaysWhy()
     {
         var refused = Assert.Single(ReportReader.Chains(Harness.Reported("""

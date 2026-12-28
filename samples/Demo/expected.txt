@@ -1636,3 +1636,9 @@ open-list-first-throws: -1
 carried-where-first-throws: -1
 carried-select-first-throws: -1
 carried-hidden-first-throws: -1
+pointer-array-where-count: 2
+pointer-array-select-sum: 3
+pointer-array-where-tolist: 2
+function-pointer-array-where-count: 1
+function-pointer-array-select-sum: 1
+function-pointer-array-where-toarray: 1
