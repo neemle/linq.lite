@@ -12,6 +12,21 @@ public sealed class UnitRuntimeClassTests
     // past its last index.
     private static readonly (int Skip, int Take)[] Counts = [(1, 2), (0, 0), (4, 1), (-1, int.MaxValue), (3, 3)];
 
+    // What a skip-take stands over where a link that adds elements still has an edge behind it.
+    private static readonly UnitKind[] JoinedBehindASkipTake =
+    [
+        UnitKind.ArrayWhere, UnitKind.ListWhere, UnitKind.ArrayWhereSelect, UnitKind.ListWhereSelect,
+        UnitKind.ArrayIEnumerableWhere, UnitKind.ListIEnumerableWhere, UnitKind.ArrayIEnumerableWhereSelect,
+        UnitKind.ListIEnumerableWhereSelect, UnitKind.ArraySelect, UnitKind.ListSelect,
+    ];
+
+    // What a state of Where or Select stands over where such a link has no edge behind it.
+    private static readonly UnitKind[] NotJoinedBehindALambda =
+    [
+        UnitKind.OpaqueSequence, UnitKind.IEnumerableSkipTake, UnitKind.IteratorSelect, UnitKind.IEnumerableSelect,
+        UnitKind.IEnumerableWhereSelect,
+    ];
+
     [Fact]
     public void EveryPrefixOfEveryChainBuildsTheClassTheTableNames()
     {
@@ -139,13 +154,9 @@ public sealed class UnitRuntimeClassTests
 
         private static bool Joinable(UnitState state) => state.Source is not { } source || state.Kind switch
         {
-            UnitKind.IEnumerableSkipTake => source.Kind is UnitKind.ArrayWhere or UnitKind.ListWhere
-                or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect or UnitKind.ArrayIEnumerableWhere
-                or UnitKind.ListIEnumerableWhere or UnitKind.ArrayIEnumerableWhereSelect
-                or UnitKind.ListIEnumerableWhereSelect or UnitKind.ArraySelect or UnitKind.ListSelect,
+            UnitKind.IEnumerableSkipTake => JoinedBehindASkipTake.Contains(source.Kind),
             UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect or UnitKind.IteratorSelect =>
-                source.Kind is not (UnitKind.OpaqueSequence or UnitKind.IEnumerableSkipTake
-                    or UnitKind.IteratorSelect or UnitKind.IEnumerableSelect or UnitKind.IEnumerableWhereSelect),
+                !NotJoinedBehindALambda.Contains(source.Kind),
             _ => source.Kind != UnitKind.OpaqueSequence,
         };
 
