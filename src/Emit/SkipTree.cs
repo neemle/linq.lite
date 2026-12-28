@@ -63,12 +63,6 @@ internal sealed class SkipTree
         private readonly Dictionary<(string State, int Cut, string Glued), SkipTree> _leaves = [];
         private readonly Dictionary<(string Run, SkipTree Dead, SkipTree Live), SkipTree> _nodes = [];
 
-        // A later Skip passes under a glued selector and not a composed one, so a leaf records where each was glued.
-        private readonly bool _skipsBehindASelector = steps
-            .SkipWhile(step => step.Operator != OperatorKind.Skip)
-            .SkipWhile(step => !OperatorTraits.Maps(step.Operator))
-            .Any(step => Partitions(step) && step.Operator != OperatorKind.Take);
-
         public bool Spent => _grown.Count > Budget;
 
         public SkipTree From(UnitState state, int from, int counts, string glued)
@@ -106,8 +100,14 @@ internal sealed class SkipTree
         private static bool Splitting(UnitState state, LinkStep step) =>
             step.Operator == OperatorKind.Skip && state.Edge(step) is { SplitsAnswers: true };
 
-        private string Glued(string glued, UnitState before, UnitState after, int link) => _skipsBehindASelector
-            && after.Kind == UnitKind.IteratorSelect && before.Kind != UnitKind.IteratorSelect
+        // A later Skip passes under a glued selector and not a composed one, unless a filter or another link parts them.
+        private bool PassedUnder(int selector) => steps
+            .Skip(selector + 1)
+            .TakeWhile(step => step.Operator == OperatorKind.Select || Partitions(step))
+            .Any(step => Partitions(step) && step.Operator != OperatorKind.Take);
+
+        private string Glued(string glued, UnitState before, UnitState after, int link) =>
+            after.Kind == UnitKind.IteratorSelect && before.Kind != UnitKind.IteratorSelect && PassedUnder(link)
                 ? glued + link + ";"
                 : glued;
 
@@ -151,13 +151,13 @@ internal sealed class SkipTree
             return leaf;
         }
 
-        private string Enumerated(UnitState state)
+        private static string Enumerated(UnitState state)
         {
             var identity = new StringBuilder();
             var filtered = false;
             for (var at = state; at is not null; at = at.Source)
             {
-                if (!filtered || _skipsBehindASelector || at.Kind != UnitKind.IteratorSelect)
+                if (!filtered || at.Kind != UnitKind.IteratorSelect)
                 {
                     identity.Append(at.Kind).Append('(').AppendJoin(',', at.Parameters).Append(')');
                 }
