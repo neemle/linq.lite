@@ -3,15 +3,27 @@ using LinqLite.Emit;
 namespace LinqLite.Integration.Tests;
 
 // One chain (W Where, X index form, S Select, K Skip) per state of the unit table with a flagged kind, long and short.
-// Added holds the other direct links: T Take, A Append, P Prepend, C Concat, X and Y the index forms.
+// Added holds the other direct links: T Take, A Append, P Prepend, C Concat (L with a list), X and Y the index forms.
 internal static class DirectSiteLayouts
 {
+    public const char Whole = ' ';
+
+    public const char Root = 'r';
+
+    public const char Operand = 'o';
+
     private const int Long = 4;
 
     // Behind a Select at a generic site: one stage, a Where or an index form before it, counts, several levels.
     public static readonly string[] BehindSelect = ["S", "WS", "XS", "SK", "KS", "SWK", "SWSW"];
 
     public static readonly string[] Added = ["T", "A", "P", "C", "WT", "SA", "WP", "SC", "X", "Y"];
+
+    // Nothing behind the Concat, a link over what it returned, another Concat, and a link before it.
+    public static readonly string[] Joined = ["C", "CS", "CW", "CA", "CX", "SCW", "CCW"];
+
+    public static readonly (bool List, char Operand, char Hollow)[] Sides =
+        [(false, 'C', Root), (false, 'L', Root), (false, 'C', Operand), (true, 'C', Operand)];
 
     private static readonly OperatorKind[] Written = [OperatorKind.Where, OperatorKind.Select, OperatorKind.Skip];
 

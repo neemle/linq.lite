@@ -31,6 +31,11 @@ internal static class EmptyOperand
     public static bool Walked(ChainShape shape, int link)
     {
         var stages = shape.Plan.Stages;
+        if (HandedStart.Covers(shape))
+        {
+            return link > 0 && stages[link].OperandRoot == RootKind.Array;
+        }
+
         var array = shape.Plan.Root == RootKind.Array;
         var listless = array || (link > 0 && stages.Take(link).Any(IsLambda));
         var after = stages.Skip(link + 1).ToList();
@@ -92,7 +97,8 @@ internal static class EmptyOperand
     public static int? Chosen(ChainShape shape) => Enumerable.Range(0, shape.Plan.Stages.Length)
         .Where(link => Chooses(shape, link)).Select(link => (int?)link).FirstOrDefault();
 
-    public static bool Chooses(ChainShape shape, int link) => Choosable(shape, link) && Lone(shape, link)
+    public static bool Chooses(ChainShape shape, int link) => !HandedStart.Covers(shape)
+        && Choosable(shape, link) && Lone(shape, link)
         && (!Walked(shape, link) || Unsized(shape, link))
         && Answers(shape, shape.Excluding(link));
 

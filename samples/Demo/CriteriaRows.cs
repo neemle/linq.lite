@@ -26,6 +26,18 @@ static class CriteriaRows
             .Where(x => x > 2).Select(x => x + 1).Skip(1)
             .Where(x => x > 3).Select(x => x + 1).Skip(1)
             .Count()),
+        new("list-select-skips-past-bound-count", Gate.Zero, () => list
+            .Select(x => x + 1).Skip(1)
+            .Where(x => x > 1).Select(x => x + 1).Skip(1)
+            .Where(x => x > 2).Select(x => x + 1).Skip(1)
+            .Where(x => x > 3).Select(x => x + 1).Skip(1)
+            .Count()),
+        new("list-select-skips-past-bound-sum", Gate.Zero, () => list
+            .Select(x => x + 1).Skip(1)
+            .Where(x => x > 1).Select(x => x + 1).Skip(1)
+            .Where(x => x > 2).Select(x => x + 1).Skip(1)
+            .Where(x => x > 3).Select(x => x + 1).Skip(1)
+            .Sum()),
     ];
 
     private static Scenario[] OtherOperand(int[] data, List<int> list, HashSet<int> set) =>

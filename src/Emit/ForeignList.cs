@@ -54,11 +54,21 @@ internal static class ForeignList
         var method = OperatorTraits.Method(shape.Plan.Stages[stage].Operator);
         var handed = Counts(shape) ? source : Linq(method).Call(passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
-        CsStatement[] refused = shape.IsDelegate(stage) ? [ArgumentChecks.Rejected(argument)] : [];
         yield return Cs.If(
             foreign,
-            Cs.Body([.. OperandBuilder.Unwrapped(shape, stage, argument), .. refused, Cs.Return(handed)]));
+            Cs.Body(
+            [
+                .. OperandBuilder.Unwrapped(shape, stage, argument),
+                .. Refused(shape, stage, argument),
+                Cs.Return(handed),
+            ]));
     }
+
+    private static CsStatement[] Refused(ChainShape shape, int stage, string argument) =>
+        shape.IsDelegate(stage) ? [ArgumentChecks.Rejected(argument)]
+        : shape.IsSequence(stage)
+        ? [ArgumentChecks.Rejected(shape.SourceName(stage)), ArgumentChecks.Rejected(argument)]
+        : [];
 
     public static CsStatement[] Later(ChainShape shape, int stage) => Counts(shape)
         ? [Cs.Return(Cs.Id(shape.SourceName(stage)))]

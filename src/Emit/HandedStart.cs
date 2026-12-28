@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Neemle.CSharpComposer;
+using Neemle.CSharpComposer.Model;
+
+namespace LinqLite.Emit;
+
+// A link behind a Concat that handed on one side starts the carrier with that side, as System.Linq its iterator.
+internal static class HandedStart
+{
+    private const string Array = "array";
+
+    private const string Listed = "listed";
+
+    private const int Root = -1;
+
+    public static bool Covers(ChainShape shape) => HandedOn.Walks(shape)
+        && shape is { Layered: false, Upstream: null, LeavesIndexedLists: false }
+        && !(shape.Opened && shape.Plan.TypeParameters.Length > 0)
+        && shape.Plan.Root is RootKind.Array or RootKind.List
+        && shape.Plan.Stages.Any(IsConcat) && shape.Plan.Stages.All(Enumerates);
+
+    public static bool Applies(ChainShape shape, int stage) => stage > 0 && Covers(shape)
+        && stage >= shape.FirstWrapper
+        && !shape.Plan.Stages.Take(stage).Any(link => link.ArgumentKind == ArgumentKind.Item);
+
+    public static IEnumerable<CsStatement> Statements(
+        ChainShape shape,
+        int stage,
+        string argument,
+        CsExpression slot,
+        Func<CsExpression, CsExpression> shared)
+    {
+        if (shape.IsChecked(stage))
+        {
+            yield return ArgumentChecks.Rejected(argument);
+        }
+
+        var source = Cs.Id(shape.SourceName(stage));
+        var element = TypeText.ErasedType(shape.SignatureText(stage));
+        if (ArrayAt(shape, stage) is { } array)
+        {
+            var type = TypeSpelling.Leading(TypeSpelling.ArrayOf(element));
+            var given = NodeFactory.Is(source, Cs.DeclarationPattern(type, Array));
+            CsExpression[] tests = shape.IsItem(stage) ? [given] : [given, Filled(Cs.Id(Array))];
+            yield return Started(shape, stage, argument, slot, shared, tests, (array, Cs.Id(Array)));
+        }
+
+        if (ListAt(shape, stage) is { } list)
+        {
+            var type = Cs.Generic("global::System.Collections.Generic.List", element);
+            var given = NodeFactory.Is(source, Cs.DeclarationPattern(type, Listed));
+            var exact = Cs.Binary(
+                CsOperator.Equal, Cs.Id(Listed).Member("GetType").Call(), NodeFactory.TypeOf(type));
+            yield return Started(shape, stage, argument, slot, shared, [given, exact], (list, Cs.Id(Listed)));
+        }
+
+        yield return StandDown.Returned(shape, stage);
+    }
+
+    private static CsStatement Started(
+        ChainShape shape,
+        int stage,
+        string argument,
+        CsExpression slot,
+        Func<CsExpression, CsExpression> shared,
+        CsExpression[] tests,
+        (int Link, CsExpression Side) handed)
+    {
+        CsExpression[] all = shape.Plan.Stages[stage].OperandRoot == RootKind.Array
+            ? [.. tests, Filled(NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument)))]
+            : tests;
+        var root = shape.Plan.Root == RootKind.List ? handed.Side : EmptyArray.Result(shape, -1);
+        return Cs.If(
+            all.Aggregate((before, test) => Cs.Binary(CsOperator.AndAlso, before, test)),
+            Cs.Body(
+            [
+                .. EmptyStart.Starting(shape, stage, slot, root),
+                .. Enumerable.Range(0, stage).Where(shape.IsSequence).Select(link => Cs.Statement(Cs.Assign(
+                    EmptyStart.Holder(shape, link).Member(shape.Field(link)),
+                    link == handed.Link ? handed.Side : EmptyArray.Result(shape, link)))),
+                Cs.Return(shared(EmptyStart.Holder(shape, stage - 1))),
+            ]));
+    }
+
+    private static CsExpression Filled(CsExpression array) =>
+        Cs.Binary(CsOperator.NotEqual, array.Member("Length"), Cs.Literal(0));
+
+    private static int? ArrayAt(ChainShape shape, int stage)
+    {
+        var stages = shape.Plan.Stages;
+        if (shape.Plan.Root == RootKind.List || stages.Take(stage).Any(IsList))
+        {
+            return null;
+        }
+
+        return IsConcat(stages[stage - 1]) ? stage - 1 : shape.IsItem(stage) ? Root : null;
+    }
+
+    private static int? ListAt(ChainShape shape, int stage)
+    {
+        var before = shape.Plan.Stages.Take(stage).ToList();
+        var at = before.FindIndex(IsList);
+        if (shape.Plan.Root == RootKind.List)
+        {
+            return at < 0 && before.All(IsConcat) ? Root : null;
+        }
+
+        return at >= 0 && before.Skip(at).All(IsConcat) && before.FindLastIndex(IsList) == at ? at : null;
+    }
+
+    private static bool IsList(Stage stage) => stage.OperandRoot == RootKind.List;
+
+    private static bool Enumerates(Stage stage) => IsConcat(stage)
+        ? stage.OperandRoot is RootKind.Array or RootKind.List
+        : Plain(stage) && stage.Operator is OperatorKind.Where or OperatorKind.Select or OperatorKind.WhereIndexed
+            or OperatorKind.SelectIndexed or OperatorKind.Append or OperatorKind.Prepend;
+
+    private static bool IsConcat(Stage stage) => Plain(stage) && stage.Operator == OperatorKind.Concat;
+
+    private static bool Plain(Stage stage) => stage is { Origin: null, Consumed: null, Viewed: false, Upcast: false };
+}

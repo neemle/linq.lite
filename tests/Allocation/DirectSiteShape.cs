@@ -10,15 +10,31 @@ internal sealed record DirectSiteShape(
     string Layout,
     bool Generic,
     string Element,
-    bool ClosedAccumulator = false)
+    bool ClosedAccumulator = false,
+    char Hollow = DirectSiteLayouts.Whole)
 {
+    private static readonly Dictionary<char, string> Operators = new()
+    {
+        ['W'] = "Where",
+        ['X'] = "Where",
+        ['S'] = "Select",
+        ['Y'] = "Select",
+        ['K'] = "Skip",
+        ['T'] = "Take",
+        ['A'] = "Append",
+        ['P'] = "Prepend",
+        ['C'] = "Concat",
+        ['L'] = "Concat",
+    };
+
     private const string Boom = "throw new InvalidOperationException(\"boom\")";
 
     public ThrowRow Row(bool unoptimised)
     {
         var name = string.Join(
             ' ', Kind, Outcome.Name, List ? "list" : "array", Layout, Generic ? "generic" : "closed", Element,
-            ClosedAccumulator ? "closed accumulator" : string.Empty);
+            ClosedAccumulator ? "closed accumulator" : string.Empty,
+            Hollow == DirectSiteLayouts.Whole ? string.Empty : "empty " + Hollow);
         return new ThrowRow(name, Layout.Length + 1, Methods() + Make(unoptimised && KeepsAFrame ? 1 : 0));
     }
 
@@ -28,7 +44,11 @@ internal sealed record DirectSiteShape(
     // A chain that adds an item is never empty, so its terminal has nothing to raise for.
     private bool Fits => (!Outcome.NoneKept || Layout.Any(Filters))
         && (FirstLambda >= 0 || (Outcome.Throws != 0 && Outcome.Null != 0))
-        && !(Outcome.Name.StartsWith("raises", StringComparison.Ordinal) && Layout.IndexOfAny(['A', 'P']) >= 0);
+        && !(Outcome.Name.StartsWith("raises", StringComparison.Ordinal) && Layout.IndexOfAny(['A', 'P']) >= 0)
+        && (Hollow == DirectSiteLayouts.Whole || LeavesOverOneSide);
+
+    private bool LeavesOverOneSide => !Outcome.Empty
+        && !(Outcome.Throws == 0 && Hollow == DirectSiteLayouts.Root && FirstLambda < Layout.IndexOfAny(['C', 'L']));
 
     private int FirstLambda => Layout.IndexOfAny(['W', 'X', 'S', 'Y']);
 
@@ -59,6 +79,19 @@ internal sealed record DirectSiteShape(
         from generic in layout == "X" ? new[] { false, true } : [false]
         from element in new[] { "int", "string" }
         select new DirectSiteShape(kind, outcome, list, layout, generic, element) into shape
+        where shape.Fits
+        select shape;
+
+    // Concat with one side empty, which System.Linq answers with the other side itself.
+    public static IEnumerable<DirectSiteShape> OneSided() =>
+        from kind in TerminalForms.Tabled.Where(TerminalForms.OwnFrame)
+        from outcome in DirectSiteOutcome.Of(kind)
+        from side in DirectSiteLayouts.Sides
+        from layout in DirectSiteLayouts.Joined
+        from element in layout.Length == 1 ? new[] { "int", "string" } : ["int"]
+        select new DirectSiteShape(
+            kind, outcome, side.List, layout.Replace('C', side.Operand), false, element, Hollow: side.Hollow)
+            into shape
         where shape.Fits
         select shape;
 
@@ -115,6 +148,7 @@ internal sealed record DirectSiteShape(
         'K' or 'T' => "int",
         'A' or 'P' => element,
         'C' => element + "[]",
+        'L' => "List<" + element + ">",
         'W' => "Func<" + element + ", bool>",
         'X' => "Func<" + element + ", int, bool>",
         'Y' => "Func<" + element + ", int, " + element + ">",
@@ -136,17 +170,7 @@ internal sealed record DirectSiteShape(
             + ");\n";
     }
 
-    private static string Operator(char link) => link switch
-    {
-        'W' or 'X' => "Where",
-        'S' or 'Y' => "Select",
-        'K' => "Skip",
-        'T' => "Take",
-        'A' => "Append",
-        'P' => "Prepend",
-        'C' => "Concat",
-        _ => throw new NotSupportedException("No rows for " + link + "."),
-    };
+    private static string Operator(char link) => Operators[link];
 
     private string Items => Element == "int" ? "1, 2, 3" : "\"a\", \"b\", \"c\"";
 
@@ -158,7 +182,7 @@ internal sealed record DirectSiteShape(
             items = (Element == "int" ? "0, " : "\"z\", ") + items;
         }
 
-        var made = "new " + Root(Element) + " { " + (Outcome.Empty ? string.Empty : items) + " }";
+        var made = "new " + Root(Element) + " { " + (Bare(DirectSiteLayouts.Root) ? string.Empty : items) + " }";
         var lines = new List<string>
         {
             Root(Element) + " a = " + (Outcome.Null == DirectSiteOutcome.Source ? "null!" : made),
@@ -183,10 +207,13 @@ internal sealed record DirectSiteShape(
             'K' => "1",
             'T' => "3",
             'A' or 'P' => Element == "int" ? "4" : "\"d\"",
-            'C' => "new " + Element + "[] { " + (Outcome.Empty ? string.Empty : Items) + " }",
+            'C' or 'L' => "new " + StageType(at, Element) + " { "
+                + (Bare(DirectSiteLayouts.Operand) ? string.Empty : Items) + " }",
             _ => StageLambda(at),
         };
     }
+
+    private bool Bare(char side) => Outcome.Empty || Hollow == side;
 
     private string StageLambda(int at)
     {
