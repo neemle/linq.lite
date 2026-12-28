@@ -54,6 +54,20 @@ public sealed class RootNameTests
         Assert.Equal(1, OffAndOn.Lines(result, Refused));
     }
 
+    [Fact]
+    public void AGlobalAliasDeclaredInAFileThatDoesNotUseItKeepsTheChainOnSystemLinq()
+    {
+        var result = OffAndOn.Run(new Dictionary<string, string>
+        {
+            ["Program.cs"] = Program,
+            ["Aliases.cs"] = "global using Neemle = System.Console;\n",
+            ["Other.cs"] = Calling,
+        });
+
+        Assert.Empty(result.GeneratedFiles);
+        Assert.Equal(1, OffAndOn.Lines(result, Refused));
+    }
+
     [Theory]
     [InlineData("using Elsewhere;\n" + Calling)]
     [InlineData("global using Elsewhere;\n" + Calling)]

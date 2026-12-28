@@ -105,6 +105,7 @@ internal static class ChainLimitPrograms
         new(new("KT", true, false, ChainLimitEnd.Terminal), Far),
         new(new("N", false, true, ChainLimitEnd.Terminal), Limit + 1),
         new(new("N", true, true, ChainLimitEnd.Terminal), Limit + 1),
+        new(new("N", true, true, ChainLimitEnd.Terminal), Limit),
     ];
 
     public static string Matrix()

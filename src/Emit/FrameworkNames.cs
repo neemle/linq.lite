@@ -16,13 +16,16 @@ public static class FrameworkNames
     public static IReadOnlyList<string> All { get; } =
     [
         "System.AppContext", "System.ArgumentNullException", "System.ArgumentOutOfRangeException", "System.Array",
+        "System.ArraySegment`1",
         "System.Attribute", "System.AttributeTargets", "System.AttributeUsageAttribute", "System.BitConverter",
         "System.Buffers.ArrayPool`1",
         "System.Collections.Generic.Comparer`1", "System.Comparison`1",
         "System.Collections.Generic.EqualityComparer`1", "System.Collections.Generic.ICollection`1",
         "System.Collections.Generic.IComparer`1", "System.Collections.Generic.IEqualityComparer`1",
         "System.Collections.Generic.IEnumerable`1", "System.Collections.Generic.IEnumerator`1",
-        "System.Collections.Generic.IList`1", "System.Collections.Generic.List`1", "System.Collections.ICollection",
+        "System.Collections.Generic.IList`1", "System.Collections.Generic.IReadOnlyCollection`1",
+        "System.Collections.Generic.IReadOnlyList`1", "System.Collections.Generic.List`1",
+        "System.Collections.ICollection",
         "System.Collections.IEnumerable",
         "System.Collections.IEnumerator", "System.Collections.Generic.Dictionary`2",
         "System.Collections.Generic.HashSet`1", "System.Collections.Generic.Queue`1",

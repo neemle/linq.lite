@@ -70,8 +70,21 @@ public sealed class ReportFailureTests
         Assert.Equal(reported, runs[1].Diagnostics.Any(one => one.Id == ReportDescriptors.RefusedId));
     }
 
+    // Provenance: LINQ-571, FULL, round 1.
+    [Fact]
+    public void ClassificationFailureFixtureCompilesWithoutGenerators()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var result = Harness.Classic(TwoLongChains());
+
+        Assert.DoesNotContain(result.Diagnostics,
+            diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+    }
+
     // Two chains over the limit: one ends in Count and one in Any, which the failing steps throw on.
-    private static string TwoLongChains() => "using System;\nusing System.Linq;\n" + ChainLimitPrograms.Single(
+    private static string TwoLongChains() => "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n"
+        + ChainLimitPrograms.Single(
         "Other(new[] { 1 });\nstatic void Other<TItem>(TItem[] data) => Console.WriteLine(data"
         + ChainLimitPrograms.Links("N", ChainLimit.CallsBeforeTheLast + 1) + ".Any());");
 
