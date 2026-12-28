@@ -12,7 +12,7 @@ internal static class ShellRules
     private const string Hook = "#!/usr/bin/env -S dotnet ";
 
     private const string Made = @"\$\{\{((?!\}\}).)*"
-        + @"(\b(needs|steps|inputs)\b|\bgithub\.(event|head_ref)\b|\bmatrix\.(sdk\b|leg\.))";
+        + @"(\b(needs|steps|inputs)\b|\bgithub\.(event|head_ref|base_ref|ref|ref_name)\b|\bmatrix\.(sdk\b|leg\.))";
 
     public static IEnumerable<string> Steps(string file, string[] lines)
     {
