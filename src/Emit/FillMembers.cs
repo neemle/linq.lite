@@ -16,7 +16,7 @@ internal static class FillMembers
             : member)];
         return fills.Count == 0
             ? type
-            : type with { Members = new Values<CsMember>([.. members, .. fills.Distinct().Except(Held(members))]) };
+            : type with { Members = new Values<CsMember>([.. members, .. fills.Except(Held(members))]) };
     }
 
     private static IEnumerable<CsMethod> Held(CsMember[] members) =>
