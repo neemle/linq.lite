@@ -30,7 +30,8 @@ jobs:
         leg: ${{ fromJSON(needs.channels.outputs.legs) }}
     name: ${{ matrix.leg.branch }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    # Above the tool's own limits (two builds of 20 minutes, two test runs of 30), so that the result is published.
+    timeout-minutes: 150
     # A value another job made reaches a command through env only, so the shell never reads it as code.
     env:
       LINQLITE_SDK: ${{ matrix.leg.sdk }}
