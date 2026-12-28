@@ -25,8 +25,7 @@ public sealed class MinMaxCorpusTests
         Assert.NotEqual(0, rows.Count(row => row.Entry == "n0" && row.Result == Invalid));
         Assert.NotEqual(0, rows.Count(row => row.Entry == "n1" && row.Result != Invalid));
         Assert.NotEqual(0, rows.Count(row => row.Entry == "repeated" && row.Result != Invalid));
-        var rejected = rows.Count(
-            row => row.Entry != "n0" && row.Operators.Intersect(Filters).Any() && row.Result == Invalid);
+        var rejected = rows.Count(row => row.Entry != "n0" && row.Operators.Contains("Where") && row.Result == Invalid);
         Assert.NotEqual(0, rejected);
         var text = extreme.ToString(CultureInfo.InvariantCulture);
         var reached = rows.Count(row => row.Entry == "extremes" && row.Result.EndsWith(text, StringComparison.Ordinal));
