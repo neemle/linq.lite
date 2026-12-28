@@ -106,7 +106,8 @@ public sealed class CountSlotTests
     {
         var rows = OracleRecords.Off
             .Where(pair => (pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
-                    || CorpusRoots.All.Any(root => pair.Key.StartsWith(Short(root.ToString()), StringComparison.Ordinal)))
+                    || CorpusRoots.All.Any(root =>
+                        pair.Key.StartsWith(Short(root.ToString()), StringComparison.Ordinal)))
                 && pair.Key.EndsWith(".nullSource", StringComparison.Ordinal))
             .Select(pair => pair.Value.Split('\t'))
             .ToList();

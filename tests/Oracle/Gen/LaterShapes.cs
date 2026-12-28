@@ -34,7 +34,8 @@ internal static class LaterShapes
     private static IReadOnlyList<Shape> Written() =>
     [
         .. from root in CorpusRoots.All
-           from shape in Composed().Concat(Yielded()).Concat(Sets()).Concat(Unrepeated()).Concat(Grouped()).Concat(Ordered())
+           from shape in Composed().Concat(Yielded()).Concat(Sets()).Concat(Unrepeated()).Concat(Grouped())
+               .Concat(Ordered())
            from terminal in shape.Terminals
            select new Shape(root, shape.Operators, terminal)
            {
@@ -97,7 +98,6 @@ internal static class LaterShapes
         One(OperatorKind.IntersectBy, ".IntersectBy(" + Second + ", " + Key + ")", TerminalKind.ToList),
     ];
 
-    // A Distinct behind each of the short chains, with nothing, a list or a lambda and a sum behind it.
     private static IEnumerable<Spelled> Unrepeated() =>
     [
         Two(OperatorKind.Distinct, ".Distinct()", OperatorKind.Select, Mapped, TerminalKind.Sum),

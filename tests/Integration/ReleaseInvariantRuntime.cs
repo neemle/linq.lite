@@ -231,7 +231,13 @@ internal static class ReleaseInvariantRuntime
 
             // A buffer is lost only when the witness is still there; while a trim took both, the run is repeated.
             static void Returned(
-                string name, string ops, Func<R, Delegate?[], string> go, string fault, R root, K[] modes, string? label)
+                string name,
+                string ops,
+                Func<R, Delegate?[], string> go,
+                string fault,
+                R root,
+                K[] modes,
+                string? label)
             {
                 var (kept, held) = Measured(ops, go, root, modes, label);
                 for (var tries = 0; !kept && !held && tries < 32; tries++)

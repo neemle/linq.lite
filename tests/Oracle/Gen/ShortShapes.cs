@@ -2,8 +2,7 @@ using LinqLite.Emit;
 
 namespace LinqLite.Oracle;
 
-// Short chains the table and the covering families write another path or another terminal for: a Take first, and a
-// link that adds elements at every place of a chain and beside another such link.
+// Short chains no other family writes: a Take first, and a link that adds elements at every place and in pairs.
 internal static class ShortShapes
 {
     private static readonly OperatorKind[] Plain = [OperatorKind.Where, OperatorKind.Select];
