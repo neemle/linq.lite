@@ -103,6 +103,26 @@ public sealed class OracleLinkCoverTests
     }
 
     [Fact]
+    public void ACountLinkAloneTakesEveryTerminalAndInAPairToListAndEveryOneIsIntercepted()
+    {
+        string[] counting = ["Skip", "Take"];
+        var written = Families.SelectMany(family => family.Shapes).Concat(Table).Where(shape => shape.Accepted)
+            .Select(shape => shape.Key).ToHashSet();
+
+        var alone = from root in CorpusRoots.All
+                    from op in counting
+                    from terminal in TerminalForms.Tabled
+                    select root + ":" + op + "." + terminal;
+        var pairs = from root in CorpusRoots.All
+                    from first in OfEveryTerminal
+                    from second in OfEveryTerminal
+                    where counting.Contains(first) || counting.Contains(second)
+                    select root + ":" + first + "." + second + ".ToList";
+
+        Assert.Subset(written, alone.Concat(pairs).ToHashSet());
+    }
+
+    [Fact]
     public void TheProgramOfEveryShapeHoldsEveryShapeOfTheCorpus()
     {
         var chains = OracleSet.Default.Chains();

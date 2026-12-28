@@ -5,7 +5,7 @@ namespace LinqLite.Oracle;
 // Length3 holds every link beside every wrapper; these sets add only what three links cannot show.
 internal static class WrapperShapes
 {
-    private static readonly WrapperLink[] Wrappers =
+    internal static readonly WrapperLink[] Wrappers =
     [
         new(OperatorKind.Append),
         new(OperatorKind.Prepend),
@@ -77,7 +77,7 @@ internal static class WrapperShapes
         from links in Plain.Select(link => new[] { wrapper, link, count, after }).Prepend([wrapper, count, after])
         select Of(root, TerminalKind.ToList, links);
 
-    private static Shape Of(RootKind root, TerminalKind terminal, params WrapperLink[] links) => new(
+    internal static Shape Of(RootKind root, TerminalKind terminal, params WrapperLink[] links) => new(
         root,
         [.. links.Select(link => link.Op)],
         terminal,

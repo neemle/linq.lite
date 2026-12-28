@@ -26,4 +26,5 @@ internal enum ChainFamily
     Generic,
     Proven,
     Walked,
+    Short,
 }

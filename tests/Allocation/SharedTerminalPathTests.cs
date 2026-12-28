@@ -34,16 +34,21 @@ public sealed class SharedTerminalPathTests
         static class Sites
         {
             public static long Round(int[] a, List<int> list, string[] texts) =>
-                Sum1(a) + Sum2(a) + Sum3(a) + Count1(list) + Count2(list) + Count3(list)
+                Sum1(a) + Sum2(a) + Sum3(a) + First1(a) + First2(a) + First3(a)
+                + Count1(list) + Count2(list) + Count3(list)
                 + Long1(texts) + Long2(texts) + Long3(texts);
 
             public static string Each(int[] a, List<int> list, string[] texts) => string.Join(" ",
-                Sum1(a), Sum2(a), Sum3(a), Count1(list), Count2(list), Count3(list),
+                Sum1(a), Sum2(a), Sum3(a), First1(a), First2(a), First3(a),
+                Count1(list), Count2(list), Count3(list),
                 Long1(texts), Long2(texts), Long3(texts));
 
-            static int Sum1(int[] a) => a.Where(x => x > 1).Select(x => x * 2).First();
-            static int Sum2(int[] a) => a.Where(x => x > 2).Select(x => x * 3).First();
-            static int Sum3(int[] a) => a.Where(x => x % 2 == 1).Select(x => x + 100).First();
+            static int Sum1(int[] a) => a.Where(x => x > 1).Select(x => x * 2).Sum();
+            static int Sum2(int[] a) => a.Where(x => x > 2).Select(x => x * 3).Sum();
+            static int Sum3(int[] a) => a.Where(x => x % 2 == 1).Select(x => x + 100).Sum();
+            static int First1(int[] a) => a.Where(x => x > 1).Select(x => x * 2).First();
+            static int First2(int[] a) => a.Where(x => x > 2).Select(x => x * 3).First();
+            static int First3(int[] a) => a.Where(x => x % 2 == 1).Select(x => x + 100).First();
             static int Count1(List<int> list) => list.Where(x => x > 1).Count();
             static int Count2(List<int> list) => list.Where(x => x > 3).Count();
             static int Count3(List<int> list) => list.Where(x => x % 2 == 0).Count();

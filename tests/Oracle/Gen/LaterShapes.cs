@@ -13,6 +13,12 @@ internal static class LaterShapes
     private const string Select = ".Select(Trace.Nulled<Func<int, int>>(row.NullsSelect, "
         + "x => Trace.Map(\"laterSelect\", x, x + 1)))";
 
+    private const string Mapped = ".Select(Trace.Nulled<Func<int, int>>(row.NullsSelect, "
+        + "x => Trace.Map(\"rest\", x, x * 2)))";
+
+    private const string Made = ".Select(Trace.Nulled<Func<int, string>>(row.NullsSelect, "
+        + "x => Trace.MapK(\"laterText\", Trace.Show(x), x, Trace.MakeString(x + 1))))";
+
     private const string Below = "x => Trace.Pred(\"while\", x, x < 7)";
 
     private const string Key = "x => Trace.Map(\"key\", x, x % 4)";
@@ -28,10 +34,12 @@ internal static class LaterShapes
     private static IReadOnlyList<Shape> Written() =>
     [
         .. from root in CorpusRoots.All
-           from shape in Composed().Concat(Yielded()).Concat(Sets()).Concat(Grouped()).Concat(Ordered())
+           from shape in Composed().Concat(Yielded()).Concat(Sets()).Concat(Unrepeated()).Concat(Grouped())
+               .Concat(Ordered())
            from terminal in shape.Terminals
            select new Shape(root, shape.Operators, terminal)
            {
+               Path = shape.Path,
                Calls = [.. shape.Calls, "." + TerminalForms.Method(terminal) + "()"],
            },
     ];
@@ -90,6 +98,25 @@ internal static class LaterShapes
         One(OperatorKind.IntersectBy, ".IntersectBy(" + Second + ", " + Key + ")", TerminalKind.ToList),
     ];
 
+    private static IEnumerable<Spelled> Unrepeated() =>
+    [
+        Two(OperatorKind.Distinct, ".Distinct()", OperatorKind.Select, Mapped, TerminalKind.Sum),
+        .. Behind([OperatorKind.Where], Where),
+        .. Behind([OperatorKind.Select], Select),
+        .. Behind([OperatorKind.Where, OperatorKind.Select], Where, Select),
+        Two(OperatorKind.Select, Made, OperatorKind.Distinct, ".Distinct()", TerminalKind.Count, TerminalKind.ToList)
+            with { Path = [Domain.Int, Domain.Text, Domain.Text] },
+    ];
+
+    private static IEnumerable<Spelled> Behind(OperatorKind[] before, params string[] calls) =>
+    [
+        new([.. before, OperatorKind.Distinct], [.. calls, ".Distinct()"], [TerminalKind.Count, TerminalKind.ToList]),
+        new(
+            [.. before, OperatorKind.Distinct, OperatorKind.Select],
+            [.. calls, ".Distinct()", Mapped],
+            [TerminalKind.Sum]),
+    ];
+
     private static IEnumerable<Spelled> Grouped() =>
     [
         One(OperatorKind.GroupBy, ".GroupBy(" + Key + ")", TerminalKind.Count, TerminalKind.Any),
@@ -120,5 +147,8 @@ internal static class LaterShapes
             ".ThenByDescending(x => x)", TerminalKind.First, TerminalKind.ToArray),
     ];
 
-    private sealed record Spelled(OperatorKind[] Operators, string[] Calls, TerminalKind[] Terminals);
+    private sealed record Spelled(OperatorKind[] Operators, string[] Calls, TerminalKind[] Terminals)
+    {
+        public IReadOnlyList<Domain>? Path { get; init; }
+    }
 }

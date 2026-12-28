@@ -280,6 +280,9 @@ public sealed class PruneRunsCommandTests
         + "\"name\":\"CI\"}")]
     [InlineData("{\"created_at\":\"2100-02-29T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
         + "\"name\":\"CI\"}")]
+    [InlineData("{\"created_at\":\"2026-04-31T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
+        + "\"name\":\"CI\"}")]
+    [InlineData("{\"created_at\":\"2026-12-22T10:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10}")]
     [InlineData("{\"created_at\":\"2026-12-22T24:00:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
         + "\"name\":\"CI\"}")]
     [InlineData("{\"created_at\":\"2026-12-22T10:60:00Z\",\"id\":101,\"status\":\"completed\",\"workflow_id\":10,"
@@ -333,6 +336,23 @@ public sealed class PruneRunsCommandTests
         Assert.True(Deleted(older).SequenceEqual(dryRun ? [] : [102]), Unexpected);
         Assert.Equal(["102"], Ids(older.Out, dryRun ? "would delete" : "deleted"));
         Assert.Contains("workflow 10 CI: listed 2, ", older.Out, StringComparison.Ordinal);
+        Assert.DoesNotContain("999", older.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALineBreakInANameThatIsNotQuotedCannotForgeARunAndStopsTheCommand()
+    {
+        const string Broken = "{\"workflow_runs\":[{\"created_at\":\"2026-12-01T00:00:00Z\",\"id\":102,"
+            + "\"status\":\"completed\",\"workflow_id\":10,\"name\":\"CI\n"
+            + "\"},{\"created_at\":\"2026-01-01T00:00:00Z\",\"id\":999,\"status\":\"completed\",\"workflow_id\":10,"
+            + "\"name\":\"CI\"}]}";
+
+        var result = Execute(new StubRuns(Broken), dryRun: false, "KEEP=0", "WINDOW_DAYS=1", "GITHUB_RUN_ID=1");
+
+        Assert.NotEqual(0, result.Exit);
+        Assert.Contains("nothing is deleted", result.Err, StringComparison.Ordinal);
+        Assert.DoesNotContain("999", result.Out, StringComparison.Ordinal);
+        Assert.True(result.Calls.SequenceEqual([StubRuns.ListCall]), Unexpected);
     }
 
     [Theory]
