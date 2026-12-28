@@ -92,5 +92,6 @@ static class IndexChains
             .Select(x => x * 2).FirstOrDefault()),
         new("list-empty-indexed-where-select-tolist", Gate.NoMore, Items: () => noneList.Where((x, i) => x > i)
             .Select(x => x * 2).ToList()),
+        new("list-empty-indexed-select-sum", Gate.Zero, () => noneList.Select((x, i) => x * i).Sum()),
     ];
 }
