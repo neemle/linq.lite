@@ -20,6 +20,38 @@ public sealed class CovariantArrayTests
             ElementShapePrograms.Covariant(narrow, wide, first, second), ElementShapePrograms.CovariantChains);
 
     [Fact]
+    public void ASetADictionaryOrAComparisonBehindALinkOverAWiderArrayIsIntercepted()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            string[] narrow = { "b", "a", "B", "c" };
+            object[] viewed = narrow;
+            var other = new List<object> { "a", "B", "c" };
+            Set(narrow.Where<object>(x => !x.Equals("z")).ToHashSet());
+            Set(viewed.Select(x => x).ToHashSet());
+            Map(narrow.Skip<object>(1).ToDictionary(x => x));
+            Map(viewed.Take(3).ToDictionary(x => (string)x, x => x.GetType().Name));
+            Console.WriteLine(narrow.Skip<object>(1).SequenceEqual(other));
+            Console.WriteLine(viewed.Where(x => !x.Equals("b")).SequenceEqual(other));
+            Console.WriteLine(viewed.Take(2).SequenceEqual(other));
+            Console.WriteLine(narrow.Select<object, object>(x => x).SequenceEqual(other));
+
+            static void Set<T>(HashSet<T> set) => Console.WriteLine(
+                set.GetType() + " " + string.Join(",", set) + " " + set.Comparer.GetType().Name);
+
+            static void Map<TKey, TValue>(Dictionary<TKey, TValue> map) where TKey : notnull => Console.WriteLine(
+                map.GetType() + " " + string.Join(",", map) + " " + map.Comparer.GetType().Name);
+            """;
+
+        ContinuedTerminalRun.Intercepted(
+            source, "Where.ToHashSet", "Select.ToHashSet", "Skip.ToDictionary", "Take.ToDictionary",
+            "Skip.SequenceEqual", "Where.SequenceEqual", "Take.SequenceEqual", "Select.SequenceEqual");
+    }
+
+    [Fact]
     public void AGenericArrayReadAsItsBaseOrAsAnotherTypeParameterIsIntercepted()
     {
         const string source = """
