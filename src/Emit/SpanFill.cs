@@ -8,8 +8,8 @@ namespace LinqLite.Emit;
 // System.Linq's Fill shape: the looping function receives both spans, which costs fewer instructions in x64 JIT code.
 internal static class SpanFill
 {
-    private const string Name = "Fill";
-    private const string Direct = "FillList";
+    public const string Name = "Fill";
+    public const string Direct = "FillList";
     public const string Span = "span";
     private const string Position = "position";
     private const string At = "at";
