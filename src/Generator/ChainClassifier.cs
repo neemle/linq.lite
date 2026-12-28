@@ -68,9 +68,9 @@ internal static class ChainClassifier
 
     private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
-        if (PlanBuilder.Root(model, walk, cancellationToken, out _) is null)
+        if (PlanBuilder.Root(model, walk, cancellationToken, out var unrooted) is null)
         {
-            return PlanAttempt.Refuse(RefusalReason.RootTypeNotSupported, string.Empty);
+            return unrooted;
         }
 
         return ForeignLink(model, walk, cancellationToken) is { } foreign

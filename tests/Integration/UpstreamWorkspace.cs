@@ -36,21 +36,21 @@ internal sealed class UpstreamWorkspace : IDisposable
 
     private const string ReportProperty = "-p:UpstreamReport=";
 
-    private static readonly string PackageProject = Path.Join("src", "Package", "Package.csproj");
-
     private readonly string folder = Directory.CreateTempSubdirectory("linqlite-upstream-").FullName;
 
     private readonly StringWriter output = new();
 
-    public UpstreamWorkspace()
+    public UpstreamWorkspace(string prefix = "7.8.9", string suffix = "rc.1")
     {
+        PackageVersion = suffix.Length == 0 ? prefix : prefix + "-" + suffix;
         Directory.CreateDirectory(Path.Join(Root, "artifacts"));
-        Directory.CreateDirectory(Path.Join(Root, "src", "Package"));
-        foreach (var name in new[] { "global.json", "Directory.Packages.props", PackageProject })
+        foreach (var name in new[] { "global.json", "Directory.Packages.props" })
         {
             File.Copy(Path.Join(RepoRoot.Find(), name), Path.Join(Root, name));
         }
 
+        Write(Path.Join(Root, "src", "Package", "Package.csproj"), "<Project><PropertyGroup><VersionPrefix>"
+            + prefix + "</VersionPrefix><VersionSuffix>" + suffix + "</VersionSuffix></PropertyGroup></Project>");
         File.WriteAllText(Package, "");
     }
 
@@ -62,9 +62,9 @@ internal sealed class UpstreamWorkspace : IDisposable
 
     public string Glue => Path.Join(Work, "glue");
 
-    public string Package => Path.Join(Root, "artifacts", UpstreamPackageFile.Expected(Root));
+    public string Package => Path.Join(Root, "artifacts", "Neemle.LinqLite." + PackageVersion + ".nupkg");
 
-    public string PackageVersion => UpstreamPackageFile.Version(Root)!;
+    public string PackageVersion { get; }
 
     public string Output => output.ToString();
 
