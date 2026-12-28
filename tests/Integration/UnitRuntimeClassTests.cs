@@ -80,6 +80,7 @@ public sealed class UnitRuntimeClassTests
             var built = Source();
             var state = UnitTable.Start(root);
             var collapsible = false;
+            Assert.True(state.ReferenceClass is null, root + " is a source and not a class of System.Linq");
             reached.Add(state.Kind);
             for (var link = 0; link < chain.Length; link++)
             {
@@ -118,20 +119,38 @@ public sealed class UnitRuntimeClassTests
 
         private static string Class(IEnumerable<int> built) => built.GetType().Name.Split('`')[0];
 
-        // A link with no edge builds a class of no state, but for those this table does not hold yet: Skip or Take
-        // over a state of Where, an Append, Prepend or Concat over any state but a root, a link after one, a Select,
-        // and a link with no edge behind a skip-take over a wrapper.
+        // A link with no edge builds a class of no state, but for those the table does not hold: a range behind a
+        // link that adds elements, any link behind one that stands over an opaque sequence, and a link that adds
+        // elements behind the states Joinable does not name. Any other refusal is an edge the table has lost.
         private void AssertRefusable(UnitState state, OperatorKind op, IEnumerable<int> built, int link)
         {
             var held = TableStates.All.Any(other => other.ReferenceClass == Class(built));
 
-            var later = Counting(op) || op is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat
-                || state.IsWrapper
-                || state.SkipsAWrapper
-                || (op == OperatorKind.Select && state.Kind == UnitKind.IEnumerableSkipTake);
-
-            Assert.True(later || !held, Text(link) + "the table refuses this link, built " + Class(built));
+            Assert.True(
+                !held || Outside(state, op), Text(link) + "the table refuses this link, built " + Class(built));
         }
+
+        private static bool Outside(UnitState state, OperatorKind op) => op switch
+        {
+            OperatorKind.TakeRange => BehindAnAddedElement(state),
+            OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat => !Joinable(state),
+            _ => state.IsWrapper && state.Source is { Kind: UnitKind.OpaqueSequence },
+        };
+
+        private static bool Joinable(UnitState state) => state.Source is not { } source || state.Kind switch
+        {
+            UnitKind.IEnumerableSkipTake => source.Kind is UnitKind.ArrayWhere or UnitKind.ListWhere
+                or UnitKind.ArrayWhereSelect or UnitKind.ListWhereSelect or UnitKind.ArrayIEnumerableWhere
+                or UnitKind.ListIEnumerableWhere or UnitKind.ArrayIEnumerableWhereSelect
+                or UnitKind.ListIEnumerableWhereSelect or UnitKind.ArraySelect or UnitKind.ListSelect,
+            UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect or UnitKind.IteratorSelect =>
+                source.Kind is not (UnitKind.OpaqueSequence or UnitKind.IEnumerableSkipTake
+                    or UnitKind.IteratorSelect or UnitKind.IEnumerableSelect or UnitKind.IEnumerableWhereSelect),
+            _ => source.Kind != UnitKind.OpaqueSequence,
+        };
+
+        private static bool BehindAnAddedElement(UnitState state) =>
+            state.IsWrapper || (state.Source is { } source && BehindAnAddedElement(source));
 
         private string Text(int link) => root + " of " + values.Length + " chain " + string.Join('.', chain) + " "
             + counts + ", link " + link + ": ";
