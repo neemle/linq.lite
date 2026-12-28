@@ -13,7 +13,7 @@ internal static class ReleaseInvariantRuntime
         """;
 
     public const string Support = """
-        enum R { Normal, Null, Max, Empty }
+        enum R { Normal, Null, Max, Empty, Long }
 
         enum K { Normal, Null, Throw1, Throw2, Max, Early1, Early2, Reject, Change, Cut, Dead }
 
@@ -78,9 +78,18 @@ internal static class ReleaseInvariantRuntime
                 return term == "Count" ? x % 2 == 0 : term == "Any" ? early : !early;
             }
 
+            static int[] Upto(int length)
+            {
+                var all = new int[length];
+                for (var at = 0; at < length; at++) all[at] = at + 1;
+                return all;
+            }
+
             static int[] Fill(R r) => r == R.Max
                 ? new[] { int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, int.MaxValue, 1, 1 }
-                : r == R.Empty ? new int[0] : new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+                : r == R.Empty ? new int[0]
+                : r == R.Long ? Upto(60)
+                : new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
 
             static void Enter(int link, K mode)
             {
@@ -133,6 +142,8 @@ internal static class ReleaseInvariantRuntime
                         if (!before.Contains(slot)) slots.Add(slot);
                 Console.WriteLine("~CARRIERS " + name + " " + slots.Count);
                 Verify(name + " warm");
+                // The builder holds eight elements before it rents, so only a longer root shows a buffer come back.
+                if (toList) Returned(name, ops, go, "long", R.Long, Modes(ops, -1, K.Normal), null);
                 Attempt(name, ops, toList, go, "null-root", R.Null, Modes(ops, -1, K.Normal));
                 for (var link = 0; link < ops.Length; link++)
                     foreach (var mode in Counted(ops[link])
@@ -213,19 +224,36 @@ internal static class ReleaseInvariantRuntime
             static void Attempt(
                 string name, string ops, bool toList, Func<R, Delegate?[], string> go, string fault, R root, K[] modes)
             {
-                // A trim under memory pressure empties every bucket; no chain here rents one of the witness's length.
-                var witness = toList ? Cycle(4096) : null;
-                var pooled = toList ? Cycle(8) : null;
+                if (toList) Returned(name, ops, go, fault, root, modes, name + " " + fault);
+                else Measured(ops, go, root, modes, name + " " + fault);
+                Verify(name + " " + fault);
+            }
+
+            // A buffer is lost only when the witness is still there; while a trim took both, the run is repeated.
+            static void Returned(
+                string name, string ops, Func<R, Delegate?[], string> go, string fault, R root, K[] modes, string? label)
+            {
+                var (kept, held) = Measured(ops, go, root, modes, label);
+                for (var tries = 0; !kept && !held && tries < 32; tries++)
+                    (kept, held) = Measured(ops, go, root, modes, null);
+                if (!kept) Console.WriteLine("~POOL " + name + " " + fault + (held ? "" : " unsettled"));
+            }
+
+            // A trim under memory pressure empties every bucket; no chain here rents one of the witness's length.
+            static (bool Kept, bool Held) Measured(
+                string ops, Func<R, Delegate?[], string> go, R root, K[] modes, string? label)
+            {
+                var witness = Cycle(4096);
+                var (first, second) = (Cycle(16), Cycle(32));
                 Array.Clear(Calls);
                 string outcome;
                 try { outcome = "ok " + go(root, Build(ops, modes)); }
                 catch (Exception e) { outcome = "threw " + Describe(e); }
-                Console.WriteLine(name + " " + fault + " " + outcome + " calls " + string.Join(",", Calls));
+                if (label is not null) Console.WriteLine(label + " " + outcome + " calls " + string.Join(",", Calls));
                 var at = Array.FindIndex(modes, 0, ops.Length, mode => mode == K.Throw1);
                 Refill(ops, at, K.Throw1, go);
-                if (pooled is not null && !ReferenceEquals(pooled, Cycle(8)) && ReferenceEquals(witness, Cycle(4096)))
-                    Console.WriteLine("~POOL " + name + " " + fault);
-                Verify(name + " " + fault);
+                var kept = ReferenceEquals(first, Cycle(16)) && ReferenceEquals(second, Cycle(32));
+                return (kept, ReferenceEquals(witness, Cycle(4096)));
             }
 
             static string Describe(Exception e) =>
