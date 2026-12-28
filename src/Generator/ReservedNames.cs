@@ -19,6 +19,10 @@ internal static class ReservedNames
     private static readonly ConditionalWeakTable<SyntaxTree, StrongBox<bool>> Mentioning = new();
 
     public static bool Taken(Compilation compilation, CancellationToken cancellationToken) =>
+        Known.TryGetValue(compilation, out var known) ? known.Value : Decided(compilation, cancellationToken);
+
+    // A method of its own, so that only a miss makes the callback that holds the token.
+    private static bool Decided(Compilation compilation, CancellationToken cancellationToken) =>
         Known.GetValue(compilation, key => new StrongBox<bool>(Find(key, cancellationToken))).Value;
 
     private static bool Find(Compilation compilation, CancellationToken cancellationToken) =>
@@ -51,6 +55,9 @@ internal static class ReservedNames
     };
 
     private static bool Mentions(SyntaxTree tree, CancellationToken cancellationToken) =>
+        Mentioning.TryGetValue(tree, out var known) ? known.Value : Read(tree, cancellationToken);
+
+    private static bool Read(SyntaxTree tree, CancellationToken cancellationToken) =>
         Mentioning.GetValue(tree, key => new StrongBox<bool>(
             key.GetText(cancellationToken).ToString().Contains(Parts[0], StringComparison.Ordinal))).Value;
 
