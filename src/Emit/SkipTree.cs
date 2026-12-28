@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 namespace LinqLite.Emit;
 
@@ -36,7 +37,7 @@ internal sealed class SkipTree
     {
         var windowed = start.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot or UnitKind.IndexedRoot;
         var growth = new Growth(steps);
-        var tree = growth.From(start, 0, windowed ? Window : Free);
+        var tree = growth.From(start, 0, windowed ? Window : Free, string.Empty);
         return growth.Spent || tree.Deeper(UnitTable.DeadSkipBound) ? null : tree;
     }
 
@@ -58,22 +59,28 @@ internal sealed class SkipTree
     {
         private const int Budget = 256;
 
-        private readonly Dictionary<(UnitState State, int From, int Counts), SkipTree> _grown = [];
-        private readonly Dictionary<(string State, int Cut), SkipTree> _leaves = [];
+        private readonly Dictionary<(UnitState State, int From, int Counts, string Glued), SkipTree> _grown = [];
+        private readonly Dictionary<(string State, int Cut, string Glued), SkipTree> _leaves = [];
         private readonly Dictionary<(string Run, SkipTree Dead, SkipTree Live), SkipTree> _nodes = [];
+
+        // A later Skip passes under a glued selector and not a composed one, so a leaf records where each was glued.
+        private readonly bool _skipsBehindASelector = steps
+            .SkipWhile(step => step.Operator != OperatorKind.Skip)
+            .SkipWhile(step => !OperatorTraits.Maps(step.Operator))
+            .Any(step => Partitions(step) && step.Operator != OperatorKind.Take);
 
         public bool Spent => _grown.Count > Budget;
 
-        public SkipTree From(UnitState state, int from, int counts)
+        public SkipTree From(UnitState state, int from, int counts, string glued)
         {
             if (Spent)
             {
-                return Leaf(state, Cut(counts));
+                return Leaf(state, Cut(counts), glued);
             }
 
-            if (!_grown.TryGetValue((state, from, counts), out var tree))
+            if (!_grown.TryGetValue((state, from, counts, glued), out var tree))
             {
-                _grown[(state, from, counts)] = tree = Grown(state, from, counts);
+                _grown[(state, from, counts, glued)] = tree = Grown(state, from, counts, glued);
             }
 
             return tree;
@@ -99,19 +106,26 @@ internal sealed class SkipTree
         private static bool Splitting(UnitState state, LinkStep step) =>
             step.Operator == OperatorKind.Skip && state.Edge(step) is { SplitsAnswers: true };
 
-        private SkipTree Grown(UnitState state, int from, int counts)
+        private string Glued(string glued, UnitState before, UnitState after, int link) => _skipsBehindASelector
+            && after.Kind == UnitKind.IteratorSelect && before.Kind != UnitKind.IteratorSelect
+                ? glued + link + ";"
+                : glued;
+
+        private SkipTree Grown(UnitState state, int from, int counts, string glued)
         {
             var link = from;
             while (link < steps.Count && !Splitting(state, steps[link]))
             {
                 counts = Counted(counts, link);
-                state = state.Edge(steps[link])!.Value.Next;
+                var next = state.Edge(steps[link])!.Value.Next;
+                glued = Glued(glued, state, next, link);
+                state = next;
                 link++;
             }
 
             if (link == steps.Count)
             {
-                return Leaf(state, Cut(counts));
+                return Leaf(state, Cut(counts), glued);
             }
 
             var live = state;
@@ -123,12 +137,12 @@ internal sealed class SkipTree
             }
 
             int[] run = [.. Enumerable.Range(link, end - link)];
-            return Joined(run, From(state, end, counts), From(live, end, Counted(counts, link)));
+            return Joined(run, From(state, end, counts, glued), From(live, end, Counted(counts, link), glued));
         }
 
-        private SkipTree Leaf(UnitState state, int cut)
+        private SkipTree Leaf(UnitState state, int cut, string glued)
         {
-            var key = (Enumerated(state, false), cut);
+            var key = (Enumerated(state), cut, glued);
             if (!_leaves.TryGetValue(key, out var leaf))
             {
                 _leaves[key] = leaf = new SkipTree([], null, null);
@@ -137,13 +151,21 @@ internal sealed class SkipTree
             return leaf;
         }
 
-        private static string Enumerated(UnitState state, bool filtered)
+        private string Enumerated(UnitState state)
         {
-            var under = filtered || state.Kind is UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect;
-            var head = filtered && state.Kind == UnitKind.IteratorSelect
-                ? string.Empty
-                : state.Kind + "(" + string.Join(",", state.Parameters) + ")";
-            return state.Source is { } source ? head + Enumerated(source, under) : head;
+            var identity = new StringBuilder();
+            var filtered = false;
+            for (var at = state; at is not null; at = at.Source)
+            {
+                if (!filtered || _skipsBehindASelector || at.Kind != UnitKind.IteratorSelect)
+                {
+                    identity.Append(at.Kind).Append('(').AppendJoin(',', at.Parameters).Append(')');
+                }
+
+                filtered |= at.Kind is UnitKind.IEnumerableWhere or UnitKind.IEnumerableWhereSelect;
+            }
+
+            return identity.ToString();
         }
 
         private SkipTree Joined(IReadOnlyList<int> run, SkipTree dead, SkipTree live)
