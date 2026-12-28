@@ -45,6 +45,7 @@ internal static class HandedOn
             Cs.Var(Array, NodeFactory.As(TypeSpelling.ArrayOf(element), Cs.Id(Source))),
             Cs.Var(Listed, NodeFactory.As(list, Cs.Id(Source))),
             .. ReadsASpan(shape) ? Spanned(shape, element, list) : Enumerated(shape, element, list),
+            .. OtherSequence(shape, element),
         ];
         return OrderedExtreme.Compares(shape) is { } compares
             ? [.. EmptyArray.OverNoOperands(shape), Cs.If(compares, Cs.Body(walked)), .. returned]
@@ -67,6 +68,12 @@ internal static class HandedOn
         Cs.If(IsHeld(Array), Cs.Body(Walked(shape, element, Array))),
         Cs.If(Exactly(list), Cs.Body(Walked(shape, element, Listed))),
     ];
+
+    // Called from this body, System.Linq would add a frame to a throw; a null source is left for it to refuse.
+    private static CsStatement[] OtherSequence(ChainShape shape, CsType element) =>
+        TerminalForms.Reduces(shape.Plan.Terminal.Kind)
+            ? []
+            : [Cs.If(IsHeld(Source), Cs.Body(Walked(shape, element, Source)))];
 
     private static IEnumerable<CsStatement> Rejected(ChainShape shape)
     {
