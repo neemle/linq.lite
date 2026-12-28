@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleRecordIdentityTests(OracleShardRuns runs) : IClassFixture<OracleShardRuns>, IDisposable
 {
     private const string Unknown = "NotAChainOfTheOracle";

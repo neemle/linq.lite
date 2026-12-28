@@ -5,6 +5,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 [SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class WrapperOracleTests
 {
     private const string Null = "!System.ArgumentNullException";

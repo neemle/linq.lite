@@ -4,6 +4,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // The later operators' own family of the oracle, built and run as one program: small enough to run alone.
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleLaterTests
 {
     private static readonly IReadOnlyList<ChainSpec> Chains =

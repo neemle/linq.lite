@@ -3,6 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleShardGateTests(OracleShardRuns runs) : IClassFixture<OracleShardRuns>, IDisposable
 {
     private readonly OracleShardArtifacts artifacts = new();

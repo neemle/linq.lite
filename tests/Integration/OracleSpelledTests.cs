@@ -6,9 +6,15 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // The oracle's families of carried, generic, proven and walked chains, each built and run as one program.
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleSpelledTests
 {
-    private static readonly IReadOnlyList<ChainSpec> Chains = OracleSet.Default.Chains();
+    // Only the chains the cases here ask for are held: the whole walk would stay for the life of the process.
+    private static readonly IReadOnlyList<ChainSpec> Chains =
+    [
+        .. OracleSet.Default.Chains().Where(chain => chain.Shape.Kind is not null || chain.Family
+            is ChainFamily.Carried or ChainFamily.Generic or ChainFamily.Proven or ChainFamily.Walked),
+    ];
 
     [Theory]
     [InlineData("Carried", OptimizationLevel.Release)]

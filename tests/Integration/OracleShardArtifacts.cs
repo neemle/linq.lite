@@ -24,7 +24,7 @@ internal sealed class OracleShardArtifacts : IDisposable
     public void Whole(OracleGeneratorRun run)
     {
         File.WriteAllText(WholeGen, run.Printed);
-        File.WriteAllText(WholeIds, run.Recorded);
+        Cli.Save(WholeIds, run.Recorded);
     }
 
     public void Pack(

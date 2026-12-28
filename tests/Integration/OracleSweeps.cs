@@ -115,8 +115,16 @@ internal static class OracleSweeps
 
         var operands = Operands(parts);
         return [.. Arguments(id, runs).Select(arguments => Enumerable.Range(behind + 1, links.Count - behind - 1)
-            .Any(link => links[link] == OperatorKind.Concat && !EmptyArray(links, operands, arguments, link)))];
+            .Any(link => links[link] == OperatorKind.Concat && !EmptyArray(links, operands, arguments, link))
+            && !RangedFromTheEnd(links, arguments))];
     }
+
+    // Take(Range) with a bound from the end is an iterator with no cheap count, so Count walks it and its Selects.
+    private static bool RangedFromTheEnd(List<OperatorKind> links, IReadOnlyList<int> arguments) =>
+        Enumerable.Range(0, links.Count)
+            .Where(link => links[link] == OperatorKind.TakeRange)
+            .Select(link => SlotValues.Cut(arguments[links.Take(link).Count(ArgumentSlots.Holds)]))
+            .Any(range => range.Start.IsFromEnd || range.End.IsFromEnd);
 
     private static bool Enumerates(OperatorKind op) => OperatorTraits.Filters(op) || OperatorTraits.Indexed(op);
 

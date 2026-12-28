@@ -13,7 +13,7 @@ internal static class OracleRecords
     private static readonly Lazy<IReadOnlyDictionary<string, string>> ById = new(() =>
     {
         Assert.All(Run.Value.Parts, part => Assert.Null(part.Failure));
-        return Lines.ToDictionary(line => line.Split('\t')[0], StringComparer.Ordinal);
+        return new RecordsById(Lines);
     });
 
     // The compilation and run of each part with the generator off; their output is in Lines, not held twice.
@@ -26,13 +26,14 @@ internal static class OracleRecords
     private static (IReadOnlyList<HarnessResult>, IReadOnlyList<string>) Compile()
     {
         var parts = new List<HarnessResult>();
-        var lines = new List<string>();
+        var lines = new RecordLines();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => lines.Dispose();
         lock (OracleParts.Gate)
         {
             foreach (var result in OracleParts.Programs
                 .Select(program => Harness.Run(string.Concat(program.Source), GeneratorOff)))
             {
-                lines.AddRange(result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+                lines.Add(result.Output);
                 parts.Add(result with { Output = string.Empty });
             }
         }

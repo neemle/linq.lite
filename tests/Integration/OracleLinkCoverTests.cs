@@ -4,6 +4,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleLinkCoverTests
 {
     private static readonly string[] OfEveryTerminal = ["Where", "Select", "Skip", "Take"];

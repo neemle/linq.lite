@@ -1,4 +1,6 @@
 using System.Text;
+using LinqLite.Oracle;
+using Microsoft.Win32.SafeHandles;
 
 namespace LinqLite.Integration.Tests;
 
@@ -7,11 +9,18 @@ internal static class OracleText
 {
     private const int BlockSize = 1 << 22;
 
-    // The file is kept as its bytes, which take half the memory of its characters, and decoded at each reading.
-    public static IEnumerable<string> Read(string path, int blockSize = BlockSize)
+    // The text stays in its file, a reading holds one block of it; the open handle keeps it past the file's name.
+    public static IEnumerable<string> Read(string path, int blockSize = BlockSize) => File.Exists(path)
+        ? Blocks(File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete), blockSize)
+        : [];
+
+    public static IEnumerable<string> Held(IEnumerable<string> pieces)
     {
-        var blocks = File.Exists(path) ? Blocks(path, blockSize) : [];
-        return blocks.Select(block => Encoding.UTF8.GetString(block));
+        var path = Path.GetTempFileName();
+        Cli.Save(path, pieces);
+        var held = Read(path);
+        File.Delete(path);
+        return held;
     }
 
     // What string.Split by a marker without a line end gives over the whole text.
@@ -32,25 +41,25 @@ internal static class OracleText
         yield return part.ToString();
     }
 
-    private static List<byte[]> Blocks(string path, int blockSize)
+    private static IEnumerable<string> Blocks(SafeFileHandle file, int blockSize)
     {
-        var blocks = new List<byte[]>();
         var buffer = new byte[blockSize];
         var held = 0;
-        using var file = File.OpenRead(path);
+        var at = 0L;
         int read;
-        while ((read = file.ReadAtLeast(buffer.AsSpan(held), buffer.Length - held, false)) > 0)
+        while ((read = Fill(file, buffer.AsSpan(held), at)) > 0)
         {
+            at += read;
             held += read;
             var end = Array.LastIndexOf(buffer, (byte)'\n', held - 1) + 1;
             if (end == 0 && held == buffer.Length)
             {
-                throw new InvalidDataException("A line is longer than a block of " + path);
+                throw new InvalidDataException("A line is longer than a block of the text");
             }
 
             if (end > 0)
             {
-                blocks.Add(buffer[..end]);
+                yield return Encoding.UTF8.GetString(buffer, 0, end);
                 buffer.AsSpan(end, held - end).CopyTo(buffer);
                 held -= end;
             }
@@ -58,9 +67,19 @@ internal static class OracleText
 
         if (held > 0)
         {
-            blocks.Add(buffer[..held]);
+            yield return Encoding.UTF8.GetString(buffer, 0, held);
+        }
+    }
+
+    private static int Fill(SafeFileHandle file, Span<byte> into, long at)
+    {
+        var total = 0;
+        int step;
+        while (total < into.Length && (step = RandomAccess.Read(file, into[total..], at + total)) > 0)
+        {
+            total += step;
         }
 
-        return blocks;
+        return total;
     }
 }

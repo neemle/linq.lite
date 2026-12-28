@@ -3,7 +3,8 @@ using LinqLite.Oracle;
 
 namespace LinqLite.Integration.Tests;
 
-internal sealed partial record OracleGeneratorRun(int Code, string Printed, IEnumerable<string> Source, string Recorded)
+internal sealed partial record OracleGeneratorRun(
+    int Code, string Printed, IEnumerable<string> Source, IEnumerable<string> Recorded)
 {
     public string CountsLine => Printed.Split('\n', StringSplitOptions.RemoveEmptyEntries)[^1].TrimEnd('\r');
 
@@ -16,7 +17,7 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, IEnu
             var ids = Path.Join(directory, "ids.txt");
             using var printed = new StringWriter();
             var code = Cli.Run([path, "--ids", ids, .. options], printed);
-            return new OracleGeneratorRun(code, printed.ToString(), OracleText.Read(path), Read(ids));
+            return new OracleGeneratorRun(code, printed.ToString(), OracleText.Read(path), OracleText.Read(ids));
         }
         finally
         {
@@ -24,10 +25,9 @@ internal sealed partial record OracleGeneratorRun(int Code, string Printed, IEnu
         }
     }
 
-    private static string Read(string path)
-    {
-        return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-    }
+    // The ids of a file of ids, one to a line.
+    public static IEnumerable<string> Lines(IEnumerable<string> pieces) =>
+        pieces.SelectMany(piece => piece.Split('\n', StringSplitOptions.RemoveEmptyEntries));
 
     public static OracleGeneratorRun Shard(int index, int count)
     {

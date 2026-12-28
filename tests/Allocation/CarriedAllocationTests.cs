@@ -179,11 +179,15 @@ public sealed class CarriedAllocationTests
         Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
     }
 
+    // The static slots taken before the first row, a run each. A step of a table of the runtime is billed to the row
+    // that fills it, and a different number of slots puts it in a different row: a row that takes fewer slots than
+    // the two numbers differ by is free of it in one run at least. What the row itself allocates is in every run.
+    private static readonly int[] SlotsBefore = [0, 1021];
+
     private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
     {
-        var source = CarriedPrograms.Measured(kind, rows);
-        var classic = Read(Harness.Classic(source));
-        var generated = Read(Harness.Run(source));
+        var classic = Measured(kind, rows, Harness.Classic, Enumerable.Min);
+        var generated = Measured(kind, rows, source => Harness.Run(source), Enumerable.Max);
 
         Assert.NotEmpty(classic);
         Assert.Equal(classic.Select(row => row.Label), generated.Select(row => row.Label));
@@ -195,6 +199,25 @@ public sealed class CarriedAllocationTests
             .Select(row => $"row {row.At} of {classic.Count}: System.Linq {row.Classic}, generated {row.Generated}")
             .ToList();
         Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
+    }
+
+    // The first call of a row is the least of its runs. A later call, which no step reaches, is the one of its runs
+    // that the comparison is hardest on: the least of System.Linq, the most of the generated code.
+    private static List<(string Label, long First, long Steady)> Measured(
+        CarriedKind kind,
+        IReadOnlyCollection<CarriedRow> rows,
+        Func<string, HarnessResult> run,
+        Func<IEnumerable<long>, long> later)
+    {
+        var runs = SlotsBefore.Select(slots => Read(run(CarriedPrograms.Measured(kind, rows, slots)))).ToList();
+        Assert.All(runs, other => Assert.Equal(runs[0].Select(row => row.Label), other.Select(row => row.Label)));
+        return
+        [
+            .. runs[0].Select((row, at) => (
+                row.Label,
+                runs.Min(other => other[at].First),
+                later(runs.Select(other => other[at].Steady)))),
+        ];
     }
 
     private static List<(string Label, long First, long Steady)> Read(HarnessResult result)

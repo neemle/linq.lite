@@ -1,9 +1,10 @@
+using System.Runtime.CompilerServices;
 using LinqLite.Emit;
 using Neemle.LinqLite.Tools;
 
 namespace LinqLite.Oracle;
 
-// Source is the program in pieces that end at a line end, written anew at each reading: no string can hold the whole.
+// Source is pieces ending at a line end, written anew at each reading; a set, whose walk repeats, is checked once.
 public sealed record OracleProgram(
     IEnumerable<string> Source,
     int Chains,
@@ -15,14 +16,22 @@ public sealed record OracleProgram(
     int Records,
     IReadOnlyList<string> Ids)
 {
+    private static readonly ConditionalWeakTable<OracleSet, OracleSet> Checked = [];
+
     public static OracleProgram Build() => Build(OracleSet.Default);
 
     internal static OracleProgram Build(OracleSet set) => Build(set, OracleShardLine.Whole);
 
-    internal static OracleProgram Build(OracleSet set, ShardSpec shard)
+    internal static OracleProgram Build(OracleSet set, ShardSpec shard) => Part(set, Walked(set), shard);
+
+    internal static IEnumerable<OracleProgram> Cut(OracleSet set, int count)
     {
-        var all = set.Chains();
-        CheckChains(set, all);
+        var all = Walked(set);
+        return Enumerable.Range(0, count).Select(index => Part(set, all, new ShardSpec(index, count)));
+    }
+
+    private static OracleProgram Part(OracleSet set, IReadOnlyList<ChainSpec> all, ShardSpec shard)
+    {
         var split = all.ToLookup(chain => shard.Owns(chain.Shape.Key));
         var chains = split[true].ToList();
         var source = ProgramWriter.Chunks(chains);
@@ -40,6 +49,18 @@ public sealed record OracleProgram(
             RefusalLines(sites),
             chains.Count,
             chains.Select(chain => chain.Id).ToList());
+    }
+
+    private static IReadOnlyList<ChainSpec> Walked(OracleSet set)
+    {
+        var chains = set.Chains();
+        if (!Checked.TryGetValue(set, out _))
+        {
+            CheckChains(set, chains);
+            Checked.AddOrUpdate(set, set);
+        }
+
+        return chains;
     }
 
     private static void CheckChains(OracleSet set, IReadOnlyList<ChainSpec> chains)
