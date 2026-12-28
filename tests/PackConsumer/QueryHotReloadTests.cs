@@ -25,6 +25,14 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         }
         """;
 
+    // Only the first copy: a later, up-to-date build runs the target again over the image already patched.
+    private const string KeepFirst = """
+        <Target Name="KeepUnpatched" AfterTargets="CoreCompile" BeforeTargets="LinqLiteRewriteQueries"
+                Condition="!Exists('$(MSBuildProjectDirectory)/unpatched.bin')">
+          <Copy SourceFiles="@(IntermediateAssembly)" DestinationFiles="$(MSBuildProjectDirectory)/unpatched.bin" />
+        </Target>
+        """;
+
     private const string Other = """
         public static class Other
         {
@@ -50,6 +58,8 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         consumer.WriteApp(Program, "<LinqLiteQueryRewrite>" + rewrite + "</LinqLiteQueryRewrite>" + NoFiles);
         consumer.Write("app/Queries.cs", Queries);
         consumer.Write("app/Other.cs", Other);
+        var project = Path.Join(consumer.Root, Consumer.App);
+        File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>", KeepFirst + "\n</Project>"));
         consumer.Dotnet("restore", Consumer.App);
         var log = new ConcurrentQueue<string>();
         using var watch = Watch(consumer, log);
@@ -57,6 +67,11 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         {
             Await(log, "seen 3 7");
             Await(log, Ready);
+            if (rewrite == "true")
+            {
+                AssertRunsAPatchedImage(consumer);
+            }
+
             consumer.Write("app/Other.cs", Other.Replace("=> 7", "=> 8"));
             Await(log, "seen 3 8");
             consumer.Write("app/Queries.cs", Queries.Replace("x > 2", "x > 1"));
@@ -68,6 +83,15 @@ public sealed class QueryHotReloadTests(Candidate candidate)
         {
             watch.Kill(entireProcessTree: true);
         }
+    }
+
+    // The session is a session over a patched image only if the step changed the image the compiler wrote.
+    private static void AssertRunsAPatchedImage(Consumer consumer)
+    {
+        var running = Directory
+            .EnumerateFiles(consumer.Folder(Consumer.App, "bin"), "App.dll", SearchOption.AllDirectories).Single();
+        var compiled = Path.Join(consumer.Root, "app", "unpatched.bin");
+        Assert.NotEqual(File.ReadAllBytes(compiled), File.ReadAllBytes(running));
     }
 
     private Process Watch(Consumer consumer, ConcurrentQueue<string> log)
