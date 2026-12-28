@@ -10,9 +10,9 @@ internal static class OracleText
     private const int BlockSize = 1 << 22;
 
     // The text stays in its file, a reading holds one block of it; the open handle keeps it past the file's name.
-    public static IEnumerable<string> Read(string path, int blockSize = BlockSize) => File.Exists(path)
-        ? Blocks(File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete), blockSize)
-        : [];
+    // A missing file throws, so that a text which was never written does not pass for an empty one.
+    public static IEnumerable<string> Read(string path, int blockSize = BlockSize) =>
+        Blocks(File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Delete), blockSize);
 
     public static IEnumerable<string> Held(IEnumerable<string> pieces)
     {
