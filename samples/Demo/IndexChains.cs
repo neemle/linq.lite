@@ -93,5 +93,15 @@ static class IndexChains
         new("list-empty-indexed-where-select-tolist", Gate.NoMore, Items: () => noneList.Where((x, i) => x > i)
             .Select(x => x * 2).ToList()),
         new("list-empty-indexed-select-sum", Gate.Zero, () => noneList.Select((x, i) => x * i).Sum()),
+        new("list-empty-indexed-where-select-eaod", Gate.Zero, () => noneList.Where((x, i) => x > i)
+            .Select(x => x * 2).ElementAtOrDefault(2)),
+        new("list-empty-indexed-where-select-lod", Gate.Zero, () => noneList.Where((x, i) => x > i)
+            .Select(x => x * 2).LastOrDefault()),
+        new("list-indexed-select-then-select-select-sum", Gate.Zero, () => list.Select((x, i) => x + i)
+            .Select(x => x * 2).Select(x => x + 1).Sum()),
+        new("list-indexed-select-then-select-where-sum", Gate.Zero, () => list.Select((x, i) => x + i)
+            .Select(x => x * 2).Where(x => x > 10).Sum()),
+        new("list-indexed-select-then-select-indexed-select-last", Gate.Zero, () => list.Select((x, i) => x + i)
+            .Select(x => x * 2).Select((x, i) => x - i).Last()),
     ];
 }

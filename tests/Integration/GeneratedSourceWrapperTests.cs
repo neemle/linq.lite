@@ -172,6 +172,15 @@ public sealed class GeneratedSourceWrapperTests
         Assert.Equal(within.Length, output.Split("= " + int.MaxValue).Length - 1);
     }
 
+    [Fact]
+    public void TheCountOfAGeneratedRootWithAnAppendedItemIsSystemLinqsNearTheIntLimit() => Taken(
+    [
+        "Enumerable.Range(0, int.MaxValue).Append(5).Count()",
+        "Enumerable.Range(0, int.MaxValue).Prepend(5).Count()",
+        "Enumerable.Repeat(1, int.MaxValue).Append(5).Count()",
+        "Enumerable.Range(0, int.MaxValue - 1).Append(5).Count()",
+    ]);
+
     private static string Argument(TerminalKind terminal) => TerminalForms.Argument(terminal) switch
     {
         TerminalArgumentForm.None => "",

@@ -679,14 +679,7 @@ internal static class PlanBuilder
         var exact = TerminalForms.Reduces(kind) || TerminalForms.Builds(kind)
             || (TerminalForms.TakesFallback(kind)
                 && call.Parameters.Length > FormSignatures.Of(TerminalForms.Argument(kind)).Arguments.Count);
-        if (!exact)
-        {
-            return IsRead(compilation, bound, types.Last);
-        }
-
-        return TerminalForms.SpellsSource(kind)
-            ? compilation.ClassifyCommonConversion(bound, types.Last).IsIdentity
-            : types.Text(bound) == types.Text(types.Last);
+        return exact ? ElementSpelling.IsSame(compilation, bound, types.Last) : IsRead(compilation, bound, types.Last);
     }
 
     private static EquatableArray<TerminalArgument> Arguments(LinqCall call, PlanTypes types) => EquatableArray.From(

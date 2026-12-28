@@ -41,6 +41,41 @@ public sealed class PartitionCountTests
             LaterOperatorPrograms.Wrap(chains, Locals), "Take");
     }
 
+    [Theory]
+    [InlineData("a.Where(p).Take(4)")]
+    [InlineData("twice.Where(p).Take(2)")]
+    [InlineData("twiceListed.Where(p).Take(2)")]
+    public void CountAndLastBehindAGroupingJoinAnswerAsSystemLinqDoes(string source)
+    {
+        string[] links =
+        [
+            ".GroupJoin(twice, x => x, y => y, (x, ys) => x + ys.Count())",
+            ".LeftJoin(twice, x => x, y => y, (x, y) => x + y)",
+        ];
+        var chains = links.SelectMany(link => Counted.Select(terminal => source + link + terminal));
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals), "Take");
+    }
+
+    // A set operator or Zip behind a Take is left to System.Linq today; the answers hold whichever side runs it.
+    [Theory]
+    [InlineData("a.Where(p).Take(4)")]
+    [InlineData("twice.Where(p).Take(2)")]
+    [InlineData("twiceListed.Where(p).Take(2)")]
+    public void CountAndLastBehindASetOperatorOrZipAnswerAsSystemLinqDoes(string source)
+    {
+        string[] links =
+        [
+            ".Except(twice)", ".ExceptBy(twice, x => x)", ".Intersect(twice)", ".IntersectBy(twice, x => x)",
+            ".Union(twice)", ".UnionBy(twice, x => x % 3)", ".Zip(twice, (x, y) => x + y)",
+        ];
+        var chains = links.SelectMany(link => Counted.Select(terminal => source + link + terminal));
+        var program = LaterOperatorPrograms.Wrap(chains, Locals);
+
+        Parity.AssertSame(Harness.Classic(program), Harness.Run(program));
+    }
+
     // Count behind SelectMany with one selector stays System.Linq's, so it has no row here.
     [Theory]
     [InlineData("a.Where(p).Take(2)")]

@@ -28,6 +28,19 @@ public sealed class CarriedTypeTests
 
     private static readonly OperatorKind[] Mapping = [OperatorKind.Select, OperatorKind.SelectIndexed];
 
+    // Sum has no overload for dynamic; every other terminal binds with a dynamic element.
+    private static readonly string[] OverDynamicResults =
+    [
+        "Count()", "Count(v => H.Hit(v > 2))", "LongCount()", "Any()", "Any(v => H.Hit(v > 2))",
+        "All(v => H.Hit(v < 4))", "ToList()", "ToArray()", "First()", "First(v => H.Hit(v > 2))", "FirstOrDefault()",
+        "FirstOrDefault(v => H.Hit(v > 9))", "Last()", "Last(v => H.Hit(v < 5))", "LastOrDefault()",
+        "LastOrDefault(v => H.Hit(v > 9))", "Single()", "Single(v => H.Hit(v == 3))", "SingleOrDefault()",
+        "SingleOrDefault(v => H.Hit(v > 3))", "ElementAt(1)", "ElementAtOrDefault(9)", "Contains<dynamic>(3)",
+        "Aggregate((t, v) => t * 3 + v)", "Aggregate(1, (t, v) => t * 3 + v)",
+        "Aggregate(1, (t, v) => t * 3 + v, t => \"r\" + t)", "ToHashSet()", "ToDictionary(v => (int)v)",
+        "ToDictionary(v => (int)v, v => v)", "SequenceEqual(H.Seen(new dynamic[] { 2, 3 }))", "Min()", "Max()",
+    ];
+
     public static TheoryData<string> Names => NamesOf(Kinds);
 
     public static TheoryData<string> NamedRoots => NamesOf(Named);
@@ -155,6 +168,18 @@ public sealed class CarriedTypeTests
             from root in CorpusRoots.All
             from call in new[] { "ToList()", "First()", "Count(x => x > 2)", "Contains<dynamic>(3L)" }
             select new CarriedRow(root, "Select(x => (dynamic)x.V).Where(x => H.Hit(x > 1))." + call);
+
+        AssertIntercepted(CarriedKind.Class, [.. rows]);
+    }
+
+    [Fact]
+    public void EveryTerminalOverADynamicResultIsInterceptedAndAnswersAsSystemLinq()
+    {
+        var rows =
+            from root in CorpusRoots.All
+            from path in new[] { "Select(x => (dynamic)x.V).", "Select(x => (dynamic)x.V).Where(x => H.Hit(x > 1))." }
+            from call in OverDynamicResults
+            select new CarriedRow(root, path + call);
 
         AssertIntercepted(CarriedKind.Class, [.. rows]);
     }

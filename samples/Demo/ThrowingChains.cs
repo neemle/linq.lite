@@ -1,0 +1,77 @@
+// Calls that end in a caught exception, over collection roots and over element types no generated file can write.
+static class ThrowingChains
+{
+    public static Scenario[] All(int[] data) =>
+    [
+        .. Hashed(new HashSet<int>(data), []),
+        .. Queued(new Queue<int>(data), []),
+        .. Stacked(new Stack<int>(data), []),
+        .. Derived(new Marked(data), new Marked([])),
+        .. Walked(new Open(data)),
+        .. Carried(data),
+    ];
+
+    private static bool Test(int value) => value > 4 ? throw new InvalidOperationException() : true;
+
+    private static int Map(int value) => value > 4 ? throw new InvalidOperationException() : value;
+
+    private static Scenario[] Hashed(HashSet<int> set, HashSet<int> none) =>
+    [
+        new("hash-set-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("hash-set-empty-max-throws", Gate.NoMore, () =>
+            { try { return none.Max(); } catch (InvalidOperationException) { return -1; } }),
+        new("hash-set-lambda-throws", Gate.NoMore, () =>
+            { try { return set.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Queued(Queue<int> queue, Queue<int> none) =>
+    [
+        new("queue-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("queue-lambda-throws", Gate.NoMore, () =>
+            { try { return queue.Select(Map).Sum(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Stacked(Stack<int> stack, Stack<int> none) =>
+    [
+        new("stack-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("stack-lambda-throws", Gate.NoMore, () =>
+            { try { return stack.Select(Map).Sum(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Derived(Marked marked, Marked none) =>
+    [
+        new("subclass-list-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("subclass-list-lambda-throws", Gate.NoMore, () =>
+            { try { return marked.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Walked(Open open) =>
+    [
+        new("open-list-where-count", Gate.NoMore, () => open.Where(x => x > 2).Count()),
+        new("open-list-where-select-sum", Gate.NoMore, () => open.Where(x => x > 2).Select(x => x * 2).Sum()),
+        new("open-list-sum", Gate.NoMore, () => open.Sum()),
+        new("open-list-first-throws", Gate.NoMore, () =>
+            { try { return open.First(x => x > 100); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Carried(int[] data)
+    {
+        var rows = Array.ConvertAll(data, x => new { V = x });
+        return
+        [
+            new("carried-where-first-throws", Gate.NoMore, () =>
+                { try { return rows.Where(x => x.V > 100).First().V; }
+                    catch (InvalidOperationException) { return -1; } }),
+            new("carried-select-first-throws", Gate.NoMore, () =>
+                { try { return data.Select(x => new { V = x })
+                    .First(y => y.V > 100).V; } catch (InvalidOperationException) { return -1; } }),
+            new("carried-hidden-first-throws", Gate.NoMore, () =>
+                { try { return data.Select(x => new { x })
+                    .Select(a => a.x).First(v => v > 100); } catch (InvalidOperationException) { return -1; } }),
+        ];
+    }
+}

@@ -578,6 +578,8 @@ Scenario[] scenarios =
     .. CriteriaRows.All(data, list, [.. data]),
     .. CollectionRoots.All(data),
     .. ElementShapes.All(data, list, words),
+    .. ThrowingChains.All(data),
+    .. PointerChains.All(),
 ];
 
 if (args.Length == 3 && args[0] == "--repeat") return Repeat(scenarios, args[1], args[2]);

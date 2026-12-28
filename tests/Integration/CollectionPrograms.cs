@@ -186,8 +186,11 @@ internal static class CollectionPrograms
     };
 
     public static IReadOnlyList<(string Chain, TerminalKind Kind)> Windowed(CollectionCase root) =>
+        Chosen(root, Windows);
+
+    public static IReadOnlyList<(string Chain, TerminalKind Kind)> Chosen(CollectionCase root, string[] chains) =>
     [
-        .. from chain in Windows
+        .. from chain in chains
            from kind in TerminalForms.Tabled
            where IsWritten(root, chain, kind)
            select (chain, kind),

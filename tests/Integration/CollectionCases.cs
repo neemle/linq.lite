@@ -312,6 +312,41 @@ internal static class CollectionCases
         string.Empty,
         Interface(true, true));
 
+    private const string Walking = """
+
+        class Walks(IDictionary<int, int> pairs)
+            : System.Collections.Concurrent.ConcurrentDictionary<int, int>(pairs), IEnumerable<KeyValuePair<int, int>>
+        {
+            IEnumerator<KeyValuePair<int, int>> IEnumerable<KeyValuePair<int, int>>.GetEnumerator() =>
+                H.Walk("walks", new KeyValuePair<int, int>[] { new(5, 6), new(1, 2) });
+        }
+        """;
+
+    public static CollectionCase Concurrent { get; } = new(
+        "ConcurrentDictionary",
+        "System.Collections.Concurrent.ConcurrentDictionary<int, int>",
+        "KeyValuePair<int, int>",
+        "new KeyValuePair<int, int>(3, 4)",
+        [
+            "() => new(D.Of(1, 2, 3, 4, 5))", "() => new(D.Of(3))", "() => new()", "() => new Walks(D.Of(1, 2))",
+            "() => null!",
+        ],
+        ["a => a.TryAdd(100, 1)", "a => a.TryRemove(2, out _)", "a => a.Clear()"],
+        Fill + Walking,
+        Interface(false, true));
+
+    public static CollectionCase ReadOnly { get; } = Boxed with
+    {
+        Name = "ReadOnlyCollection",
+        Type = "System.Collections.ObjectModel.ReadOnlyCollection<int>",
+        Makers =
+        [
+            "() => new(new List<int> { 1, 2, 3, 4, 5 })", "() => new(new[] { 3 })", "() => new(new List<int>())",
+            "() => null!",
+        ],
+        Changes = [],
+    };
+
     private const string Users = """
         class Open(params int[] values) : IEnumerable<int>
         {
@@ -441,7 +476,7 @@ internal static class CollectionCases
     [
         HashSet, Queue, Stack, View("Key"), View("Value"), Dictionary, Text, Immutable, Segment, Derived, Sorted,
         Linked, Frozen("List", CollectionWalk.Disposed), Frozen("HashSet", CollectionWalk.Disposed), Boxed,
-        Open, Closed, Value,
+        Open, Closed, Value, Concurrent, ReadOnly,
         Grid("int[,]", "Cast", false, Planes, "a => a[a.GetLowerBound(0), a.GetUpperBound(1)] = 100"),
         Grid("int[,]", "OfType", false, Planes, "a => a[a.GetUpperBound(0), a.GetUpperBound(1)] = 100"),
         Grid("int[,,]", "Cast", false, Cubes, "a => a[1, 0, 1] = 100"),

@@ -108,6 +108,27 @@ public sealed class ReorderedOperandTests
             LaterOperatorPrograms.Wrap([chain], Locals), operatorName + ".");
     }
 
+    // Each static join with outer: named, in the declared order and in another, over an array and behind a link.
+    [Theory]
+    [InlineData("Join", "R()")]
+    [InlineData("GroupJoin", "G()")]
+    [InlineData("LeftJoin", "R()")]
+    [InlineData("RightJoin", "R()")]
+    public void AStaticJoinWithOuterNamedIsTakenInBothOrdersAndBehindALink(string join, string result)
+    {
+        string[] outers = ["A()", "A().Where(x => x > 1)"];
+        var chains = outers.SelectMany(outer => new[]
+        {
+            "Enumerable." + join + "(outer: " + outer + ", inner: B(), outerKeySelector: O(), "
+                + "innerKeySelector: I(), resultSelector: " + result + ").ToArray()",
+            "Enumerable." + join + "(inner: B(), resultSelector: " + result + ", outer: " + outer + ", "
+                + "innerKeySelector: I(), outerKeySelector: O()).ToArray()",
+        });
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals), join + ".");
+    }
+
     // A null argument, an argument that raises and a sequence that raises when it is read.
     [Theory]
     [InlineData("Zip", "a.Zip(third: gone, second: B()).Count()", "0!ArgumentNullExceptionthird")]

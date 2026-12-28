@@ -806,6 +806,11 @@ list-empty-indexed-where-select-count: 0
 list-empty-indexed-where-select-fod: 0
 list-empty-indexed-where-select-tolist: [] count 0 capacity 0
 list-empty-indexed-select-sum: 0
+list-empty-indexed-where-select-eaod: 0
+list-empty-indexed-where-select-lod: 0
+list-indexed-select-then-select-select-sum: 209
+list-indexed-select-then-select-where-sum: 180
+list-indexed-select-then-select-indexed-select-last: 20
 page-indexed-select-sum: 31
 append-indexed-select-tolist: [3,0,2,-2,1,4,-4,-1,-3,-6,-5,-4] count 12 capacity 16
 indexed-where-append-tolist: [3,4,5,9,7] count 5 capacity 8
@@ -862,6 +867,8 @@ hundred-where-range-end-sum: 890
 hundred-where-range-but-last-sum: 1560
 hundred-list-where-range-end-sum: 890
 hundred-list-where-range-but-last-sum: 1560
+range-concat-set-tolist: [0,1,2,3,1,4,5,9,2,6] count 10 capacity 10
+repeat-concat-queue-tolist: [7,7,3,1,4,1,5,9,2,6,5,3,5] count 13 capacity 13
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13
@@ -1613,3 +1620,25 @@ conditional-twice-where-count: 8
 conditional-list-where-select-sum: 80
 conditional-list-select-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 conditional-null-where-count: -1
+hash-set-empty-first-throws: -1
+hash-set-empty-max-throws: -1
+hash-set-lambda-throws: -1
+queue-empty-first-throws: -1
+queue-lambda-throws: -1
+stack-empty-first-throws: -1
+stack-lambda-throws: -1
+subclass-list-empty-first-throws: -1
+subclass-list-lambda-throws: -1
+open-list-where-count: 8
+open-list-where-select-sum: 80
+open-list-sum: 44
+open-list-first-throws: -1
+carried-where-first-throws: -1
+carried-select-first-throws: -1
+carried-hidden-first-throws: -1
+pointer-array-where-count: 2
+pointer-array-select-sum: 3
+pointer-array-where-tolist: 2
+function-pointer-array-where-count: 1
+function-pointer-array-select-sum: 1
+function-pointer-array-where-toarray: 1
