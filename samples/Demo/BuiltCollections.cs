@@ -18,7 +18,7 @@ static class BuiltCollections
         .. Keyed(hundred, hundredList),
         .. Compared(data, list),
         .. OverAGrid(new[,] { { 1, 2, 3 }, { 4, 5, 6 }, { 7, 8, 9 } }),
-        .. OverRanks(new[,,] { { { 1, 2 }, { 3, 4 } }, { { 5, 6 }, { 7, 8 } } }, Bounded()),
+        .. OverRanks(new[,,] { { { 1, 2 }, { 3, 4 } }, { { 5, 6 }, { 7, 8 } } }),
         .. Windowed([.. hundred, .. hundred], [.. hundred, .. hundred]),
     ];
 
@@ -37,26 +37,13 @@ static class BuiltCollections
             grid.Cast<int>().Where(x => x > 4).ToList(), Capacity: false),
     ];
 
-    // The same over three dimensions, and over two that do not start at 0.
-    private static Scenario[] OverRanks(int[,,] cube, int[,] bounded) =>
+    // The same over three dimensions. NativeAOT creates no array that starts elsewhere than at 0, so none is here: the
+    // allocation tests hold the bytes over one.
+    private static Scenario[] OverRanks(int[,,] cube) =>
     [
         new("cube-cast-sum", Gate.Zero, () => cube.Cast<int>().Sum()),
         new("cube-cast-where-count", Gate.Zero, () => cube.Cast<int>().Where(x => x > 4).Count()),
-        new("bounded-grid-cast-sum", Gate.Zero, () => bounded.Cast<int>().Sum()),
-        new("bounded-grid-cast-select-toarray", Gate.NoMore, Elements: () =>
-            bounded.Cast<int>().Select(x => x + 1).ToArray()),
     ];
-
-    private static int[,] Bounded()
-    {
-        var grid = (int[,])Array.CreateInstanceFromArrayType(typeof(int[,]), [2, 3], [1, -1]);
-        for (var row = 1; row < 3; row++)
-        {
-            for (var column = -1; column < 2; column++) grid[row, column] = row * 10 + column;
-        }
-
-        return grid;
-    }
 
     // A window of a hundred elements under Append, Prepend and Concat: System.Linq copies it as one span.
     private static Scenario[] Windowed(int[] wide, List<int> wideList) =>
