@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A link behind a Concat that handed on one side starts the carrier with that side, as System.Linq its iterator.
+// A link behind a Concat that handed on one side starts the carrier with it alone: a part that is null reads as empty.
 internal static class HandedStart
 {
     private const string Array = "array";
@@ -71,18 +71,37 @@ internal static class HandedStart
         CsExpression[] all = shape.Plan.Stages[stage].OperandRoot == RootKind.Array
             ? [.. tests, Filled(NodeFactory.Cast(shape.Delegate(stage), Cs.Id(argument)))]
             : tests;
-        var root = shape.Plan.Root == RootKind.List ? handed.Side : EmptyArray.Result(shape, -1);
         return Cs.If(
             all.Aggregate((before, test) => Cs.Binary(CsOperator.AndAlso, before, test)),
             Cs.Body(
             [
-                .. EmptyStart.Starting(shape, stage, slot, root),
-                .. Enumerable.Range(0, stage).Where(shape.IsSequence).Select(link => Cs.Statement(Cs.Assign(
-                    EmptyStart.Holder(shape, link).Member(shape.Field(link)),
-                    link == handed.Link ? handed.Side : EmptyArray.Result(shape, link)))),
+                .. EmptyStart.Starting(shape, stage, slot, shape.Plan.Root == RootKind.List ? handed.Side : null),
+                .. Given(shape, handed.Link, handed.Side),
                 Cs.Return(shared(EmptyStart.Holder(shape, stage - 1))),
             ]));
     }
+
+    private static IEnumerable<CsStatement> Given(ChainShape shape, int link, CsExpression side) => link < 0
+        ? []
+        : [Cs.Statement(Cs.Assign(EmptyStart.Holder(shape, link).Member(shape.Field(link)), side))];
+
+    public static CsStatement? Items(ChainShape shape, CsExpression source) =>
+        shape.Plan.Root == RootKind.Array && Covers(shape)
+            ? Cs.Local(Part(shape, 0), ChainShape.ItemsName, source)
+            : null;
+
+    public static CsType Operand(ChainShape shape, int link) =>
+        shape.Plan.Stages[link].OperandRoot == RootKind.Array && Covers(shape)
+            ? Part(shape, link)
+            : shape.HeldType(link);
+
+    public static CsExpression Whole(ChainShape shape, int position, bool array, CsExpression held) =>
+        array && Covers(shape)
+            ? Cs.Binary(CsOperator.Coalesce, held, EmptyArray.Of(shape.Element(position)))
+            : NodeFactory.NullForgiving(held);
+
+    private static CsType Part(ChainShape shape, int position) =>
+        Cs.Generic("global::System.ReadOnlySpan", shape.Element(position));
 
     private static CsExpression Filled(CsExpression array) =>
         Cs.Binary(CsOperator.NotEqual, array.Member("Length"), Cs.Literal(0));

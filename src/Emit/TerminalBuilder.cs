@@ -362,7 +362,7 @@ internal static class TerminalBuilder
             yield return Cs.Local(shape.Root, IndexValueTerminal.Listed, source);
         }
 
-        yield return RunTimeRoot.Held(shape, source);
+        yield return HandedStart.Items(shape, source) ?? RunTimeRoot.Held(shape, source);
         foreach (var statement in Loaded(shape).Concat(CountState.Loaded(shape, level => Holder(shape, level))))
         {
             yield return statement;
@@ -455,7 +455,7 @@ internal static class TerminalBuilder
             var held = Holder(shape, shape.HolderLevel(stage)).Member(shape.Field(stage));
             var type = shape.HeldType(stage);
             yield return Cs.Local(
-                type,
+                HandedStart.Operand(shape, stage),
                 shape.Local(stage),
                 shape.IsReference(stage)
                     ? Typed(shape, shape.Plan.Stages[stage].ArgumentType, type, NodeFactory.NullForgiving(held))

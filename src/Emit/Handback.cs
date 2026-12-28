@@ -212,11 +212,14 @@ internal static class Handback
 
     private static CsExpression Source(ChainShape owner, CsExpression first) => owner.OverGenerated
         ? first.Member(ChainShape.SourceFieldName).Member(RootItems.Rebuilt).Call()
-        : NodeFactory.NullForgiving(first.Member(ChainShape.SourceFieldName));
+        : HandedStart.Whole(
+            owner, 0, owner.Plan.Root == RootKind.Array, first.Member(ChainShape.SourceFieldName));
 
     private static CsExpression Held(ChainShape owner, int link, CsExpression holder) =>
         owner.IsGeneratedOperand(link)
             ? holder.Member(owner.Field(link)).Member(RootItems.Rebuilt).Call()
-            : NodeFactory.NullForgiving(
-                owner.Holds(link) ? holder.Member(owner.Field(link)) : NodeFactory.Default());
+            : owner.Holds(link)
+            ? HandedStart.Whole(
+                owner, link, owner.Plan.Stages[link].OperandRoot == RootKind.Array, holder.Member(owner.Field(link)))
+            : NodeFactory.NullForgiving(NodeFactory.Default());
 }

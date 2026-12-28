@@ -33,6 +33,22 @@ public sealed class DirectSiteThrowComparisonTests
         ThrowComparison.Holds([.. DirectSiteShape.OneSided().Select(shape => shape.Row(unoptimised))], properties);
 
     [Theory]
+    [InlineData("-p:Configuration=Debug")]
+    [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
+    public void NoThrowOfAReducingTerminalOverConcatWithOneSideEmptyCostsMoreThanTheSameSystemLinqCall(
+        params string[] properties) =>
+        ThrowComparison.Holds([.. ReducingSiteShape.OneSided().Select(shape => shape.Row())], properties);
+
+    [Theory]
+    [InlineData("-p:Configuration=Debug")]
+    [InlineData("-p:Configuration=Release")]
+    [InlineData("-p:Configuration=Release", "-p:TieredCompilation=false")]
+    public void NoThrowOfAReducingTerminalCostsMoreThanTheSameSystemLinqCall(
+        params string[] properties) =>
+        ThrowComparison.Holds([.. ReducingSiteShape.Whole().Select(shape => shape.Row())], properties);
+
+    [Theory]
     [InlineData(true, "-p:Configuration=Debug")]
     [InlineData(false, "-p:Configuration=Release")]
     [InlineData(false, "-p:Configuration=Release", "-p:TieredCompilation=false")]

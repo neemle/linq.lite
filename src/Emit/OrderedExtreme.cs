@@ -49,6 +49,29 @@ internal static class OrderedExtreme
             : (Cs.Binary(CsOperator.Equal, Cs.Id(Order), Default(TypeText.Parse(compared))), walk);
     }
 
+    public static bool CallsNothing(ChainShape shape) =>
+        shape.Plan.Terminal.Kind is TerminalKind.MinElement or TerminalKind.MaxElement
+        && Operated.Contains(ReducingTerminal.ReadText(shape));
+
+    public static CsExpression? Compares(ChainShape shape)
+    {
+        var kind = shape.Plan.Terminal.Kind;
+        var contains = kind == TerminalKind.ContainsComparer;
+        var text = ReducingTerminal.ReadText(shape);
+        var orders = kind is (TerminalKind.MinComparer or TerminalKind.MaxComparer) && Operated.Contains(text);
+        if (!contains && !orders)
+        {
+            return null;
+        }
+
+        var comparer = Cs.Id(shape.Plan.Terminal.Arguments[contains ? 1 : 0].Name);
+        var given = Cs.Binary(CsOperator.NotEqual, comparer, Cs.Literal(null));
+        return contains ? given : Cs.Binary(
+            CsOperator.AndAlso,
+            given,
+            Cs.Binary(CsOperator.NotEqual, comparer, Default(TypeText.Parse(text))));
+    }
+
     private static TerminalParts Value(ChainShape shape, TerminalExit exit, bool given)
     {
         var text = ReducingTerminal.ReadText(shape);
