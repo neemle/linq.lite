@@ -89,6 +89,16 @@ public sealed class EmptyConcatSideTests
     [InlineData("((int[])null!).Concat(none)")]
     [InlineData("none.Concat(a).Where(x => x > 0).Concat((List<int>)new Kept(l))")]
     [InlineData("none.Concat(l).Select(x => x + 1).Concat((List<int>)new Kept(l)).Append(3)")]
+    [InlineData("none.Where(x => T.P(x, null)).Concat(a).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Select(x => T.F(1, x, null)).Concat(a).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where((x, i) => i < 3).Select((x, i) => x + i).Concat(a).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where(x => T.P(x, null)).Select(x => x + 1).Concat(l).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Select(x => \"\" + x).Select(x => x.Length).Concat(a).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where(x => x > 0).Concat(none).Concat(a).Where(x => x > 1).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where(x => T.P(x, null)).Concat(a).Select(x => x + 1).Concat((List<int>)new Kept(l)).Concat(a)")]
+    [InlineData("none.Concat(a).Where(x => T.P(x, null)).Concat(none).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where(x => T.P(x, null)).Append(2).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Where(x => x > 0).Select(x => x + 1).Where(x => x > 1).Concat(a).Concat((List<int>)new Kept(l))")]
     [InlineData("a.Concat(none).Concat(new[] { 4 }).Where(x => T.P(x, null))")]
     [InlineData("none.Concat(l).Concat(new List<int> { 4 }).Prepend(6)")]
     [InlineData("none.Concat(a).Where(x => x > 0).Select(x => x + 1).Where(x => x > 1).Select(x => x - 1).Append(3)")]
@@ -102,6 +112,8 @@ public sealed class EmptyConcatSideTests
     [InlineData("none.Concat(l).Where((x, i) => i < 3)")]
     [InlineData("none.Select(x => x + 1).Concat(a).Where(x => T.P(x, null))")]
     [InlineData("a.Concat(none).Concat(new[] { 4 }).Select(x => x * 2)")]
+    [InlineData("none.Where(x => T.P(x, null)).Concat(a).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Select(x => T.F(1, x, null)).Concat(l).Select(x => x + 1).Concat((List<int>)new Kept(l))")]
     public void ItAnswersAsTheSizeOptimisedSystemLinqDoes(string chain) => SizeOptHost.AssertSame(
         Program(chain).Replace(
             "foreach (var emptied",
