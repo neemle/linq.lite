@@ -188,6 +188,22 @@ public sealed class ElementCopyTests
         Assert.Contains("void Add(ref T item)", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("WS", TerminalKind.ToList)]
+    [InlineData("WS", TerminalKind.ToArray)]
+    [InlineData("SW", TerminalKind.Count)]
+    public void TheMethodThatCallsTheBodyOfTheJitHoldsNoLocalsOfTheOtherBody(string chain, TerminalKind kind)
+    {
+        var tree = Parse(Rooted(EmitterPlans.Generic(chain, kind), RootKind.Array));
+
+        var forwarding = Assert.Single(
+            tree.DescendantNodes().OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.Text == kind.ToString() && method.Body is not null
+                && method.ToString().Contains("IsDynamicCodeSupported", StringComparison.Ordinal));
+        Assert.Empty(forwarding.DescendantNodes().OfType<VariableDeclaratorSyntax>());
+        Assert.Contains(kind + "2Native", Methods(tree));
+    }
+
     private static IEnumerable<string> Methods(SyntaxNode node) =>
         node.DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text);
 

@@ -16,6 +16,8 @@ internal static class TerminalBuilder
 
     public const string LevelName = "level";
 
+    private const string Native = "Native";
+
     private static readonly HashSet<TerminalEmission> Unwalked =
     [
         TerminalEmission.AnyCheapLength,
@@ -267,10 +269,30 @@ internal static class TerminalBuilder
 
         List<CsStatement> walked = [.. Untested(shape, self, slot)];
         type = walked.Where(IsHelper).Aggregate(type, (members, helper) => members.Add(Shared(helper.Function!)));
-        IEnumerable<CsStatement> body =
-            [.. Tested(shape, self, slot), UnderJit(shape), .. walked.Where(line => !IsHelper(line))];
+        type = Precompiled(type, shape, walked.Where(line => !IsHelper(line)));
+        var precompiled = Cs.Return(Cs.Id(shape.TerminalMethod + Native).Call(Passed(shape)));
+        IEnumerable<CsStatement> body = [.. Tested(shape, self, slot), UnderJit(shape), precompiled];
         return Instance(StaticBody(type, shape), shape, body);
     }
+
+    // The walk of NativeAOT in a method of its own: beside the call of the JIT's it doubles that frame's buffers.
+    private static TypeBuilder<FileBuilder> Precompiled(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        IEnumerable<CsStatement> walk)
+    {
+        var result = TypeText.Parse(shape.Plan.Terminal.ResultType);
+        var method = type.Method(result, shape.TerminalMethod + Native).Private();
+        foreach (var argument in shape.Plan.Terminal.Arguments)
+        {
+            method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
+        }
+
+        return method.Body([.. walk]).End();
+    }
+
+    private static CsExpression[] Passed(ChainShape shape) =>
+        [.. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
 
     private static bool IsHelper(CsStatement statement) => statement.Kind == StatementKind.LocalFunction;
 
@@ -310,7 +332,7 @@ internal static class TerminalBuilder
         CsExpression[] passed =
         [
             NodeFactory.This(),
-            .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
+            .. Passed(shape),
             NodeFactory.Ref(shape.RootPutSlot),
         ];
         return Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))));
