@@ -194,6 +194,11 @@ public sealed class WrapperForeignCountTests
         var result = OffAndOn.Run(Program, configuration, setting);
 
         Assert.Contains(printed, result.Output, StringComparison.Ordinal);
+        // Rolled forward, the program runs on a runtime no older than the one of these tests: 11 on the .NET 11 leg.
+        var runtime = result.Output.Split(Environment.NewLine)[0]["runtime ".Length..];
+        Assert.True(
+            int.Parse(runtime, System.Globalization.CultureInfo.InvariantCulture) >= Environment.Version.Major,
+            result.Output);
         // The System.Linq of the runtime decides, not the one of the build: 10 lets the sum wrap, 11 checks it.
         var most = result.Output.Contains("runtime 10", StringComparison.Ordinal)
             ? "= -2147483648"
