@@ -66,8 +66,16 @@ internal static class ChainClassifier
         new(ChainOutcome.Refused, RefusalReason.QuerySyntax, string.Empty, ReportSyntax.QueryName,
             SourcePlace.Of(query));
 
+    // The warning is for a chain the planner takes but for its length, or for a type it cannot write. Past twice
+    // the limit only the root and the owner of each link are asked, so that no walk of its types runs deep.
     private static PlanAttempt? AtAnyLength(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
+        if (walk.Links.Length <= 2 * ChainLimit.CallsBeforeTheLast)
+        {
+            var planned = PlanBuilder.Planning(model, walk, cancellationToken);
+            return planned.Plan is null && planned.Reason != RefusalReason.TypeTextNotSupported ? planned : null;
+        }
+
         if (PlanBuilder.Root(model, walk, cancellationToken, out var unrooted) is null)
         {
             return unrooted;
@@ -75,22 +83,7 @@ internal static class ChainClassifier
 
         return ForeignLink(model, walk, cancellationToken) is { } foreign
             ? PlanAttempt.Refuse(RefusalReason.LinkOutsideUnitTable, LinkName.Of(foreign))
-            : AtTheEnds(model, walk, cancellationToken);
-    }
-
-    // What the planner would refuse at the first and last link at any length, so that no such chain takes the warning.
-    private static PlanAttempt? AtTheEnds(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
-    {
-        var first = walk.Links[0];
-        var last = walk.Links[^1];
-        if (ExpressionTreeContext.Contains(model, last, cancellationToken))
-        {
-            return PlanAttempt.Refuse(RefusalReason.ChainShapeNotSupported, string.Empty);
-        }
-
-        return first is InvocationExpressionSyntax call && LinkLocation.Of(model, call, cancellationToken) is null
-            ? PlanAttempt.Refuse(RefusalReason.LocationNotInterceptable, LinkName.Of(first))
-            : PlanBuilder.NoEnd(model, last, cancellationToken);
+            : null;
     }
 
     private static SyntaxNode? ForeignLink(
