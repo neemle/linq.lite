@@ -171,9 +171,10 @@ public sealed class GenericIndexTests
         var result = Parity.Intercepted(TwoTypes);
 
         Assert.Null(result.Failure);
-        Assert.All(
-            ReportReader.Chains(Harness.Report(TwoTypes).Report),
-            chain => Assert.Equal(string.Empty, chain.Reason));
+        var chains = ReportReader.Chains(Harness.Report(TwoTypes).Report);
+        // A chain that discovery misses runs System.Linq on both sides, so the six are counted.
+        Assert.Equal(6, chains.Length);
+        Assert.All(chains, chain => Assert.Equal(string.Empty, chain.Reason));
     }
 
     // System.Linq composes no Select there, so a generic virtual method would cost bytes it does not take.

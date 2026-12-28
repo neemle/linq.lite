@@ -33,12 +33,13 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var active = settings
             .Select(static (settings, _) => settings.Active)
             .WithTrackingName(TrackingNames.Active);
-        var planned = context.SyntaxProvider
+        var candidates = context.SyntaxProvider
             .CreateSyntaxProvider(ChainFinder.IsCandidate,
                 static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
             .Combine(active)
             .Where(static pair => pair.Right)
-            .Select(static (pair, _) => pair.Left)
+            .Select(static (pair, _) => pair.Left);
+        var planned = candidates
             .Collect()
             .Combine(context.CompilationProvider)
             .SelectMany((pair, cancellationToken) =>
@@ -51,11 +52,9 @@ public sealed class LinqGenerator : IIncrementalGenerator
         var rewriting = settings
             .Combine(context.CompilationProvider)
             .Select(static (pair, _) => pair.Left.Active && KeyContainer.Applied(pair.Left, pair.Right).QueryRewrite);
-        var walked = context.SyntaxProvider
-            .CreateSyntaxProvider(ChainFinder.IsQueryCandidate,
-                static (candidate, _) => (InvocationExpressionSyntax)candidate.Node)
+        var walked = candidates
             .Combine(rewriting)
-            .Where(static pair => pair.Right)
+            .Where(static pair => pair.Right && QuerySyntaxBelow.Of(pair.Left))
             .Select(static (pair, _) => pair.Left)
             .Collect()
             .Combine(context.CompilationProvider)

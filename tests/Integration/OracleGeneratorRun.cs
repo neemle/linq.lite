@@ -17,13 +17,17 @@ internal sealed partial record OracleGeneratorRun(
             var ids = Path.Join(directory, "ids.txt");
             using var printed = new StringWriter();
             var code = Cli.Run([path, "--ids", ids, .. options], printed);
-            return new OracleGeneratorRun(code, printed.ToString(), OracleText.Read(path), OracleText.Read(ids));
+            return new OracleGeneratorRun(code, printed.ToString(), Written(path, code), Written(ids, code));
         }
         finally
         {
             Directory.Delete(directory, true);
         }
     }
+
+    // Only a refused run may leave a file unwritten: a run that succeeded must have written it, or the read throws.
+    private static IEnumerable<string> Written(string path, int code) =>
+        code != 0 && !File.Exists(path) ? [] : OracleText.Read(path);
 
     // The ids of a file of ids, one to a line.
     public static IEnumerable<string> Lines(IEnumerable<string> pieces) =>

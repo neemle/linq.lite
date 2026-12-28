@@ -123,6 +123,8 @@ public sealed class ToArrayPoolTests
         {
             () => boxed.Where(x => next()).ToArray().Length,
             () => held.Where(x => next()).ToArray().Length,
+            () => boxed.Where(x => next()).Skip(3).Take(900).ToArray().Length,
+            () => held.Where(x => next()).Skip(3).Take(900).ToArray().Length,
             () => boxed.Where(x => next()).ToList().Count,
             () => held.Where(x => next()).ToList().Count,
             () => G.Arrayed(boxed, x => next()),
