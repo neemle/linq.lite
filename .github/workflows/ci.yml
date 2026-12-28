@@ -179,9 +179,13 @@ jobs:
         run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       # An optimised generator, oracle writer and suite; the build job compiles the same code unoptimised.
       - run: dotnet build tests/Integration -c Release -warnaserror
+      # A process that needs more memory fails its test by name, not the runner with it; compilers keep one heap each.
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration ${{ matrix.shard }} "$RUNNER_TEMP/shard"
         env:
           LINQLITE_SHARED_COMPILER: "1"
+          DOTNET_GCHeapHardLimit: "0x300000000"
+          DOTNET_gcServer: "0"
+          DOTNET_GCConserveMemory: "5"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -214,6 +218,10 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
       - run: dotnet build tests/Integration -c Release -warnaserror
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- test-shard "$LINQLITE_SDK" tests/Integration 29/30 "$RUNNER_TEMP/shard"
+        env:
+          DOTNET_GCHeapHardLimit: "0x300000000"
+          DOTNET_gcServer: "0"
+          DOTNET_GCConserveMemory: "5"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

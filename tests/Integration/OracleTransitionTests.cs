@@ -5,6 +5,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 [SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleTransitionTests
 {
     private static IEnumerable<(string Id, string Method)> Methods(IEnumerable<string> source) =>

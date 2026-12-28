@@ -24,10 +24,10 @@ public sealed record OracleProgram(
 
     internal static OracleProgram Build(OracleSet set, ShardSpec shard) => Part(set, Walked(set), shard);
 
-    internal static IReadOnlyList<OracleProgram> Cut(OracleSet set, int count)
+    internal static IEnumerable<OracleProgram> Cut(OracleSet set, int count)
     {
         var all = Walked(set);
-        return [.. Enumerable.Range(0, count).Select(index => Part(set, all, new ShardSpec(index, count)))];
+        return Enumerable.Range(0, count).Select(index => Part(set, all, new ShardSpec(index, count)));
     }
 
     private static OracleProgram Part(OracleSet set, IReadOnlyList<ChainSpec> all, ShardSpec shard)

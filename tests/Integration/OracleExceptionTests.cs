@@ -4,6 +4,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 [SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleExceptionTests
 {
     private static readonly Lazy<IReadOnlyDictionary<string, string>> Records = new(() => OracleRecords.Off);
@@ -117,7 +118,7 @@ public sealed class OracleExceptionTests
     [Fact]
     public void ARecordNeverCarriesAnExceptionMessage()
     {
-        var failures = Records.Value.Values.Where(record => record.Split('\t')[1].StartsWith('!')).ToList();
+        var failures = Records.Value.Values.Where(record => record.Split('\t')[1].StartsWith('!'));
 
         Assert.NotEmpty(failures);
         Assert.All(failures, record => Assert.Matches(@"^[^\t]+\t![A-Za-z.]+(\([A-Za-z]+\))?(\|[^\t]*)?\t[^\t]*$",
