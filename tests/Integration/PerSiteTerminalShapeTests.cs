@@ -116,12 +116,13 @@ public sealed class PerSiteTerminalShapeTests
             Assert.All(statements.Take(at), statement => Assert.Single(Throws(statement)));
             Assert.Empty(Throws(target));
             Assert.Empty(Names(target).Intersect([.. SlotNames, StepClass.Release]));
-            Assert.Empty(Functions(target).Concat(Functions(terminal)));
+            var native = NativeBody(terminal, Assert.Single(statements.Skip(at + 1)));
+            Assert.Empty(Functions(target).Concat(Functions(terminal)).Concat(Functions(native)));
             Assert.Equal(
                 Text(target.Body!.Statements)
                     .Replace("= link;", "= this;", StringComparison.Ordinal)
                     .Replace("ref slot", "ref " + home, StringComparison.Ordinal),
-                Text(statements.Skip(at + 1)));
+                Text(native.Body!.Statements));
         }
     }
 
@@ -199,11 +200,12 @@ public sealed class PerSiteTerminalShapeTests
     {
         var terminal = Intercepted(links, kind);
         var target = StaticBody(terminal, Forwarded(Assert.IsType<IfStatementSyntax>(terminal.Body!.Statements[0])));
+        var native = NativeBody(terminal, terminal.Body!.Statements[^1]);
 
-        var filled = Assert.Single(Filled(terminal));
+        var filled = Assert.Single(Filled(native));
         Assert.Same(filled, Assert.Single(Filled(target)));
         Assert.True(Loops(filled));
-        Assert.Empty(Functions(target).Concat(Functions(terminal)));
+        Assert.Empty(Functions(target).Concat(Functions(terminal)).Concat(Functions(native)));
     }
 
     // A mapped window fills by a member of its carrier, over a list too and under both bodies of a dead Skip.
@@ -353,6 +355,14 @@ public sealed class PerSiteTerminalShapeTests
         Assert.Single(
             Siblings(terminal).Where(IsStatic),
             method => method.Identifier.Text == call.Expression.ToString());
+
+    private static MethodDeclarationSyntax NativeBody(MethodDeclarationSyntax terminal, StatementSyntax last)
+    {
+        var call = Assert.IsType<InvocationExpressionSyntax>(Assert.IsType<ReturnStatementSyntax>(last).Expression);
+        return Assert.Single(
+            Siblings(terminal).Where(method => !IsStatic(method)),
+            method => method.Identifier.Text == call.Expression.ToString());
+    }
 
     private static IEnumerable<MethodDeclarationSyntax> Siblings(MethodDeclarationSyntax terminal) =>
         ((ClassDeclarationSyntax)terminal.Parent!).Members.OfType<MethodDeclarationSyntax>();
