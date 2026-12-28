@@ -12,6 +12,10 @@ public sealed class SwitchedOffPlanningTests
         "using System;\nusing System.Linq;\n\nConsole.WriteLine(new[] { 1, 2, 3 }.Where(x => x > 1).Select(x => x * "
             + "2).Sum());\n";
 
+    private const string Query =
+        "using System;\nusing System.Linq;\n\nConsole.WriteLine((from x in new[] { 1, 2, 3 } where x > 1 select x)"
+            + ".Sum());\n";
+
     public static TheoryData<string, string> Off => new()
     {
         { "LinqLiteEnabled", "false" },
@@ -54,6 +58,26 @@ public sealed class SwitchedOffPlanningTests
         Assert.Empty(runs[1].GeneratedSources);
         Assert.Empty(Values(runs[1], TrackingNames.Plans));
         Assert.Equal(Text(runs[0]), Text(runs[2]));
+    }
+
+    // The query walk has a switch of its own, which does not outlast the three that stand the generator down.
+    [Theory]
+    [MemberData(nameof(Off))]
+    public void AStoodDownGeneratorPlansNoQueryThoughTheRewriteIsAsked(string property, string value)
+    {
+        var runs = Harness.Switched(Query, ChainFinder.Find, Rewriting(On()), Rewriting(Changed(property, value)));
+
+        Assert.NotEmpty(Queries(runs[0]));
+        Assert.Empty(Queries(runs[1]));
+    }
+
+    private static IEnumerable<ChainPlan> Queries(GeneratorRunResult run) =>
+        Values(run, TrackingNames.Queries).Cast<EquatableArray<ChainPlan>>().SelectMany(plans => plans);
+
+    private static Dictionary<string, string> Rewriting(Dictionary<string, string> properties)
+    {
+        properties["LinqLiteQueryRewrite"] = "true";
+        return properties;
     }
 
     private static ChainPlan? Failing(SemanticModel model, InvocationExpressionSyntax end,
