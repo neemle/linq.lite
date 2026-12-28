@@ -11,6 +11,9 @@ internal static class WindowRefusals
         TerminalKind.ElementAt, TerminalKind.ElementAtOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
     ];
 
+    private static readonly HashSet<TerminalKind> ReadByPosition =
+        [TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Any];
+
     public static CoreRefusal? Of(ChainPlan plan)
     {
         OperatorKind[] links = [.. plan.Stages.Select(stage => stage.Operator)];
@@ -33,10 +36,15 @@ internal static class WindowRefusals
         OperatorKind[] behind = [.. links.SkipWhile(CoreWindows.Open)];
         return !links.Any(CoreBarriers.Has)
             && !Positioned.Contains(plan.Terminal.Kind)
+            && !(ReadByPosition.Contains(plan.Terminal.Kind) && SkipsBehindASelect(links))
             && !(plan.Root == RootKind.List && behind.Contains(OperatorKind.Skip))
             && !behind.Zip(behind.Skip(1), (first, second) =>
                 CoreWindows.Cuts(first) && second == OperatorKind.Skip).Any(bounded => bounded);
     }
+
+    private static bool SkipsBehindASelect(OperatorKind[] links) => links.Reverse()
+        .TakeWhile(CoreWindows.Open).Reverse()
+        .SkipWhile(kind => !OperatorTraits.Elidable(kind)).Contains(OperatorKind.Skip);
 
     private static bool SkipsBehindAMap(OperatorKind[] links)
     {
