@@ -46,5 +46,13 @@ static class Ranges
         new("hundred-list-where-range-end-sum", Gate.Zero, () => hundredList.Where(x => x % 2 == 0).Take(^10..).Sum()),
         new("hundred-list-where-range-but-last-sum", Gate.Zero,
             () => hundredList.Where(x => x % 2 == 0).Take(..^10).Sum()),
+        .. Concatenated(new HashSet<int>(data), new Queue<int>(data)),
+    ];
+
+    // A generated range or repeat with a collection that is neither an array nor a list.
+    private static Scenario[] Concatenated(HashSet<int> set, Queue<int> queue) =>
+    [
+        new("range-concat-set-tolist", Gate.NoMore, Items: () => Enumerable.Range(0, 3).Concat(set).ToList()),
+        new("repeat-concat-queue-tolist", Gate.NoMore, Items: () => Enumerable.Repeat(7, 2).Concat(queue).ToList()),
     ];
 }

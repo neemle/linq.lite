@@ -867,6 +867,8 @@ hundred-where-range-end-sum: 890
 hundred-where-range-but-last-sum: 1560
 hundred-list-where-range-end-sum: 890
 hundred-list-where-range-but-last-sum: 1560
+range-concat-set-tolist: [0,1,2,3,1,4,5,9,2,6] count 10 capacity 10
+repeat-concat-queue-tolist: [7,7,3,1,4,1,5,9,2,6,5,3,5] count 13 capacity 13
 concat-count: 13
 concat-sum: 61
 concat-tolist: [3,1,4,1,5,9,2,6,5,3,5,8,9] count 13
