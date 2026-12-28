@@ -68,6 +68,33 @@ public sealed class WindowListCapacityTests
             Console.WriteLine(made.Capacity + " " + string.Join(",", made));
         """;
 
+    // Concat of an empty array hands the window on, so the list is still the one System.Linq makes of a window.
+    private const string BehindAConcatOfNothing = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] array = { 1, 2, 3 };
+        var list = new List<int>(array);
+        var none = Array.Empty<int>();
+        Show(array.Take(2).Concat(none).Take(1).ToList());
+        Show(list.Take(2).Concat(none).Take(1).ToList());
+        Show(array.Skip(1).Concat(none).Skip(1).ToList());
+        Show(list.Skip(1).Concat(none).Skip(1).ToList());
+        Show(array.Take(2).Concat(Enumerable.Range(0, 0)).Take(1).ToList());
+        Show(array.Take(2).Concat(none).ToList());
+        Show(array.Concat(none).Take(2).ToList());
+        Show(array.Take(2).Concat(array).Take(1).ToList());
+
+        static void Show(List<int> made) => Console.WriteLine(made.Capacity + " " + string.Join(",", made));
+        """;
+
+    [Fact]
+    public void AWindowBehindAConcatOfNothingHasTheCapacityOfSystemLinq()
+    {
+        Parity.Intercepted(BehindAConcatOfNothing);
+    }
+
     [Fact]
     public void AToListOfEveryBareWindowHasTheCapacityOfSystemLinq()
     {

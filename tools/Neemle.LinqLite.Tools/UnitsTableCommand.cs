@@ -53,7 +53,7 @@ internal sealed class UnitsTableCommand(
             new UpstreamDownload(http, baseUrl, pause ?? Pause, files).Fetch(branches, scratch);
             return check.Run(scratch);
         }
-        catch (HttpRequestException failure)
+        catch (Exception failure) when (failure is HttpRequestException or InvalidDataException)
         {
             (error ?? Console.Error).WriteLine(failure.Message);
             return 2;
