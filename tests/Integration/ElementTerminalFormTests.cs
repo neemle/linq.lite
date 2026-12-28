@@ -176,4 +176,30 @@ public sealed class ElementTerminalFormTests
         Assert.True(thrown > 0);
         Assert.StartsWith("boom", lines[thrown - 1], StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheOverloadsOfTheComparerTheIndexTypeAndTheDefaultAreInterceptedAndAnswerAsSystemLinq()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            var array = new[] { 1, 2, 3 };
+            Console.WriteLine(array.Where(x => x > 0).Contains(2, EqualityComparer<int>.Default));
+            Console.WriteLine(array.Select(x => x).ElementAt(^1));
+            Console.WriteLine(array.Select(x => x).ElementAtOrDefault(^5));
+            Console.WriteLine(array.Where(x => x > 0).FirstOrDefault(7));
+            Console.WriteLine(array.Where(x => x > 9).FirstOrDefault(7));
+            """;
+
+        var result = Parity.Intercepted(source, chains:
+        [
+            "a.Where(p).Contains(v, c)", "a.Select(f).ElementAt(i)", "a.Select(f).ElementAtOrDefault(i)",
+            "a.Where(p).FirstOrDefault(d)", "a.Where(p).FirstOrDefault(d)",
+        ]);
+
+        Assert.Equal(["True", "3", "0", "1", "7"], result.Output.Split(
+            Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+    }
 }
