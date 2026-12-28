@@ -15,6 +15,8 @@ internal static class HandedOn
 
     private const string Handed = "handed";
 
+    private const string Walking = "walking";
+
     public static bool Applies(ChainShape shape) => HandedStart.Covers(shape)
         || (Walks(shape) && shape is { LeavesAtTheLink: true, TakesReturned: false });
 
@@ -70,10 +72,29 @@ internal static class HandedOn
     ];
 
     // Called from this body, System.Linq would add a frame to a throw; a null source is left for it to refuse.
-    private static CsStatement[] OtherSequence(ChainShape shape, CsType element) =>
-        TerminalForms.Reduces(shape.Plan.Terminal.Kind)
-            ? []
-            : [Cs.If(IsHeld(Source), Cs.Body(Walked(shape, element, Source)))];
+    private static CsStatement[] OtherSequence(ChainShape shape, CsType element) => shape.Plan.Terminal.Kind switch
+    {
+        var kind when TerminalForms.Reduces(kind) => [],
+        TerminalKind.Aggregate => [Cs.If(IsHeld(Source), Cs.Body(Unseeded(shape, element)))],
+        _ => [Cs.If(IsHeld(Source), Cs.Body(Walked(shape, element, Source)))],
+    };
+
+    // System.Linq throws for an empty sequence before it disposes the enumerator, which an exception filter sees.
+    private static CsStatement Unseeded(ChainShape shape, CsType element)
+    {
+        var walking = Cs.Id(Walking);
+        var moved = walking.Member("MoveNext").Call();
+        var folded = Cs.Id(shape.Accumulator);
+        var next = Cs.Id(shape.Plan.Terminal.Arguments[0].Name).Call(folded, walking.Member("Current"));
+        var type = Cs.Generic("global::System.Collections.Generic.IEnumerator", element);
+        return Cs.Using(
+            Cs.Local(type, Walking, Cs.Id(Source).Member("GetEnumerator").Call()),
+            Cs.Body(
+                Cs.If(Cs.Unary(CsOperator.Not, moved), Cs.Body([.. TerminalExit.Of(shape).Missing])),
+                Cs.Local(element, shape.Accumulator, walking.Member("Current")),
+                Cs.While(moved, Cs.Body(Cs.Statement(Cs.Assign(folded, next)))),
+                Cs.Return(folded)));
+    }
 
     private static IEnumerable<CsStatement> Rejected(ChainShape shape)
     {
