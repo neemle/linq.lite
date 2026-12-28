@@ -189,7 +189,8 @@ public sealed partial class SlotStripeEmissionTests
 
         var added = Normalized(Added(plan, sites));
 
-        Assert.Equal(Normalized(Added(plan, 2)), added);
+        // The text of a third or a fourth site: never the row's own, which would compare a value with itself.
+        Assert.Equal(Normalized(Added(plan, sites == 2 ? 3 : 2)), added);
         Assert.DoesNotContain(added, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
         Assert.DoesNotContain(added, member => member.Contains("StructLayout", StringComparison.Ordinal));
         var suffix = generic ? string.Empty : "#";
@@ -198,6 +199,28 @@ public sealed partial class SlotStripeEmissionTests
             Assert.Single(added, member => member.StartsWith("internal static ", StringComparison.Ordinal)
                 && member.EndsWith(" " + name + suffix + ";", StringComparison.Ordinal));
         }
+    }
+
+    // One site has its walk written in place and two share it, so the second site adds that walk and, beside it, all
+    // that any later site adds.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSecondSiteAddsWhatEveryLaterSiteAddsAndNoStripeOrPadBesideTheSharedWalk(bool generic)
+    {
+        var plan = generic
+            ? EmitterPlans.Generic("WW", TerminalKind.ToArray)
+            : EmitterPlans.Build("WS", TerminalKind.Count);
+
+        var left = Normalized(Added(plan, 1));
+
+        Assert.All(Normalized(Added(plan, 2)), member => Assert.True(left.Remove(member), member));
+        Assert.DoesNotContain(left, member => member.StartsWith("internal static ", StringComparison.Ordinal)
+            && member.EndsWith(';'));
+        Assert.DoesNotContain(left, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
+        Assert.DoesNotContain(left, member => member.Contains("StructLayout", StringComparison.Ordinal));
+        Assert.All(Accessors, name => Assert.DoesNotContain(left, member =>
+            Regex.IsMatch(member, @"internal static ref \S+ " + name + @"#?\(")));
     }
 
     private static void AssertSlotStatics(ClassDeclarationSyntax holder, string suffix)
