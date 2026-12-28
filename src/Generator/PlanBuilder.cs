@@ -28,7 +28,6 @@ internal static class PlanBuilder
             : Planning(model, walk, cancellationToken);
     }
 
-    // The plan of a whole chain whatever its length, which the length warning asks of a chain past the limit.
     internal static PlanAttempt Planning(SemanticModel model, ChainWalk walk, CancellationToken cancellationToken)
     {
         if (Root(model, walk, cancellationToken, out var unrooted) is not { } found)
