@@ -96,13 +96,17 @@ internal static class EmptyStart
         ChainShape shape,
         int stage,
         CsExpression slot,
-        CsExpression source)
+        CsExpression? source)
     {
         var started = Cs.Id(Started);
         var root = shape.RootLevel.Carrier;
         var taken = SlotStripes.Exchange(slot);
         yield return Cs.Local(root, Started, Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(root)));
-        yield return Cs.Statement(Cs.Assign(started.Member(ChainShape.SourceFieldName), source));
+        if (source is not null)
+        {
+            yield return Cs.Statement(Cs.Assign(started.Member(ChainShape.SourceFieldName), source));
+        }
+
         for (var level = 2; level <= shape.HolderLevel(stage - 1); level++)
         {
             foreach (var statement in Linked(shape.Objects[level - 1].Carrier, level))

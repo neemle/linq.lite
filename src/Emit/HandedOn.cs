@@ -18,8 +18,7 @@ internal static class HandedOn
     public static bool Applies(ChainShape shape) => HandedStart.Covers(shape)
         || (Walks(shape) && shape is { LeavesAtTheLink: true, TakesReturned: false });
 
-    public static bool Walks(ChainShape shape) => TerminalForms.OwnFrame(shape.Plan.Terminal.Kind)
-        && !TerminalForms.Reduces(shape.Plan.Terminal.Kind);
+    public static bool Walks(ChainShape shape) => TerminalForms.OwnFrame(shape.Plan.Terminal.Kind);
 
     public static CsStatement[] Before(ChainShape shape, CsExpression source, string link, CsStatement[] carried) =>
     [
@@ -32,20 +31,42 @@ internal static class HandedOn
 
     private static CsStatement[] Statements(ChainShape shape)
     {
+        CsStatement[] returned =
+            [.. Rejected(shape), Cs.Return(StandDown.Called(shape, NodeFactory.NullForgiving(Cs.Id(Source))))];
+        if (OrderedExtreme.CallsNothing(shape))
+        {
+            return [.. EmptyArray.OverNoOperands(shape), .. returned];
+        }
+
         var element = TypeText.Parse(shape.SignatureText(shape.TerminalIndex));
-        var array = TypeSpelling.ArrayOf(element);
         var list = Cs.Generic("global::System.Collections.Generic.List", element);
-        return
+        CsStatement[] walked =
         [
-            .. Rejected(shape),
-            Cs.Var(Array, NodeFactory.As(array, Cs.Id(Source))),
+            Cs.Var(Array, NodeFactory.As(TypeSpelling.ArrayOf(element), Cs.Id(Source))),
             Cs.Var(Listed, NodeFactory.As(list, Cs.Id(Source))),
-            Cs.If(
-                Cs.Binary(CsOperator.OrElse, IsHeld(Array), Exactly(list)),
-                Cs.Body([Held(element), .. Walked(shape, element)])),
-            Cs.Return(StandDown.Called(shape, NodeFactory.NullForgiving(Cs.Id(Source)))),
+            .. ReadsASpan(shape) ? Spanned(shape, element, list) : Enumerated(shape, element, list),
         ];
+        return OrderedExtreme.Compares(shape) is { } compares
+            ? [.. EmptyArray.OverNoOperands(shape), Cs.If(compares, Cs.Body(walked)), .. returned]
+            : [.. returned[..^1], .. walked, returned[^1]];
     }
+
+    private static bool ReadsASpan(ChainShape shape) => !shape.Plan.Terminal.Viewed
+        && (!TerminalForms.Reduces(shape.Plan.Terminal.Kind)
+            || shape.Plan.Terminal.Kind == TerminalKind.ContainsComparer);
+
+    private static CsStatement[] Spanned(ChainShape shape, CsType element, CsType list) =>
+    [
+        Cs.If(
+            Cs.Binary(CsOperator.OrElse, IsHeld(Array), Exactly(list)),
+            Cs.Body([Held(element), .. Walked(shape, element, Handed)])),
+    ];
+
+    private static CsStatement[] Enumerated(ChainShape shape, CsType element, CsType list) =>
+    [
+        Cs.If(IsHeld(Array), Cs.Body(Walked(shape, element, Array))),
+        Cs.If(Exactly(list), Cs.Body(Walked(shape, element, Listed))),
+    ];
 
     private static IEnumerable<CsStatement> Rejected(ChainShape shape)
     {
@@ -72,18 +93,19 @@ internal static class HandedOn
             ToListNames.Marshal("AsSpan").Call(Cs.Id(Listed))));
     }
 
-    private static CsStatement[] Walked(ChainShape shape, CsType element)
+    private static CsStatement[] Walked(ChainShape shape, CsType element, string side)
     {
         var exit = TerminalExit.Of(shape);
-        if (shape.Plan.Terminal.Kind == TerminalKind.Aggregate)
+        var kind = shape.Plan.Terminal.Kind;
+        if (kind == TerminalKind.Aggregate && side == Handed)
         {
             return Folded(shape, element, exit);
         }
 
-        var parts = TerminalForms.Folds(shape.Plan.Terminal.Kind)
-            ? FoldTerminal.Parts(shape, exit)
+        var parts = TerminalForms.Reduces(kind) ? ReducingTerminal.Parts(shape, exit)
+            : TerminalForms.Folds(kind) ? FoldTerminal.Parts(shape, exit)
             : PredicateTerminal.Parts(shape, exit);
-        return [.. parts.Before, Each(element, Cs.Id(Handed), parts.Element(FusedLoop.Item)), .. parts.After];
+        return [.. parts.Before, Each(element, Cs.Id(side), parts.Element(FusedLoop.Item)), .. parts.After];
     }
 
     private static CsStatement[] Folded(ChainShape shape, CsType element, TerminalExit exit)

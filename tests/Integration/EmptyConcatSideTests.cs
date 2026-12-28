@@ -29,6 +29,21 @@ public sealed class EmptyConcatSideTests
             Console.WriteLine(" " + T.Calls);
         }
 
+        sealed class Sorted : IComparer<int>
+        {
+            private readonly List<int>? _grown;
+            public Sorted(List<int>? grown) { _grown = grown; }
+            public int Compare(int a, int b) { T.P(a, _grown); return a.CompareTo(b); }
+        }
+
+        sealed class Same : IEqualityComparer<int>
+        {
+            private readonly List<int>? _grown;
+            public Same(List<int>? grown) { _grown = grown; }
+            public bool Equals(int a, int b) => T.P(a, _grown) && a == b;
+            public int GetHashCode(int a) => a;
+        }
+
         static class T
         {
             public static string Calls = "";
@@ -44,7 +59,11 @@ public sealed class EmptyConcatSideTests
         ".Aggregate((s, x) => T.F(s, x, k))", ".Aggregate(2, (s, x) => T.F(s, x, k))",
         ".Aggregate(2, (s, x) => T.F(s, x, k), s => \"r\" + s)", ".Count(x => T.P(x, k))",
         ".Any(x => !T.P(x, k))", ".All(x => T.P(x, k))", ".Count((Func<int, bool>)null!)",
-        ".Aggregate((Func<int, int, int>)null!)",
+        ".Aggregate((Func<int, int, int>)null!)", ".LongCount(x => T.P(x, k))", ".Sum(x => T.F(1, x, k))",
+        ".Average(x => T.F(1, x, k))", ".Min(x => T.F(1, x, k))", ".Max(x => (double)T.F(1, x, k))",
+        ".Min(x => \"m\" + T.F(1, x, k))", ".MinBy(x => T.F(1, x, k))", ".MaxBy(x => x, new Sorted(k))",
+        ".Min(new Sorted(k))", ".Max(new Sorted(k))", ".Max(Comparer<int>.Default)", ".Min((IComparer<int>)null!)",
+        ".Contains(3, new Same(k))", ".Contains(3, null)", ".Max((Func<int, long>)null!)",
     ];
 
     [Theory]
@@ -68,6 +87,8 @@ public sealed class EmptyConcatSideTests
     [InlineData("none.Select(x => x + 1).Concat((List<int>)null!).Where(x => x > 0)")]
     [InlineData("none.Concat((List<int>)null!).Append(1)")]
     [InlineData("((int[])null!).Concat(none)")]
+    [InlineData("none.Concat(a).Where(x => x > 0).Concat((List<int>)new Kept(l))")]
+    [InlineData("none.Concat(l).Select(x => x + 1).Concat((List<int>)new Kept(l)).Append(3)")]
     [InlineData("a.Concat(none).Concat(new[] { 4 }).Where(x => T.P(x, null))")]
     [InlineData("none.Concat(l).Concat(new List<int> { 4 }).Prepend(6)")]
     [InlineData("none.Concat(a).Where(x => x > 0).Select(x => x + 1).Where(x => x > 1).Select(x => x - 1).Append(3)")]
@@ -103,6 +124,7 @@ public sealed class EmptyConcatSideTests
                     Row(() => none.Select(x => "" + x).Concat(texts).Where(x => x != "b").Aggregate((s, x) => s + x));
                     Row(() => none.Select(x => "" + x).Append("w").Concat(words).Count(x => x != "b"));
                     Row(() => T.Kept(words, texts));
+                    Row(() => words.Concat(texts).Max());
                     Row(() => words.Concat(texts).Append("z").Any(x => { if (grows) texts.Add(x); return x == "q"; }));
             """,
             StringComparison.Ordinal));
