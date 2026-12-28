@@ -67,6 +67,21 @@ public sealed class CarriedAllocationTests
     public void ASetADictionaryOrAComparisonOfACarriedTypeAllocatesNoMoreThanSystemLinq() =>
         AssertNoMore(CarriedKind.Anonymous, [.. CarriedRow.Stored]);
 
+    // No allowance for the first call: no row of an anonymous or a hidden type needs the one above.
+    [Fact]
+    public void TheFirstCallOverAnAnonymousOrAHiddenTypeAllocatesNoMoreThanSystemLinq()
+    {
+        AssertNoMore(CarriedKind.Anonymous, [.. CarriedRow.Over(Straight), .. CarriedRow.Stored], 0);
+        AssertNoMore(
+            CarriedKind.Class,
+            [
+                .. CarriedRow.Over(OperatorKind.Select, OperatorKind.Where, OperatorKind.Skip),
+                .. CarriedRow.Behind("Select(x => x.V)."),
+                .. CarriedRow.Behind("Select(x => new { W = x }).Select(y => y.W.V)."),
+            ],
+            0);
+    }
+
     private const string Folding = """
         using System;
         using System.Collections.Generic;
@@ -184,7 +199,10 @@ public sealed class CarriedAllocationTests
     // the two numbers differ by is free of it in one run at least. What the row itself allocates is in every run.
     private static readonly int[] SlotsBefore = [0, 1021];
 
-    private static void AssertNoMore(CarriedKind kind, IReadOnlyCollection<CarriedRow> rows)
+    private static void AssertNoMore(
+        CarriedKind kind,
+        IReadOnlyCollection<CarriedRow> rows,
+        int allowance = FirstCallAllowance)
     {
         var classic = Measured(kind, rows, Harness.Classic, Enumerable.Min);
         var generated = Measured(kind, rows, source => Harness.Run(source), Enumerable.Max);
@@ -195,7 +213,7 @@ public sealed class CarriedAllocationTests
         var over = classic.Zip(generated)
             .Select((pair, at) => (Classic: pair.First, Generated: pair.Second, At: at))
             .Where(row => row.Generated.Steady > row.Classic.Steady
-                || row.Generated.First > row.Classic.First + FirstCallAllowance)
+                || row.Generated.First > row.Classic.First + allowance)
             .Select(row => $"row {row.At} of {classic.Count}: System.Linq {row.Classic}, generated {row.Generated}")
             .ToList();
         Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
