@@ -69,11 +69,24 @@ internal static class ElementAtTerminal
     {
         var index = Cs.Id(IndexName(shape));
         var scan = Scan(shape, index, exit.Answer);
-        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
-        yield return Cs.If(positive, Cs.Body([.. scan]));
+        yield return Cs.If(Reached(shape, index), Cs.Body([.. scan]));
         foreach (var statement in exit.Missing)
         {
             yield return statement;
         }
+    }
+
+    // A lone Prepend of the reference takes one off the index unchecked, so past the lowest int the walk is entered.
+    private static CsExpression Reached(ChainShape shape, CsExpression index)
+    {
+        var positive = Cs.Binary(CsOperator.GreaterThanOrEqual, index, Cs.Literal(0));
+        var part = WrapperPart.Of(shape.Plan, shape.TerminalIndex);
+        var shifts = part.HoldsItems && part.End - part.Start == 1
+            && shape.Plan.Stages[part.Start].Operator == OperatorKind.Prepend
+            && !TerminalForms.CountsFromEnd(shape.Plan.Terminal);
+        var lowest = NodeFactory.TypeReference(Cs.Type("int")).Member("MinValue");
+        return shifts
+            ? Cs.Binary(CsOperator.OrElse, positive, Cs.Binary(CsOperator.Equal, index, lowest))
+            : positive;
     }
 }

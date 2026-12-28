@@ -93,6 +93,65 @@ public sealed class WrapperPlacesTests
         }
         """;
 
+    // An index past the lowest int: a lone Prepend shifts it round to the highest, so the links before it are walked.
+    private const string Lowest = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        int[] a = { 3, 4, 5 };
+        var list = new List<int> { 3, 4, 5 };
+        var loud = new Loud();
+        foreach (var index in new[] { int.MinValue, int.MinValue + 1, int.MinValue + 2, -1, 0, 1, 3, int.MaxValue })
+        {
+            Row(() => a.Where((x, i) => Seen(x, i)).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Where((x, i) => Seen(x, i)).Prepend(9).ElementAt(index));
+            Row(() => list.Where((x, i) => Seen(x, i)).Prepend(9).ElementAt(index));
+            Row(() => list.Append(6).Where((x, i) => Seen(x, i)).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Prepend(8).Where((x, i) => Seen(x, i)).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Where((x, i) => Seen(x, i)).Append(9).ElementAtOrDefault(index));
+            Row(() => a.Where((x, i) => Seen(x, i)).Prepend(8).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Where((x, i) => Seen(x, i)).Append(8).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Prepend(9).Where((x, i) => Seen(x, i)).ElementAtOrDefault(index));
+            Row(() => a.Prepend(9).Select((x, i) => Seen(x, i) ? x : i).ElementAtOrDefault(index));
+            Row(() => a.Select((x, i) => Seen(x, i) ? x : i).Prepend(9).ElementAtOrDefault(index));
+            Row(() => a.Select((x, i) => Seen(x, i) ? x : i).Concat(a).Prepend(9).ElementAtOrDefault(index));
+            Row(() => Enumerable.Repeat(7, 2).Append(5).Append(6).Where((x, i) => Seen(x, i)).Prepend(9)
+                .ElementAtOrDefault(index));
+            Row(() => a.Where(x => Seen(x, 0)).Prepend(9).Select(x => Seen(x, 1) ? x : 0).Prepend(8)
+                .ElementAtOrDefault(index));
+            Row(() => loud.Prepend(9).ElementAtOrDefault(index));
+            Row(() => loud.Prepend(9).ElementAt(index));
+            Row(() => loud.Append(9).ElementAtOrDefault(index));
+        }
+
+        static bool Seen(int x, int i)
+        {
+            Console.Write(x + "@" + i + " ");
+            return (x + i) % 2 != 0;
+        }
+
+        static void Row(Func<int> go)
+        {
+            try { Console.WriteLine("= " + go()); }
+            catch (Exception e) { Console.WriteLine("! " + e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+        }
+
+        sealed class Loud : IEnumerable<int>
+        {
+            public IEnumerator<int> GetEnumerator()
+            {
+                for (var at = 3; at < 6; at++)
+                {
+                    Console.Write("next " + at + " ");
+                    yield return at;
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+        """;
+
     public static TheoryData<string> Chains => new(
     [
         "A,P,C,L,AA,PP,AP,CC,LCL",
@@ -118,6 +177,10 @@ public sealed class WrapperPlacesTests
     [InlineData(Changed)]
     public void TheOrderOfTheComparisonsAndAChangedListAreThoseOfSystemLinq(string program) =>
         Parity.Intercepted(program);
+
+    [Fact]
+    public void TheLowestIndexesWalkWhatALonePrependStandsBefore() =>
+        Parity.Intercepted(Lowest);
 
     private static void Same(string chains, string[] terminals)
     {
