@@ -71,7 +71,6 @@ internal static class HandedOn
         Cs.If(Exactly(list), Cs.Body(Walked(shape, element, Listed))),
     ];
 
-    // Called from this body, System.Linq would add a frame to a throw; a null source is left for it to refuse.
     private static CsStatement[] OtherSequence(ChainShape shape, CsType element) => shape.Plan.Terminal.Kind switch
     {
         var kind when TerminalForms.Reduces(kind) => [],
@@ -79,7 +78,6 @@ internal static class HandedOn
         _ => [Cs.If(IsHeld(Source), Cs.Body(Walked(shape, element, Source)))],
     };
 
-    // System.Linq throws for an empty sequence before it disposes the enumerator, which an exception filter sees.
     private static CsStatement Unseeded(ChainShape shape, CsType element)
     {
         var walking = Cs.Id(Walking);
