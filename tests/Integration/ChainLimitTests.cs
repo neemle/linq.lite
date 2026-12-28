@@ -107,6 +107,22 @@ public sealed class ChainLimitTests
         Assert.Empty(WarningLines(build.ErrorLog));
     }
 
+    [Fact]
+    public void ALongSelectChainOverARootThatCannotBeInterceptedSaysSoAndDoesNotWarn()
+    {
+        var twin = Usings + "file static class Init\n{\n    internal static int Run() => Enumerable.Range(0, 3)"
+            + ".Select(x => new { x })"
+            + string.Concat(Enumerable.Repeat(".Where(y => y.x > 0)", ChainLimit.CallsBeforeTheLast))
+            + ".ToList().Count;\n}\n";
+
+        var run = Harness.Report(["System.Console.WriteLine();\n", twin, twin], null);
+
+        Assert.DoesNotContain(run.Report, d => d.Id == ReportDescriptors.ChainTooLongId);
+        var chains = ReportReader.Chains(run.Report);
+        Assert.Equal(2, chains.Length);
+        Assert.All(chains, chain => Assert.Equal(("LocationNotInterceptable", "Range"), (chain.Reason, chain.Link)));
+    }
+
     [Theory]
     [InlineData("false", "false")]
     [InlineData("true", "true")]
