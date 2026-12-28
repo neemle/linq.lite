@@ -23,6 +23,8 @@ public sealed partial class ReportAgreementTests
         "var kept = a.Where(" + P + ").ToArray(); Console.WriteLine(kept.Length);",
         "Console.WriteLine((a.Where(" + P + ")).Count());",
         "Console.WriteLine((a).Where(" + P + ").Count());",
+        "Console.WriteLine(a.Where(" + P + ").Distinct().Count());",
+        "Console.WriteLine(a.Distinct().Where(" + P + ").Count());",
         "Console.WriteLine(a.Where(" + P + ").Cast<int>().Count());",
         "Console.WriteLine(a.Cast<int>().Where(" + P + ").Count());",
         "foreach (var v in a.Where(" + P + ").Select(" + F + ")) Console.WriteLine(v);",
@@ -95,11 +97,27 @@ public sealed partial class ReportAgreementTests
             Assert.Equal(exists, entry.Id == ReportDescriptors.InterceptedId);
         }
 
-        var links = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId)
-            .Sum(entry => entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
-        var roots = sites.Where(site => interceptors.Contains(site.Data))
-            .Count(site => RootPattern().IsMatch(source.Substring(site.Span.Start, site.Span.Length)));
-        Assert.Equal(links + roots, interceptors.Count);
+        var intercepted = entries.Where(entry => entry.Id == ReportDescriptors.InterceptedId).ToList();
+        var links = intercepted.Sum(entry =>
+            entry.Properties[ReportDescriptors.ChainProperty]!.Split('.').Length);
+        // The call that makes a generated root is no link of the entry: it is taken with the chain that starts at it.
+        var starts = intercepted.Select(entry => Start(source, entry.Location.SourceSpan.Start)).ToHashSet();
+        var roots = sites
+            .Where(site => RootPattern().IsMatch(source.Substring(site.Span.Start, site.Span.Length))
+                && starts.Contains(site.Span.Start))
+            .ToList();
+        Assert.All(roots, site => Assert.Contains(site.Data, interceptors));
+        Assert.Equal(links + roots.Count, interceptors.Count);
+    }
+
+    private static int Start(string source, int at)
+    {
+        while (source[at] == '(')
+        {
+            at++;
+        }
+
+        return at;
     }
 
     private static ImmutableHashSet<string> Interceptors(ImmutableArray<string> generated) =>
