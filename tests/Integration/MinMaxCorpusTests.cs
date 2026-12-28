@@ -47,6 +47,24 @@ public sealed class MinMaxCorpusTests
         Assert.Superset(new HashSet<string>(["first", "middle", "last"]), places.ToHashSet());
     }
 
+    // The rows of one filter form must not stand in for those of the other; no Min over the plain Where ends a source.
+    [Theory]
+    [InlineData("Min", "Where", "first middle")]
+    [InlineData("Max", "Where", "first middle last")]
+    [InlineData("Max", "WhereIndexed", "first middle last")]
+    public void EachFilterFormReachesPlacesOfASourceByItsOwnRows(string terminal, string filter, string reached)
+    {
+        var places =
+            from row in Rows(terminal)
+            where !row.Result.StartsWith('!') && row.Operators.Contains(filter)
+                && row.Operators.All(name => name == "Where" || name == filter)
+            let values = Corpus.Entries.Single(entry => entry.Name == row.Entry).Values
+            where values is { Count: > 2 }
+            select Place(values, row.Result);
+
+        Assert.Superset(new HashSet<string>(reached.Split(' ')), places.ToHashSet());
+    }
+
     private static string Place(IReadOnlyList<int> values, string answer)
     {
         var number = int.Parse(answer, CultureInfo.InvariantCulture);
