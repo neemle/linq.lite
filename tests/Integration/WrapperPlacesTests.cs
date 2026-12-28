@@ -134,7 +134,7 @@ public sealed class WrapperPlacesTests
         static void Row(Func<int> go)
         {
             try { Console.WriteLine("= " + go()); }
-            catch (Exception e) { Console.WriteLine("! " + e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name + " " + (e as ArgumentException)?.ParamName); }
         }
 
         sealed class Loud : IEnumerable<int>
