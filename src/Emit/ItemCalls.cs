@@ -97,7 +97,7 @@ internal static class ItemCalls
         if (TextPart.Root(shape) is { } text)
         {
             var at = Cs.Id(At);
-            yield return Cs.Var(At, less);
+            yield return NodeFactory.Int(At, less);
             yield return ReturnedWithin(text, at);
             foreach (var statement in TerminalExit.MissingAnswer(shape))
             {
@@ -113,7 +113,7 @@ internal static class ItemCalls
             yield break;
         }
 
-        yield return Cs.Var(At, less);
+        yield return NodeFactory.Int(At, less);
         yield return Unbroken(shape, Cs.Id(At));
         foreach (var statement in TerminalExit.MissingAnswer(shape))
         {
@@ -175,7 +175,7 @@ internal static class ItemCalls
         var current = Cs.Id(Current);
         var hit = Cs.If(Cs.Binary(CsOperator.Equal, index, Cs.Literal(0)), Cs.Body(Cs.Return(current)));
         var enumerator = Cs.Id(FusedLoop.Enumerator);
-        var read = Cs.Var(Current, enumerator.Member("Current"));
+        var read = Cs.Local(Wrapping.Element(shape), Current, enumerator.Member("Current"));
         var scan = Cs.While(
             enumerator.Member("MoveNext").Call(),
             Cs.Body(read, hit, Cs.Statement(Arithmetic.Previous(index))));

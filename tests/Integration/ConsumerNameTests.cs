@@ -49,7 +49,6 @@ public sealed class ConsumerNameTests
     [InlineData("global using Lent;", "namespace Lent { class nint { } }")]
     [InlineData("", "class nint { }")]
     [InlineData("", "namespace Neemle { class nint { } }")]
-    [InlineData("", "namespace Neemle { class var { } }")]
     [InlineData("", "namespace Neemle { class LinqLite { } }")]
     [InlineData("", "namespace Neemle.LinqLite { class Generated { } }")]
     public void EveryFormOfAReservedNameRefusesTheChain(string header, string footer)
@@ -65,7 +64,7 @@ public sealed class ConsumerNameTests
     [InlineData("", "namespace Neemle { class var { } }")]
     [InlineData("", "namespace Neemle.LinqLite.Generated { class var { } }")]
     [InlineData("global using var = System.Int32;", "")]
-    public void ATypeNamedVarKeepsEveryChainOnSystemLinq(string header, string footer)
+    public void ATypeNamedVarLeavesEveryChainIntercepted(string header, string footer)
     {
         var chains = DecoyPrograms.Chains.Replace(
             "var list = new global", "global::System.Collections.Generic.List<int> list = new global",
@@ -74,19 +73,19 @@ public sealed class ConsumerNameTests
         var result = OffAndOn.Run("#pragma warning disable CS8981\n" + header + "\n" + chains + "\n" + footer);
 
         Assert.DoesNotContain("var ", chains, StringComparison.Ordinal);
-        Assert.Empty(result.GeneratedFiles);
-        Assert.Equal(0, OffAndOn.Lines(result, "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\""));
-        Assert.NotEqual(0, OffAndOn.Lines(result, "\"ruleId\": \"" + ReportDescriptors.RefusedId + "\""));
+        Assert.NotEmpty(result.GeneratedFiles);
+        Assert.Equal(0, OffAndOn.Lines(result, "\"ruleId\": \"" + ReportDescriptors.RefusedId + "\""));
+        Assert.NotEqual(0, OffAndOn.Lines(result, "\"ruleId\": \"" + ReportDescriptors.InterceptedId + "\""));
     }
 
     [Fact]
-    public void ATypeNamedVarInAReferencedLibraryKeepsTheChainOnSystemLinq()
+    public void ATypeNamedVarInAReferencedLibraryLeavesTheChainIntercepted()
     {
         var library = Harness.Library("public class var { }");
         var source = Source(string.Empty, string.Empty);
 
         Assert.Empty(Harness.Build(source, generatorsOn: true, library));
-        Assert.Single(Harness.Reported(source, library), d => d.Id == ReportDescriptors.RefusedId);
+        Assert.Single(Harness.Reported(source, library), d => d.Id == ReportDescriptors.InterceptedId);
     }
 
     [Theory]

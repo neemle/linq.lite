@@ -50,7 +50,7 @@ internal static class BackwardWalk
             var at = Cs.Id(At);
             var element = shape.Element(shape.TerminalIndex);
             return Cs.For(
-                Cs.ForVar(At, Arithmetic.Difference(length, Cs.Literal(1))),
+                NodeFactory.Counter(At, Arithmetic.Difference(length, Cs.Literal(1))),
                 Cs.Binary(CsOperator.GreaterThanOrEqual, at, Cs.Literal(0)),
                 new Values<CsExpression>([Arithmetic.Previous(at)]),
                 Cs.Body(Cs.Local(element, Each, NodeFactory.Index(items, at)), use(Cs.Id(Each))));

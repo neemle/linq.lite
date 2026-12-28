@@ -20,8 +20,8 @@ internal static class ConcatArray
     {
         if (Wrapping.Collected(shape.Plan))
         {
-            var held = Cs.Var(
-                First, NodeFactory.Cast(Wrapping.Of("ICollection", shape), Cs.Id(ChainShape.ItemsName)));
+            var type = Wrapping.Of("ICollection", shape);
+            var held = Cs.Local(type, First, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName)));
             return [held, .. WithFirst(shape)];
         }
 
@@ -40,8 +40,9 @@ internal static class ConcatArray
     {
         if (Wrapping.OperandCollected(shape.Plan))
         {
-            var held = NodeFactory.Cast(Wrapping.Of("ICollection", shape), Wrapping.Other(shape));
-            return [Cs.Var(Second, held), .. Both(shape)];
+            var type = Wrapping.Of("ICollection", shape);
+            var held = NodeFactory.Cast(type, Wrapping.Other(shape));
+            return [Cs.Local(type, Second, held), .. Both(shape)];
         }
 
         return
@@ -57,7 +58,7 @@ internal static class ConcatArray
         var second = Cs.Id(Second);
         var size = Cs.Id(Size);
         var array = Cs.Id(shape.Accumulator);
-        yield return Cs.Var(Size, first.Member("Count"));
+        yield return NodeFactory.Int(Size, first.Member("Count"));
         yield return Array(shape, Sum(size, second.Member("Count")));
         yield return Cs.Statement(first.Member("CopyTo").Call(array, Cs.Literal(0)));
         yield return Cs.Statement(second.Member("CopyTo").Call(array, size));
@@ -70,7 +71,7 @@ internal static class ConcatArray
         var size = Cs.Id(Size);
         var builder = Cs.Id(Builder);
         var array = Cs.Id(shape.Accumulator);
-        yield return Cs.Var(Size, first.Member("Count"));
+        yield return NodeFactory.Int(Size, first.Member("Count"));
         foreach (var statement in Created(shape))
         {
             yield return statement;
@@ -92,7 +93,7 @@ internal static class ConcatArray
         var size = Cs.Id(Size);
         var builder = Cs.Id(Builder);
         var array = Cs.Id(shape.Accumulator);
-        yield return Cs.Var(Size, second.Member("Count"));
+        yield return NodeFactory.Int(Size, second.Member("Count"));
         foreach (var statement in Created(shape))
         {
             yield return statement;
@@ -117,7 +118,8 @@ internal static class ConcatArray
 
         yield return BuilderCalls.Added(shape, builder, Wrapping.Root(shape));
         yield return BuilderCalls.Added(shape, builder, Wrapping.Operand(shape));
-        yield return Cs.Var(shape.Accumulator, builder.Member("ToArray").Call());
+        var type = TypeSpelling.ArrayOf(Wrapping.Element(shape));
+        yield return Cs.Local(type, shape.Accumulator, builder.Member("ToArray").Call());
         yield return Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Return(Cs.Id(shape.Accumulator));
     }

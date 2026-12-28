@@ -57,7 +57,7 @@ internal static class DeadSkip
         var moves = forms.Any(form => form.Leaf is { MovesTheCut: true });
         if (moves)
         {
-            yield return Cs.Var(Place, Cs.Literal(root.Place));
+            yield return NodeFactory.Int(Place, Cs.Literal(root.Place));
         }
 
         foreach (var (step, at) in forms.Where(form => form.Leaf is null).Select((form, at) => (form, at)))
@@ -77,7 +77,7 @@ internal static class DeadSkip
                 yield return statement;
             }
 
-            yield return Cs.Var(Form, next);
+            yield return NodeFactory.Int(Form, next);
         }
 
         var leaves = forms.Where(form => form.Leaf is not null).Reverse().ToList();
@@ -170,7 +170,8 @@ internal static class DeadSkip
     private static bool KeepsRoot(ChainShape shape) => shape.KeepsRoot || HoldsRoot(shape);
 
     public static CsStatement Items(ChainShape shape, CsExpression source) =>
-        shape.IteratesSpan && !shape.WalksWindow
-            ? Cs.Var(ChainShape.ItemsName, ToListNames.Marshal("AsSpan").Call(source))
-            : Cs.Local(shape.Items, ChainShape.ItemsName, source);
+        Cs.Local(
+            shape.WalkedType,
+            ChainShape.ItemsName,
+            shape.WalksSpan ? ToListNames.Marshal("AsSpan").Call(source) : source);
 }

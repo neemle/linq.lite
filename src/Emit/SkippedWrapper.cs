@@ -145,7 +145,7 @@ internal static class SkippedWrapper
         var name = Named(shape, Target);
         var tried = PartPlaces.At(
             bare, position, Cs.Id(name), value => Mapped(bare, position, value, exit.Answer));
-        var target = Cs.Var(name, Arithmetic.Narrowed(place));
+        var target = NodeFactory.Int(name, Arithmetic.Narrowed(place));
         yield return Cs.If(guard, Cs.Body([target, .. tried.Statements]));
         foreach (var statement in exit.Missing)
         {
@@ -221,13 +221,13 @@ internal static class SkippedWrapper
         IEnumerable<CsStatement> Answered(CsExpression value) => Mapped(bare, position, value, exit.Answer);
         var last = Finished(PartEnds.Last(bare, position, Answered), exit);
         var name = Named(shape, Target);
-        var target = Cs.Var(name, Arithmetic.Narrowed(upper));
+        var target = NodeFactory.Int(name, Arithmetic.Narrowed(upper));
         var at = Finished(PartPlaces.At(bare, position, Cs.Id(name), Answered), exit);
         var all = Cs.Binary(CsOperator.LessThanOrEqual, total, upper);
         CsStatement[] sized = [.. counting];
         CsStatement[] counted = sized.Length == 0
-            ? [Cs.Var(totalled, whole)]
-            : [Cs.Var(totalled, Cs.Literal(0)), Cs.Block([.. sized, Cs.Statement(Cs.Assign(total, whole))])];
+            ? [NodeFactory.Int(totalled, whole)]
+            : [NodeFactory.Int(totalled, Cs.Literal(0)), Cs.Block([.. sized, Cs.Statement(Cs.Assign(total, whole))])];
         return
         [
             .. counted,

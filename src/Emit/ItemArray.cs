@@ -23,8 +23,9 @@ internal static class ItemArray
 
         if (Wrapping.Collected(shape.Plan))
         {
-            var held = NodeFactory.Cast(Wrapping.Of("ICollection", shape), Cs.Id(ChainShape.ItemsName));
-            return [Cs.Var(Held, held), .. Copied(shape)];
+            var type = Wrapping.Of("ICollection", shape);
+            var held = NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName));
+            return [Cs.Local(type, Held, held), .. Copied(shape)];
         }
 
         var test = NodeFactory.Is(
@@ -36,7 +37,7 @@ internal static class ItemArray
     {
         var held = Cs.Id(Held);
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, Wrapping.One(shape, held.Member("Count")));
+        yield return NodeFactory.Int(Size, Wrapping.One(shape, held.Member("Count")));
         foreach (var statement in Filled(shape, size, at => held.Member("CopyTo").Call(Cs.Id(shape.Accumulator), at)))
         {
             yield return statement;
@@ -48,7 +49,7 @@ internal static class ItemArray
         var items = Cs.Id(ChainShape.ItemsName);
         var root = shape.Plan.Collection!;
         var size = Cs.Id(Size);
-        yield return Cs.Var(Size, NodeFactory.Checked(
+        yield return NodeFactory.Int(Size, NodeFactory.Checked(
             Cs.Binary(CsOperator.Add, items.Member(root.Size), Cs.Literal(1))));
         var array = Cs.Id(shape.Accumulator);
         CsExpression Copy(CsExpression at) => root.Walk == CollectionWalk.Index
@@ -96,7 +97,8 @@ internal static class ItemArray
         var rest = BuilderCalls.Added(shape, builder, Wrapping.Root(shape));
         yield return Wrapping.Appends(shape) ? rest : item;
         yield return Wrapping.Appends(shape) ? item : rest;
-        yield return Cs.Var(shape.Accumulator, builder.Member("ToArray").Call());
+        var type = TypeSpelling.ArrayOf(Wrapping.Element(shape));
+        yield return Cs.Local(type, shape.Accumulator, builder.Member("ToArray").Call());
         yield return Cs.Statement(builder.Member("Dispose").Call());
         yield return Cs.Return(Cs.Id(shape.Accumulator));
     }

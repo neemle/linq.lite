@@ -130,7 +130,7 @@ internal static class OrderedExtreme
         Func<string, CsStatement[]> Keyed(Func<CsExpression, CsStatement[]> use) => current =>
         {
             var element = NodeFactory.NullForgiving(Cs.Id(current));
-            return [Cs.Block([Cs.Var(CandidateKey, selector.Call(element)), .. use(element)])];
+            return [Cs.Block([Cs.Local(type, CandidateKey, selector.Call(element)), .. use(element)])];
         };
         var parts = new TerminalParts(
             before,
@@ -225,7 +225,7 @@ internal static class OrderedExtreme
     private static CsStatement[] Held(ChainShape shape, CsType type, int? argument) => argument is { } index
         ?
         [
-            Cs.Var(Order, Cs.Binary(
+            Cs.Local(OrderingType.ComparerOf(type), Order, Cs.Binary(
                 CsOperator.Coalesce,
                 Cs.Id(shape.Plan.Terminal.Arguments[index].Name),
                 Default(type))),

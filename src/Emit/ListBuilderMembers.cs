@@ -120,8 +120,8 @@ internal static class ListBuilderMembers
         return type.Method(listType, "ToList").Public()
             .Parameter(Cs.Type("int"), "more", null, null)
             .Body(
-                Cs.Var("count", count),
-                Cs.Var("list", NodeFactory.New(listType, Cs.Id("count"))),
+                NodeFactory.Int("count", count),
+                Cs.Local(listType, "list", NodeFactory.New(listType, Cs.Id("count"))),
                 Cs.Statement(ToListNames.Marshal("SetCount").Call(list, Cs.Id("count"))),
                 Cs.Statement(Cs.Id("CopyTo").Call(ToListNames.Marshal("AsSpan").Call(list))),
                 Cs.Return(list))
@@ -204,12 +204,14 @@ internal static class ListBuilderMembers
             body);
         return type.Method(Cs.Type("void"), "Dispose").Public()
             .Body(
-                Cs.Var(Segments, ListBuilderNames.This(ListBuilderNames.Held)),
+                Cs.Local(SegmentSpan(item), Segments, ListBuilderNames.This(ListBuilderNames.Held)),
                 loop)
             .End();
     }
 
     private static CsExpression Room(CsExpression current) => NodeFactory.Unsigned(current.Member("Length"));
+
+    private static CsType SegmentSpan(CsType item) => ListBuilderNames.SpanOf(Cs.Array(item, 1));
 
     private static CsExpression Total() => Cs.Binary(
         CsOperator.Add,
@@ -226,7 +228,7 @@ internal static class ListBuilderMembers
         var bound = Arithmetic.Difference(ListBuilderNames.This(ListBuilderNames.Count), Cs.Literal(1));
         yield return Cs.Statement(first.Member("CopyTo").Call(destination));
         yield return Cs.Statement(Cs.Assign(destination, destination.Member("Slice").Call(first.Member("Length"))));
-        yield return Cs.Var(Segments, ListBuilderNames.This(ListBuilderNames.Held));
+        yield return Cs.Local(SegmentSpan(item), Segments, ListBuilderNames.This(ListBuilderNames.Held));
         yield return Cs.For(
             NodeFactory.Counter(Index, Cs.Literal(0)),
             Cs.Binary(CsOperator.LessThan, index, bound),

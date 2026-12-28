@@ -21,7 +21,7 @@ internal static class ToHashSetTerminal
         if (counted)
         {
             var (counting, whole) = CheapCount.Of(shape);
-            yield return Cs.Var(Capacity, Cs.Literal(0));
+            yield return NodeFactory.Int(Capacity, Cs.Literal(0));
             yield return Cs.Block([.. counting, Cs.Statement(Cs.Assign(Cs.Id(Capacity), whole))]);
         }
 

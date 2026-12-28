@@ -93,7 +93,7 @@ internal sealed class LoopBody(CsExpression current, string label = "stop")
             return Cs.Id(node.Local).Call([Current, .. more]);
         }
 
-        Add(Cs.Var(inlined.Parameter, Current));
+        Add(Cs.Local(TypeText.Parse(node.Lambda.Type).Arguments[0], inlined.Parameter, Current));
         return inlined.Body;
     }
 }

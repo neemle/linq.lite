@@ -134,7 +134,8 @@ internal static class SkipTakeTerminal
         TerminalExit exit)
     {
         var name = Named(shape, Target);
-        var target = Cs.Var(name, Arithmetic.Converted(OverSequence(shape) ? "uint" : "int", position));
+        var type = OverSequence(shape) ? "uint" : "int";
+        var target = Cs.Local(Cs.Type(type), name, Arithmetic.Converted(type, position));
         var found = MapsAfterTheDispose(shape)
             ? KeptScan(shape, exit)
             : ElementAtTerminal.Scan(shape.Source().Aimed(name), Cs.Id(name), exit.Answer);

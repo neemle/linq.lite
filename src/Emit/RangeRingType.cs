@@ -153,9 +153,9 @@ internal static class RangeRingType
         return Method(type, "int", Feed)
             .Parameter(Cs.Type("global::System.Range"), "range")
             .Body(
-                Cs.Var("end", Cs.Id("range").Member("End")),
-                Cs.Var("start", Arithmetic.Difference(This(Seen), This(Held))),
-                Cs.Var("past", NodeFactory.Conditional(
+                Cs.Local(Cs.Type("global::System.Index"), "end", Cs.Id("range").Member("End")),
+                NodeFactory.Int("start", Arithmetic.Difference(This(Seen), This(Held))),
+                NodeFactory.Int("past", NodeFactory.Conditional(
                     end.Member("IsFromEnd"),
                     Arithmetic.Difference(This(Seen), value),
                     Bound("Min", This(Seen), value))),
@@ -177,7 +177,7 @@ internal static class RangeRingType
         return type.Method(Element, At).Public()
             .Parameter(Cs.Type("int"), "offset")
             .Body(
-                Cs.Var("left", Arithmetic.Difference(This(Held), This(First))),
+                NodeFactory.Int("left", Arithmetic.Difference(This(Held), This(First))),
                 Cs.Return(Slotted(wrapped)))
             .End();
     }

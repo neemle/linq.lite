@@ -25,7 +25,7 @@ internal static class WindowCopy
         var span = SpanOf(shape);
         CsStatement[] copied =
         [
-            Cs.Var(Part, NodeFactory.New(span, array, at, Cs.Id(Count))),
+            Cs.Local(span, Part, NodeFactory.New(span, array, at, Cs.Id(Count))),
             .. Into(shape, Cs.Id(Part)),
         ];
         var skips = shape.State!.Kind == UnitKind.ConcatN || shape.Plan.Terminal.LinqMajor >= GuardedCopyMajor;
@@ -37,10 +37,11 @@ internal static class WindowCopy
         var count = Cs.Id(Count);
         var span = ToListNames.Marshal("AsSpan").Call(list);
         var held = before == 0 ? count : Arithmetic.Sum(count, Cs.Literal(before));
+        var type = ToListNames.SpanOver(TypeText.Parse(shape.Plan.Terminal.ResultType));
         return Some(
         [
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, held)),
-            Cs.Var(Part, before == 0 ? span : span.Member("Slice").Call(Cs.Literal(before))),
+            Cs.Local(type, Part, before == 0 ? span : span.Member("Slice").Call(Cs.Literal(before))),
             .. Into(shape, Cs.Id(Part)),
         ]);
     }
@@ -184,7 +185,7 @@ internal static class WindowCopy
         return
         [
             .. WindowTerminal.Counting(shape, Asked, Again),
-            Cs.Var(Room, sliced),
+            Cs.Local(SpanOf(shape), Room, sliced),
             Loop([Cs.Statement(read)], Again),
         ];
     }
@@ -197,7 +198,7 @@ internal static class WindowCopy
         var position = Cs.Id(Position);
         var more = Cs.Binary(CsOperator.LessThan, position, Cs.Id(bound));
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(body));
+        return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body(body));
     }
 
     public static CsExpression Exact(ChainShape shape, CsOperator comparison = CsOperator.Equal) => Cs.Binary(

@@ -85,7 +85,7 @@ internal static class OperandBuilder
         var tail = ToListNames.Marshal("AsSpan").Call(list).Member("Slice").Call(at);
         return Cs.Block(
         [
-            Cs.Var(before, list.Member("Count")),
+            NodeFactory.Int(before, list.Member("Count")),
             Cs.Statement(ToListNames.Marshal("SetCount").Call(list, count)),
             Cs.Statement(items.Member(RootItems.CopyTo).Call(tail)),
         ]);

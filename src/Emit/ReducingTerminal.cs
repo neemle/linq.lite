@@ -108,7 +108,8 @@ internal static class ReducingTerminal
         }
 
         var selector = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
-        return [Cs.Var(Candidate, selector.Call(Cs.Id(current))), .. use(Cs.Id(Candidate))];
+        var projected = TypeText.Parse(ReadText(shape));
+        return [Cs.Local(projected, Candidate, selector.Call(Cs.Id(current))), .. use(Cs.Id(Candidate))];
     }
 
     private static IEnumerable<CsStatement> OverNothing(ChainShape shape)

@@ -204,7 +204,7 @@ internal static class SteppedForm
         CsType? held = EndsInItsStep(shape) ? Cs.Generic(StepName, Element(shape)) : null;
         return
         [
-            Cs.Var(End, EndOf(stepped, held)),
+            Cs.Local(held ?? EndType, End, EndOf(stepped, held)),
             .. parts.Before,
             Cs.Try(Cs.Body(loop), null, Cs.Body(release)),
             .. parts.After,

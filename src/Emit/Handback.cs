@@ -43,7 +43,10 @@ internal static class Handback
             Cs.Body(
             [
                 .. CarrierRelease.Walk(owner, chain, Level),
-                Cs.Var(Prefix, Rebuilt(owner, stage, level => CarrierRelease.Holder(owner, chain, level, Level))),
+                Cs.Local(
+                    Replayed(owner, stage, false),
+                    Prefix,
+                    Rebuilt(owner, stage, level => CarrierRelease.Holder(owner, chain, level, Level))),
                 .. CarrierRelease.Statements(owner, chain),
                 Cs.Return(listed ? StandDown.Called(shape, stage, prefix, second) : prefix),
             ]));
@@ -73,7 +76,10 @@ internal static class Handback
                 shape,
                 opening,
                 [
-                    Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder, Opened(shape, opening))),
+                    Cs.Local(
+                        Replayed(shape, shape.TerminalIndex, true),
+                        Prefix,
+                        Rebuilt(shape, shape.TerminalIndex, holder, Opened(shape, opening))),
                     .. released,
                     Cs.Return(StandDown.Called(shape, Cs.Id(Prefix))),
                 ]);
@@ -89,7 +95,10 @@ internal static class Handback
             tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one)),
             Cs.Body(
             [
-                Cs.Var(Prefix, Rebuilt(shape, shape.TerminalIndex, holder)),
+                Cs.Local(
+                    Replayed(shape, shape.TerminalIndex, false),
+                    Prefix,
+                    Rebuilt(shape, shape.TerminalIndex, holder)),
                 .. released,
                 Cs.Return(StandDown.Called(shape, Cs.Id(Prefix))),
             ]));
@@ -203,6 +212,21 @@ internal static class Handback
                 source,
                 Held(owner, link, holder(owner.HolderLevel(link))),
                 Rest(owner, link, holder(owner.HolderLevel(link))))));
+
+    private static CsType Replayed(ChainShape owner, int links, bool opened)
+    {
+        var last = Enumerable.Range(0, links).Where(link => !owner.Narrows(link)).DefaultIfEmpty(-1).Last();
+        if (last < 0)
+        {
+            return opened || owner.OverGenerated ? Sequence(owner.SignatureText(0)) : owner.Root;
+        }
+
+        var op = owner.Plan.Stages[last].Operator;
+        return OperatorTraits.Orders(op) ? owner.Yield(last)
+            : Sequence(OperatorTraits.Maps(op) ? owner.SignatureText(last + 1) : owner.ConsumedText(last));
+    }
+
+    private static CsType Sequence(string element) => Cs.Generic("IEnumerable", TypeText.Parse(element));
 
     private static CsExpression[] Rest(ChainShape owner, int link, CsExpression holder) =>
     [

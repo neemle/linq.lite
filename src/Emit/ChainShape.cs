@@ -56,6 +56,8 @@ internal sealed class ChainShape
 
     private ChainShape? _terminal;
 
+    private bool? _walksSpan;
+
     private bool _shares;
 
     private bool _partMayBeEmpty;
@@ -424,10 +426,15 @@ internal sealed class ChainShape
     internal IReadOnlyList<SkipPlace> Places(PartitionGroup group) =>
         _shares ? SkipPlace.Of(Plan, group) : [new SkipPlace(group.Position, [], true)];
 
-    public ChainShape Source() => (!_shares
-        ? Without(Groups[^1].Links).Walked()
-        : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]))
-        .Asked();
+    public ChainShape Source()
+    {
+        var source = (!_shares
+            ? Without(Groups[^1].Links).Walked()
+            : Sharing(IsIteratorSelect ? State!.Source!.Source! : State!.Source!, true, null).Behind(Groups[^1]))
+            .Asked();
+        source._walksSpan = WalksSpan;
+        return source;
+    }
 
     internal bool BehindPartition { get; private set; }
 
@@ -507,6 +514,16 @@ internal sealed class ChainShape
 
     public bool WalksCollection => Upstream is null
         && Plan.Root is RootKind.Collection or RootKind.Listed && !WalksWindow && !ReadsByIndex;
+
+    public bool WalksSpan => _walksSpan ?? (IteratesSpan && !WalksWindow);
+
+    public CsType WalkedType => WalksSpan ? ListBuilderNames.SpanOf(Element(0)) : Items;
+
+    public CsType ListType => _listed is null ? WalkedType : Root;
+
+    public CsType CursorType => OverGenerated
+        ? new CsType(RootItems.Walk) { Form = TypeForm.Nested, Element = ListType }
+        : NodeFactory.Enumerator(ListType);
 
     internal PartitionGroup GroupOf(int stage) => Groups.First(group => group.Links.Contains(stage));
 

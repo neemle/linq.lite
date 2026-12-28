@@ -109,7 +109,8 @@ internal static class SegmentWalk
         var once = Cs.Id(name);
         var step = new Values<CsExpression>([Cs.Assign(once, Cs.Literal(false))]);
         var more = SkipTakeLoop.Left(shape, link) is { } left ? Cs.Binary(CsOperator.AndAlso, left, once) : once;
-        return Cs.For(Cs.ForVar(name, Cs.Literal(true)), more, step, Cs.Body([.. body]));
+        var flag = Cs.ForDeclaration(Cs.Type("bool"), Cs.Variable(name, Cs.Literal(true)));
+        return Cs.For(flag, more, step, Cs.Body([.. body]));
     }
 
     private static CsStatement Limited(ChainShape shape, int link, CsExpression left, List<CsStatement> body)
@@ -120,9 +121,10 @@ internal static class SegmentWalk
             var enumerator = Cs.Id(EnumeratorName + link);
             var read = Cs.Local(shape.Element(link), FusedLoop.Item, enumerator.Member("Current"));
             var more = Cs.Binary(CsOperator.AndAlso, left, enumerator.Member("MoveNext").Call());
+            var type = NodeFactory.Enumerator(shape.HeldType(link));
             return Cs.Block(
             [
-                Cs.Var(EnumeratorName + link, operand.Member("GetEnumerator").Call()),
+                Cs.Local(type, EnumeratorName + link, operand.Member("GetEnumerator").Call()),
                 Cs.While(more, Cs.Body([read, .. body])),
             ]);
         }
@@ -132,7 +134,7 @@ internal static class SegmentWalk
         var element = Cs.Local(shape.Element(link), FusedLoop.Item, NodeFactory.Index(operand, at));
         var next = new Values<CsExpression>([Arithmetic.Next(at)]);
         return Cs.For(
-            Cs.ForVar(AtName + link, Cs.Literal(0)),
+            NodeFactory.Counter(AtName + link, Cs.Literal(0)),
             Cs.Binary(CsOperator.AndAlso, left, inside),
             next,
             Cs.Body([element, .. body]));
@@ -159,9 +161,10 @@ internal static class SegmentWalk
         var enumerator = Cs.Id(FusedLoop.Enumerator);
         var read = Cs.Local(shape.Element(link), FusedLoop.Item, enumerator.Member("Current"));
         var loop = Cs.While(enumerator.Member("MoveNext").Call(), Cs.Body([read, .. body]));
+        var type = Cs.Generic("global::System.Collections.Generic.IEnumerator", shape.HeldType(link).Arguments[0]);
         return Cs.Block(
         [
-            Cs.Var(FusedLoop.Enumerator, operand.Member("GetEnumerator").Call()),
+            Cs.Local(type, FusedLoop.Enumerator, operand.Member("GetEnumerator").Call()),
             .. HeldWalk.Walked(enumerator, [loop]),
         ]);
     }

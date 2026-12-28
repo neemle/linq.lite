@@ -33,7 +33,7 @@ internal static class CountedTerminal
 
         var type = Cs.Generic("global::System.Collections.Generic.ICollection", shape.Element(0));
         var held = NodeFactory.Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type).Call(items);
-        return [Cs.Var(Held, held), .. Answers[shape.Plan.Terminal.Kind](shape)];
+        return [Cs.Local(type, Held, held), .. Answers[shape.Plan.Terminal.Kind](shape)];
     }
 
     private static IEnumerable<CsStatement> Copied(ChainShape shape)
@@ -44,7 +44,7 @@ internal static class CountedTerminal
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         return
         [
-            Cs.Var(Size, held.Member("Count")),
+            NodeFactory.Int(Size, held.Member("Count")),
             Cs.If(Compared(CsOperator.Equal, size), Cs.Body(Cs.Return(EmptyArray.Result(shape, -1)))),
             Cs.Local(type, shape.Accumulator, NodeFactory.NewArray(shape.Element(0), size)),
             Cs.Statement(held.Member("CopyTo").Call(array, Cs.Literal(0))),

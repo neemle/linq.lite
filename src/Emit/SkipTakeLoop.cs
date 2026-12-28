@@ -29,7 +29,8 @@ internal static class SkipTakeLoop
             for (var at = 0; at < places.Count - 1; at++)
             {
                 var dead = DeadSkip.Dead(shape, places[at].Skips);
-                yield return Cs.Var(Open(group, places[at]), And(at == 0 ? null : Opened(group, places[at - 1]), dead));
+                var before = at == 0 ? null : Opened(group, places[at - 1]);
+                yield return Cs.Local(Cs.Type("bool"), Open(group, places[at]), And(before, dead));
             }
         }
     }
@@ -144,12 +145,12 @@ internal static class SkipTakeLoop
         {
             yield return shape.Plan.Root is RootKind.Array or RootKind.List
                 ? NodeFactory.Int(group.Named(Pending) + suffix, Chosen(Clamped(lower), 0))
-                : Cs.Var(group.Named(Pending) + suffix, Chosen(lower, 0));
+                : Cs.Local(Cs.Type("long"), group.Named(Pending) + suffix, Chosen(lower, 0));
         }
 
         if (Holds(shape, group, OperatorKind.Take))
         {
-            yield return Cs.Var(group.Named(Remaining) + suffix, Chosen(Whole(group), int.MaxValue));
+            yield return NodeFactory.Int(group.Named(Remaining) + suffix, Chosen(Whole(group), int.MaxValue));
         }
     }
 

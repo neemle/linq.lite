@@ -24,13 +24,13 @@ internal static class OrderedElement
         if (!plan.FiltersBefore)
         {
             var walked = OrderedSource.Walk(plan, TerminalKind.Count, true, _ => []);
-            return [Cs.Var(Counted, plan.RootSize), walked, .. body.Exit.Answer(counted)];
+            return [NodeFactory.Int(Counted, plan.RootSize), walked, .. body.Exit.Answer(counted)];
         }
 
         var more = NodeFactory.Checked(Cs.Binary(CsOperator.Add, counted, Cs.Literal(1)));
         var counting = OrderedSource.Walk(
             plan, TerminalKind.Count, true, _ => [Cs.Statement(Cs.Assign(counted, more))]);
-        return [Cs.Var(Counted, Cs.Literal(0)), counting, .. body.Exit.Answer(counted)];
+        return [NodeFactory.Int(Counted, Cs.Literal(0)), counting, .. body.Exit.Answer(counted)];
     }
 
     public static IEnumerable<CsStatement> Any(OrderedBody body)
@@ -90,7 +90,7 @@ internal static class OrderedElement
                 Cs.Body(
                 [
                     .. OrderedSort.Prepared(body with { Stable = false }),
-                    Cs.Var(Chosen, selected),
+                    NodeFactory.Int(Chosen, selected),
                     .. found(NodeFactory.Index(buffer, Cs.Id(Chosen))),
                 ])),
         ]);

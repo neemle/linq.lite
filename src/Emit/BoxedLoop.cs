@@ -32,8 +32,11 @@ internal static class BoxedLoop
         var none = Cs.Binary(CsOperator.Equal, Cs.Id(Array), Cs.Literal(null));
         return
         [
-            Cs.Var(View, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName))),
-            Cs.Var(Array, segment ? view.Member("Array") : ImmutableSource.Array(view)),
+            Cs.Local(type, View, NodeFactory.Cast(type, Cs.Id(ChainShape.ItemsName))),
+            Cs.Local(
+                Cs.Nullable(TypeSpelling.ArrayOf(shape.Element(0))),
+                Array,
+                segment ? view.Member("Array") : ImmutableSource.Array(view)),
             Cs.If(none, Cs.Body(Refused(shape))),
         ];
     }
@@ -71,6 +74,6 @@ internal static class BoxedLoop
         var inside = Cs.Binary(CsOperator.LessThan, position, Cs.Id(Span).Member("Length"));
         var more = left is null ? inside : Cs.Binary(CsOperator.AndAlso, left, inside);
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
+        return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([read, .. body]));
     }
 }

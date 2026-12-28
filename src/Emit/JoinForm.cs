@@ -28,7 +28,7 @@ internal sealed class JoinForm : IStageForm
         var found = Cs.Id("found" + stage);
         var key = Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current));
         var sought = NodeFactory.NullForgiving(Cs.Id(Name(stage))).Member(GroupingType.Find).Call(key);
-        body.Add(Cs.Var("found" + stage, sought));
+        body.Add(Cs.Local(Found(link), "found" + stage, sought));
         var value = "value" + stage;
         if (link.Operator == OperatorKind.GroupJoin)
         {
@@ -77,7 +77,8 @@ internal sealed class JoinForm : IStageForm
             read = NodeFactory.Conditional(empty, none, read);
         }
 
-        body.Add(Cs.Var("matches" + stage, array));
+        var members = Cs.Array(Member(shape.Plan.Stages[stage]));
+        body.Add(Cs.Local(outer ? Cs.Nullable(members) : members, "matches" + stage, array));
         body.Add(Cs.Local(Cs.Type("int"), "matched" + stage, size));
         var made = paired(read);
         var flagged = StageForms.Flagged(shape);
@@ -109,7 +110,7 @@ internal sealed class JoinForm : IStageForm
             TypeText.Parse(link.TypeArguments[1]), "member" + stage, Cs.Id(shape.Local(stage)), Cs.Body(kept));
         List<CsStatement> body =
         [
-            Cs.Var("made" + stage, NodeFactory.New(Held(shape, stage), Comparer(shape, stage))),
+            Cs.Local(Held(shape, stage), "made" + stage, NodeFactory.New(Held(shape, stage), Comparer(shape, stage))),
             walked,
             Cs.Statement(Cs.Assign(table, made)),
         ];
@@ -136,6 +137,12 @@ internal sealed class JoinForm : IStageForm
         var arguments = shape.Plan.Stages[stage].TypeArguments.ToList();
         return GroupingType.LookupOf(TypeText.Parse(arguments[2]), TypeText.Parse(arguments[1]));
     }
+
+    private static CsType Member(Stage link) =>
+        TypeText.Parse(link.TypeArguments[link.Operator == OperatorKind.RightJoin ? 0 : 1]);
+
+    public static CsType Found(Stage link) =>
+        Cs.Nullable(GroupingType.GroupOf(TypeText.Parse(link.TypeArguments[2]), Member(link)));
 
     private static string Name(int stage) => "table" + stage;
 }

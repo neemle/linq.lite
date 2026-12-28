@@ -146,9 +146,13 @@ internal static class FusedLoop
     public static CsStatement[] ByEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body)
     {
         var items = Cs.Id(shape.ListName);
-        return shape.Upstream is not null
-            ? [Pulling(shape, items, left, body)]
-            : [Cs.Var(Enumerator, items.Member("GetEnumerator").Call()), Enumerated(shape, left, body)];
+        if (shape.Upstream is not null)
+        {
+            return [Pulling(shape, items, left, body)];
+        }
+
+        var taken = items.Member("GetEnumerator").Call();
+        return [Cs.Local(shape.CursorType, Enumerator, taken), Enumerated(shape, left, body)];
     }
 
     public static CsStatement Enumerated(ChainShape shape, CsExpression? left, List<CsStatement> body)

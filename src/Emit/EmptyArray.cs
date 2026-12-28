@@ -148,7 +148,8 @@ internal static class EmptyArray
     private static IEnumerable<CsStatement> Raised(ChainShape shape, CsExpression? also = null)
     {
         var emptied = Cs.Id(Emptied);
-        yield return Cs.Var(Emptied, NodeFactory.As(Cs.Type("global::System.Array"), Cs.Id(Source)));
+        var array = Cs.Type("global::System.Array");
+        yield return Cs.Local(Cs.Nullable(array), Emptied, NodeFactory.As(array, Cs.Id(Source)));
         var found = Cs.Binary(CsOperator.NotEqual, emptied, Cs.Literal(null));
         var none = Cs.Binary(CsOperator.Equal, emptied.Member("Length"), Cs.Literal(0));
         var nothing = Cs.Binary(CsOperator.AndAlso, found, none);

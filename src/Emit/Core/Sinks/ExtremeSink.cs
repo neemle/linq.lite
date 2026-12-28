@@ -73,7 +73,8 @@ internal sealed class ExtremeSink(TerminalKind kind) : IRaisingSink
         var value = body.Current;
         if (node.Arguments.Length > 0)
         {
-            body.Add(Cs.Var(Candidate, SinkSyntax.Argument(node, 0).Call(value)));
+            var projected = nullable ? Cs.Nullable(core) : core;
+            body.Add(Cs.Local(projected, Candidate, SinkSyntax.Argument(node, 0).Call(value)));
             value = Cs.Id(Candidate);
         }
 

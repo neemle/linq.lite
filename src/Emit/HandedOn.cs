@@ -46,8 +46,11 @@ internal static class HandedOn
         var list = Cs.Generic("global::System.Collections.Generic.List", element);
         CsStatement[] walked =
         [
-            Cs.Var(Array, NodeFactory.As(TypeSpelling.ArrayOf(element), Cs.Id(Source))),
-            Cs.Var(Listed, NodeFactory.As(list, Cs.Id(Source))),
+            Cs.Local(
+                Cs.Nullable(TypeSpelling.ArrayOf(element)),
+                Array,
+                NodeFactory.As(TypeSpelling.ArrayOf(element), Cs.Id(Source))),
+            Cs.Local(Cs.Nullable(list), Listed, NodeFactory.As(list, Cs.Id(Source))),
             .. Sides(shape, element, list),
             .. OtherSequence(shape, element),
         ];

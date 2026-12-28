@@ -37,7 +37,7 @@ internal static class Searched
         var at = Arithmetic.Difference(count, Cs.Literal(1));
         CsStatement[] back =
         [
-            Cs.Var(Held, listed.Member("Count")),
+            NodeFactory.Int(Held, listed.Member("Count")),
             Cs.If(
                 Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0)),
                 Cs.Body([.. found(NodeFactory.Index(listed, at))])),

@@ -140,7 +140,7 @@ internal static class PartEnds
         [
             Cs.Block(
             [
-                Cs.Var(Size, length),
+                NodeFactory.Int(Size, length),
                 Cs.If(Cs.Binary(CsOperator.NotEqual, size, Cs.Literal(0)), Cs.Body([.. answer(last)])),
             ]),
         ]);

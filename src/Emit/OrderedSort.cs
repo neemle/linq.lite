@@ -32,14 +32,14 @@ internal static class OrderedSort
         var given = OrderingType.Qualifier(plan).Member(OrderingType.Return).Call(Cs.Id(Sorter), total);
         return Cs.Block(
         [
-            Cs.Var(OrderedSource.Count, Cs.Literal(0)),
-            Cs.Var(Sorter, OrderingType.Qualifier(plan).Member(OrderingType.Take).Call()),
+            NodeFactory.Int(OrderedSource.Count, Cs.Literal(0)),
+            Cs.Local(OrderingType.Self(plan), Sorter, OrderingType.Qualifier(plan).Member(OrderingType.Take).Call()),
             Cs.Try(Cs.Body([.. inside]), null, Cs.Body(Cs.Statement(given))),
         ]);
     }
 
-    public static IEnumerable<CsStatement> Collected(OrderedPlan plan) =>
-        OrderedSource.Collected(plan, length => Room(plan, OrderingType.Items, length));
+    public static IEnumerable<CsStatement> Collected(OrderedPlan plan) => OrderedSource.Collected(
+        plan, TypeSpelling.ArrayOf(plan.Element), length => Room(plan, OrderingType.Items, length));
 
     private static CsExpression Sorting(OrderedLevel level, int at)
     {
@@ -82,7 +82,7 @@ internal static class OrderedSort
 
         var total = Cs.Id(OrderedSource.Count);
         var position = Cs.Id(Position);
-        yield return Cs.Var(Map, Room(body.Plan, OrderingType.Map, total));
+        yield return Cs.Local(Cs.Array(Cs.Type("int")), Map, Room(body.Plan, OrderingType.Map, total));
         yield return OrderedSource.Counted(
             Position, total, [Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Map), position), position))]);
     }
@@ -224,13 +224,13 @@ internal static class OrderedSort
             CsOperator.BitwiseOr,
             Cs.Binary(CsOperator.LeftShift, Cs.Id(High), Cs.Literal(32)),
             NodeFactory.Unsigned(position));
-        yield return Cs.Var(Packed, Room(body.Plan, OrderingType.Packed, total));
+        yield return Cs.Local(Cs.Array(Cs.Type("ulong")), Packed, Room(body.Plan, OrderingType.Packed, total));
         yield return OrderedSource.Counted(
             Position,
             total,
             [
-                Cs.Var(Key, body.Key(level, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), position))),
-                Cs.Var(High, high),
+                Cs.Local(level.Type, Key, body.Key(level, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), position))),
+                Cs.Local(Cs.Type("ulong"), High, high),
                 Cs.Statement(Cs.Assign(NodeFactory.Index(Cs.Id(Packed), position), packed)),
             ]);
         yield return Cs.Statement(Spans("Sort", NodeFactory.New(
@@ -250,7 +250,8 @@ internal static class OrderedSort
         var keys = Cs.Id(OrderingType.Keys(at));
         var position = Cs.Id(Position);
         var total = Cs.Id(OrderedSource.Count);
-        yield return Cs.Var(OrderingType.Keys(at), Room(body.Plan, OrderingType.Keys(at), total));
+        yield return Cs.Local(
+            TypeSpelling.ArrayOf(level.Type), OrderingType.Keys(at), Room(body.Plan, OrderingType.Keys(at), total));
         var key = body.Key(level, NodeFactory.Index(buffer, position));
         yield return OrderedSource.Counted(
             Position, total, [Cs.Statement(Cs.Assign(NodeFactory.Index(keys, position), key))]);

@@ -32,13 +32,15 @@ internal static class RunSort
         var position = Cs.Id(Position);
         var keys = Cs.Id(name);
         var map = Cs.Id(OrderedSort.Map);
-        yield return Cs.Var(name, OrderedSort.Room(body.Plan, name, total));
-        yield return Cs.Var(OrderedSort.Map, OrderedSort.Room(body.Plan, OrderingType.Map, total));
+        var held = money ? TypeSpelling.ArrayOf(level.Type) : Cs.Array(Word);
+        yield return Cs.Local(held, name, OrderedSort.Room(body.Plan, name, total));
+        yield return Cs.Local(
+            Cs.Array(Int), OrderedSort.Map, OrderedSort.Room(body.Plan, OrderingType.Map, total));
         yield return OrderedSource.Counted(
             Position,
             total,
             [
-                Cs.Var(Key, body.Key(level, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), position))),
+                Cs.Local(level.Type, Key, body.Key(level, NodeFactory.Index(Cs.Id(OrderedSource.Buffer), position))),
                 .. Stored(level, NodeFactory.Index(keys, position)),
                 Cs.Statement(Cs.Assign(NodeFactory.Index(map, position), position)),
             ]);
@@ -61,7 +63,7 @@ internal static class RunSort
             Cs.Binary(CsOperator.Equal, next, total),
             Cs.Binary(CsOperator.NotEqual, NodeFactory.Index(keys, next), NodeFactory.Index(keys, start)));
         var sorted = Cs.Statement(OrderedSort.Spans("Sort", Sliced(Int, map, start, length)));
-        yield return Cs.Var(Start, Cs.Literal(0));
+        yield return NodeFactory.Int(Start, Cs.Literal(0));
         yield return OrderedSource.Ranged(
             Next,
             Cs.Literal(1),
@@ -133,7 +135,7 @@ internal static class RunSort
         var key = Cs.Id(Key);
         var bits = Cs.Id(Bits);
         var sum = Arithmetic.Sum(key, Cs.Literal(0d));
-        yield return Cs.Var(Bits, NodeFactory.TypeReference(Cs.Type("global::System.BitConverter"))
+        yield return Cs.Local(Long, Bits, NodeFactory.TypeReference(Cs.Type("global::System.BitConverter"))
             .Member("DoubleToInt64Bits").Call(sum));
         var rest = Cs.Binary(
             CsOperator.BitwiseAnd,

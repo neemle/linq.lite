@@ -38,7 +38,13 @@ internal static class SequenceEqualTerminal
 
     public static IEnumerable<CsStatement> Defaulted(ChainShape shape, CsType element) =>
         TerminalForms.Comparer(shape.Plan.Terminal) is { } given
-            ? [Cs.Var(Equality, Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element)))]
+            ?
+            [
+                Cs.Local(
+                    Cs.Generic(Generics + "IEqualityComparer", element),
+                    Equality,
+                    Cs.Binary(CsOperator.Coalesce, Cs.Id(given.Name), Default(element))),
+            ]
             : [];
 
     public static IEnumerable<CsStatement> Absent(ChainShape shape)
@@ -79,7 +85,7 @@ internal static class SequenceEqualTerminal
         CsExpression moved = others.Member("MoveNext").Call();
         if (shape.Plan.Stages.Length > 0 && current == FusedLoop.Item)
         {
-            yield return Cs.Var(Moved, moved);
+            yield return Cs.Local(Cs.Type("bool"), Moved, moved);
             moved = Cs.Id(Moved);
         }
 
@@ -111,7 +117,7 @@ internal static class SequenceEqualTerminal
         return Cs.If(
             Holds(shape, element, Held),
             Cs.Body(
-                Cs.Var(Size, Cs.Literal(0)),
+                NodeFactory.Int(Size, Cs.Literal(0)),
                 counted,
                 Cs.If(
                     Cs.Binary(CsOperator.NotEqual, size, held.Member("Count")),
@@ -122,7 +128,7 @@ internal static class SequenceEqualTerminal
                     [
                         .. Defaulted(shape, element),
                         .. again,
-                        Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body(compared)),
+                        Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body(compared)),
                         .. exit.Answer(Cs.Literal(true)),
                     ]))));
     }

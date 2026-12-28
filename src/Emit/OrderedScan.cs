@@ -58,7 +58,7 @@ internal static class OrderedScan
     private static IEnumerable<CsStatement> Declared(OrderedBody body)
     {
         var none = NodeFactory.NullForgiving(NodeFactory.Default());
-        yield return Cs.Var(Seen, Cs.Literal(false));
+        yield return Cs.Local(Cs.Type("bool"), Seen, Cs.Literal(false));
         yield return Cs.Local(body.Plan.Element, Best, none);
         for (var at = 0; at < body.Plan.Levels.Count; at++)
         {
@@ -96,8 +96,8 @@ internal static class OrderedScan
         };
         return
         [
-            Cs.Var(Key + 0, body.Key(level, current)),
-            Cs.Var(Order + 0, Compared(body, 0, key, Cs.Id(Kept + 0))),
+            Cs.Local(level.Type, Key + 0, body.Key(level, current)),
+            NodeFactory.Int(Order + 0, Compared(body, 0, key, Cs.Id(Kept + 0))),
             Cs.If(
                 Cs.Binary(taken, order, Cs.Literal(0)),
                 Cs.Body(
@@ -124,8 +124,8 @@ internal static class OrderedScan
         var deeper = at + 1 < body.Plan.Levels.Count;
         return
         [
-            Cs.Var(Key + at, body.Key(level, current)),
-            Cs.Var(Order + at, compared),
+            Cs.Local(level.Type, Key + at, body.Key(level, current)),
+            NodeFactory.Int(Order + at, compared),
             deeper
                 ? Cs.If(
                     Cs.Binary(CsOperator.Equal, order, Cs.Literal(0)),

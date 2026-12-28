@@ -75,7 +75,10 @@ internal static class CollectionLoop
 
     private static CsStatement[] ByListEnumerator(ChainShape shape, CsExpression? left, List<CsStatement> body) =>
     [
-        Cs.Var(FusedLoop.Enumerator, AsList(shape).Member("GetEnumerator").Call()),
+        Cs.Local(
+            NodeFactory.Enumerator(Of("List", shape)),
+            FusedLoop.Enumerator,
+            AsList(shape).Member("GetEnumerator").Call()),
         FusedLoop.Enumerated(shape, left, body),
     ];
 
@@ -92,7 +95,7 @@ internal static class CollectionLoop
         var held = Cs.Unary(CsOperator.Not, view.Member(shape.Plan.Collection.Size));
         return
         [
-            Cs.Var(View, NodeFactory
+            Cs.Local(type, View, NodeFactory
                 .Generic("global::System.Runtime.CompilerServices.Unsafe", "As", type)
                 .Call(Cs.Id(ChainShape.ItemsName))),
             Cs.If(held, Cs.Body(walked)),
@@ -122,7 +125,7 @@ internal static class CollectionLoop
 
         var step = new Values<CsExpression>([Arithmetic.Next(position)]);
         CsStatement[] read = [.. Read(shape, NodeFactory.Index(items, position))];
-        return Cs.For(Cs.ForVar(Position, Cs.Literal(0)), more, step, Cs.Body([.. read, .. body]));
+        return Cs.For(NodeFactory.Counter(Position, Cs.Literal(0)), more, step, Cs.Body([.. read, .. body]));
     }
 
     public static IEnumerable<CsStatement> Read(ChainShape shape, CsExpression element)
@@ -133,7 +136,7 @@ internal static class CollectionLoop
             yield break;
         }
 
-        yield return Cs.Var(Unit, element);
+        yield return Cs.Local(Cs.Type("char"), Unit, element);
         var unsafely = NodeFactory.TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"));
         var typed = unsafely.Member("As") with
         {

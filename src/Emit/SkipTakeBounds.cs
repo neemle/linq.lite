@@ -64,11 +64,11 @@ internal static class SkipTakeBounds
         System.Func<int, CsExpression> held,
         bool nested = false)
     {
-        yield return Cs.Var(group.Named(Lower), Cs.Literal(0L));
-        yield return Cs.Var(group.Named(Upper), Cs.Literal(long.MaxValue));
+        yield return Cs.Local(Cs.Type("long"), group.Named(Lower), Cs.Literal(0L));
+        yield return Cs.Local(Cs.Type("long"), group.Named(Upper), Cs.Literal(long.MaxValue));
         if (nested)
         {
-            yield return Cs.Var(Near, Cs.Literal(0L));
+            yield return Cs.Local(Cs.Type("long"), Near, Cs.Literal(0L));
         }
 
         foreach (var link in links)
@@ -139,7 +139,7 @@ internal static class SkipTakeBounds
             .Body(
             [
                 Cs.If(none, Cs.Body(Cs.Return(Cs.Literal(true)))),
-                Cs.Var(First, Arithmetic.Sum(lower, count)),
+                Cs.Local(Cs.Type("long"), First, Arithmetic.Sum(lower, count)),
                 Cs.If(past, Cs.Body(Cs.Return(Cs.Literal(false)))),
                 Cs.Statement(Cs.Assign(lower, first)),
                 Cs.Return(Cs.Literal(true)),
@@ -159,7 +159,7 @@ internal static class SkipTakeBounds
             .Parameter(Cs.Type("int"), Count)
             .Body(
             [
-                Cs.Var(Last, Arithmetic.Difference(sum, Cs.Literal(1))),
+                Cs.Local(Cs.Type("long"), Last, Arithmetic.Difference(sum, Cs.Literal(1))),
                 Cs.If(Cs.Binary(CsOperator.LessThan, last, upper), Cs.Body(Cs.Statement(Cs.Assign(upper, last)))),
             ])
             .End();

@@ -28,9 +28,19 @@ internal sealed class GroupForm : IStageForm
         var link = shape.Plan.Stages[stage];
         var compared = link.Rest.ToList().FindIndex(argument => argument.Kind == ArgumentKind.Comparer);
         CsExpression comparer = compared < 0 ? Cs.Literal(null) : Cs.Id(shape.RestLocal(stage, compared));
-        var key = TypeText.Parse(link.TypeArguments[1]);
-        var element = TypeText.Parse(link.TypeArguments[SelectsElements(link.Operator) ? 2 : 0]);
-        return [Cs.Var(Table(stage), NodeFactory.New(GroupingType.LookupOf(key, element), comparer))];
+        var (key, element) = Grouped(link);
+        var table = GroupingType.LookupOf(key, element);
+        return [Cs.Local(table, Table(stage), NodeFactory.New(table, comparer))];
+    }
+
+    private static (CsType Key, CsType Element) Grouped(Stage link) =>
+        (TypeText.Parse(link.TypeArguments[1]),
+            TypeText.Parse(link.TypeArguments[SelectsElements(link.Operator) ? 2 : 0]));
+
+    private static CsType Group(Stage link)
+    {
+        var (key, element) = Grouped(link);
+        return GroupingType.GroupOf(key, element);
     }
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
@@ -49,14 +59,14 @@ internal sealed class GroupForm : IStageForm
     {
         var link = shape.Plan.Stages[stage];
         var key = "key" + stage;
-        body.Add(Cs.Var(key, Cs.Id(shape.Local(stage)).Call(Cs.Id(current))));
+        body.Add(Cs.Local(Grouped(link).Key, key, Cs.Id(shape.Local(stage)).Call(Cs.Id(current))));
         var found = Cs.Id(Table(stage)).Member(GroupingType.Get).Call(Cs.Id(key));
         var selects = SelectsElements(link.Operator);
         CsExpression element = selects ? Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current)) : Cs.Id(current);
         if (kept)
         {
             var group = "group" + stage;
-            body.Add(Cs.Var(group, found));
+            body.Add(Cs.Local(Group(link), group, found));
             body.Add(Cs.Statement(Cs.Id(group).Member(GroupingType.Add).Call(element)));
             return;
         }
@@ -80,7 +90,8 @@ internal sealed class GroupForm : IStageForm
             Cs.Binary(CsOperator.LessThan, at, table.Member(GroupingType.Count)),
             new Values<CsExpression>([Arithmetic.Next(at)]),
             Cs.Body([moved, .. body]));
-        return [Cs.Var("walked" + stage, table.Member(GroupingType.Last)), loop];
+        var first = Cs.Nullable(Group(shape.Plan.Stages[stage]));
+        return [Cs.Local(first, "walked" + stage, table.Member(GroupingType.Last)), loop];
     }
 
     public static CsStatement Taken(ChainShape shape, int stage, string value)

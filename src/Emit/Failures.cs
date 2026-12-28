@@ -217,7 +217,7 @@ internal static class Failures
         var shifted = Arithmetic.Product(major, Cs.Literal(10));
         var digit = Arithmetic.Difference(NodeFactory.Index(description, at), Cs.Literal('0'));
         var next = Cs.Body(Cs.Statement(Cs.Assign(major, Arithmetic.Sum(shifted, digit))));
-        yield return Cs.For(Cs.ForVar(At, start), OnADigit(description, at), step, next);
+        yield return Cs.For(NodeFactory.Counter(At, start), OnADigit(description, at), step, next);
     }
 
     private static CsExpression OnADigit(CsExpression description, CsExpression at)

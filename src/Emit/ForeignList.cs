@@ -179,7 +179,7 @@ internal static class ForeignList
             Wraps(count, items), NodeFactory.Unchecked(sum), NodeFactory.Checked(sum));
         return
         [
-            Cs.Var(Counted, NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count")),
+            NodeFactory.Int(Counted, NodeFactory.Cast(Cs.Generic(Collection, element), held).Member("Count")),
             Cs.Return(ChecksItemCounts(shape) ? NodeFactory.Checked(sum) : wrapped),
         ];
     }

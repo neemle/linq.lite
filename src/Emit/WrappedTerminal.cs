@@ -52,7 +52,7 @@ internal static class WrappedTerminal
         var later = Later + part.Start;
         var heads = Enumerable.Range(part.Start + 1, end - part.Start - 1).Reverse()
             .Select(link => OperandLength(shape, link)).ToList();
-        CsStatement[] first = heads.Count == 0 ? [] : [Cs.Var(later, NodeFactory.Checked(Sum(heads)))];
+        CsStatement[] first = heads.Count == 0 ? [] : [NodeFactory.Int(later, NodeFactory.Checked(Sum(heads)))];
         CsExpression[] before = heads.Count == 0 ? [] : [Cs.Id(later)];
         var second = OperandLength(shape, part.Start);
         return first.Concat(Counted(shape, part.Start, exit with
@@ -139,15 +139,15 @@ internal static class WrappedTerminal
     public static IEnumerable<CsStatement> ToArray(ChainShape shape, TerminalExit exit)
     {
         var segments = Segment.Of(shape.Plan);
-        yield return Cs.Var(Size, Length(shape));
+        yield return NodeFactory.Int(Size, Length(shape));
         foreach (var link in Operands(shape, segments))
         {
-            yield return Cs.Var(Size + link, OperandLength(shape, link));
+            yield return NodeFactory.Int(Size + link, OperandLength(shape, link));
         }
 
-        yield return Cs.Var(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
+        yield return NodeFactory.Int(Whole, Total(shape, Cs.Id(Size), link => Cs.Id(Size + link)));
         foreach (var statement in Made(shape, Cs.Id(Whole), exit)
-            .Append(Cs.Var(Span, NodeFactory.New(SpanOf(shape), Cs.Id(shape.Accumulator))))
+            .Append(Cs.Local(SpanOf(shape), Span, NodeFactory.New(SpanOf(shape), Cs.Id(shape.Accumulator))))
             .Concat(Sources(shape, segments))
             .Concat(Filled(shape, segments))
             .Concat(exit.Answer(Cs.Id(shape.Accumulator))))
@@ -181,20 +181,29 @@ internal static class WrappedTerminal
         var operands = Operands(shape, segments).ToList();
         foreach (var link in operands)
         {
-            yield return Cs.Var(Size + link, OperandLength(shape, link));
+            yield return NodeFactory.Int(Size + link, OperandLength(shape, link));
         }
 
         var lengths = operands.Select(link => (CsExpression)Cs.Id(Size + link));
         var items = segments.Count - operands.Count;
-        yield return Cs.Var(Rest, NodeFactory.Checked(Sum(items == 0 ? lengths : lengths.Append(Cs.Literal(items)))));
+        var summed = Sum(items == 0 ? lengths : lengths.Append(Cs.Literal(items)));
+        yield return NodeFactory.Int(Rest, NodeFactory.Checked(summed));
         var method = TerminalForms.Method(shape.Plan.Terminal.Kind);
-        yield return Cs.Var(shape.Accumulator, builder.Member(method).Call(rest));
-        yield return Cs.Var(Span, Behind(shape, result, rest));
+        yield return Cs.Local(Built(shape), shape.Accumulator, builder.Member(method).Call(rest));
+        yield return Cs.Local(BehindSpan(shape), Span, Behind(shape, result, rest));
         foreach (var statement in Sources(shape, segments).Concat(Filled(shape, segments)).Concat(exit.Answer(result)))
         {
             yield return statement;
         }
     }
+
+    private static CsType Built(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.ToArray
+        ? TypeSpelling.ArrayOf(shape.ReadElement)
+        : Cs.Generic("global::System.Collections.Generic.List", shape.ReadElement);
+
+    private static CsType BehindSpan(ChainShape shape) => shape.Plan.Terminal.Kind == TerminalKind.ToArray
+        ? SpanOf(shape)
+        : ListBuilderNames.SpanOf(shape.ReadElement);
 
     private static CsExpression Behind(ChainShape shape, CsExpression result, CsExpression rest) =>
         shape.Plan.Terminal.Kind == TerminalKind.ToArray
