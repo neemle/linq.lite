@@ -211,6 +211,7 @@ public sealed class PerSiteTerminalShapeTests
     // A mapped window fills by a member of its carrier, over a list too and under both bodies of a dead Skip.
     [Theory]
     [InlineData("T[]", ".Select(selector).Skip(skip).Take(take)", "ToArray")]
+    [InlineData("T[]", ".Select(selector).Skip(skip).Take(take)", "ToList")]
     [InlineData("List<T>", ".Select(selector).Skip(1).Take(3)", "ToArray")]
     [InlineData("List<T>", ".Select(selector).Skip(1).Take(3)", "ToList")]
     [InlineData("List<T>", ".Select(selector).Skip(skip).Take(take)", "ToArray")]
@@ -252,6 +253,9 @@ public sealed class PerSiteTerminalShapeTests
             var members = type.Members.OfType<MethodDeclarationSyntax>()
                 .Select(method => method.Identifier.Text).Where(Fills).ToList();
             Assert.Equal(members.Distinct(), members);
+            Assert.All(
+                type.Members.OfType<MethodDeclarationSyntax>().Where(method => Fills(method.Identifier.Text)),
+                method => Assert.Contains("static", method.Modifiers.Select(modifier => modifier.Text)));
             Assert.All(members, name => Assert.Contains(
                 type.DescendantNodes().OfType<InvocationExpressionSyntax>(),
                 call => call.Expression.ToString() == name));
