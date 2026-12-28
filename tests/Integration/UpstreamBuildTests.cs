@@ -43,6 +43,48 @@ public sealed class UpstreamBuildTests : IDisposable
         Assert.False(Directory.Exists(workspace.Work));
     }
 
+    [Theory]
+    [InlineData("4.5.6", "", "4.5.6")]
+    [InlineData("4.5.6", "rc.2", "4.5.6-rc.2")]
+    public void ThePackageNameAndVersionAreThoseOfThePackageProject(string prefix, string suffix, string version)
+    {
+        using var own = new UpstreamWorkspace(prefix, suffix);
+        var name = "Neemle.LinqLite." + version + ".nupkg";
+        var package = Path.Join(own.Root, "artifacts", name);
+        File.Delete(package);
+
+        Assert.Equal(2, own.Run("release/10.0"));
+        Assert.Contains(name, own.Output);
+
+        File.WriteAllText(package, "");
+
+        Assert.Equal(0, own.Run("release/10.0"));
+        var builds = own.Steps.Where(step => step.File == "dotnet" && step.Arguments[0] == "build").ToList();
+        Assert.Equal(2, builds.Count);
+        Assert.All(builds,
+            build => Assert.Contains("-p:LinqLitePackageVersion=" + version, build.Arguments));
+    }
+
+    [Fact]
+    public void TheAttributesAreCountedInEveryGeneratedSourceAndNowhereElse()
+    {
+        workspace.WriteReport();
+        var generated = Directory.CreateDirectory(Path.Join(workspace.Root, "gen")).FullName;
+        var deeper = Directory.CreateDirectory(Path.Join(generated, "Generator", "Kind")).FullName;
+        File.WriteAllText(Path.Join(generated, "a.cs"), """
+            [InterceptsLocation(1, "x")]
+            [InterceptsLocation(1, "y")]
+            class InterceptsLocationAttribute { public InterceptsLocationAttribute(int version) { } }
+            """);
+        File.WriteAllText(Path.Join(deeper, "b.cs"),
+            "[global::System.Runtime.CompilerServices.InterceptsLocation(1, \"z\")]\n");
+        File.WriteAllText(Path.Join(deeper, "c.txt"), "[InterceptsLocation(1, \"not a source\")]\n");
+
+        var sites = UpstreamReport.Read(Path.Join(workspace.Work, "on", "report.sarif"), generated);
+
+        Assert.Equal(3, sites!.Attributes);
+    }
+
     [Fact]
     public void TheTwoBuildsDifferOnlyInTheSwitchTheFolderAndTheReport()
     {
