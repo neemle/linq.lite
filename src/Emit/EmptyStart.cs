@@ -84,20 +84,25 @@ internal static class EmptyStart
             CsOperator.AndAlso,
             NodeFactory.Is(source, Cs.DeclarationPattern(array, Empty)),
             Cs.Binary(CsOperator.Equal, empty.Member("Length"), Cs.Literal(0)));
-        var input = Cs.Id(Named(shape.HolderLevel(stage - 1)));
-        return Cs.If(found, Cs.Body([.. Starting(shape, stage, slot), Cs.Return(shared(input))]));
+        CsStatement[] starting = [.. Starting(shape, stage, slot, EmptyArray.Result(shape, -1))];
+        return Cs.If(found, Cs.Body([.. starting, Cs.Return(shared(Holder(shape, stage - 1)))]));
     }
+
+    public static CsExpression Holder(ChainShape shape, int link) => Cs.Id(Named(shape.HolderLevel(link)));
 
     private static string Named(int level) => level == 1 ? Started : Started + level;
 
-    private static IEnumerable<CsStatement> Starting(ChainShape shape, int stage, CsExpression slot)
+    public static IEnumerable<CsStatement> Starting(
+        ChainShape shape,
+        int stage,
+        CsExpression slot,
+        CsExpression source)
     {
         var started = Cs.Id(Started);
         var root = shape.RootLevel.Carrier;
         var taken = SlotStripes.Exchange(slot);
         yield return Cs.Local(root, Started, Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(root)));
-        yield return Cs.Statement(Cs.Assign(
-            started.Member(ChainShape.SourceFieldName), EmptyArray.Result(shape, -1)));
+        yield return Cs.Statement(Cs.Assign(started.Member(ChainShape.SourceFieldName), source));
         for (var level = 2; level <= shape.HolderLevel(stage - 1); level++)
         {
             foreach (var statement in Linked(shape.Objects[level - 1].Carrier, level))

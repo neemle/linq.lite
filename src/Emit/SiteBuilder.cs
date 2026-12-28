@@ -164,12 +164,15 @@ internal static class SiteBuilder
         CsStatement[] started = EmptyStart.Applies(shape, stage)
             ? [EmptyStart.Statement(shape, stage, taken(), shared)]
             : [];
+        IEnumerable<CsStatement> uncarried = HandedStart.Applies(shape, stage)
+            ? HandedStart.Statements(shape, stage, argument, taken(), shared)
+            : Uncarried(shape, stage, argument);
         return
         [
             CarrierGiven(shape.SourceName(stage), type, name, Cs.Return(shared(Cs.Id(name)))),
             .. OperandBuilder.Unwrapped(shape, stage, argument),
             .. started,
-            .. Uncarried(shape, stage, argument),
+            .. uncarried,
         ];
     }
 

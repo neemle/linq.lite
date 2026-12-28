@@ -194,6 +194,11 @@ internal static class TerminalBuilder
             return Statements(shape, link, slot);
         }
 
+        if (HandedOn.Applies(shape))
+        {
+            return HandedOn.Before(shape, source, Link, [.. Statements(shape, link, slot)]);
+        }
+
         if (shape.TakesReturned)
         {
             var carried = ForeignList.Carried(source, shape.Carrier, Link, EmptyArray.Uncarried(shape));
