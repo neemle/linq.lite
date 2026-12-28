@@ -32,6 +32,8 @@ RUN ["dotnet", "/opt/tool/Neemle.LinqLite.Tools.dll", "demo-image", "restore"]
 
 FROM fetch AS build
 ARG BIN=Demo
+# One heap for the compiler: its server stays beside the native compiler, and an oracle part needs both.
+ENV DOTNET_gcServer=0 DOTNET_GCConserveMemory=5
 RUN ["dotnet", "/opt/tool/Neemle.LinqLite.Tools.dll", "demo-image", "publish"]
 
 FROM scratch AS app
