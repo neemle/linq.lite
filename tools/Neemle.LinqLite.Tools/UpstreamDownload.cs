@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 
@@ -18,6 +19,7 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
 
     public void Fetch(string[] branches, string directory)
     {
+        Refuse(branches);
         foreach (var branch in branches)
         {
             var target = Path.Join(directory, branch.Replace('/', '_'));
@@ -29,6 +31,20 @@ internal sealed class UpstreamDownload(HttpClient http, string baseUrl, TimeSpan
             }
         }
     }
+
+    // Both names become paths under the target folder, so neither may lead out of it.
+    private void Refuse(string[] branches)
+    {
+        var refused = (files ?? Files).FirstOrDefault(file => !IsSourceName(file))
+            ?? branches.FirstOrDefault(branch => branch is "." or ".." || branch.Contains('\\'));
+        if (refused is not null)
+        {
+            throw new InvalidDataException($"not a plain name, nothing is fetched: {refused}");
+        }
+    }
+
+    private static bool IsSourceName(string file) =>
+        file.EndsWith(".cs", StringComparison.Ordinal) && file.AsSpan().IndexOfAny('/', '\\', ':') < 0;
 
     private byte[] Download(string url)
     {

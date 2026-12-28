@@ -180,6 +180,26 @@ public sealed class UnitsTableCommandTests : IDisposable
         Assert.Contains("usage: check-units-table", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("../Escaped.cs", "main")]
+    [InlineData("sub/Where.cs", "main")]
+    [InlineData("..\\Where.cs", "main")]
+    [InlineData("C:Where.cs", "main")]
+    [InlineData("..", "main")]
+    [InlineData("Where.cs", "..")]
+    [InlineData("Where.cs", ".")]
+    public void ANameThatIsNotAPlainOneIsRefusedBeforeAnyFetch(string file, string branch)
+    {
+        var stub = new StubHttp((_, _) => (HttpStatusCode.OK, "class AlphaIterator\n"));
+        files = "Where.cs " + file;
+
+        var (exit, text) = Fetch(stub, Header + Alpha, branch);
+
+        Assert.Equal(2, exit);
+        Assert.Empty(stub.Asked);
+        Assert.Contains("not a plain name, nothing is fetched: ", text, StringComparison.Ordinal);
+    }
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     private void WriteUpstream(string branch, params string[] classes)
