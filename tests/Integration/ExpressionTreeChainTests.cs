@@ -290,12 +290,29 @@ public sealed class ExpressionTreeChainTests
     {
         foreach (var target in new[] { "Expression<Func<int[], object>>", "Func<int[], object>" })
         {
-            var run = Harness.Report(ExpressionTreePrograms.Source(target + " e = v => " + body + ";"));
-
-            var entry = Assert.Single(ReportReader.Chains(run.Report));
-            Assert.Equal(("Refused", reason, link, chain), (entry.Outcome, entry.Reason, entry.Link, entry.Chain));
-            Assert.Empty(run.Result.GeneratedSources);
+            AssertRefusedAlone(target + " e = v => " + body + ";", reason, link, chain);
         }
+    }
+
+    // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
+    [Theory]
+    [InlineData("Expression<Func<TUnwritten0[], object>>")]
+    [InlineData("Func<TUnwritten0[], object>")]
+    public void ChainOverATypeThatCannotBeNamedKeepsThatReasonInAndOutOfATree(string target) => AssertRefusedAlone(
+        "Hidden<int>(); static void Hidden<TUnwritten0>() { " + target
+            + " e = v => v.Select(x => new { V = x }).Select(y => y.V).Count(); }",
+        "TypeNotNameable",
+        string.Empty,
+        "Select.Select.Count");
+
+    private static void AssertRefusedAlone(string statements, string reason, string link, string chain)
+    {
+        var run = Harness.Report(ExpressionTreePrograms.Source(statements));
+
+        var entry = Assert.Single(ReportReader.Chains(run.Report));
+        Assert.Equal(("Refused", reason, link, chain), (entry.Outcome, entry.Reason, entry.Link, entry.Chain));
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Empty(run.Result.GeneratedSources);
     }
 
     [Fact]
@@ -306,9 +323,11 @@ public sealed class ExpressionTreeChainTests
 
         Assert.Equal(ordinary.Id, inTree.Id);
         Assert.Equal(ordinary.Severity, inTree.Severity);
+        Assert.Equal("RootTypeNotSupported", ordinary.Properties[ReportDescriptors.ReasonProperty]);
         Assert.Equal(
-            ordinary.Properties.Keys.Order(StringComparer.Ordinal),
-            inTree.Properties.Keys.Order(StringComparer.Ordinal));
+            ordinary.Properties.SetItem(ReportDescriptors.ReasonProperty, "ChainShapeNotSupported")
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            inTree.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal));
         Assert.Equal(
             ordinary.GetMessage(CultureInfo.InvariantCulture)
                 .Replace("RootTypeNotSupported", "ChainShapeNotSupported", StringComparison.Ordinal),
