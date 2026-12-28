@@ -34,7 +34,7 @@ public sealed class OracleReentrancyTests
         {
             "Length3", "Length4", "Length5", "Reach4", "Reach5", "Typed", "Cycle", "Bare", "Distinct", "DeepSkips",
             "WrapperRefusals", "Ranges", "WrapperOrders", "Generated", "Later", "Carried", "Generic", "Proven",
-            "Walked",
+            "Walked", "Short",
         };
         var rowedShapes = rowed.Sum(Shapes);
         var distinctSecondSites = Shapes("Distinct");

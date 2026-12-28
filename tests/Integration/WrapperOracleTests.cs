@@ -41,6 +41,41 @@ public sealed class WrapperOracleTests
         Assert.Equal(expected.Order(StringComparer.Ordinal), keys.Order(StringComparer.Ordinal));
     }
 
+    // The chains the family held while each of them was refused: they are intercepted now, each in some family.
+    private static IEnumerable<string> Intercepted(RootKind root)
+    {
+        var prefix = root + ":";
+        var terminals = TerminalForms.Tabled.Select(kind => kind.ToString());
+        var alone = from wrapper in Wrappers from terminal in terminals select prefix + wrapper + "." + terminal;
+        var placed =
+            from wrapper in Wrappers
+            from first in Plain
+            from second in Plain
+            from links in new[]
+            {
+                new[] { wrapper, first, second },
+                new[] { first, wrapper, second },
+                new[] { first, second, wrapper },
+            }
+            select prefix + string.Join('.', links) + ".ToList";
+        var pairs = from first in Wrappers from second in Wrappers select prefix + first + "." + second + ".ToList";
+        var typed =
+            from domain in Domain.Others
+            from wrapper in Wrappers
+            from terminal in new[] { "ToList", "Contains" }
+            select prefix + wrapper + "." + terminal + " of " + domain.Name + ">" + domain.Name;
+        return alone.Concat(placed).Concat(pairs).Concat(typed);
+    }
+
+    [Fact]
+    public void TheCorpusHoldsEveryNewLinkAloneInEveryPositionInEveryPairAndOverEveryElementTypeAndInterceptsIt()
+    {
+        var written = OracleSet.Default.Families.SelectMany(family => family.Shapes).Concat(ChainWalk.TableShapes())
+            .Where(shape => shape.Accepted).Select(shape => shape.Key).ToHashSet();
+
+        Assert.Subset(written, CorpusRoots.All.SelectMany(Intercepted).ToHashSet());
+    }
+
     [Fact]
     public void EveryChainOfTheFamilyIsExpectedRefusedAtItsFirstLinkWithoutAnEdge()
     {

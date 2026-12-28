@@ -82,6 +82,7 @@ internal static class FamilySelections
             Fixed(ChainFamily.Generic, GenericShapes.All()),
             Fixed(ChainFamily.Proven, ProvenShapes.All()),
             Fixed(ChainFamily.Walked, WalkedShapes.All()),
+            Fixed(ChainFamily.Short, ShortShapes.All()),
         ];
     }
 

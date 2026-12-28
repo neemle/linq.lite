@@ -25,6 +25,8 @@ public sealed class CountSlotTests
     // The id of a Table chain: the state the chain ends in, or starts its last link at, and that step.
     private static string Root(string root) => root + "Root";
 
+    private static string Short(string root) => "Short." + root + ".Take";
+
     private static string Window(string root) => "IListSkipTake[" + root + "Root]";
 
     [Theory]
@@ -71,6 +73,14 @@ public sealed class CountSlotTests
             .Select(pair => Show(Values(Entry).Skip(pair.Skip).Take(pair.Take)));
 
         Assert.Equal(expected, Outcomes(Window(root) + ".Take." + Entry));
+
+        var taken = Counts(Entry).Select(take => (Take: take, Skip: 0));
+        var skipped = Counts(Entry).Select(skip => (Take: int.MaxValue, Skip: skip));
+
+        var turned = taken.Concat(skipped).Distinct()
+            .Select(pair => Show(Values(Entry).Take(pair.Take).Skip(pair.Skip)));
+
+        Assert.Equal(turned, Outcomes(Short(root) + ".Skip.ToList." + Entry));
     }
 
     [Theory]
@@ -84,18 +94,25 @@ public sealed class CountSlotTests
             .Select(count => Values(Entry).Skip(count).Any() ? "!System.InvalidOperationException" : "0");
 
         Assert.Equal(expected, Outcomes(Window(root) + ".CountPredicate." + Entry));
+
+        var taken = Counts(Entry)
+            .Select(count => Values(Entry).Take(count).Any() ? "!System.InvalidOperationException" : "0");
+
+        Assert.Equal(taken, Outcomes(Short(root) + ".CountPredicate." + Entry));
     }
 
     [Fact]
     public void ANullSourceFailsEveryCountOfEveryChainWithNoLambdaCall()
     {
         var rows = OracleRecords.Off
-            .Where(pair => pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
+            .Where(pair => (pair.Key.StartsWith("DeepSkips.", StringComparison.Ordinal)
+                    || CorpusRoots.All.Any(root => pair.Key.StartsWith(Short(root.ToString()), StringComparison.Ordinal)))
                 && pair.Key.EndsWith(".nullSource", StringComparison.Ordinal))
             .Select(pair => pair.Value.Split('\t'))
             .ToList();
 
-        Assert.NotEmpty(rows);
+        Assert.Contains(rows, row => row[0].StartsWith("DeepSkips.", StringComparison.Ordinal));
+        Assert.Contains(rows, row => row[0].StartsWith("Short.", StringComparison.Ordinal));
         Assert.All(rows, row => Assert.All(
             row[1].Split('|'),
             outcome => Assert.Equal("!System.ArgumentNullException(source)", outcome)));
