@@ -71,6 +71,33 @@ public sealed class StandDownTests
         Assert.Contains(interceptors, method => method.Name.StartsWith("Where") && !method.IsGenericMethod);
     }
 
+    // A reversed guard would hand the chain to System.Linq in the mode that has the compact one off.
+    [Fact]
+    public void ABranchThatLeavesToSystemLinqAsksForTheSwitchToBeOn()
+    {
+        var run = Harness.Generate([Program()]);
+
+        var guards = run.Sources.SelectMany(source => CSharpSyntaxTree.ParseText(source,
+                cancellationToken: TestContext.Current.CancellationToken).GetRoot(
+                TestContext.Current.CancellationToken).DescendantNodes())
+            .OfType<IfStatementSyntax>()
+            .Where(test => Asks(test).Any() && Leaves(test.Statement))
+            .ToList();
+
+        Assert.NotEmpty(guards);
+        Assert.All(guards, test => Assert.All(Asks(test), asked => Assert.All(
+            asked.Ancestors().TakeWhile(node => node != test),
+            node => Assert.Contains(node.Kind(),
+                new[] { SyntaxKind.LogicalAndExpression, SyntaxKind.LogicalOrExpression }))));
+    }
+
+    private static IEnumerable<SyntaxNode> Asks(IfStatementSyntax test) =>
+        test.Condition.DescendantNodesAndSelf().Where(node => node.ToString() == Test);
+
+    private static bool Leaves(StatementSyntax branch) => branch.DescendantNodesAndSelf()
+        .OfType<ReturnStatementSyntax>().Any(returned =>
+            returned.Expression is InvocationExpressionSyntax made && IsSystemLinq(made));
+
     [Fact]
     public void ADocumentThatAsksForTheSwitchReadsItThroughAPropertyTheTrimmersSubstitute()
     {
