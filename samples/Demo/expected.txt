@@ -1620,6 +1620,10 @@ conditional-twice-where-count: 8
 conditional-list-where-select-sum: 80
 conditional-list-select-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 conditional-null-where-count: -1
+wider-array-where-count: 3
+wider-array-select-sum: 9
+wider-array-where-toarray: [bb,ccc,dd] Object[] length 3
+wider-array-select-tolist: 5
 hash-set-empty-first-throws: -1
 hash-set-empty-max-throws: -1
 hash-set-lambda-throws: -1
@@ -1636,6 +1640,26 @@ open-list-first-throws: -1
 carried-where-first-throws: -1
 carried-select-first-throws: -1
 carried-hidden-first-throws: -1
+dictionary-empty-first-throws: -1
+dictionary-lambda-throws: -1
+keys-empty-first-throws: -1
+keys-lambda-throws: -1
+values-empty-first-throws: -1
+values-lambda-throws: -1
+string-empty-first-throws: -1
+string-lambda-throws: -1
+immutable-array-empty-max-throws: -1
+immutable-array-lambda-throws: -1
+immutable-array-default-sum-throws: -1
+segment-empty-first-throws: -1
+segment-lambda-throws: -1
+segment-default-first-throws: -1
+grid-empty-first-throws: -1
+grid-lambda-throws: -1
+linked-list-empty-first-throws: -1
+linked-list-lambda-throws: -1
+collection-empty-first-throws: -1
+collection-lambda-throws: -1
 pointer-array-where-count: 2
 pointer-array-select-sum: 3
 pointer-array-where-tolist: 2
