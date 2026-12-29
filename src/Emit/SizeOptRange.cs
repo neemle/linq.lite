@@ -29,6 +29,13 @@ internal static class SizeOptRange
                 : Walks(plan, stages));
     }
 
+    // Past int.MaxValue the default terminal answers without a walk, the compact one still walks the filtered source.
+    public static bool PassesAFarRange(ChainPlan plan) =>
+        plan.Terminal.Kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault
+        && plan.Stages.SkipWhile(stage => stage.Operator != OperatorKind.Where)
+            .SkipWhile(stage => stage.Operator != OperatorKind.Skip)
+            .Any(stage => stage.ArgumentKind == ArgumentKind.Range);
+
     private static bool Reached(ChainPlan plan, Stage[] stages) =>
         !plan.Views && plan.Root is RootKind.Array or RootKind.List && stages.All(Read);
 
@@ -45,13 +52,7 @@ internal static class SizeOptRange
     private static bool Walks(ChainPlan plan, Stage[] stages) => !Filtered(stages)
         || (plan.Terminal.Kind != TerminalKind.ToList
             && (plan.Terminal.Kind != TerminalKind.Count || plan.Root == RootKind.Array)
-            && !ScansAChangedList(plan, stages) && !MayPassAFarRangeUnwalked(plan, stages));
-
-    private static bool MayPassAFarRangeUnwalked(ChainPlan plan, Stage[] stages) =>
-        plan.Terminal.Kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault
-        && stages.SkipWhile(stage => stage.Operator != OperatorKind.Where)
-            .SkipWhile(stage => stage.Operator != OperatorKind.Skip)
-            .Any(stage => stage.ArgumentKind == ArgumentKind.Range);
+            && !ScansAChangedList(plan, stages));
 
     private static bool ScansAChangedList(ChainPlan plan, Stage[] stages) => plan.Root == RootKind.List
         && Spanned.Contains(plan.Terminal.Kind) && Filtered([.. stages.TakeWhile(IsNotACount)]);

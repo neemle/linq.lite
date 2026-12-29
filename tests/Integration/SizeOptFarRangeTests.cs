@@ -11,12 +11,13 @@ public sealed class SizeOptFarRangeTests
         using System.Linq;
 
         var array = new[] { 3, -2, 7 };
+        var list = new List<int> { 3, -2, 7 };
         var log = new List<string>();
         Func<int, bool> keep = x => { log.Add("w" + x); return x > 0; };
 
         foreach (var skipped in new[] { 1, int.MaxValue })
         {
-            foreach (var range in new[] { 0..1, 1..2, 1..int.MaxValue, ^2.., 1..^1 })
+            foreach (var range in new[] { 0..1, 1..2, 3..4, 1..int.MaxValue, int.MaxValue.., ^2.., 1..^1 })
             {
                 Run("first", () => array.Where(keep).Skip(skipped).Take(range).First());
                 Run("first or default", () => array.Where(keep).Skip(skipped).Take(range).FirstOrDefault());
@@ -26,6 +27,14 @@ public sealed class SizeOptFarRangeTests
                 Run("take between", () => array.Where(keep).Skip(skipped).Take(2).Take(range).FirstOrDefault());
                 Run("sum", () => array.Where(keep).Skip(skipped).Take(range).Sum());
                 Run("element", () => array.Where(keep).Skip(skipped).Take(range).ElementAtOrDefault(1));
+                Run("count", () => array.Where(keep).Skip(skipped).Take(range).Count());
+                Run("to array", () => array.Where(keep).Skip(skipped).Take(range).ToArray().Length);
+                Run("short take first", () => array.Where(keep).Skip(skipped).Take(1).Take(range).FirstOrDefault());
+                Run("short take sum", () => array.Where(keep).Skip(skipped).Take(1).Take(range).Sum());
+                Run("skip after take", () => array.Where(keep).Take(1).Skip(skipped).Take(range).Any() ? 1 : 0);
+                Run("two ranges", () => array.Where(keep).Skip(skipped).Take(range).Take(range).FirstOrDefault());
+                Run("list sum", () => list.Where(keep).Skip(skipped).Take(range).Sum());
+                Run("list any", () => list.Where(keep).Skip(skipped).Take(range).Any() ? 1 : 0);
             }
         }
 

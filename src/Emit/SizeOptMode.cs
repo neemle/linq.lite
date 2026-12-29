@@ -30,6 +30,8 @@ internal sealed class SizeOptMode
 
     public bool SizesItsList { get; private init; }
 
+    public bool WalksFar { get; private init; }
+
     public bool Mirrored { get; }
 
     public bool Guarded { get; }
@@ -40,7 +42,7 @@ internal sealed class SizeOptMode
 
     public bool AsksForTypes => Terminal is { Choices: { } choices } shape && choices.AsksForTypes(shape.Plan);
 
-    public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null || SizesItsList;
+    public bool ReadsTheSwitch => !Mirrored || Guarded || Terminal is not null || SizesItsList || WalksFar;
 
     public static SizeOptMode Of(ChainShape shape) => Decided(shape) ?? Walked(shape);
 
@@ -105,7 +107,8 @@ internal sealed class SizeOptMode
 
         var sized = shape.Plan.Terminal.Kind == TerminalKind.ToList
             && shape.Plan.Stages.All(PartitionGroup.Partitions);
-        return new SizeOptMode(true, GuardsAList(shape), null, []) { SizesItsList = sized };
+        var far = SizeOptRange.PassesAFarRange(shape.Plan);
+        return new SizeOptMode(true, GuardsAList(shape), null, []) { SizesItsList = sized, WalksFar = far };
     }
 
     private static bool GuardsAList(ChainShape shape) =>

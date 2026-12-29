@@ -247,6 +247,21 @@ public sealed class SizeOptFormTests
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
     }
 
+    // Only an exit that walks nothing differs behind a range: the switch turns it off and the body stays one.
+    [Theory]
+    [InlineData("WKR", TerminalKind.First)]
+    [InlineData("WKR", TerminalKind.FirstOrDefault)]
+    [InlineData("WKR", TerminalKind.Any)]
+    [InlineData("WWKKR", TerminalKind.First)]
+    public void ARangeBehindASkippedFilterHasOneBodyWithAnExitTheSwitchTurnsOff(string chain, TerminalKind terminal)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal)).Render();
+
+        Assert.Contains("if (Mode.IsSizeOptimized && ", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("global::System.Linq.Enumerable.", text, StringComparison.Ordinal);
+    }
+
     // Contains under the switch streams in the order of the chain; a list under a lambda link keeps a way out.
     [Theory]
     [InlineData("WA", RootKind.Array, 1)]

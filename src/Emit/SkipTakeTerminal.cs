@@ -93,14 +93,24 @@ internal static class SkipTakeTerminal
             : exit;
         var lower = Lower(shape);
         var reachable = Reachable(shape, lower);
-        if (!CountState.DeclaresUpper(shape, shape.Groups[^1]))
+        if (CountState.DeclaresUpper(shape, shape.Groups[^1]))
         {
-            return Guarded(shape, reachable, lower, found);
+            var held = Cs.Binary(CsOperator.LessThanOrEqual, lower, Upper(shape));
+            reachable = reachable is null ? held : Cs.Binary(CsOperator.AndAlso, held, reachable);
         }
 
-        var held = Cs.Binary(CsOperator.LessThanOrEqual, lower, Upper(shape));
-        var guard = reachable is null ? held : Cs.Binary(CsOperator.AndAlso, held, reachable);
-        return Guarded(shape, guard, lower, found);
+        var walk = Guarded(shape, reachable, lower, found);
+        return shape.SizeOptimised.WalksFar ? walk.Prepend(Walked(lower)) : walk;
+    }
+
+    // With the switch on a far place is brought back into reach: no source has int.MaxValue elements past a filter.
+    private static CsStatement Walked(CsExpression lower)
+    {
+        var last = Cs.Literal(int.MaxValue);
+        var far = Cs.Binary(CsOperator.GreaterThan, lower, last);
+        return Cs.If(
+            Cs.Binary(CsOperator.AndAlso, StandDown.On, far),
+            Cs.Body(Cs.Statement(Cs.Assign(lower, last))));
     }
 
     private static IEnumerable<CsStatement> At(ChainShape shape, TerminalExit exit)
