@@ -55,6 +55,8 @@ public sealed class CollectionRootThrowTests
     [InlineData("string", "char", "new string('a', @)")]
     [InlineData(Immutable + "<int>", "int", Immutable + ".Create(Items(@))")]
     [InlineData(Immutable + "<int>", "int", "default(" + Immutable + "<int>)")]
+    [InlineData("ArraySegment<int>", "int", "new ArraySegment<int>(Items(@))")]
+    [InlineData("ArraySegment<int>", "int", "default(ArraySegment<int>)")]
     public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
         string type, string element, string make) => ThrowComparison.Holds(
         [.. Calls.Select(call => new ThrowRow(

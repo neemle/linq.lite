@@ -1647,6 +1647,9 @@ string-lambda-throws: -1
 immutable-array-empty-first-throws: -1
 immutable-array-lambda-throws: -1
 immutable-array-default-sum-throws: -1
+segment-empty-first-throws: -1
+segment-lambda-throws: -1
+segment-default-first-throws: -1
 pointer-array-where-count: 2
 pointer-array-select-sum: 3
 pointer-array-where-tolist: 2

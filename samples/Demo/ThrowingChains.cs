@@ -14,6 +14,17 @@ static class ThrowingChains
         .. Paired(new Dictionary<int, int> { [3] = 3, [1] = 1, [5] = 5 }, []),
         .. Texted("abcdefghij", ""),
         .. Frozen(ImmutableArray.Create(data), []),
+        .. Sliced(new ArraySegment<int>(data), new ArraySegment<int>(data, 0, 0)),
+    ];
+
+    private static Scenario[] Sliced(ArraySegment<int> segment, ArraySegment<int> none) =>
+    [
+        new("segment-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("segment-lambda-throws", Gate.NoMore, () =>
+            { try { return segment.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
+        new("segment-default-first-throws", Gate.NoMore, () =>
+            { try { return default(ArraySegment<int>).First(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
     // Where binds to ImmutableArrayExtensions; First of an empty one and Sum of a default one reach the array path.
