@@ -6,6 +6,8 @@ namespace LinqLite.Integration.Tests;
 // Throwing calls over collection roots in the speed build: bytes and frames.
 public sealed class CollectionRootThrowTests
 {
+    private const string Immutable = "System.Collections.Immutable.ImmutableArray";
+
     private const string Pairs = """
         private static Dictionary<int, int> Pairs(int count)
         {
@@ -51,16 +53,34 @@ public sealed class CollectionRootThrowTests
     [InlineData("Dictionary<int, int>.KeyCollection", "int", "Pairs(@).Keys")]
     [InlineData("Dictionary<int, int>.ValueCollection", "int", "Pairs(@).Values")]
     [InlineData("string", "char", "new string('a', @)")]
+    [InlineData(Immutable + "<int>", "int", Immutable + ".Create(Items(@))")]
+    [InlineData(Immutable + "<int>", "int", "default(" + Immutable + "<int>)")]
     public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
         string type, string element, string make) => ThrowComparison.Holds(
         [.. Calls.Select(call => new ThrowRow(
             type + " " + call.Name,
             call.Links,
-            Members(string.Empty, type, element, Made(make, call.Count), call.Call, call.Classic)))],
+            Members(string.Empty, type, element, Made(make, call.Count), call.Call, Classic(type, call.Classic))))],
         "-p:Configuration=Release");
 
     private static string Made(string make, int count) =>
         make.Replace("@", count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+    // Where, Select and First of an ImmutableArray<int> are ImmutableArrayExtensions, which ClassicCalls leaves as
+    // written: a pointer call is what no interceptor takes.
+    private static string Classic(string type, string classic) => !type.StartsWith(Immutable, StringComparison.Ordinal)
+        ? classic
+        : classic
+            .Replace("Enumerable.First(s)", Pointer("int", "First<int>") + "(s)", StringComparison.Ordinal)
+            .Replace("Enumerable.First(s, none)",
+                Pointer("Func<int, bool>, int", "First<int>") + "(s, none)", StringComparison.Ordinal)
+            .Replace("Enumerable.Where(s, raise)",
+                Pointer("Func<int, bool>, IEnumerable<int>", "Where<int>") + "(s, raise)", StringComparison.Ordinal)
+            .Replace("Enumerable.Select(s, map)",
+                Pointer("Func<int, int>, IEnumerable<int>", "Select<int, int>") + "(s, map)", StringComparison.Ordinal);
+
+    private static string Pointer(string rest, string method) =>
+        "((delegate*<" + Immutable + "<int>, " + rest + ">)&System.Linq.ImmutableArrayExtensions." + method + ")";
 
     private static string Members(string root, int count, string call, string classic, bool declares)
     {

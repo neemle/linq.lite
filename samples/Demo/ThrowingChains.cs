@@ -1,4 +1,6 @@
 // Calls that end in a caught exception, over collection roots and over element types no generated file can write.
+using System.Collections.Immutable;
+
 static class ThrowingChains
 {
     public static Scenario[] All(int[] data) =>
@@ -11,6 +13,18 @@ static class ThrowingChains
         .. Carried(data),
         .. Paired(new Dictionary<int, int> { [3] = 3, [1] = 1, [5] = 5 }, []),
         .. Texted("abcdefghij", ""),
+        .. Frozen(ImmutableArray.Create(data), []),
+    ];
+
+    // Where binds to ImmutableArrayExtensions; First of an empty one and Sum of a default one reach the array path.
+    private static Scenario[] Frozen(ImmutableArray<int> frozen, ImmutableArray<int> none) =>
+    [
+        new("immutable-array-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("immutable-array-lambda-throws", Gate.NoMore, () =>
+            { try { return frozen.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
+        new("immutable-array-default-sum-throws", Gate.NoMore, () =>
+            { try { return default(ImmutableArray<int>).Sum(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
     private static Scenario[] Texted(string text, string none) =>
