@@ -113,6 +113,8 @@ public sealed class ElementCursorTests
         {
             public int[] A = { 1, 2, 3, 4 };
             public List<int> L = new() { 1, 2, 3, 4 };
+            public List<int> None = new();
+            public static readonly List<int> Nothing = new();
             public Item[] Items = { new(new[] { 1, 2 }, new() { 3 }), new(new[] { 3 }, new() { 4, 5 }) };
         }
 
@@ -127,6 +129,9 @@ public sealed class ElementCursorTests
                 d => d.A.Zip(d.L).Select(p => p.Second).Sum(),
                 d => d.L.Zip(d.A, (x, y) => x + y).Sum(),
                 d => d.A.Zip(d.L, d.A).Count(),
+                d => d.A.Zip(d.None).Count(),
+                d => d.None.Zip(d.A, d.None).Count(),
+                d => d.Items.SelectMany(i => Data.Nothing).Count(),
                 d => d.Items.SelectMany(i => i.Array).Count(),
                 d => d.Items.SelectMany(i => i.List).Sum(),
                 d => d.Items.SelectMany(i => i.Array).Any() ? 1 : 0,
@@ -151,6 +156,45 @@ public sealed class ElementCursorTests
         Assert.Equal(24, chains.Count);
         Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
         Parity.AssertIntercepted(Harness.Classic(Kinds), run.Result);
+    }
+
+    // System.Linq opens an empty list as an enumerator that ends and never looks at the list again.
+    [Theory]
+    [InlineData("a.Select(x => { s.Add(x); return x; }).Zip(s).Count()")]
+    [InlineData("a.Where(x => { s.Add(x); return true; }).Zip(s).ToList()")]
+    [InlineData("a.Select(x => { s.Add(x); return x; }).Zip(s, (x, y) => x + y).Count()")]
+    [InlineData("a.Select(x => { s.Add(x); return x; }).Zip(s, two).Count()")]
+    [InlineData("a.Select(x => { s.Add(x); return x; }).Zip(two, s).ToArray()")]
+    [InlineData("a.Zip(s, new Adds(s)).Count()")]
+    [InlineData("s.Zip(new Adds(s)).Count()")]
+    [InlineData("s.Zip(new Adds(s), (x, y) => x + y).ToList()")]
+    [InlineData("s.Zip(two, new Adds(s)).Count()")]
+    [InlineData("s.Zip(new Adds(s)).Take(1).Count()")]
+    [InlineData("s.Zip(new Adds(s)).Skip(1).ToList()")]
+    public void AnEmptyListFilledAfterItIsOpenedEndsTheWalkAsInSystemLinq(string chain)
+    {
+        const string locals = """
+            int[] two = { 10, 20 };
+            List<int> s = new();
+
+            """;
+        const string adding = """
+
+            sealed class Adds(List<int> grown) : IEnumerable<int>
+            {
+                public IEnumerator<int> GetEnumerator()
+                {
+                    grown.Add(1);
+                    return ((IEnumerable<int>)new[] { 1, 2 }).GetEnumerator();
+                }
+
+                System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+
+            """;
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap([chain], locals) + adding, "Zip");
     }
 
     [Theory]

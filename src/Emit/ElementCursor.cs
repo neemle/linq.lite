@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A further sequence: an array by index, an exact List<T> by its struct enumerator, else the enumerator taken of it.
+// A further sequence: an array by index, a filled exact List<T> by its struct enumerator, else by its enumerator.
 internal sealed class ElementCursor(string name, string element)
 {
     private const string Sequence = "global::System.Collections.Generic.IEnumerable";
@@ -31,7 +31,10 @@ internal sealed class ElementCursor(string name, string element)
         var array = TypeSpelling.ArrayOf(item);
         var list = Cs.Generic(List, item);
         var exact = NodeFactory.TypeOf(Cs.Generic(List, TypeText.ErasedType(element)));
-        var listed = Cs.Binary(CsOperator.Equal, Given.Member("GetType").Call(), exact);
+        var filled = Cs.Binary(
+            CsOperator.NotEqual, NodeFactory.Cast(list, Given).Member("Count"), Cs.Literal(0));
+        var listed = Cs.Binary(
+            CsOperator.AndAlso, Cs.Binary(CsOperator.Equal, Given.Member("GetType").Call(), exact), filled);
         var neither = Cs.Binary(CsOperator.AndAlso, Missing(Array), Missing(Listed));
         return
         [

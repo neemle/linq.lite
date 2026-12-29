@@ -100,7 +100,12 @@ internal static class FusedLoop
             return RightJoinForm.Walked(shape, [.. RangeBounds.AtThePull(shape), .. locals, .. counters, .. walk]);
         }
 
-        var first = ZipForm.LeadsList(shape) && walk[0].Text == Enumerator ? 1 : 0;
+        var first = 0;
+        if (ZipForm.LeadsList(shape) && walk[0].Text == Enumerator)
+        {
+            (walk, first) = (ZipForm.Led(shape, walk), 2);
+        }
+
         return
         [
             .. RangeBounds.AtThePull(shape),

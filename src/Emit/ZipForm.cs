@@ -24,6 +24,19 @@ internal sealed class ZipForm : IStageForm
 
     public static bool LeadsList(ChainShape shape) => shape.Plan.Root == RootKind.List && Leads(shape);
 
+    public static CsStatement[] Led(ChainShape shape, CsStatement[] walk)
+    {
+        var count = Cs.Id(shape.ListName).Member("Count");
+        var filled = Cs.Binary(CsOperator.NotEqual, count, Cs.Literal(0));
+        return
+        [
+            walk[0],
+            Cs.Local(Cs.Type("bool"), "led", filled),
+            Cs.If(Cs.Id("led"), Cs.Body(walk[1])),
+            .. walk.Skip(2),
+        ];
+    }
+
     public static bool HoldsCursors(IReadOnlyList<CsStatement> locals) =>
         locals.Any(local => Disposals.TryGetValue(local, out _));
 
