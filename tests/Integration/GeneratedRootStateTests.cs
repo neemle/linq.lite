@@ -14,7 +14,7 @@ public sealed class GeneratedRootStateTests
     {
         foreach (var (state, path) in StatePaths.From(UnitTable.Start(root)))
         {
-            var built = path.Aggregate(Called(root), Link);
+            var built = path.Aggregate(Called(root, 3), Link);
 
             var name = built.GetType().Name.Split('`')[0];
             if (state.Kind == UnitKind.OpaqueSequence)
@@ -27,6 +27,36 @@ public sealed class GeneratedRootStateTests
                 Assert.Equal(state.ReferenceClass, name);
             }
         }
+    }
+
+    // A Skip or Take that only narrows a state leaves it standing, so no path above is walked through one.
+    [Theory]
+    [MemberData(nameof(Roots))]
+    public void AStateASkipOrATakeLeavesStandingIsStillTheClassSystemLinqBuilds(RootKind root)
+    {
+        var start = UnitTable.Start(root);
+        var selected = start.Next(OperatorKind.Select)!;
+        var narrowed = new HashSet<(UnitState, OperatorKind)>();
+        foreach (var (state, path) in StatePaths.From(start))
+        {
+            foreach (var op in new[] { OperatorKind.Skip, OperatorKind.Take })
+            {
+                if (state.Next(op) != state)
+                {
+                    continue;
+                }
+
+                var built = Link(path.Aggregate(Called(root, 40), Link), op);
+
+                Assert.Equal(state.ReferenceClass, built.GetType().Name.Split('`')[0]);
+                narrowed.Add((state, op));
+            }
+        }
+
+        Assert.Contains((start, OperatorKind.Skip), narrowed);
+        Assert.Contains((start, OperatorKind.Take), narrowed);
+        Assert.Contains((selected, OperatorKind.Skip), narrowed);
+        Assert.Contains((selected, OperatorKind.Take), narrowed);
     }
 
     [Theory]
@@ -71,10 +101,10 @@ public sealed class GeneratedRootStateTests
 
     private static UnitState Bottom(UnitState state) => state.Source is { } source ? Bottom(source) : state;
 
-    private static IEnumerable<int> Called(RootKind root) => root switch
+    private static IEnumerable<int> Called(RootKind root, int count) => root switch
     {
-        RootKind.Range => Enumerable.Range(1, 3),
-        RootKind.Repeat => Enumerable.Repeat(1, 3),
+        RootKind.Range => Enumerable.Range(1, count),
+        RootKind.Repeat => Enumerable.Repeat(1, count),
         _ => throw new ArgumentOutOfRangeException(nameof(root), root, "the test cannot call this root"),
     };
 
