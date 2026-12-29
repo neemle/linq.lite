@@ -20,8 +20,7 @@ internal static class ProgramRunner
         {
             var entry = context.LoadFromStream(image).EntryPoint
                 ?? throw new InvalidOperationException("The program has no entry point.");
-            using var output = keepOutput ? new StringWriter() : null;
-            return Invoke(entry, output);
+            return Invoke(entry, keepOutput ? new StringWriter() : null);
         }
         finally
         {
@@ -34,7 +33,8 @@ internal static class ProgramRunner
 
     private static ProgramRun Invoke(MethodInfo entry, StringWriter? output)
     {
-        using var error = new StringWriter();
+        // Neither writer is closed: a test on another thread may have read it from Console and still write to it.
+        var error = new StringWriter();
         ProgramFailure? failure = null;
         lock (ConsoleGate)
         {

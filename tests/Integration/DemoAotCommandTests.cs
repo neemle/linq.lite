@@ -96,9 +96,10 @@ public sealed class DemoAotCommandTests
         string linq, string extra)
     {
         var root = FakeDocker.Root();
-        var docker = new FakeDocker();
+        var docker = new FakeDocker { Errors = "seen\n" };
         var work = Path.Join(root, "oracle-aot");
         using var output = new StringWriter { NewLine = "\n" };
+        using var error = new StringWriter();
         var context = new ToolContext(output, name => name == "ORACLE_AOT_OUT" ? work : null);
         var generated = new List<ProcessCall>();
         var command = new OracleAotCommand(
@@ -110,12 +111,14 @@ public sealed class DemoAotCommandTests
                 }
 
                 generated.Add(call);
-                return new ProcessResult(0, "1 1 1 0 1\n", "");
+                return new ProcessResult(0, "1 1 1 0 1\n", "generated\n");
             },
-            context);
+            context,
+            error);
 
         Assert.Equal(0, command.Execute(["10.0.x", "on", linq, "2/5"], root));
 
+        Assert.Equal("generated\nseen\n", error.ToString());
         Assert.Equal(["--shard", "2/5"], generated.Single().Arguments.TakeLast(2));
         Assert.Equal("1 1 1 0 1\n", File.ReadAllText(Path.Join(work, "gen.txt")));
         Assert.Equal("10.0 on: sdk=x bytes=7\n", File.ReadAllText(Path.Join(work, "aot.log")));
