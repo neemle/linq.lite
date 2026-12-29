@@ -15,6 +15,15 @@ static class ThrowingChains
         .. Texted("abcdefghij", ""),
         .. Frozen(ImmutableArray.Create(data), []),
         .. Sliced(new ArraySegment<int>(data), new ArraySegment<int>(data, 0, 0)),
+        .. Gridded(new[,] { { 1, 2 }, { 5, 6 } }, new int[0, 0]),
+    ];
+
+    private static Scenario[] Gridded(int[,] grid, int[,] none) =>
+    [
+        new("grid-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.Cast<int>().First(); } catch (InvalidOperationException) { return -1; } }),
+        new("grid-lambda-throws", Gate.NoMore, () =>
+            { try { return grid.Cast<int>().Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
     private static Scenario[] Sliced(ArraySegment<int> segment, ArraySegment<int> none) =>
