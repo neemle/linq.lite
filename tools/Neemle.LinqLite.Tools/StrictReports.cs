@@ -16,6 +16,14 @@ internal static class StrictReports
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<StrictOutcome> Outcomes(
+        IReadOnlyList<StrictPair> pairs, IReadOnlyList<ShapeMethod> methods, IReadOnlyList<string> shapes)
+    {
+        return pairs.Skip(1).Aggregate(
+            Outcomes(pairs[0].On.Log, methods, shapes),
+            (first, pair) => Compared(first, Outcomes(pair.On.Log, methods, shapes), pair.Runtime));
+    }
+
+    public static IReadOnlyList<StrictOutcome> Outcomes(
         string log, IReadOnlyList<ShapeMethod> methods, IEnumerable<string> shapes)
     {
         var reports = Report.Matches(log)
@@ -23,6 +31,15 @@ internal static class StrictReports
                 Text: match.Groups["text"].Value))
             .ToLookup(report => report.Shape, report => (report.Id, report.Text));
         return shapes.Select(shape => Outcome(shape, reports[shape].ToList())).ToList();
+    }
+
+    private static IReadOnlyList<StrictOutcome> Compared(
+        IReadOnlyList<StrictOutcome> first, IReadOnlyList<StrictOutcome> other, string runtime)
+    {
+        return first.Zip(other, (one, two) => one.Taken == two.Taken
+                ? one
+                : one with { Differs = $"{runtime} {(two.Taken ? "takes" : "leaves")} it: {two.Note}" })
+            .ToList();
     }
 
     private static StrictOutcome Outcome(string shape, List<(string Id, string Text)> reports)

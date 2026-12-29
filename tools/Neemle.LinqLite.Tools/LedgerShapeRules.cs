@@ -5,15 +5,26 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class LedgerShapeRules
 {
-    public static IEnumerable<string> Problems(Ledger ledger, IReadOnlyList<string> program)
+    public static IEnumerable<string> Problems(Ledger ledger, IReadOnlyList<ShapeMethod> methods)
     {
+        var program = methods.Select(method => method.Name).ToList();
         var listed = ledger.Shapes.Select(shape => shape.Name).ToList();
         return listed.GroupBy(name => name).Where(group => group.Count() > 1)
             .Select(group => $"shape {group.Key} is listed twice")
             .Concat(program.Except(listed).Select(name => $"shape {name} of {StrictShapes.Folder} is not listed"))
             .Concat(listed.Except(program).Select(name => $"shape {name} is not in {StrictShapes.Folder}"))
+            .Concat(Sources(ledger, methods))
             .Concat(ledger.Shapes.SelectMany(shape => Shape(ledger, shape)))
             .Concat(Contradictions(ledger));
+    }
+
+    private static IEnumerable<string> Sources(Ledger ledger, IReadOnlyList<ShapeMethod> methods)
+    {
+        return ledger.Shapes
+            .Join(methods, shape => shape.Name, method => method.Name, (shape, method) => (shape, method))
+            .Where(pair => pair.shape.Source != pair.method.Source)
+            .Select(pair => $"shape {pair.shape.Name}: the ledger gives the source '{pair.shape.Source}', "
+                + $"its method starts on '{pair.method.Source}'");
     }
 
     private static IEnumerable<string> Shape(Ledger ledger, LedgerShape shape)

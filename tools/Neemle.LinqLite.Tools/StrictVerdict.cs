@@ -29,12 +29,27 @@ internal sealed record StrictVerdict(
         var shards = legs.Select(leg => new ShardSpec(leg.Index, leg.Count)).ToList();
         var problems = ShardIndexes.Problems(shards, "leg")
             .Concat(outcomes.SelectMany(outcome => Disagrees(outcome, listed.GetValueOrDefault(outcome.Shape))))
+            .Concat(Unmeasured(outcomes, rows.Select(row => row.row)))
             .ToList();
         return new StrictVerdict(rows, left, problems);
     }
 
+    private static IEnumerable<string> Unmeasured(IEnumerable<StrictOutcome> outcomes, IEnumerable<StrictRow> rows)
+    {
+        var measured = rows.Select(row => (row.Shape, row.Runtime)).ToHashSet();
+        string[] runtimes = [StrictBuild.Jit, StrictBuild.Aot];
+        return outcomes.Where(outcome => outcome.Taken)
+            .SelectMany(outcome => runtimes.Where(runtime => !measured.Contains((outcome.Shape, runtime)))
+                .Select(runtime => $"shape {outcome.Shape} is taken and has no measured row on {runtime}"));
+    }
+
     private static IEnumerable<string> Disagrees(StrictOutcome outcome, LedgerShape? entry)
     {
+        if (outcome.Differs is { } differs)
+        {
+            yield return $"shape {outcome.Shape}: {differs}";
+        }
+
         if (entry is null)
         {
             yield return $"shape {outcome.Shape} is not in the ledger";

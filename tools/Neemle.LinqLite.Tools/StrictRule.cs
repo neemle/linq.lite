@@ -34,7 +34,7 @@ internal static class StrictRule
 
     private static bool InstructionsPass(StrictRow row, StrictMargin margin)
     {
-        var noise = Math.Max(margin.Instructions, margin.Relative * row.OffPerCall);
-        return row.OffPerCall - row.OnPerCall > noise;
+        var noise = Math.Max((decimal)margin.Instructions * row.Calls, (decimal)margin.Relative * row.OffIr);
+        return row.OffIr - row.OnIr > noise;
     }
 }

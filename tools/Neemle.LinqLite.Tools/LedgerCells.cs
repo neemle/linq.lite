@@ -15,7 +15,7 @@ internal static class LedgerCells
                 .Select(value => new Dictionary<string, string>(cell) { [dimension] = value }));
         }
 
-        return cells.Where(Possible).Select(cell => new LedgerCell(family.Name, cell));
+        return cells.Where(cell => Possible(cell, family.Class)).Select(cell => new LedgerCell(family.Name, cell));
     }
 
     public static IEnumerable<LedgerCell> Of(Ledger ledger, LedgerShape shape)
@@ -59,7 +59,7 @@ internal static class LedgerCells
         return at == stages.Count - 1 ? "last" : "middle";
     }
 
-    private static bool Possible(Dictionary<string, string> cell)
+    private static bool Possible(Dictionary<string, string> cell, string? own)
     {
         if (!cell.TryGetValue("position", out var position))
         {
@@ -73,6 +73,7 @@ internal static class LedgerCells
             "first" => !before,
             "middle" => before && after,
             "last" => before && !after,
+            "repeated" => cell["before"] == own || cell["after"] == own,
             _ => true,
         };
     }

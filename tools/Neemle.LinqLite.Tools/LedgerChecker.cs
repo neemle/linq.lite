@@ -20,7 +20,7 @@ internal static class LedgerChecker
     }
 
     public static IReadOnlyList<string> Problems(
-        Ledger ledger, IReadOnlyList<string> operators, IReadOnlyList<string> program)
+        Ledger ledger, IReadOnlyList<string> operators, IReadOnlyList<ShapeMethod> program)
     {
         var frame = Frame(ledger).ToList();
         if (frame.Count > 0)

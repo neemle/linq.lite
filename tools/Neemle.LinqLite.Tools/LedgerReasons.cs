@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace Neemle.LinqLite.Tools;
 
@@ -7,6 +8,9 @@ internal static class LedgerReasons
 {
     public const string Measured = "measured-not-better";
 
+    private static readonly Regex CiRun = new(
+        @"^(https://github\.com/[^/\s]+/[^/\s]+/actions/runs/)?[0-9]+\z", RegexOptions.CultureInvariant);
+
     public static IEnumerable<string> Problems(Ledger ledger, string owner, string? reason, string? run)
     {
         if (reason is null || !ledger.Reasons.ContainsKey(reason))
@@ -14,9 +18,18 @@ internal static class LedgerReasons
             yield return $"{owner}: '{reason}' is no reason of the fixed list";
         }
 
-        if (reason == Measured && string.IsNullOrWhiteSpace(run))
+        if (reason != Measured)
+        {
+            yield break;
+        }
+
+        if (string.IsNullOrWhiteSpace(run))
         {
             yield return $"{owner}: {Measured} names no run";
+        }
+        else if (!CiRun.IsMatch(run))
+        {
+            yield return $"{owner}: {Measured} names '{run}', no CI run by its number or address";
         }
     }
 }

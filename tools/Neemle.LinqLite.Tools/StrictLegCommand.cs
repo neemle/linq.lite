@@ -44,7 +44,7 @@ internal sealed class StrictLegCommand(ToolContext? context = null) : ICommand
             .Select(line => line.Split(' '))
             .ToDictionary(words => words[0], words => int.Parse(words[1], CultureInfo.InvariantCulture));
         var names = LegSplit.Names(shortest.Keys.ToList(), shard);
-        var outcomes = StrictReports.Outcomes(pairs[0].On.Log, StrictShapes.Read(root), names);
+        var outcomes = StrictReports.Outcomes(pairs, StrictShapes.Read(root), names);
         var taken = outcomes.Where(outcome => outcome.Taken).Select(outcome => outcome.Shape).ToList();
         tool.Output.WriteLine($"{names.Count} shapes in this leg, {taken.Count} taken by the generator");
         var points = taken.SelectMany(shape => StrictLength.All

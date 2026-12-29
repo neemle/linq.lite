@@ -21,8 +21,7 @@ internal sealed class LedgerCheckCommand(ToolContext? context = null) : ICommand
     {
         var tool = context ?? ToolContext.Process;
         var ledger = Ledger.Read(root);
-        var program = StrictShapes.Read(root).Select(method => method.Name).ToList();
-        var problems = LedgerChecker.Problems(ledger, LedgerChecker.Operators(root), program);
+        var problems = LedgerChecker.Problems(ledger, LedgerChecker.Operators(root), StrictShapes.Read(root));
         var text = new StringBuilder("### Completeness ledger\n\n");
         if (problems.Count > 0)
         {
