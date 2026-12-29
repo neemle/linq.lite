@@ -9,6 +9,11 @@ namespace LinqLite.Integration.Tests;
 
 public sealed partial class SlotStripeEmissionTests
 {
+    private const string DynamicCode = "global::System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported";
+
+    private static readonly string[] Accessors =
+        [SlotStripes.Take, SlotStripes.Put, SlotStripes.Later, SlotStripes.Miss, SlotStripes.Return];
+
     public static TheoryData<RootKind, bool> Variants()
     {
         var data = new TheoryData<RootKind, bool>();
@@ -32,6 +37,26 @@ public sealed partial class SlotStripeEmissionTests
             Assert.DoesNotMatch(SlotAssignment(), text);
             Assert.Equal(Count(text, "Interlocked.Exchange("), Count(text, "?? new "));
             audited++;
+        }
+
+        Assert.True(audited > 0);
+    }
+
+    [Theory]
+    [MemberData(nameof(Variants))]
+    public void EveryReachIntoTheWideStaticsStandsBehindTheDynamicCodeTest(RootKind root, bool generic)
+    {
+        var audited = 0;
+        foreach (var plan in Plans(root, generic))
+        {
+            var reaches = Parse(Emitter.Emit(plan).Render()).DescendantNodes().OfType<InvocationExpressionSyntax>()
+                .Where(call => call.Expression.ToString().Contains(SlotStripes.Wide, StringComparison.Ordinal));
+            foreach (var reach in reaches)
+            {
+                var test = reach.Ancestors().OfType<IfStatementSyntax>().First();
+                Assert.Equal(DynamicCode, test.Condition.ToString());
+                audited++;
+            }
         }
 
         Assert.True(audited > 0);
@@ -79,10 +104,11 @@ public sealed partial class SlotStripeEmissionTests
             AssertAccessorsReach(holder, site, "<Tag" + site + ">");
         }
 
-        var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
-        Assert.Equal(SlotStripes.Wide, wide.Identifier.Text);
+        var (wide, far) = Nested(holder);
         Assert.Single(wide.TypeParameterList!.Parameters);
+        Assert.Single(far.TypeParameterList!.Parameters);
         AssertStripes(wide);
+        AssertHandles(far);
         Assert.Single(
             root.DescendantNodes().OfType<ClassDeclarationSyntax>(),
             one => one.Identifier.Text == SlotStripes.Wide);
@@ -115,6 +141,9 @@ public sealed partial class SlotStripeEmissionTests
         Assert.Equal(2, wide.TypeParameterList!.Parameters.Count);
         Assert.Equal("T0", wide.TypeParameterList.Parameters[0].Identifier.Text);
         AssertStripes(wide);
+        var far = Assert.Single(classes, one => one.Identifier.Text == SlotStripes.Far);
+        Assert.Equal(2, far.TypeParameterList!.Parameters.Count);
+        AssertHandles(far);
     }
 
     [Theory]
@@ -133,19 +162,21 @@ public sealed partial class SlotStripeEmissionTests
         foreach (var holder in holders)
         {
             AssertSlotStatics(holder, string.Empty);
-            var wide = Assert.Single(holder.Members.OfType<ClassDeclarationSyntax>());
+            var (wide, far) = Nested(holder);
             Assert.Null(wide.TypeParameterList);
+            Assert.Null(far.TypeParameterList);
             AssertStripes(wide);
+            AssertHandles(far);
         }
     }
 
     [Theory]
-    [InlineData(1, false)]
+    [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(15, false)]
     [InlineData(16, false)]
     [InlineData(20, false)]
-    [InlineData(1, true)]
+    [InlineData(2, true)]
     [InlineData(3, true)]
     [InlineData(15, true)]
     [InlineData(16, true)]
@@ -158,15 +189,38 @@ public sealed partial class SlotStripeEmissionTests
 
         var added = Normalized(Added(plan, sites));
 
-        Assert.Equal(Normalized(Added(plan, 1)), added);
+        // The text of a third or a fourth site: never the row's own, which would compare a value with itself.
+        Assert.Equal(Normalized(Added(plan, sites == 2 ? 3 : 2)), added);
         Assert.DoesNotContain(added, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
         Assert.DoesNotContain(added, member => member.Contains("StructLayout", StringComparison.Ordinal));
         var suffix = generic ? string.Empty : "#";
-        foreach (var name in new[] { SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner })
+        foreach (var name in new[] { SlotStripes.Free, SlotStripes.Mark })
         {
             Assert.Single(added, member => member.StartsWith("internal static ", StringComparison.Ordinal)
                 && member.EndsWith(" " + name + suffix + ";", StringComparison.Ordinal));
         }
+    }
+
+    // One site has its walk written in place and two share it, so the second site adds that walk and, beside it, all
+    // that any later site adds.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheSecondSiteAddsWhatEveryLaterSiteAddsAndNoStripeOrPadBesideTheSharedWalk(bool generic)
+    {
+        var plan = generic
+            ? EmitterPlans.Generic("WW", TerminalKind.ToArray)
+            : EmitterPlans.Build("WS", TerminalKind.Count);
+
+        var left = Normalized(Added(plan, 1));
+
+        Assert.All(Normalized(Added(plan, 2)), member => Assert.True(left.Remove(member), member));
+        Assert.DoesNotContain(left, member => member.StartsWith("internal static ", StringComparison.Ordinal)
+            && member.EndsWith(';'));
+        Assert.DoesNotContain(left, member => member.Contains(SlotStripes.Pad, StringComparison.Ordinal));
+        Assert.DoesNotContain(left, member => member.Contains("StructLayout", StringComparison.Ordinal));
+        Assert.All(Accessors, name => Assert.DoesNotContain(left, member =>
+            Regex.IsMatch(member, @"internal static ref \S+ " + name + @"#?\(")));
     }
 
     private static void AssertSlotStatics(ClassDeclarationSyntax holder, string suffix)
@@ -174,9 +228,30 @@ public sealed partial class SlotStripeEmissionTests
         var statics = Statics(holder);
         var free = Assert.Single(statics, field => field.Name == SlotStripes.Free + suffix);
         Assert.EndsWith("?", free.Type);
-        Assert.Equal("bool", Assert.Single(statics, field => field.Name == SlotStripes.Flag + suffix).Type);
-        Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Owner + suffix).Type);
+        Assert.Equal("int", Assert.Single(statics, field => field.Name == SlotStripes.Mark + suffix).Type);
         Assert.DoesNotContain(holder.Members, member => member is ConstructorDeclarationSyntax);
+    }
+
+    private static (ClassDeclarationSyntax Wide, ClassDeclarationSyntax Far) Nested(ClassDeclarationSyntax holder)
+    {
+        var nested = holder.Members.OfType<ClassDeclarationSyntax>().ToList();
+        Assert.Equal(2, nested.Count);
+        return (
+            Assert.Single(nested, one => one.Identifier.Text == SlotStripes.Wide),
+            Assert.Single(nested, one => one.Identifier.Text == SlotStripes.Far));
+    }
+
+    // No reference static and no initializer: NativeAOT allocates a block at start-up for any reference static.
+    private static void AssertHandles(ClassDeclarationSyntax far)
+    {
+        Assert.DoesNotContain(far.Members, member => member is ConstructorDeclarationSyntax);
+        var statics = Statics(far);
+        Assert.Equal(SlotStripes.Count, statics.Count);
+        Assert.All(statics, field => Assert.StartsWith(SlotStripes.Handle, field.Name, StringComparison.Ordinal));
+        Assert.All(statics, field => Assert.Equal(FrameworkNames.NativeInteger, field.Type));
+        Assert.All(statics, field => Assert.False(field.Initialized, field.Name));
+        var accessor = Assert.Single(far.Members.OfType<MethodDeclarationSyntax>());
+        Assert.Contains("NoInlining", accessor.AttributeLists.ToString());
     }
 
     private static void AssertStripes(ClassDeclarationSyntax wide)
@@ -201,16 +276,19 @@ public sealed partial class SlotStripeEmissionTests
 
     private static void AssertAccessorsReach(ClassDeclarationSyntax holder, int site, string arguments)
     {
-        foreach (var name in new[] { SlotStripes.Take, SlotStripes.Put })
+        foreach (var name in new[] { SlotStripes.Later, SlotStripes.Miss, SlotStripes.Return })
         {
             var suffix = holder.Identifier.Text == "Interceptors" ? "" + site : string.Empty;
             var accessor = Assert.Single(
                 holder.Members.OfType<MethodDeclarationSyntax>(),
                 one => one.Identifier.Text == name + suffix);
-            var reached = accessor.DescendantNodes().OfType<GenericNameSyntax>()
-                .Where(one => one.Identifier.Text == SlotStripes.Wide).ToList();
-            Assert.NotEmpty(reached);
-            Assert.All(reached, one => Assert.Equal(arguments, one.TypeArgumentList.ToString()));
+            foreach (var stripes in new[] { SlotStripes.Wide, SlotStripes.Far })
+            {
+                var reached = accessor.DescendantNodes().OfType<GenericNameSyntax>()
+                    .Where(one => one.Identifier.Text == stripes).ToList();
+                Assert.NotEmpty(reached);
+                Assert.All(reached, one => Assert.Equal(arguments, one.TypeArgumentList.ToString()));
+            }
         }
     }
 
@@ -235,8 +313,7 @@ public sealed partial class SlotStripeEmissionTests
 
     private static List<string> Normalized(List<string> members)
     {
-        string[] slot = [SlotStripes.Take, SlotStripes.Put, SlotStripes.Free, SlotStripes.Flag, SlotStripes.Owner];
-        var names = string.Join('|', ["Tag", "Site", "_", .. slot]);
+        var names = string.Join('|', ["Tag", "Site", "_", .. Accessors, SlotStripes.Free, SlotStripes.Mark]);
         var site = new Regex("(?<=" + names + @")\d+");
         return [.. members.Select(member => site.Replace(member, "#")).Order(StringComparer.Ordinal)];
     }
@@ -253,7 +330,7 @@ public sealed partial class SlotStripeEmissionTests
 
     private static IEnumerable<ChainPlan> Plans(RootKind root, bool generic)
     {
-        foreach (var terminal in Enum.GetValues<TerminalKind>())
+        foreach (var terminal in TerminalForms.Tabled)
         {
             foreach (var chain in EmitterPlans.Chains)
             {

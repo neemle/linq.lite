@@ -7,7 +7,7 @@ internal static class RepoRoot
     public static string Find()
     {
         var directory = new DirectoryInfo(Directory.GetCurrentDirectory());
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "LinqLite.slnx")))
+        while (directory is not null && !File.Exists(Path.Join(directory.FullName, "LinqLite.slnx")))
         {
             directory = directory.Parent;
         }

@@ -8,7 +8,10 @@ namespace LinqLite.Generator;
 
 internal static class TypeParameterReader
 {
-    public static ImmutableArray<TypeParameter>? Read(IEnumerable<ITypeSymbol> types)
+    public static ImmutableArray<TypeParameter> Read(IEnumerable<ITypeSymbol> types) =>
+        [.. Symbols(types).Select(parameter => new TypeParameter(parameter.Name))];
+
+    public static IReadOnlyList<ITypeParameterSymbol> Symbols(IEnumerable<ITypeSymbol> types)
     {
         var found = new List<ITypeParameterSymbol>();
         foreach (var type in types)
@@ -16,18 +19,7 @@ internal static class TypeParameterReader
             Collect(type, found);
         }
 
-        var result = ImmutableArray.CreateBuilder<TypeParameter>();
-        foreach (var parameter in found)
-        {
-            if (parameter.AllowsRefLikeType)
-            {
-                return null;
-            }
-
-            result.Add(new TypeParameter(parameter.Name));
-        }
-
-        return result.ToImmutable();
+        return found;
     }
 
     private static void Collect(ITypeSymbol type, List<ITypeParameterSymbol> found)
@@ -45,13 +37,22 @@ internal static class TypeParameterReader
             case IArrayTypeSymbol array:
                 Collect(array.ElementType, found);
                 break;
-            case INamedTypeSymbol named:
-                foreach (var argument in named.TypeArguments)
+            default:
+                foreach (var part in Parts(type))
                 {
-                    Collect(argument, found);
+                    Collect(part, found);
                 }
 
                 break;
         }
     }
+
+    private static IEnumerable<ITypeSymbol> Parts(ITypeSymbol type) => type switch
+    {
+        IPointerTypeSymbol pointer => [pointer.PointedAtType],
+        IFunctionPointerTypeSymbol function => FunctionTypes.Of(function),
+        INamedTypeSymbol { ContainingType: { } outer } nested => [outer, .. nested.TypeArguments],
+        INamedTypeSymbol named => named.TypeArguments,
+        _ => [],
+    };
 }

@@ -21,14 +21,21 @@ internal static class Scenarios
         return Head(name, chain) + "        try\n        {\n"
             + "            " + ChainText.RootType(chain) + " source = " + ChainText.Root(chain) + ";\n"
             + "            var before = Trace.Snapshot(source);\n"
+            + SlotValues.Declarations(chain.Shape)
             + Finish(chain, id)
             + Catch(id);
     }
 
     private static string Finish(ChainSpec chain, string id) =>
-        ArgumentSweep.Applies(chain.Terminal)
-            ? ArgumentSweep.Statements(id, chain, ChainText.Expression(chain))
+        ArgumentSweep.Sweeps(chain)
+            ? ArgumentSweep.Statements(id, chain, ChainText.Expression(chain), Counts(chain))
             : "            var result = " + ChainText.Expression(chain) + ";\n" + RowText.Recorded(id);
+
+    // A chain of the table has no row, so the counts of its links stand in its method.
+    private static string Counts(ChainSpec chain) =>
+        ArgumentSlots.Of(chain.Shape).Count > 0
+            ? ArgumentSlots.Source(chain.Shape, chain.Entry)
+            : string.Empty;
 
     public static string Twice(string name, ChainSpec chain)
     {

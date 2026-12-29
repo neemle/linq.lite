@@ -56,6 +56,35 @@ public sealed class ToArrayDifferentialTests
 
     [Theory]
     [MemberData(nameof(Cases))]
+    public void APartitionGivesANewArrayOfExactlyItsElementsThatNeverIsTheSource(string root, int length)
+    {
+        var chains = ToArrayPrograms.Partitioned;
+
+        var result = Parity.Intercepted(ToArrayPrograms.Source(root, length, chains));
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2 * chains.Sum(Parity.Links), Parity.InterceptorCount(result));
+        var lines = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(chains.Length, lines.Count(line => line.StartsWith("System.Int32[] ", StringComparison.Ordinal)));
+        Assert.Equal(chains.Length, lines.Count(line => line == "alias False"));
+        Assert.Equal(chains.Length, lines.Count(line => line == "independent True"));
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void WritingIntoTheArrayOfAPartitionLeavesTheSourceAsItWas(string root, int length)
+    {
+        var statements = ToArrayPrograms.Partitioned.Select(ToArrayPrograms.Overwritten);
+
+        var result = Parity.Intercepted(ToArrayPrograms.Program(root, length, statements));
+
+        var kept = result.Output.Split(Environment.NewLine)
+            .Where(line => line.StartsWith("kept ", StringComparison.Ordinal));
+        Assert.Equal(Enumerable.Repeat("kept True", ToArrayPrograms.Partitioned.Length), kept);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cases))]
     public void ElementsOfOtherTypesCarryTheirTypeNullabilityAndTupleNamesThroughTheResult(string root, int length)
     {
         var result = Parity.Intercepted(ToArrayPrograms.Source(root, length, ToArrayPrograms.Typed));
@@ -132,5 +161,43 @@ public sealed class ToArrayDifferentialTests
 
         Assert.Equal("4", result.Output.Trim());
         Assert.Equal(4, Parity.InterceptorCount(result));
+    }
+
+    // The buffered builder stops where the reference's does, past the longest array and before it rents again.
+    [Fact]
+    public void BufferingMoreThanTheLongestArrayHoldsRaisesWhatSystemLinqRaises()
+    {
+        const string program = """
+            using System;
+            using System.Collections;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            if (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes < 8L << 30)
+            {
+                Console.WriteLine("skipped: under 8 GB of memory");
+                return;
+            }
+
+            try { Console.WriteLine(new Endless().Where(x => x == 0).ToArray().Length); }
+            catch (Exception e) { Console.WriteLine(e.GetType().Name); }
+
+            sealed class Endless : IEnumerable<byte>
+            {
+                public IEnumerator<byte> GetEnumerator()
+                {
+                    while (true)
+                    {
+                        yield return 0;
+                    }
+                }
+
+                IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+            }
+            """;
+
+        var result = Parity.Intercepted(program);
+
+        Assert.DoesNotContain("IndexOutOfRangeException", result.Output, StringComparison.Ordinal);
     }
 }

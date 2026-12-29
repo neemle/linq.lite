@@ -19,23 +19,27 @@ public sealed class SlotStripeReachTests
         var token = TestContext.Current.CancellationToken;
         var root = CSharpSyntaxTree.ParseText(Emitter.Emit(plan).Render(), cancellationToken: token).GetRoot(token);
 
-        var wides = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
-            .Where(one => one.Identifier.Text == SlotStripes.Wide).ToList();
-        Assert.NotEmpty(wides);
-        foreach (var wide in wides)
+        var kinds = new[] { (SlotStripes.Wide, SlotStripes.Free), (SlotStripes.Far, SlotStripes.Handle) };
+        foreach (var (name, field) in kinds)
         {
-            var stripes = Stripes(wide);
-            Assert.True(stripes.Count > 1, "a Wide class with fewer than two stripes spreads nothing");
-            Assert.Equal(stripes, Reached(wide, 2 * stripes.Count));
+            var classes = root.DescendantNodes().OfType<ClassDeclarationSyntax>()
+                .Where(one => one.Identifier.Text == name).ToList();
+            Assert.NotEmpty(classes);
+            foreach (var one in classes)
+            {
+                var stripes = Stripes(one, field);
+                Assert.True(stripes.Count > 1, "a class with fewer than two stripes spreads nothing");
+                Assert.Equal(stripes, Reached(one, 2 * stripes.Count));
+            }
         }
     }
 
-    private static List<string> Stripes(ClassDeclarationSyntax wide) =>
+    private static List<string> Stripes(ClassDeclarationSyntax wide, string prefix) =>
     [
         .. wide.Members.OfType<FieldDeclarationSyntax>()
             .SelectMany(field => field.Declaration.Variables)
             .Select(variable => variable.Identifier.Text)
-            .Where(name => name.StartsWith(SlotStripes.Free, StringComparison.Ordinal))
+            .Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
             .Order(StringComparer.Ordinal),
     ];
 
@@ -58,7 +62,10 @@ public sealed class SlotStripeReachTests
     private static string Returned(SwitchSectionSyntax section)
     {
         var returned = Assert.Single(section.Statements.OfType<ReturnStatementSyntax>()).Expression;
-        return Assert.IsType<RefExpressionSyntax>(returned).Expression.ToString();
+        var value = Assert.IsType<RefExpressionSyntax>(returned).Expression;
+        return value is InvocationExpressionSyntax call
+            ? call.ArgumentList.Arguments[0].Expression.ToString()
+            : value.ToString();
     }
 
     private static int Number(ExpressionSyntax expression) =>

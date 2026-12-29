@@ -27,9 +27,23 @@ internal static class TrxReader
     private static TrxCase Case(XElement result, string path, bool escaped)
     {
         var name = (string?)result.Attribute("testName") ?? throw Missing(path, "testName");
-        var text = (string?)result.Attribute("duration") ?? throw Missing(path, "duration");
+        var outcome = (string?)result.Attribute("outcome") ?? "";
         var decoded = escaped ? NameEscape.Decode(name) : name;
-        return new TrxCase(decoded, Parse<TimeSpan>(text, path, TimeSpan.TryParse));
+        return new TrxCase(decoded, Duration(result, outcome, path), outcome, Message(result));
+    }
+
+    private static TimeSpan Duration(XElement result, string outcome, string path)
+    {
+        var text = (string?)result.Attribute("duration");
+        return text is null && outcome == TrxCase.NotExecuted
+            ? TimeSpan.Zero
+            : Parse<TimeSpan>(text ?? throw Missing(path, "duration"), path, TimeSpan.TryParse);
+    }
+
+    private static string Message(XElement result)
+    {
+        var text = result.Descendants().FirstOrDefault(e => e.Name.LocalName == "Message")?.Value ?? "";
+        return text.Trim().Split('\n')[0].TrimEnd();
     }
 
     private static TimeSpan Wall(XElement times, string path)

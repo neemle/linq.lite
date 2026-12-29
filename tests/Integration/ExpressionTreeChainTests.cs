@@ -131,22 +131,22 @@ public sealed class ExpressionTreeChainTests
             "var held = (Wrapped)(" + Typed + ");\nDump.Tree(held.Tree);", Wrapped },
     };
 
-    public static TheoryData<string, string> QueriesOverMemory => new()
+    public static TheoryData<string, string, string, string> QueriesOverMemory => new()
     {
         { "where and select", "from r in rows where r.Where(x => x > 1).Count() > 0 "
-            + "select r.Where(x => x > 2).Count()" },
+            + "select r.Where(x => x > 2).Count()", "Where.Count", "Where.Count" },
         { "let and orderby", "from r in rows let n = r.Where(x => x > 1).Count() "
-            + "orderby r.Where(x => x > 2).Count() select n" },
+            + "orderby r.Where(x => x > 2).Count() select n", "Where.Count", "Where.Count" },
         { "second from", "from r in rows from x in r.Where(x => x > 1).ToList() "
-            + "where r.Where(x => x > 2).Count() > 0 select x" },
+            + "where r.Where(x => x > 2).Count() > 0 select x", "Where.ToList", "Where.Count" },
         { "group and into", "from r in rows group r.Where(x => x > 1).ToList() by r.Where(x => x > 2).Count() "
-            + "into g select g.Key" },
+            + "into g select g.Key", "Where.ToList", "Where.Count" },
         { "join keys", "from a in rows join b in rows on a.Where(x => x > 1).Count() "
-            + "equals b.Where(x => x > 2).Count() select a.Length + b.Length" },
+            + "equals b.Where(x => x > 2).Count() select a.Length + b.Length", "Where.Count", "Where.Count" },
         { "select of a second from", "from r in rows from x in r.Where(x => x > 1).ToList() "
-            + "select x + r.Where(x => x > 2).Count()" },
+            + "select x + r.Where(x => x > 2).Count()", "Where.ToList", "Where.Count" },
         { "select of a join", "from a in rows join b in rows on a.Length equals b.Length "
-            + "select a.Where(x => x > 1).Count() + b.Where(x => x > 2).Count()" },
+            + "select a.Where(x => x > 1).Count() + b.Where(x => x > 2).Count()", "Where.Count", "Where.Count" },
     };
 
     public static TheoryData<string, string> EagerBesideAQuery => new()
@@ -160,11 +160,10 @@ public sealed class ExpressionTreeChainTests
     public static TheoryData<string, string, string, string> OtherReasons => new()
     {
         { "v.Count()", "LinkOutsideUnitTable", "Count", "Count" },
-        { "v.Where((x, i) => i > 0).Count()", "LinkOutsideUnitTable", "Where", "Where.Count" },
-        { "v.Select(x => (long)x).Sum()", "LinkOutsideUnitTable", "Sum", "Select.Sum" },
-        { "((IEnumerable<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
+        { "v.Append(1).Distinct().Sum()", "LinkOutsideUnitTable", "Distinct", "Append.Distinct.Sum" },
+        { "v.Select(x => (long)x).ToLookup(x => x)", "LinkOutsideUnitTable", "ToLookup", "Select.ToLookup" },
+        { "((IList<int>)v).Where(x => x > 1).Count()", "RootTypeNotSupported", "", "Where.Count" },
         { "v.Where(x => x > 1)", "NoTerminal", "", "Where" },
-        { "v.Select(x => new { x }).Count()", "TypeNotNameable", "", "Select.Count" },
         { "(from x in v select x).Where(x => x > 1).Count()", "QuerySyntax", "", "query.Where.Count" },
     };
 
@@ -236,17 +235,20 @@ public sealed class ExpressionTreeChainTests
 
     [Theory]
     [MemberData(nameof(QueriesOverMemory))]
-    public void ChainsInTheClausesOfAQueryOverMemoryAreIntercepted(string name, string query)
+    public void ChainsInTheClausesOfAQueryOverMemoryAreIntercepted(
+        string name,
+        string query,
+        string first,
+        string second)
     {
         Assert.NotEmpty(name);
-        var source = ExpressionTreePrograms.Source(
-            "int[][] rows = { new[] { 1, 2, 3 }, new[] { 4 } };\nvar q = " + query + ";\n"
-            + "Console.WriteLine(Dump.Value(q));");
 
-        var chains = ReportReader.Chains(Harness.Report(source).Report).Where(entry => entry.Chain != "query");
-
-        Assert.Equal(2, chains.Count());
-        ExpressionTreePrograms.IsIntercepted(source, [.. chains.Select(entry => entry.Chain)]);
+        ExpressionTreePrograms.IsIntercepted(
+            ExpressionTreePrograms.Source(
+                "int[][] rows = { new[] { 1, 2, 3 }, new[] { 4 } };\nvar q = " + query + ";\n"
+                + "Console.WriteLine(Dump.Value(q));"),
+            first,
+            second);
     }
 
     [Theory]
@@ -269,11 +271,13 @@ public sealed class ExpressionTreeChainTests
             "static class H { public static int Run(Expression<Func<int>> e) "
             + "{ Dump.Tree(e.Body); return e.Compile()(); } }");
 
-        Parity.AssertSame(Harness.Classic(source), Harness.Run(source));
-        ReportAgreementTests.AssertAgreement(source);
+        var run = Harness.Report(source);
+
+        Parity.AssertSame(Harness.Classic(source), run.Result);
+        ReportAgreementTests.AssertAgreement(source, run);
         Assert.Equal(
             [("Intercepted", string.Empty, "Select.Sum"), ("Refused", "ChainShapeNotSupported", "Where.Count")],
-            ReportReader.Chains(Harness.Report(source).Report).Select(e => (e.Outcome, e.Reason, e.Chain)));
+            ReportReader.Chains(run.Report).Select(e => (e.Outcome, e.Reason, e.Chain)));
     }
 
     [Theory]
@@ -286,27 +290,47 @@ public sealed class ExpressionTreeChainTests
     {
         foreach (var target in new[] { "Expression<Func<int[], object>>", "Func<int[], object>" })
         {
-            var run = Harness.Report(ExpressionTreePrograms.Source(target + " e = v => " + body + ";"));
-
-            var entry = Assert.Single(ReportReader.Chains(run.Report));
-            Assert.Equal(("Refused", reason, link, chain), (entry.Outcome, entry.Reason, entry.Link, entry.Chain));
-            Assert.Empty(run.Result.GeneratedSources);
+            AssertRefusedAlone(target + " e = v => " + body + ";", reason, link, chain);
         }
+    }
+
+    // TUnwritten0 is the name the plan gives the anonymous type, so the consumer's own parameter hides it.
+    [Theory]
+    [InlineData("Expression<Func<TUnwritten0[], object>>")]
+    [InlineData("Func<TUnwritten0[], object>")]
+    public void ChainOverATypeThatCannotBeNamedKeepsThatReasonInAndOutOfATree(string target) => AssertRefusedAlone(
+        "Hidden<int>(); static void Hidden<TUnwritten0>() { " + target
+            + " e = v => v.Select(x => new { V = x }).Select(y => y.V).Count(); }",
+        "TypeNotNameable",
+        string.Empty,
+        "Select.Select.Count");
+
+    private static void AssertRefusedAlone(string statements, string reason, string link, string chain)
+    {
+        var run = Harness.Report(ExpressionTreePrograms.Source(statements));
+
+        var entry = Assert.Single(ReportReader.Chains(run.Report));
+        Assert.Equal(("Refused", reason, link, chain), (entry.Outcome, entry.Reason, entry.Link, entry.Chain));
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Empty(run.Result.GeneratedSources);
     }
 
     [Fact]
     public void EntryForAChainInATreeCarriesWhatAnyRefusedEntryCarries()
     {
         var inTree = Entry(Tree + " e = " + Chain + ";");
-        var ordinary = Entry(Data + "Console.WriteLine(data?.Where(x => x > 1).Count());");
+        var ordinary = Entry(Data + "IEnumerable<int> d = data; Console.WriteLine(d.Where(x => x > 1).Count());");
 
         Assert.Equal(ordinary.Id, inTree.Id);
         Assert.Equal(ordinary.Severity, inTree.Severity);
+        Assert.Equal("RootTypeNotSupported", ordinary.Properties[ReportDescriptors.ReasonProperty]);
         Assert.Equal(
-            ordinary.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal),
+            ordinary.Properties.SetItem(ReportDescriptors.ReasonProperty, "ChainShapeNotSupported")
+                .OrderBy(pair => pair.Key, StringComparer.Ordinal),
             inTree.Properties.OrderBy(pair => pair.Key, StringComparer.Ordinal));
         Assert.Equal(
-            ordinary.GetMessage(CultureInfo.InvariantCulture),
+            ordinary.GetMessage(CultureInfo.InvariantCulture)
+                .Replace("RootTypeNotSupported", "ChainShapeNotSupported", StringComparison.Ordinal),
             inTree.GetMessage(CultureInfo.InvariantCulture));
     }
 

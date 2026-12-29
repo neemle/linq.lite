@@ -1,4 +1,3 @@
-using LinqLite.Generator;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -42,18 +41,15 @@ public sealed class DefaultValueRecognitionTests
 
     [Theory]
     [MemberData(nameof(Forms))]
-    public void ADefaultValueCallOverASequenceOfPredicatesStaysOnSystemLinqAndIsReportedRefused(
+    public void ADefaultValueCallOverASequenceOfPredicatesAnswersTheDefaultAndNeverCallsIt(
         bool overList,
         string method)
     {
         var source = Source(overList, method + "(fallback)");
 
-        Parity.Untouched(source);
+        var result = Parity.Intercepted(source);
 
-        var refused = Assert.Single(ReportReader.Chains(Harness.Report(source).Report));
-        Assert.Equal(ReportDescriptors.RefusedId, refused.Id);
-        Assert.Equal(method, refused.Link);
-        Assert.Equal("Where." + method, refused.Chain);
+        Assert.Equal(2, Parity.InterceptorCount(result));
     }
 
     [Theory]

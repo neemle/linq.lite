@@ -140,7 +140,16 @@ public sealed class ReentrancyTests
     }
 
     private const string SixteenThreads = """
-        var arrays = Enumerable.Range(0, 16).Select(i => Enumerable.Range(i, 6).ToArray()).ToArray();
+        var arrays = new int[16][];
+        for (var i = 0; i < 16; i++)
+        {
+            arrays[i] = new int[6];
+            for (var k = 0; k < 6; k++)
+            {
+                arrays[i][k] = i + k;
+            }
+        }
+
         var totals = new long[16];
         var threads = new Thread[16];
         for (var t = 0; t < 16; t++)

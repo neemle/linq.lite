@@ -10,4 +10,8 @@ internal enum ResultForm
     Array,
     Accumulator,
     Selected,
+    Declared,
+    Projected,
+    Set,
+    Dictionary,
 }

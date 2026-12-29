@@ -22,7 +22,7 @@ internal static class OracleShardCoverage
         }
     }
 
-    public static void Require(IReadOnlyList<LoadedArtifact> shards)
+    public static void Require(IReadOnlyList<LoadedArtifact> shards, IReadOnlySet<string>? whole)
     {
         var outputs = shards.Select(a => (a.Slot, Lines: Lines(a))).ToList();
         OracleGateChecks.Require(outputs
@@ -35,6 +35,29 @@ internal static class OracleShardCoverage
         {
             var first = $"{repeated.Count} records appear more than once in the outputs, the first is";
             throw new ToolFailure($"FAIL {first} {repeated[0].Safe()}");
+        }
+
+        if (whole is not null)
+        {
+            OracleGateChecks.Require(Differences(whole, seen));
+        }
+    }
+
+    private static IReadOnlyList<string> Differences(IReadOnlySet<string> whole, IReadOnlySet<string> seen)
+    {
+        return
+        [
+            .. Named(whole.Except(seen), "records of the unsharded generator are in no output"),
+            .. Named(seen.Except(whole), "records of the outputs are unknown to the unsharded generator"),
+        ];
+    }
+
+    private static IEnumerable<string> Named(IEnumerable<string> ids, string cause)
+    {
+        var all = ids.Order(StringComparer.Ordinal).ToList();
+        if (all.Count > 0)
+        {
+            yield return $"{all.Count} {cause}, the first is {all[0].Safe()}";
         }
     }
 

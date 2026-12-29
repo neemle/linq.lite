@@ -11,6 +11,13 @@ internal static class SpellingOnlyElementPrograms
         {
             public static void Line(object? value) => Console.WriteLine(Text(value));
 
+            public static void Try(Func<object?> call)
+            {
+                try { Line(call()); }
+                catch (InvalidOperationException x) { Console.WriteLine(x.GetType().Name); }
+                catch (ArgumentOutOfRangeException x) { Console.WriteLine(x.GetType().Name + " " + x.ParamName); }
+            }
+
             private static string Text(object? value)
             {
                 if (value is not System.Collections.IEnumerable items || value is string)

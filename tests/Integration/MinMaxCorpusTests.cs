@@ -4,9 +4,13 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class MinMaxCorpusTests
 {
     private const string Invalid = "!System.InvalidOperationException";
+
+    private static readonly string[] Filters = ["Where", "WhereIndexed"];
 
     private sealed record Row(string Entry, string[] Operators, string Result);
 
@@ -35,12 +39,30 @@ public sealed class MinMaxCorpusTests
     {
         var places =
             from row in Rows(terminal)
-            where !row.Result.StartsWith('!') && row.Operators.All(part => part == "Where")
+            where !row.Result.StartsWith('!') && row.Operators.All(Filters.Contains)
             let values = Corpus.Entries.Single(entry => entry.Name == row.Entry).Values
             where values is { Count: > 2 }
             select Place(values, row.Result);
 
         Assert.Superset(new HashSet<string>(["first", "middle", "last"]), places.ToHashSet());
+    }
+
+    // The rows of one filter form must not stand in for those of the other; no Min over the plain Where ends a source.
+    [Theory]
+    [InlineData("Min", "Where", "first middle")]
+    [InlineData("Max", "Where", "first middle last")]
+    [InlineData("Max", "WhereIndexed", "first middle last")]
+    public void EachFilterFormReachesPlacesOfASourceByItsOwnRows(string terminal, string filter, string reached)
+    {
+        var places =
+            from row in Rows(terminal)
+            where !row.Result.StartsWith('!') && row.Operators.Contains(filter)
+                && row.Operators.All(name => name == "Where" || name == filter)
+            let values = Corpus.Entries.Single(entry => entry.Name == row.Entry).Values
+            where values is { Count: > 2 }
+            select Place(values, row.Result);
+
+        Assert.Superset(new HashSet<string>(reached.Split(' ')), places.ToHashSet());
     }
 
     private static string Place(IReadOnlyList<int> values, string answer)
@@ -63,7 +85,7 @@ public sealed class MinMaxCorpusTests
            where parts[1] is "Array" or "List" && parts.Length > 3 && parts[^2] == terminal
            select new Row(
                parts[^1],
-               [.. parts.Skip(2).SkipLast(2).Where(part => part is "Where" or "Select")],
+               parts[2..^2],
                pair.Value.Split('\t')[1].Split('|')[0]),
     ];
 }

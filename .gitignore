@@ -2,6 +2,8 @@
 **/obj/
 artifacts/
 tests/Oracle/Out/
+tests/Startup/Out/
+tests/Overlap/Out/
 
 # leasevibe: generated pointer + host-local config + machine-built hooks
 AGENTS.md

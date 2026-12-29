@@ -50,7 +50,7 @@ public sealed class ToListShapeTests
         var source = ToListCallSitePrograms.Source(overList, length, setup, chain, CallShapePrograms.Silent);
 
         var classic = Harness.Classic(source);
-        var generated = Parity.Intercepted(source);
+        var generated = Parity.Intercepted(source, left: ToListCallSitePrograms.Left);
 
         Assert.Equal(CallSite, classic.Output);
         Assert.Equal(CallSite, generated.Output);

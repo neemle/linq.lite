@@ -9,4 +9,13 @@ public enum TerminalArgumentForm
     Fold,
     SeededFold,
     SelectedFold,
+    KeySelector,
+    ElementSelectors,
+    Second,
+    Selector,
+    Comparer,
+    Key,
+    KeyOrdered,
+    Projection,
+    Equated,
 }

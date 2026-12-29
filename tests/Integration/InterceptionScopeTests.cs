@@ -19,8 +19,8 @@ public sealed class InterceptionScopeTests
     private const string AttributeCopy = """
         namespace System.Runtime.CompilerServices
         {
-            [AttributeUsage(AttributeTargets.Method)]
-            sealed file class InterceptsLocationAttribute : Attribute
+            [global::System.AttributeUsageAttribute(global::System.AttributeTargets.Method)]
+            sealed file class InterceptsLocationAttribute : global::System.Attribute
             {
                 public InterceptsLocationAttribute(int version, string data)
                 {

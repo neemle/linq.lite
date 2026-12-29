@@ -3,18 +3,24 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-internal sealed class InstrGateCommand : ICommand
+internal sealed class InstrGateCommand(ToolContext? context = null) : ICommand
 {
     public string Name => "instr-gate";
 
     public int Run(string[] args)
     {
-        if (args.Length != 2)
+        if (args.Length is < 2 or > 3)
         {
-            throw new ToolFailure("usage: instr-gate <sdk> <manifest dir>");
+            throw new ToolFailure("usage: instr-gate <sdk> <manifest dir> [heading]");
         }
 
-        var failed = NeedsResults.NotSuccessful(Environment.GetEnvironmentVariable("NEEDS"));
+        var tool = context ?? ToolContext.Process;
+        if (args.Length == 3)
+        {
+            StepSummary.Publish($"## {args[2].Safe()}\n", tool);
+        }
+
+        var failed = NeedsResults.NotSuccessful(tool.Variable("NEEDS"));
         if (failed.Count > 0)
         {
             throw new ToolFailure($"not every needed job succeeded: {string.Join("; ", failed)}");
@@ -22,8 +28,8 @@ internal sealed class InstrGateCommand : ICommand
 
         var expected = ExpectedNames.Read(RepoRoot.Find());
         var legs = ManifestFiles.ReadAll(args[1]);
-        Console.WriteLine($"scenarios in expected.txt: {expected.Count}");
-        Console.WriteLine($"scenarios measured: {legs.Sum(l => l.Scenarios.Count)}");
+        tool.Output.WriteLine($"scenarios in expected.txt: {expected.Count}");
+        tool.Output.WriteLine($"scenarios measured: {legs.Sum(l => l.Scenarios.Count)}");
         var problems = GateChecks.Problems(expected, legs);
         if (problems.Count > 0)
         {
@@ -31,7 +37,9 @@ internal sealed class InstrGateCommand : ICommand
         }
 
         var rows = GateChecks.Merge(expected, legs);
-        StepSummary.Publish(InstrSummary.Build(args[0], legs, rows));
+        var architecture = args.Length == 3 ? args[2].Safe() : null;
+        var listed = InstrSummary.NotStrictlyBetter(args[0], rows, legs[0].Calls, architecture);
+        StepSummary.Publish(InstrSummary.Build(args[0], legs, rows) + listed, tool);
         var failures = NativeAotRule.Failures(rows).Concat(JitRule.Failures(rows)).ToList();
         failures.ForEach(f => Console.Error.WriteLine(f));
         return failures.Count == 0 ? 0 : 1;

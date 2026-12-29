@@ -85,6 +85,20 @@ public sealed class InstrSummaryTests
         Assert.Equal("cpu-0 (legs 0); cpu-1 (legs 1)", InstrSummary.Distinct(legs, l => $"cpu-{l.Index}"));
     }
 
+    [Fact]
+    public void TheSummaryNamesTheRunThatCallsNoChainOnceForEveryBinary()
+    {
+        List<RunCount> first = [new("off-jit", 11, 12), new("on-jit", 13, 14), new("off-aot", 15, 16)];
+        var one = new ScenarioMeasure("a", "zero", [.. first, new("on-aot", 17, 18)]);
+        var other = new ScenarioMeasure("b", "zero", Runs(1, 1));
+        var leg = InstrManifests.Leg([], 0, 1) with { Scenarios = [one, other] };
+
+        var text = InstrSummary.Build("10.0.x", [leg], [one, other]);
+
+        const string Named = "\nStart-up, Ir of a run that calls no chain, not gated here: ";
+        Assert.Contains(Named + "off-jit 11, on-jit 13, off-aot 15, on-aot 17\n", text, StringComparison.Ordinal);
+    }
+
     private static string Cell(string line)
     {
         return line.Split('|', StringSplitOptions.TrimEntries)[1];

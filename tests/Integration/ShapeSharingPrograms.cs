@@ -27,8 +27,8 @@ internal static class ShapeSharingPrograms
     public static readonly (string Name, int Sites, string Statements)[] Shared =
     [
         ("two sites in one file", 2,
-            "Console.WriteLine(a.Where(x => x > 1).Select(x => x * 2).Sum());\n"
-            + "Console.WriteLine(a.Where(x => x > 2).Select(x => x * 3).Sum());\n"),
+            "Console.WriteLine(a.Where(x => x > 1).Select(x => x * 2).First());\n"
+            + "Console.WriteLine(a.Where(x => x > 2).Select(x => x * 3).First());\n"),
         ("lambda, method group, delegate variable and capturing lambda", 4,
             "Console.WriteLine(a.Where(x => x > 1).Count());\n"
             + "Console.WriteLine(a.Where(T.Odd).Count());\n"

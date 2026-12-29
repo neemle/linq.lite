@@ -57,7 +57,7 @@ public sealed class CountLinkTests
 
     [Theory]
     [MemberData(nameof(Counts))]
-    public void ARefusedCountChainPrintsWhatSystemLinqPrintsForEveryFormOfTheCount(bool overList, string count)
+    public void ACountChainPrintsWhatSystemLinqPrintsForEveryFormOfTheCount(bool overList, string count)
     {
         var chain = Root(overList) + ".Where(C.Where(x => T.P(x))).Skip(" + count + ")"
             + ".Select(C.Select(x => T.F(x))).Sum()";
@@ -81,7 +81,7 @@ public sealed class CountLinkTests
         var statement = "int[] none = null!;\ntry { Console.WriteLine(none." + name + "(C.N(1)).Count()); }\n"
             + "catch (ArgumentNullException e) { Console.WriteLine(\"ANE \" + e.ParamName); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal(Lines("count 1", "ANE source"), result.Output);
     }
@@ -95,7 +95,7 @@ public sealed class CountLinkTests
         var statement = "try { Console.WriteLine(" + chain + "); }\n"
             + "catch (InvalidOperationException e) { Console.WriteLine(e.Message); }";
 
-        var result = Parity.Untouched(Program(statement));
+        var result = Parity.Intercepted(Program(statement));
 
         Assert.Equal(Lines("arg where", "count throws", "count"), result.Output);
     }
@@ -121,7 +121,18 @@ public sealed class CountLinkTests
     [InlineData("TakeWhile(x => T.P(x))", "TakeWhile")]
     [InlineData("SkipLast(1)", "SkipLast")]
     [InlineData("TakeLast(1)", "TakeLast")]
-    public void TheOtherPartitionOperatorsAreNoLinkAndSplitTheChain(string call, string name)
+    public void TheOtherPartitionOperatorsAreLinksOfOneChainAndAnswerAsSystemLinq(string call, string name)
+    {
+        var source = Program("Console.WriteLine(a." + call + ".Count());\n"
+            + "foreach (var x in a." + call + ".ToList()) Console.WriteLine(x);");
+
+        Parity.Intercepted(source, chains: ["a." + name + "().Count()", "a." + name + "().ToList()"]);
+    }
+
+    [Theory]
+    [InlineData("Cast<int>()", "Cast")]
+    [InlineData("OfType<int>()", "OfType")]
+    public void AnOperatorOutsideTheTableIsNoLinkAndSplitsTheChain(string call, string name)
     {
         var run = Harness.Report(Program("Console.WriteLine(a." + call + ".Count());"));
         var chains = ReportReader.Chains(run.Report);
@@ -132,7 +143,7 @@ public sealed class CountLinkTests
     }
 
     [Fact]
-    public void AGenericSiteWithACountLinkIsRefusedAtThatLinkAndBehavesAsSystemLinq()
+    public void AGenericSiteWithACountLinkIsInterceptedAndBehavesAsSystemLinq()
     {
         const string Generic = "\nstatic class G\n{\n"
             + "    public static int Run<T>(T[] items) => items.Skip(1).Count();\n}\n";
@@ -141,14 +152,14 @@ public sealed class CountLinkTests
         var run = Harness.Report(source);
         var entry = Assert.Single(ReportReader.Chains(run.Report));
 
-        Assert.Equal(("LinkOutsideUnitTable", "Skip"), (entry.Reason, entry.Link));
-        Parity.Untouched(source);
+        Assert.Equal(ReportDescriptors.InterceptedId, entry.Id);
+        Parity.Intercepted(source);
     }
 
     [Theory]
     [InlineData(OperatorKind.Skip)]
     [InlineData(OperatorKind.Take)]
-    public void TheCheckRefusesAPlanWithACountLinkAtThatLinkWhereverItStands(OperatorKind operation)
+    public void TheCheckHoldsACountAtEveryPlaceOfEveryChain(OperatorKind operation)
     {
         foreach (var chain in EmitterPlans.Chains)
         {
@@ -161,7 +172,7 @@ public sealed class CountLinkTests
 
                 var result = Emitter.Check(held);
 
-                Assert.Equal((RefusalReason.LinkOutsideUnitTable, at), (result.Refusal, result.FailingLink));
+                Assert.Equal(((RefusalReason?)null, -1), (result.Refusal, result.FailingLink));
             }
         }
     }

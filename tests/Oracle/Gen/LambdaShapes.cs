@@ -36,17 +36,18 @@ internal static class LambdaShapes
 
         var tag = "\"" + context.TagPrefix + op + position.ToString(CultureInfo.InvariantCulture) + "\"";
         var plain = context.From == Domain.Int && context.To == Domain.Int;
+        var indexed = OperatorTraits.Indexed(op);
         var body = op switch
         {
             _ when OperatorTraits.Filters(op) => plain
-                ? PlainPredicate(tag, occurrence, context.Gate)
-                : TypedPredicate(tag, occurrence, context.Gate),
+                ? PlainPredicate(tag, occurrence, context.Gate, indexed)
+                : TypedPredicate(tag, occurrence, context.Gate, indexed),
             _ when OperatorTraits.Maps(op) => plain
-                ? PlainSelector(tag, occurrence, context.Gate)
-                : TypedSelector(tag, occurrence, context),
+                ? PlainSelector(tag, occurrence, context.Gate, indexed)
+                : TypedSelector(tag, occurrence, context, indexed),
             _ => throw new NotSupportedException("No lambda shape for operator " + op),
         };
-        return "x => " + body;
+        return (indexed ? "(x, i) => " : "x => ") + body;
     }
 
     private static readonly Dictionary<TerminalKind, string> Decisive = new()
@@ -81,32 +82,49 @@ internal static class LambdaShapes
         return "x => Trace.PredKT(" + tag + ", Trace.Show(x), " + Key + ", " + keyed + ", " + Decisive[kind] + ")";
     }
 
-    public static string Delegate(OperatorKind op, LambdaContext context) => OperatorTraits.Filters(op)
-        ? PredicateType(context)
-        : "Func<" + context.From.Type + ", " + context.To.Type + ">";
+    public static string Delegate(OperatorKind op, LambdaContext context)
+    {
+        var taken = context.From.Type + (OperatorTraits.Indexed(op) ? ", int" : string.Empty);
+        return "Func<" + taken + ", " + (OperatorTraits.Filters(op) ? "bool" : context.To.Type) + ">";
+    }
 
     public static string PredicateType(LambdaContext context) => "Func<" + context.From.Type + ", bool>";
 
-    private static string PlainPredicate(string tag, int occurrence, string? gate) =>
-        "Trace.Pred(" + tag + ", x, " + Gated(gate, Predicates[occurrence % Predicates.Length]) + ")";
-
-    private static string PlainSelector(string tag, int occurrence, string? gate)
+    private static string PlainPredicate(string tag, int occurrence, string? gate, bool indexed)
     {
-        var selector = Selectors[occurrence % Selectors.Length];
-        return "Trace.Map(" + tag + ", x, " + (gate is null ? selector : "(" + gate + ") ? " + selector + " : 0") + ")";
+        var predicate = Over(Predicates[occurrence % Predicates.Length], "x", indexed);
+        return Called("Pred", indexed) + tag + ", x, " + Index(indexed) + Gated(gate, predicate) + ")";
     }
 
-    private static string TypedPredicate(string tag, int occurrence, string? gate)
+    private static string PlainSelector(string tag, int occurrence, string? gate, bool indexed)
     {
-        var predicate = Predicates[occurrence % Predicates.Length].Replace("x", Key, StringComparison.Ordinal);
-        return "Trace.PredK(" + tag + ", Trace.Show(x), " + Key + ", " + Gated(gate, predicate) + ")";
+        var selector = Over(Selectors[occurrence % Selectors.Length], "x", indexed);
+        var answer = gate is null ? selector : "(" + gate + ") ? " + selector + " : 0";
+        return Called("Map", indexed) + tag + ", x, " + Index(indexed) + answer + ")";
     }
 
-    private static string TypedSelector(string tag, int occurrence, LambdaContext context)
+    private static string TypedPredicate(string tag, int occurrence, string? gate, bool indexed)
     {
-        var selector = Selectors[occurrence % Selectors.Length].Replace("x", Key, StringComparison.Ordinal);
-        return "Trace.MapK(" + tag + ", Trace.Show(x), " + Key + ", " + context.To.Make(selector) + ")";
+        var predicate = Over(Predicates[occurrence % Predicates.Length], Key, indexed);
+        var taken = tag + ", Trace.Show(x), " + Key + ", " + Index(indexed);
+        return Called("PredK", indexed) + taken + Gated(gate, predicate) + ")";
     }
+
+    private static string TypedSelector(string tag, int occurrence, LambdaContext context, bool indexed)
+    {
+        var selector = Over(Selectors[occurrence % Selectors.Length], Key, indexed);
+        var taken = tag + ", Trace.Show(x), " + Key + ", " + Index(indexed);
+        return Called("MapK", indexed) + taken + context.To.Make(selector) + ")";
+    }
+
+    // An index lambda computes from its value plus its index, so a wrong index changes the result, not only the trace.
+    private static string Over(string expression, string value, bool indexed) =>
+        expression.Replace("x", indexed ? "(" + value + " + i)" : value, StringComparison.Ordinal);
+
+    private static string Called(string name, bool indexed) =>
+        "Trace." + name + (indexed ? "I(" : "(");
+
+    private static string Index(bool indexed) => indexed ? "i, " : string.Empty;
 
     private static string Gated(string? gate, string predicate) =>
         gate is null ? predicate : "(" + gate + ") && " + predicate;

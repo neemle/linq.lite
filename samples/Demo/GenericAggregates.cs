@@ -66,6 +66,6 @@ static class GenericAggregates
     public static Scenario ListSelectorSelect<T>(List<T> a, Func<T, int> d, Func<int, int, int> f, Func<int, int> r) =>
         new("generic-list-aggregate-selector-select", Gate.Zero, () => a.Select(d).Aggregate(100, f, r));
 
-    public static Scenario Refused<T>(T[] a, Func<T, T> d, Func<T, T, T> f, T seed) =>
-        new("refused-generic-aggregate-open", Gate.Info, () => a.Select(d).Aggregate(seed, f) is int v ? v : -1);
+    public static Scenario OpenSelect<T>(T[] a, Func<T, T> d, Func<T, T, T> f, T seed) =>
+        new("generic-aggregate-open-select", Gate.Zero, () => a.Select(d).Aggregate(seed, f) is int v ? v : -1);
 }

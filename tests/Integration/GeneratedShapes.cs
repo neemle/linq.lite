@@ -19,16 +19,13 @@ internal static partial class GeneratedShapes
             Convert.ToBase64String(Convert.FromBase64String(match.Groups[1].Value)[..ContentAndPosition]),
             StringComparison.Ordinal));
 
-    public static bool KeepsItsSlotInTheType(string source) =>
-        Root(source).DescendantNodes().OfType<InterfaceDeclarationSyntax>()
-            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal));
+    public static bool KeepsItsSlotInTheType(string source) => KeepsItsSlotInTheType(Root(source));
 
-    public static string SharedPart(string source)
-    {
-        var root = Root(source);
-        var sites = root.DescendantNodes().Where(IsOfOneSite).ToList();
-        return root.RemoveNodes(sites, SyntaxRemoveOptions.KeepNoTrivia)!.NormalizeWhitespace().ToFullString();
-    }
+    public static string SharedPart(string source) => SharedPart(Root(source));
+
+    // The shared part of every document that shares one, each document parsed once.
+    public static IEnumerable<string> SharedParts(IEnumerable<string> sources) =>
+        sources.Select(Root).Where(root => !KeepsItsSlotInTheType(root)).Select(SharedPart);
 
     public static string[] ThinMethods(string source) =>
         [.. Root(source).DescendantNodes().OfType<MethodDeclarationSyntax>().Where(IsIntercepting)
@@ -39,8 +36,9 @@ internal static partial class GeneratedShapes
 
     public static string[] ReportedLocations(string source, ReportRun run)
     {
-        var sites = Harness.CallSites(source).ToDictionary(site => site.Span, site => site.Data);
-        var calls = Root(source).DescendantNodes().OfType<InvocationExpressionSyntax>()
+        var tree = Harness.Parse(source);
+        var sites = Harness.CallSites(tree).ToDictionary(site => site.Span, site => site.Data);
+        var calls = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
             .ToDictionary(call => call.Span);
         var intercepted = run.Report.Where(entry => entry.Id == Generator.ReportDescriptors.InterceptedId);
         return
@@ -49,9 +47,68 @@ internal static partial class GeneratedShapes
                 .SelectMany(entry => Links(
                     calls[entry.Location.SourceSpan],
                     entry.Properties[Generator.ReportDescriptors.ChainProperty]!.Split('.').Length))
+                .SelectMany(Intercepted)
                 .Select(call => sites[call.Span])
                 .Order(StringComparer.Ordinal),
         ];
+    }
+
+    // The chains the report calls intercepted against the calls the generated code intercepts: what one side names
+    // and the other does not. A chain is its last call and the calls it is made on.
+    public static string[] Disagreements(string source, IEnumerable<Diagnostic> report, IEnumerable<string> generated)
+    {
+        var tree = Harness.Parse(source);
+        var sites = Harness.CallSites(tree).ToDictionary(site => site.Span, site => site.Data);
+        var calls = tree.GetRoot().DescendantNodes().OfType<InvocationExpressionSyntax>()
+            .ToDictionary(call => call.Span);
+        var chains = report.Where(entry => entry.Id == Generator.ReportDescriptors.InterceptedId)
+            .Select(entry => calls[entry.Location.SourceSpan])
+            .ToList();
+        var emitted = Locations(generated).ToHashSet(StringComparer.Ordinal);
+        var expected = chains.SelectMany(Receivers).Select(call => sites.GetValueOrDefault(call.Span))
+            .ToHashSet(StringComparer.Ordinal);
+        var named = sites.ToDictionary(site => site.Value, site => calls[site.Key], StringComparer.Ordinal);
+        return
+        [
+            .. chains.Where(call => !emitted.Contains(sites[call.Span]))
+                .Select(call => "reported, not generated: " + Placed(call)),
+            .. emitted.Where(data => !expected.Contains(data))
+                .Select(data => "generated, not reported: " + Placed(named[data])),
+        ];
+    }
+
+    private static string Placed(SyntaxNode call) =>
+        "line " + (call.GetLocation().GetLineSpan().StartLinePosition.Line + 1) + " " + call;
+
+    private static IEnumerable<InvocationExpressionSyntax> Receivers(InvocationExpressionSyntax terminal)
+    {
+        for (ExpressionSyntax? one = terminal; one is InvocationExpressionSyntax call;)
+        {
+            yield return call;
+            one = (call.Expression as MemberAccessExpressionSyntax)?.Expression;
+            while (one is ParenthesizedExpressionSyntax wrapped)
+            {
+                one = wrapped.Expression;
+            }
+        }
+    }
+
+    // A link of a reported chain, with the Range or Repeat call it concatenates, which the report counts as its part.
+    private static IEnumerable<InvocationExpressionSyntax> Intercepted(InvocationExpressionSyntax link)
+    {
+        yield return link;
+        if (link.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Concat" }
+            && link.ArgumentList.Arguments[^1].Expression is InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax
+                {
+                    Expression: IdentifierNameSyntax { Identifier.ValueText: "Enumerable" },
+                    Name.Identifier.ValueText: "Range" or "Repeat",
+                },
+            } operand)
+        {
+            yield return operand;
+        }
     }
 
     private static IEnumerable<InvocationExpressionSyntax> Links(InvocationExpressionSyntax terminal, int count)
@@ -73,6 +130,17 @@ internal static partial class GeneratedShapes
 
     private static SyntaxNode Root(string source) =>
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
+
+    private static bool KeepsItsSlotInTheType(SyntaxNode root) =>
+        root.DescendantNodes().OfType<InterfaceDeclarationSyntax>()
+            .Any(type => type.Identifier.Text.StartsWith("IFused", StringComparison.Ordinal)
+                || type.Identifier.Text.StartsWith("IStepped", StringComparison.Ordinal));
+
+    private static string SharedPart(SyntaxNode root)
+    {
+        var sites = root.DescendantNodes().Where(IsOfOneSite).ToList();
+        return root.RemoveNodes(sites, SyntaxRemoveOptions.KeepNoTrivia)!.NormalizeWhitespace().ToFullString();
+    }
 
     private static bool IsOfOneSite(SyntaxNode node) => node switch
     {
@@ -105,9 +173,9 @@ internal static partial class GeneratedShapes
     [GeneratedRegex("^Tag\\d+$")]
     private static partial Regex TagName();
 
-    [GeneratedRegex("^(Slot|Home)\\d+$")]
+    [GeneratedRegex("^(Slot|Home|Pass|Missed|Returned)\\d+$")]
     private static partial Regex AccessorName();
 
-    [GeneratedRegex("^Wide\\d*$")]
+    [GeneratedRegex("^(Wide|Far)\\d*$")]
     private static partial Regex WideName();
 }

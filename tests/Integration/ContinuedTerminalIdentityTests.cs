@@ -33,11 +33,12 @@ public sealed class ContinuedTerminalIdentityTests
         string good)
     {
         var source = ContinuedTerminalIdentityPrograms.ThrowingContinuation(type, broken, good);
+        var run = Harness.Report(source);
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
 
         Assert.Contains("System.NullReferenceException", result.Output, StringComparison.Ordinal);
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Theory]
@@ -81,33 +82,36 @@ public sealed class ContinuedTerminalIdentityTests
     public void LambdaThatChangesTheListFailsOrAnswersAsWithoutTheGenerator(string type, bool generic)
     {
         var source = ContinuedTerminalIdentityPrograms.ChangedList(type, generic);
+        var run = Harness.Report(source);
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
 
         Assert.Contains("System.InvalidOperationException", result.Output, StringComparison.Ordinal);
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Fact]
     public void RefReturningMemberOfAResultRefersToWhatItRefersToWithoutTheGenerator()
     {
         var source = ContinuedTerminalIdentityPrograms.RefReturns;
+        var run = Harness.Report(source);
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
 
         Assert.Null(result.Failure);
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Fact]
     public void SpanAndRefStructUsesOfAResultAnswerAsWithoutTheGenerator()
     {
         var source = ContinuedTerminalIdentityPrograms.Spans;
+        var run = Harness.Report(source);
 
-        var result = Parity.Intercepted(source);
+        var result = Parity.AssertIntercepted(Harness.Classic(source), run.Result);
 
         Assert.Null(result.Failure);
-        ReportAgreementTests.AssertAgreement(source);
+        ReportAgreementTests.AssertAgreement(source, run);
     }
 
     [Fact]

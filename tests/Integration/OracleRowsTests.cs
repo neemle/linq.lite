@@ -4,6 +4,8 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleRowsTests
 {
     private static readonly OracleProgram Program = DefaultOracle.Program;

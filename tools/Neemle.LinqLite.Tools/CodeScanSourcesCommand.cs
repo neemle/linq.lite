@@ -26,7 +26,7 @@ internal sealed class CodeScanSourcesCommand(ToolContext? context = null) : ICom
                 $"no .cs file under {sources.Safe()}, so nothing shows that emitted code was scanned");
         }
 
-        RequireAll(Path.Combine(database, "src.zip"), files);
+        RequireAll(Path.Join(database, "src.zip"), files);
         var output = (context ?? ToolContext.Process).Output;
         output.WriteLine($"all {files.Length} .cs files of {sources.Safe()} are in the database source archive");
         return 0;

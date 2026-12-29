@@ -2,6 +2,10 @@ namespace LinqLite.Integration.Tests;
 
 internal static class ToListCallSitePrograms
 {
+    // The program asks its own results two questions, of a list of lists under a comparer of references and of a
+    // sequence of answers: neither is the chain under test and both stay on System.Linq.
+    public static readonly string[] Left = ["All RootTypeNotSupported", "Distinct.Count LinkOutsideUnitTable"];
+
     public static string Source(bool overList, int length, string setup, string chain, string trailer)
     {
         var values = string.Join(", ", Enumerable.Range(1, length));

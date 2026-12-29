@@ -19,11 +19,32 @@ public sealed class SlotGateTests
         Console.WriteLine("thrown " + Sites.Thrown(a) + " " + Gate());
         Console.WriteLine("hopped " + Sites.Hopping(a).GetAwaiter().GetResult() + " " + Gate());
         Console.WriteLine("hopped " + Sites.Hopping(a).GetAwaiter().GetResult() + " " + Gate());
+        var answers = Sites.ThrownThenCalled(a, true) + " ";
+        for (var n = 0; n < 3; n++) answers += Elsewhere(() => Sites.ThrownThenCalled(a, false)) + " ";
+        Console.WriteLine("thrown then others " + answers + Gate());
+        answers = Sites.ColdThenOthers(a, x => x + 1) + " ";
+        for (var n = 0; n < 3; n++) answers += Elsewhere(() => Sites.ColdThenOthers(a, x => x + 1)) + " ";
+        Console.WriteLine("cold then others " + answers + Gate());
+        answers = Elsewhere(() => Sites.NestedOnce(a, 1)) + " " + Elsewhere(() => Sites.NestedOnce(a, 1)) + " ";
+        Console.WriteLine("nested depth 1 " + answers + Gate());
+        answers = Elsewhere(() => Sites.NestedTwice(a, 2)) + " " + Elsewhere(() => Sites.NestedTwice(a, 2)) + " ";
+        Console.WriteLine("nested depth 2 " + answers + Gate());
+        answers = Elsewhere(() => Sites.NestedThrice(a, 3)) + " " + Elsewhere(() => Sites.NestedThrice(a, 3)) + " ";
+        Console.WriteLine("nested depth 3 " + answers + Gate());
         Console.WriteLine("generic " + Sites.Sequential(a, x => x + 1) + " " + Gate());
         var one = Overlapping(make => Sites.Overlap(a, make), () => x => x + 1);
         Console.WriteLine("overlap " + one + " " + Gate());
         var two = Overlapping(make => Sites.Crossing(a, make), () => x => x + 1);
         Console.WriteLine("crossing " + two + " " + Gate());
+
+        static int Elsewhere(Func<int> call)
+        {
+            var answer = 0;
+            var thread = new Thread(() => answer = call());
+            thread.Start();
+            thread.Join();
+            return answer;
+        }
 
         static string Overlapping(Func<Func<Func<int, int>>, int> site, Func<Func<int, int>> plain)
         {
@@ -59,7 +80,7 @@ public sealed class SlotGateTests
                 }
 
                 foreach (var field in closed.GetFields(flags))
-                    if (field.Name.StartsWith("s_wide") && (bool)field.GetValue(null)!) open++;
+                    if (field.Name.StartsWith("s_mark") && (int)field.GetValue(null)! == int.MinValue) open++;
             }
 
             return "open " + open;
@@ -91,6 +112,29 @@ public sealed class SlotGateTests
 
             private static Func<int, int> Boom(int n) =>
                 n % 2 == 0 ? throw new InvalidOperationException() : (x => x + n);
+
+            public static int ThrownThenCalled(int[] a, bool boom)
+            {
+                try { return a.Where(x => x > 0).Select(Boom(boom ? 0 : 1)).Sum(); }
+                catch (InvalidOperationException) { return 100; }
+            }
+
+            public static int ColdThenOthers<T>(T[] a, Func<T, int> f) => a.Select(f).Sum();
+
+            public static int NestedOnce(int[] a, int depth) =>
+                a.Where(x => x > 0).Select(Within(depth, () => NestedOnce(a, depth - 1))).Sum();
+
+            public static int NestedTwice(int[] a, int depth) =>
+                a.Where(x => x > 0).Select(Within(depth, () => NestedTwice(a, depth - 1))).Sum();
+
+            public static int NestedThrice(int[] a, int depth) =>
+                a.Where(x => x > 0).Select(Within(depth, () => NestedThrice(a, depth - 1))).Sum();
+
+            private static Func<int, int> Within(int depth, Func<int> call)
+            {
+                var more = depth == 0 ? 0 : call();
+                return x => x + more;
+            }
 
             public static async Task<int> Hopping(int[] a) =>
                 a.Where(x => x > 0).Where(await new Onto(x => x > 3)).Count();

@@ -178,7 +178,7 @@ public sealed class ElementTerminalFormTests
     }
 
     [Fact]
-    public void TheOverloadsOfTheComparerAndTheIndexTypeStayClassicAndAreReportedRefused()
+    public void TheOverloadsOfTheComparerTheIndexTypeAndTheDefaultAreInterceptedAndAnswerAsSystemLinq()
     {
         const string source = """
             using System;
@@ -190,17 +190,16 @@ public sealed class ElementTerminalFormTests
             Console.WriteLine(array.Select(x => x).ElementAt(^1));
             Console.WriteLine(array.Select(x => x).ElementAtOrDefault(^5));
             Console.WriteLine(array.Where(x => x > 0).FirstOrDefault(7));
+            Console.WriteLine(array.Where(x => x > 9).FirstOrDefault(7));
             """;
 
-        var result = Parity.Untouched(source);
-        var report = ReportReader.Chains(Harness.Report(source).Report);
+        var result = Parity.Intercepted(source, chains:
+        [
+            "a.Where(p).Contains(v, c)", "a.Select(f).ElementAt(i)", "a.Select(f).ElementAtOrDefault(i)",
+            "a.Where(p).FirstOrDefault(d)", "a.Where(p).FirstOrDefault(d)",
+        ]);
 
-        Assert.Null(result.Failure);
-        Assert.Equal(4, report.Length);
-        Assert.All(report, entry => Assert.Equal(LinqLite.Generator.ReportDescriptors.RefusedId, entry.Id));
-        Assert.All(report, entry => Assert.Equal("LinkOutsideUnitTable", entry.Reason));
-        Assert.Equal(
-            ["Contains", "ElementAt", "ElementAtOrDefault", "FirstOrDefault"],
-            report.Select(entry => entry.Link).ToArray());
+        Assert.Equal(["True", "3", "0", "1", "7"], result.Output.Split(
+            Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
     }
 }

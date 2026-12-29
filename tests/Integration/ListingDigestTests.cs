@@ -22,12 +22,16 @@ public sealed class ListingDigestTests
     }
 
     [Fact]
-    public void AListingThatLacksACaseOrNamesItDifferentlyHasAnotherDigest()
+    public void AListingThatLacksACaseNamesItDifferentlyOrShardsItDifferentlyHasAnotherDigest()
     {
         var listing = OwnListing.Cases;
         var renamed = listing.Select((c, i) => i == 0 ? c with { DisplayName = c.DisplayName + "x" } : c);
+        var moved = listing.Select((c, i) => i == 0 ? c with { Fixture = c.ShardKey + "x" } : c);
+        var turned = listing.Select((c, i) => i == 0 ? c with { Turn = (c.Turn ?? 0) + 1 } : c);
 
         Assert.NotEqual(ListingDigest.Of(listing), ListingDigest.Of(listing.Skip(1)));
         Assert.NotEqual(ListingDigest.Of(listing), ListingDigest.Of(renamed));
+        Assert.NotEqual(ListingDigest.Of(listing), ListingDigest.Of(moved));
+        Assert.NotEqual(ListingDigest.Of(listing), ListingDigest.Of(turned));
     }
 }

@@ -61,6 +61,8 @@ public sealed class EmptyArrayThrowThenEmptyAllocationTests
         var result = AllocationConsumer.Run(source, properties);
 
         Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        // The fused chain of each site: its Select, its Wheres and its Count.
+        Assert.Equal(names.Values.Sum(wheres => wheres + 2), Parity.InterceptorCount(result.GeneratedFiles));
         TestContext.Current.TestOutputHelper?.WriteLine(result.Output);
         var rows = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)
             .Select(line => line.Split('|'))

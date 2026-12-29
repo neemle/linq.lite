@@ -5,7 +5,7 @@ namespace LinqLite.Integration.Tests;
 public sealed class EmitSourceHygieneTests
 {
     private static IEnumerable<string> EmitFiles() =>
-        Directory.EnumerateFiles(Path.Combine(RepoRoot.Find(), "src", "Emit"), "*.cs", SearchOption.AllDirectories)
+        Directory.EnumerateFiles(Path.Join(RepoRoot.Find(), "src", "Emit"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar)
                 && !path.Contains(Path.DirectorySeparatorChar + "bin" + Path.DirectorySeparatorChar));
 

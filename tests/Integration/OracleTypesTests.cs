@@ -4,9 +4,14 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[SharedFixture(nameof(OracleRecords))]
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleTypesTests
 {
-    private static readonly OracleProgram Program = OracleProgram.Build();
+    private static readonly OracleProgram Program = DefaultOracle.Program;
+
+    // The terminals that ask whether two elements are equal: a set asks too, as System.Linq's ToHashSet does.
+    private static readonly string[] Comparing = ["Contains", "SequenceEqual", "ToHashSet"];
 
     private static IEnumerable<string> Ids(string family) =>
         OracleRecords.Off.Keys.Where(id => id.StartsWith(family + ".", StringComparison.Ordinal));
@@ -36,9 +41,9 @@ public sealed class OracleTypesTests
     {
         var program = DefaultOracle.Program.Source;
 
-        Assert.Contains("Row<" + type + ">[] R", program, StringComparison.Ordinal);
-        Assert.Contains(type + " source = row.Source;", program, StringComparison.Ordinal);
-        Assert.Contains("\", " + source, program, StringComparison.Ordinal);
+        Assert.Contains(program, chunk => chunk.Contains("Row<" + type + ">[] R", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains(type + " source = row.Source;", StringComparison.Ordinal));
+        Assert.Contains(program, chunk => chunk.Contains("\", " + source, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -60,15 +65,17 @@ public sealed class OracleTypesTests
         var tracked = OracleRecords.Off.Where(pair => pair.Key.Contains("Tracked", StringComparison.Ordinal)).ToList();
 
         Assert.NotEmpty(tracked);
-        var compared = tracked.Where(pair => IsContains(pair.Key) && EndsOnTracked(pair.Key)).ToList();
-        Assert.Contains(compared, pair => Compares(pair.Value));
+        var compared = tracked.Where(pair => Comparing.Contains(Terminal(pair.Key)) && EndsOnTracked(pair.Key))
+            .ToList();
+        Assert.All(Comparing, terminal => Assert.Contains(
+            compared, pair => Terminal(pair.Key) == terminal && Compares(pair.Value)));
         Assert.All(tracked.Except(compared), pair => Assert.False(Compares(pair.Value), pair.Key));
     }
 
     private static bool Compares(string record) =>
         Regex.IsMatch(record.Split('\t')[2], @"\b(Eq|EqObject|Hash)\b");
 
-    private static bool IsContains(string id) => id.Split('.')[^2] == "Contains";
+    private static string Terminal(string id) => id.Split('.')[^2];
 
     private static bool EndsOnTracked(string id) => id.Split('.')[2].EndsWith("Tracked", StringComparison.Ordinal);
 

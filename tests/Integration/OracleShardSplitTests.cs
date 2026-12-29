@@ -5,14 +5,20 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
+[Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleShardSplitTests
 {
     private static readonly IReadOnlyDictionary<string, string> GeneratorOff =
         new Dictionary<string, string> { ["LinqLiteEnabled"] = "false" };
 
-    private static readonly IReadOnlyList<ChainSpec> Chains = OracleSet.Default.Chains();
+    // Walked for the case that asks and dropped with it: held by the class they stay for the whole process.
+    private IReadOnlyList<ChainSpec>? chains;
 
-    private static readonly IReadOnlySet<string> Ids = Chains.Select(chain => chain.Id).ToHashSet();
+    private IReadOnlySet<string>? ids;
+
+    private IReadOnlyList<ChainSpec> Chains => chains ??= OracleSet.Default.Chains();
+
+    private IReadOnlySet<string> Ids => ids ??= Chains.Select(chain => chain.Id).ToHashSet();
 
     [Theory]
     [InlineData(2)]
@@ -65,8 +71,26 @@ public sealed class OracleShardSplitTests
         Assert.Equal(plain.Printed, one.Printed.Replace(marker, string.Empty, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void TheRecordIdFileNamesEveryRecordOfItsProgramOnceAndTheShardsSplitTheWholeFile()
+    {
+        var whole = Named(OracleGeneratorRun.With());
+        var shards = Enumerable.Range(0, 2).Select(index => OracleGeneratorRun.Shard(index, 2)).ToList();
+
+        Assert.Equal(whole.Length, whole.Distinct().Count());
+        Assert.True(Ids.SetEquals(whole), "the file of the whole program names every chain");
+        Assert.All(shards, shard => Assert.True(
+            OracleGeneratorRun.Ids(shard.Source, Ids).ToHashSet().SetEquals(Named(shard)),
+            "the file of a shard names the records of its program"));
+        var split = shards.SelectMany(Named).Order(StringComparer.Ordinal);
+        Assert.Equal(whole.Order(StringComparer.Ordinal), split);
+    }
+
+    private static string[] Named(OracleGeneratorRun run) => [.. OracleGeneratorRun.Lines(run.Recorded)];
+
     [Theory]
     [InlineData("--shard")]
+    [InlineData("--ids")]
     [InlineData("--shard 3/3")]
     [InlineData("--shard 0/0")]
     [InlineData("--shard 1")]
@@ -86,16 +110,26 @@ public sealed class OracleShardSplitTests
     public void TheProgramOfOneShardBuildsAndPrintsOneRecordForEachOfItsChains()
     {
         var program = OracleProgram.Build(OracleSet.Default, new ShardSpec(1, 8));
+        var cut = OracleProgram.Cut(OracleSet.Default, 48);
 
-        var result = Harness.Run(program.Source, GeneratorOff);
+        // The shard is compiled as the six 48th parts that make it up: one compilation of it outgrows a runner.
+        var ids = Enumerable.Range(0, 6).SelectMany(part => Printed(cut.ElementAt(1 + (8 * part)))).ToList();
+
+        Assert.Equal(program.Records, ids.Distinct().Count());
+        Assert.Equal(program.Records, ids.Count);
+        Assert.Equal(program.Ids.Order(StringComparer.Ordinal), ids.Order(StringComparer.Ordinal));
+        Assert.True(Ids.IsSupersetOf(ids), "every record names a chain of the whole program");
+    }
+
+    private static List<string> Printed(OracleProgram part)
+    {
+        var result = Harness.Run(string.Concat(part.Source), GeneratorOff);
 
         Assert.Empty(result.Diagnostics);
         Assert.Null(result.Failure);
         var records = result.Output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
-        var ids = records.Select(record => record.Split('\t')[0]).ToList();
-        Assert.Equal(program.Records, ids.Distinct().Count());
-        Assert.Equal(program.Records, ids.Count);
-        Assert.True(Ids.IsSupersetOf(ids), "every record names a chain of the whole program");
+        Assert.Equal(part.Records, records.Length);
+        return [.. records.Select(record => record.Split('\t')[0])];
     }
 
     private static List<OracleProgram> Programs(int count) => Enumerable.Range(0, count)

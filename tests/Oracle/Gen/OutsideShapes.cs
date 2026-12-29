@@ -8,7 +8,7 @@ internal static class OutsideShapes
 
     private const OperatorKind Select = OperatorKind.Select;
 
-    private static readonly OperatorKind[][] BeforeDistinct = [[], [Where], [Select], [Where, Select]];
+    private static readonly OperatorKind[][] BeforeOutside = [[], [Where], [Select], [Where, Select]];
 
     private static readonly (OperatorKind[] Tail, TerminalKind Terminal)[] Tails =
     [
@@ -19,13 +19,13 @@ internal static class OutsideShapes
 
     public static List<Shape> Distinct() =>
     [
-        .. Enum.GetValues<RootKind>().SelectMany(root => BeforeDistinct
+        .. CorpusRoots.All.SelectMany(root => BeforeOutside
             .SelectMany(before => Tails.Select(tail => Cut(root, before, tail)))
             .Concat(Typed(root))),
     ];
 
     private static Shape Cut(RootKind root, OperatorKind[] before, (OperatorKind[] Tail, TerminalKind Terminal) tail) =>
-        new(root, [.. before, .. tail.Tail], tail.Terminal, Outside: new Outside(OutsideLink.Distinct, before.Length));
+        new(root, [.. before, .. tail.Tail], tail.Terminal, Outside: new Outside(OutsideLink.Cast, before.Length));
 
     private static IEnumerable<Shape> Typed(RootKind root) =>
         new[] { TerminalKind.Count, TerminalKind.ToList }.Select(terminal => new Shape(
@@ -33,5 +33,5 @@ internal static class OutsideShapes
             [Select],
             terminal,
             [Domain.Int, Domain.Text],
-            Outside: new Outside(OutsideLink.Distinct, 1)));
+            Outside: new Outside(OutsideLink.Cast, 1)));
 }

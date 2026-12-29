@@ -7,4 +7,8 @@ internal sealed record ShardRunPlan(
     string Directory,
     string Label,
     IReadOnlyList<string> Ids,
-    int Budget);
+    int Budget)
+{
+    // Ids of cases that each run in a process of their own, after the batches of Ids.
+    public IReadOnlyList<string> Apart { get; init; } = [];
+}

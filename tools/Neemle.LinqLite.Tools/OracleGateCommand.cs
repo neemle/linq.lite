@@ -6,9 +6,10 @@ internal sealed class OracleGateCommand(ToolContext? context = null) : ICommand
 
     public int Run(string[] args)
     {
-        if (args.Length != 3)
+        if (args.Length != 4)
         {
-            throw new ToolFailure("usage: oracle-gate <channel> <artifact dir> <gen file of the unsharded generator>");
+            throw new ToolFailure("usage: oracle-gate <channel> <artifact dir> "
+                + "<gen file of the unsharded generator> <record id file of the unsharded generator>");
         }
 
         var tool = context ?? ToolContext.Process;

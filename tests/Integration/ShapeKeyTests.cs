@@ -31,6 +31,16 @@ public sealed class ShapeKeyTests
         Assert.True(byKey.Count > 1);
     }
 
+    // The oracle is compiled in parts, so two of its documents in two parts are kept apart by this alone.
+    [Fact]
+    public void TwoKeysNeverNameOneScope()
+    {
+        var keys = Documents.Value.Select(document => document.Key).OfType<string>().Distinct().ToList();
+
+        Assert.True(keys.Count > 1);
+        Assert.Equal(keys.Count, keys.Select(key => Emitter.Scope(Emitter.KeyHash(key))).Distinct().Count());
+    }
+
     [Fact]
     public void APlanHasNoKeyExactlyWhenItsDocumentKeepsTheSlotInItsType()
     {

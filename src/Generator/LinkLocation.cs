@@ -12,7 +12,8 @@ internal static class LinkLocation
         CancellationToken cancellationToken)
     {
         var location = model.GetInterceptableLocation(call, cancellationToken);
-        return location is null ? null : new EmitLocation(location.Version, location.Data,
-            location.GetDisplayLocation());
+        return location is null || DuplicatedTrees.Of(model.Compilation, cancellationToken).Contains(call.SyntaxTree)
+            ? null
+            : new EmitLocation(location.Version, location.Data, location.GetDisplayLocation());
     }
 }

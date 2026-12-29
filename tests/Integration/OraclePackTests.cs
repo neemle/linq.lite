@@ -17,7 +17,8 @@ public sealed class OraclePackTests : IDisposable
 
         var manifest = work.Pack("oracle-jit", "on");
 
-        string[] expected = ["gen-index.json", "gen.txt", "gen.zip", "output.txt", "report.sarif"];
+        string[] expected =
+            ["gen-index.json", "gen.txt", "gen.zip", "output-off.txt", "output.txt", "report.sarif"];
         var names = manifest.Files.Select(f => f.Path).Order(StringComparer.Ordinal);
         Assert.True(names.SequenceEqual(expected), "the file names");
         foreach (var file in manifest.Files)
@@ -36,6 +37,7 @@ public sealed class OraclePackTests : IDisposable
         work.Pack("oracle-jit", "on");
 
         Assert.True(Copied(Path.Join("on", "output.txt"), "output.txt"), "output.txt is copied byte for byte");
+        Assert.True(Copied(Path.Join("off", "output.txt"), "output-off.txt"), "the off output is copied too");
         Assert.True(Copied("gen.txt", "gen.txt"), "gen.txt is copied byte for byte");
     }
 
