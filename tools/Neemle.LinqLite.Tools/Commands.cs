@@ -37,7 +37,6 @@ internal static class Commands
         new DemoVersionCommand(),
         new CheckAotSizeCommand(),
         new UnitsTableCommand(),
-        new PruneRunsCommand(),
         new CheckWorkflowCommand(),
         new StyleCommand(),
         new LintCommand(),

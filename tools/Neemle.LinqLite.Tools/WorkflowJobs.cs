@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -12,8 +11,6 @@ internal sealed class WorkflowJobs
     private WorkflowJobs()
     {
     }
-
-    public IEnumerable<string> Names => jobs.Keys;
 
     public static WorkflowJobs Read(IEnumerable<string> lines)
     {
@@ -39,14 +36,5 @@ internal sealed class WorkflowJobs
     public IReadOnlyList<string> Body(string job)
     {
         return jobs.TryGetValue(job, out var body) ? body : [];
-    }
-
-    public IReadOnlyList<string> Needs(string job)
-    {
-        const string Key = "    needs:";
-        var line = Body(job).FirstOrDefault(line => line.StartsWith(Key, StringComparison.Ordinal));
-        return line is null
-            ? []
-            : line[Key.Length..].Split([' ', '[', ']', ','], StringSplitOptions.RemoveEmptyEntries);
     }
 }

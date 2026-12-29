@@ -31,6 +31,7 @@ internal sealed class CheckWorkflowCommand(TextWriter? error = null) : ICommand
         }
 
         var problems = WorkflowRules.Problems(Workflow, File.ReadAllLines(path))
+            .Concat(Workflows(root, WorkflowRules.Deletions))
             .Concat(Workflows(root, ShellRules.Steps))
             .Concat(Workflows(root, RunnerRules.Problems))
             .Concat(Images(root))

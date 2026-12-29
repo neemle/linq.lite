@@ -17,6 +17,8 @@ public static class ReportDescriptors
 
     public const string ChainFailedId = "LQL0102";
 
+    public const string SignedQueryId = "LQL0103";
+
     public const string OutcomeProperty = "Outcome";
 
     public const string TargetProperty = "Target";
@@ -61,6 +63,14 @@ public static class ReportDescriptors
         "LinqLite failed on the chain at {0} with {1}, so it stays on System.Linq",
         "LinqLite",
         DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static DiagnosticDescriptor SignedQuery(bool strict) => new(
+        SignedQueryId,
+        "Queries of a signed assembly stay on System.Linq",
+        "{0}",
+        "LinqLite",
+        strict ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
 
     public static DiagnosticDescriptor At(DiagnosticDescriptor report, ReportDiagnostic severity) =>

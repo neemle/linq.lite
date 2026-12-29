@@ -19,8 +19,7 @@ internal static class WorkflowRules
     public static IEnumerable<string> Problems(string file, string[] lines)
     {
         var jobs = WorkflowJobs.Read(lines);
-        return History(file, jobs)
-            .Concat(Uploads(file, lines))
+        return Uploads(file, lines)
             .Concat(UnitsTable(file, jobs))
             .Concat(Gate(file, jobs, "oracle", ["oracle-leg"]))
             .Concat(Gate(file, jobs, "oracle-aot", ["oracle", "oracle-aot-leg"]))
@@ -30,8 +29,16 @@ internal static class WorkflowRules
                 .SelectMany(job => Both(file, jobs, job)))
             .Concat(Consumer(file, jobs, "measure-leg"))
             .Concat(Consumer(file, jobs, "instr-leg"))
-            .Concat(Window(file, lines))
+            .Concat(Kept(file, lines))
             .Concat(Shell(file, lines));
+    }
+
+    public static IEnumerable<string> Deletions(string file, string[] lines)
+    {
+        return lines
+            .Select((line, at) => (Text: line, Number: at + 1))
+            .Where(line => Regex.IsMatch(line.Text, @"\bactions:\s*['""]?write\b|\bpermissions:\s*['""]?write-all\b"))
+            .Select(line => $"line {line.Number} of {file} may delete Actions runs; CI deletes nothing");
     }
 
     private static IEnumerable<string> Shell(string file, string[] lines)
@@ -40,19 +47,6 @@ internal static class WorkflowRules
             .Select((line, at) => (Text: line, Number: at + 1))
             .Where(line => Regex.IsMatch(line.Text, @"\.sh\b"))
             .Select(line => $"line {line.Number} of {file} calls a shell script; a step calls dotnet");
-    }
-
-    private static IEnumerable<string> History(string file, WorkflowJobs jobs)
-    {
-        var expected = jobs.Names.Where(job => job != "history").Order(StringComparer.Ordinal).ToList();
-        var listed = jobs.Needs("history").Order(StringComparer.Ordinal).ToList();
-        if (!expected.SequenceEqual(listed))
-        {
-            var missing = string.Join(' ', expected.Except(listed));
-            var unknown = string.Join(' ', listed.Except(expected));
-            yield return $"needs of the history job differ from the job ids of {file}: "
-                + $"not listed [{missing}], not a job [{unknown}]";
-        }
     }
 
     private static IEnumerable<string> Uploads(string file, string[] lines)
@@ -129,14 +123,11 @@ internal static class WorkflowRules
         }
     }
 
-    private static IEnumerable<string> Window(string file, string[] lines)
+    private static IEnumerable<string> Kept(string file, string[] lines)
     {
-        var retention = $"retention-days: {PruneSettings.DefaultWindow}";
         return lines
             .Select((line, at) => (Text: line.Trim(), Number: at + 1))
-            .Where(line => (line.Text.StartsWith("retention-days:", StringComparison.Ordinal) && line.Text != retention)
-                || line.Text.StartsWith("WINDOW_DAYS:", StringComparison.Ordinal))
-            .Select(line => $"line {line.Number} of {file}: the window of prune-runs is "
-                + $"{PruneSettings.DefaultWindow} days and equals the retention of every artifact");
+            .Where(line => line.Text.StartsWith("retention-days:", StringComparison.Ordinal) && line.Text != Retention)
+            .Select(line => $"line {line.Number} of {file}: every artifact is kept 7 days");
     }
 }
