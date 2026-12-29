@@ -9,8 +9,6 @@ namespace LinqLite.Emit;
 // Zip moves a cursor of each further sequence, and holds each as ZipIterator's using declarations hold theirs.
 internal sealed class ZipForm : IStageForm
 {
-    private const string Enumerator = "global::System.Collections.Generic.IEnumerator";
-
     private const string Tuple = "global::System.ValueTuple";
 
     public static readonly ZipForm Instance = new();
@@ -21,7 +19,7 @@ internal sealed class ZipForm : IStageForm
 
     public StageKind Kind => StageKind.SecondCursor;
 
-    public IEnumerable<CsStatement> Locals(ChainShape shape, int stage) => Operands(shape, stage).Select(
+    public IEnumerable<CsStatement> Locals(ChainShape shape, int stage) => Operands(shape, stage).SelectMany(
         (operand, at) => Held(shape, stage, operand, at));
 
     public static bool LeadsList(ChainShape shape) => shape.Plan.Root == RootKind.List && Leads(shape);
@@ -52,7 +50,7 @@ internal sealed class ZipForm : IStageForm
         var operands = Operands(shape, stage).Count;
         for (var at = 0; at < operands; at++)
         {
-            var moved = Cs.Id(Cursor(stage, at)).Member("MoveNext").Call();
+            var moved = Cursor(shape, stage, at).More();
             var ended = Cs.If(Cs.Unary(CsOperator.Not, moved), Cs.Body([.. StageForms.LeaveWalk(shape, stage)]));
             if (stage == 0 && shape.Plan.Root == RootKind.Array && shape.Upstream is null)
             {
@@ -65,7 +63,7 @@ internal sealed class ZipForm : IStageForm
         CsExpression[] given =
         [
             Cs.Id(current),
-            .. Enumerable.Range(0, operands).Select(at => Cs.Id(Cursor(stage, at)).Member("Current")),
+            .. Enumerable.Range(0, operands).Select(at => Cursor(shape, stage, at).Current()),
         ];
         var link = shape.Plan.Stages[stage];
         var made = link.Operator == OperatorKind.ZipSelector
@@ -82,11 +80,11 @@ internal sealed class ZipForm : IStageForm
     private static bool Leads(ChainShape shape) => shape.Upstream is null && shape.Plan.Stages.Length > 0
         && shape.Plan.Stages[0].Operator is OperatorKind.Zip or OperatorKind.ZipSelector or OperatorKind.Zip3;
 
-    private static CsStatement Held(ChainShape shape, int stage, string operand, int at)
+    private static IReadOnlyList<CsStatement> Held(ChainShape shape, int stage, string operand, int at)
     {
-        var type = Cs.Generic(Enumerator, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[at + 1]));
-        var held = Cs.Local(type, Cursor(stage, at), Cs.Id(operand).Member("GetEnumerator").Call());
-        Disposals.Add(held, Cs.Statement(Cs.Id(Cursor(stage, at)).Member("Dispose").Call()));
+        var cursor = Cursor(shape, stage, at);
+        var held = cursor.Opened(Cs.Id(operand));
+        Disposals.Add(held[^1], cursor.Disposal());
         return held;
     }
 
@@ -95,5 +93,6 @@ internal sealed class ZipForm : IStageForm
             ? [shape.Local(stage), shape.RestLocal(stage, 0)]
             : [shape.Local(stage)];
 
-    private static string Cursor(int stage, int at) => "cursor" + stage + "_" + at;
+    private static ElementCursor Cursor(ChainShape shape, int stage, int at) => new(
+        "cursor" + stage + "_" + at, shape.Plan.Stages[stage].TypeArguments[at + 1]);
 }

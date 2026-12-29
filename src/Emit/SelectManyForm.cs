@@ -4,11 +4,9 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The rest of the body runs inside a loop over the inner sequence, through the enumerator System.Linq takes of it.
+// The rest of the body runs inside a loop over the inner sequence; an array or a list inner needs no enumerator.
 internal sealed class SelectManyForm : IStageForm
 {
-    private const string Enumerator = "global::System.Collections.Generic.IEnumerator";
-
     public static readonly SelectManyForm Instance = new();
 
     public StageKind Kind => StageKind.FanOut;
@@ -34,27 +32,25 @@ internal sealed class SelectManyForm : IStageForm
             made = selector.Call(Cs.Id(current));
         }
 
-        var cursor = "inner" + stage;
         var value = "value" + stage;
         var element = shape.Element(stage + 1);
         var link = shape.Plan.Stages[stage];
         var paired = link.Operator is OperatorKind.SelectManyResult or OperatorKind.SelectManyResultIndexed;
-        var type = Cs.Generic(Enumerator, paired ? TypeText.Parse(link.TypeArguments[1]) : element);
-        body.Add(Cs.Local(type, cursor, made.Member("GetEnumerator").Call()));
+        var cursor = new ElementCursor(
+            "inner" + stage, paired ? link.TypeArguments[1] : shape.ElementText(stage + 1));
+        body.AddRange(cursor.Opened(made));
         var flagged = StageForms.Flagged(shape);
         LoopScopes.Open(body, rest =>
         {
-            var held = Cs.Id(cursor);
-            CsExpression taken = held.Member("Current");
+            var taken = cursor.Current();
             if (paired)
             {
                 taken = Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current), taken);
             }
 
             CsStatement[] walked = [Cs.Local(element, value, taken), .. rest];
-            var loop = Cs.While(held.Member("MoveNext").Call(), Cs.Body(walked));
-            var disposed = Cs.Body(Cs.Statement(held.Member("Dispose").Call()));
-            List<CsStatement> inner = [Cs.Try(Cs.Body(loop), null, disposed)];
+            var loop = Cs.While(cursor.More(), Cs.Body(walked));
+            List<CsStatement> inner = [Cs.Try(Cs.Body(loop), null, Cs.Body(cursor.Disposal()))];
             if (flagged)
             {
                 inner.Add(StageForms.OutOfTheInnerLoop());

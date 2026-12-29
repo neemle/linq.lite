@@ -195,7 +195,9 @@ internal static class PlanBuilder
             : op == OperatorKind.Take && stages.Any(FansOut) ? OperatorKind.FannedTake
             : op;
 
-    private static bool FansOut(Stage stage) => stage.Operator is OperatorKind.Join or OperatorKind.LeftJoin;
+    private static bool FansOut(Stage stage) => stage.Operator is OperatorKind.Join or OperatorKind.LeftJoin
+        or OperatorKind.SelectMany or OperatorKind.SelectManyIndexed or OperatorKind.SelectManyResult
+        or OperatorKind.SelectManyResultIndexed;
 
     private static bool IsLeftSort(LinqCall call, OperatorKind op, PlanTypes types) =>
         (OperatorTraits.Orders(op) || OperatorTraits.Windows(op))
