@@ -5,17 +5,17 @@ internal sealed record SelectLambdaThrowShape(string Terminal, bool List, string
 {
     private const string Lambdas = ", Func<T, bool> p, Func<T, int> s, Func<int, bool> r, Func<int, int> m)";
 
-    private static readonly string[] Testing = ["First(r)", "Last(r)", "Single(r)", "SingleOrDefault(r)"];
+    private static readonly string[] Testing =
+        ["First(r)", "Last(r)", "Single(r)", "SingleOrDefault(r)", "FirstOrDefault(r)", "LastOrDefault(r)"];
 
     private static readonly string[] Mapping = ["Min(m)", "Max(m)", "ToDictionary(m)"];
 
     private static readonly string[] Plain =
-        ["First()", "Last()", "Single()", "Min()", "Max()", "ToHashSet()", "ToDictionary(m)"];
+        ["First()", "Last()", "Single()", "Min()", "Max()", "Contains(9)", "ToHashSet()", "ToDictionary(m)"];
 
-    // T Take(2), A Append, P Prepend, each behind the Select.
     private static readonly string[] Longer = ["ST", "SA", "SP"];
 
-    private static readonly string[] Behind = ["First()", "Last()", "Sum()", "Count(r)"];
+    private static readonly string[] Behind = ["First()", "Last()", "Sum()", "Count(r)", "ToList()", "ToArray()"];
 
     public static IEnumerable<SelectLambdaThrowShape> All() =>
         from list in new[] { false, true }
@@ -23,12 +23,14 @@ internal sealed record SelectLambdaThrowShape(string Terminal, bool List, string
         from outcome in Longer.Contains(layout)
             ? Behind.Where(terminal => Takes(layout, terminal)).Select(terminal => (Terminal: terminal, In: false))
             : Testing.Concat(Mapping).Select(terminal => (Terminal: terminal, In: true))
-                .Concat(Plain.Select(terminal => (Terminal: terminal, In: false)))
+                .Concat(Plain.Where(terminal => Takes(layout, terminal))
+                    .Select(terminal => (Terminal: terminal, In: false)))
         select new SelectLambdaThrowShape(outcome.Terminal, list, layout, outcome.In);
 
-    // Last() behind an added item is not intercepted here, and First() behind Prepend calls no lambda.
     private static bool Takes(string layout, string terminal) => layout switch
     {
+        "S" => terminal != "Contains(9)",
+        "ST" => terminal is not ("ToList()" or "ToArray()"),
         "SA" => terminal != "Last()",
         "SP" => terminal is not ("Last()" or "First()"),
         _ => true,

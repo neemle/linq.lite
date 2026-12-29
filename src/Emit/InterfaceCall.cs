@@ -16,7 +16,7 @@ internal static class InterfaceCall
 
     // Compiled optimised from its first call, a method that ends in a call jumps there and leaves no frame.
     private static bool Jumps(ChainShape shape) =>
-        shape.Plan.Optimized && TerminalForms.ThrowsFromItsLoop(shape.Plan.Terminal.Kind);
+        shape.Plan.Optimized && TerminalForms.Jumps(shape.Plan.Terminal.Kind);
 
     public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
         MethodBuilder<TypeBuilder<FileBuilder>> method,

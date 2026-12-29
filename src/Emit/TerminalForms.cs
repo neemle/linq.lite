@@ -71,6 +71,8 @@ public static class TerminalForms
 
     private const TerminalTraits Ordering = Applying | Empty | TerminalTraits.TestsNulls;
 
+    private const TerminalTraits Jumping = TerminalTraits.Jumps;
+
     private static readonly Dictionary<TerminalKind, Form> Rows = new()
     {
         { TerminalKind.Count, ("Count", None, ResultForm.Int, Plain) },
@@ -87,12 +89,12 @@ public static class TerminalForms
         { TerminalKind.FirstPredicate, ("First", Predicate, ResultForm.Element, Failing) },
         {
             TerminalKind.FirstOrDefaultPredicate,
-            ("FirstOrDefault", Predicate, ResultForm.ElementOrDefault, Plain)
+            ("FirstOrDefault", Predicate, ResultForm.ElementOrDefault, Jumping)
         },
         { TerminalKind.LastPredicate, ("Last", Predicate, ResultForm.Element, Failing) },
         {
             TerminalKind.LastOrDefaultPredicate,
-            ("LastOrDefault", Predicate, ResultForm.ElementOrDefault, Plain)
+            ("LastOrDefault", Predicate, ResultForm.ElementOrDefault, Jumping)
         },
         { TerminalKind.Single, ("Single", None, ResultForm.Element, Alone | Failing) },
         { TerminalKind.SingleOrDefault, ("SingleOrDefault", None, ResultForm.ElementOrDefault, Alone) },
@@ -103,8 +105,8 @@ public static class TerminalForms
         },
         { TerminalKind.ElementAt, ("ElementAt", Index, ResultForm.Element, Plain) },
         { TerminalKind.ElementAtOrDefault, ("ElementAtOrDefault", Index, ResultForm.ElementOrDefault, Plain) },
-        { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, Plain) },
-        { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, Plain) },
+        { TerminalKind.Contains, ("Contains", Value, ResultForm.Bool, Jumping) },
+        { TerminalKind.ToArray, ("ToArray", None, ResultForm.Array, Jumping) },
         { TerminalKind.Min, ("Min", None, ResultForm.Int, Extreme | Smaller) },
         { TerminalKind.Max, ("Max", None, ResultForm.Int, Extreme) },
         { TerminalKind.Aggregate, ("Aggregate", Fold, ResultForm.Element, Unseeded) },
@@ -239,6 +241,9 @@ public static class TerminalForms
     public static bool Overflows(TerminalKind kind) => Row(kind).Traits.HasFlag(TerminalTraits.Overflows);
 
     public static bool ThrowsFromItsLoop(TerminalKind kind) => OwnFrame(kind) || Overflows(kind);
+
+    internal static bool Jumps(TerminalKind kind) =>
+        ThrowsFromItsLoop(kind) || Row(kind).Traits.HasFlag(TerminalTraits.Jumps);
 
     internal static CsOperator Replacing(TerminalKind kind) =>
         KeepsSmaller(kind) ? CsOperator.LessThanOrEqual : CsOperator.GreaterThanOrEqual;
