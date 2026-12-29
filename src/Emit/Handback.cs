@@ -222,8 +222,9 @@ internal static class Handback
         }
 
         var op = owner.Plan.Stages[last].Operator;
-        return OperatorTraits.Orders(op) ? owner.Yield(last)
-            : Sequence(OperatorTraits.Maps(op) ? owner.SignatureText(last + 1) : owner.ConsumedText(last));
+        return OperatorTraits.Orders(op) || OperatorTraits.Reshapes(op)
+            ? owner.Yield(last)
+            : Sequence(owner.ConsumedText(last));
     }
 
     private static CsType Sequence(string element) => Cs.Generic("IEnumerable", TypeText.Parse(element));

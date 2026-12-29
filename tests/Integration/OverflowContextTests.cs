@@ -181,6 +181,7 @@ public sealed class OverflowContextTests
     {
         var options = ((CSharpCompilationOptions)output.Options)
             .WithOptimizationLevel(OptimizationLevel.Release)
+            .WithAllowUnsafe(true)
             .WithOverflowChecks(tested);
         using var image = new MemoryStream();
         var emitted = output.WithOptions(options).Emit(image);

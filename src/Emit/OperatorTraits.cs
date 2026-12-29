@@ -16,6 +16,13 @@ public static class OperatorTraits
 
     private static readonly HashSet<OperatorKind> Indexing = [OperatorKind.WhereIndexed, OperatorKind.SelectIndexed];
 
+    private static readonly HashSet<OperatorKind> Spreading =
+    [
+        OperatorKind.Index, OperatorKind.Chunk, OperatorKind.Zip, OperatorKind.ZipSelector, OperatorKind.Zip3,
+        OperatorKind.SelectMany, OperatorKind.SelectManyIndexed, OperatorKind.SelectManyResult,
+        OperatorKind.SelectManyResultIndexed,
+    ];
+
     private static readonly HashSet<OperatorKind> Positioned =
     [
         OperatorKind.TakeWhileIndexed, OperatorKind.SkipWhileIndexed, OperatorKind.SelectManyIndexed,
@@ -47,6 +54,9 @@ public static class OperatorTraits
     public static bool Filters(OperatorKind op) => Filtering.Contains(op);
 
     public static bool Converts(OperatorKind op) => op is OperatorKind.Cast or OperatorKind.OfType;
+
+    public static bool Reshapes(OperatorKind op) =>
+        Maps(op) || Converts(op) || Groups(op) || Pairs(op) || Spreading.Contains(op);
 
     public static bool Maps(OperatorKind op) => Mapping.Contains(op);
 
