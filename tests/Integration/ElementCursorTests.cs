@@ -1,4 +1,6 @@
 using LinqLite.Integration;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -149,6 +151,34 @@ public sealed class ElementCursorTests
         Assert.Equal(24, chains.Count);
         Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
         Parity.AssertIntercepted(Harness.Classic(Kinds), run.Result);
+    }
+
+    [Theory]
+    [InlineData(LanguageVersion.CSharp12)]
+    [InlineData(LanguageVersion.Latest)]
+    public void TheWalksCompileInAStrictConsumerWithNullableElements(LanguageVersion version)
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Linq;
+
+            static class Program
+            {
+                static void Main()
+                {
+                    var names = new List<string?> { "a", null };
+                    var rows = new[] { new[] { "b" } };
+                    _ = names.Zip(rows, (name, row) => name + row.Length).Count();
+                    _ = rows.SelectMany(row => (IEnumerable<string?>)row).Count();
+                    _ = rows.Zip(names, (row, name) => name).ToList();
+                }
+            }
+            """;
+
+        var cell = Harness.Cell(source, version, OptimizationLevel.Release);
+
+        Assert.Empty(cell.Broken);
+        Assert.NotEmpty(cell.Sources);
     }
 
     [Fact]
