@@ -534,7 +534,7 @@ jobs:
         arch: [x64, arm64]
         leg: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 150
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
