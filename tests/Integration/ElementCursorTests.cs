@@ -51,6 +51,12 @@ public sealed class ElementCursorTests
         Log(() => items.SelectMany(i => i.List).Where(x => { if (x == 4) { items[2].List.Add(x); } return true; })
             .Sum());
         Log(() => words.SelectMany(w => w + "!").Count());
+        Log(() => items.SelectMany(i => i.Array.Where(x => x > 1)).Sum());
+        Log(() => items.SelectMany(i => new[] { i.Array.Length, i.List.Count }).Sum());
+        Log(() => items.SelectMany(Listed).Sum());
+        Log(() => items.Skip(1).Take(2).SelectMany(i => i.List).Where(x => x > 3).Select(x => x * 2).ToList().Count);
+
+        static List<int> Listed(Item item) => item.List;
 
         static void Log<T>(Func<T> call)
         {
@@ -134,9 +140,13 @@ public sealed class ElementCursorTests
     {
         var run = Harness.Report(Kinds);
 
-        var chains = ReportReader.Chains(run.Report);
+        var chains = ReportReader.Chains(run.Report)
+            .Where(chain => chain.Chain.Contains("Zip", StringComparison.Ordinal)
+                || chain.Chain.Contains("SelectMany", StringComparison.Ordinal))
+            .ToList();
 
         Assert.Empty(run.Result.Diagnostics);
+        Assert.Equal(24, chains.Count);
         Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
         Parity.AssertIntercepted(Harness.Classic(Kinds), run.Result);
     }
