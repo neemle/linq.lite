@@ -19,6 +19,8 @@ internal static class StageForms
         { OperatorKind.Skip, PassedForm.Instance },
         { OperatorKind.Take, PassedForm.Instance },
         { OperatorKind.TakeRange, PassedForm.Instance },
+        { OperatorKind.SkipLast, PassedForm.Instance },
+        { OperatorKind.TakeLast, PassedForm.Instance },
         { OperatorKind.Append, PassedForm.Instance },
         { OperatorKind.Prepend, PassedForm.Instance },
         { OperatorKind.Concat, PassedForm.Instance },
