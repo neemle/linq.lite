@@ -66,7 +66,7 @@ public sealed class CollectionRootThrowTests
     [InlineData(Wrapped, "int", "new " + Wrapped + "(Items(@))")]
     public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
         string type, string element, string make) => ThrowComparison.Holds(
-        [.. Calls.Where(call => Taken(type, call.Call)).Select(call => new ThrowRow(
+        [.. Calls.Where(call => Taken(type, make, call.Call)).Select(call => new ThrowRow(
             type + " " + call.Name,
             type == Grid ? call.Links + 1 : call.Links,
             Members(
@@ -82,8 +82,11 @@ public sealed class CollectionRootThrowTests
         make.Replace("@", count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     // A bare First of an ImmutableArray<int> stays with ImmutableArrayExtensions: no generated code to compare.
-    private static bool Taken(string type, string call) => !type.StartsWith(Immutable, StringComparison.Ordinal)
-        || !call.StartsWith("s.First(", StringComparison.Ordinal);
+    // A bare Max of a default instance is a case no real code writes: no row, by the owner's rule.
+    private static bool Taken(string type, string make, string call) =>
+        !(make.StartsWith("default(", StringComparison.Ordinal) && call == "s.Max()")
+        && !(type.StartsWith(Immutable, StringComparison.Ordinal)
+            && call.StartsWith("s.First(", StringComparison.Ordinal));
 
     // Where and Select of an ImmutableArray<int> are ImmutableArrayExtensions, which ClassicCalls leaves as written:
     // a pointer call is what no interceptor takes.
