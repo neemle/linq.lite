@@ -9,6 +9,23 @@ static class ThrowingChains
         .. Derived(new Marked(data), new Marked([])),
         .. Walked(new Open(data)),
         .. Carried(data),
+        .. Paired(new Dictionary<int, int> { [3] = 3, [1] = 1, [5] = 5 }, []),
+    ];
+
+    private static Scenario[] Paired(Dictionary<int, int> pairs, Dictionary<int, int> none) =>
+    [
+        new("dictionary-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First().Key; } catch (InvalidOperationException) { return -1; } }),
+        new("dictionary-lambda-throws", Gate.NoMore, () =>
+            { try { return pairs.Where(p => Test(p.Key)).Count(); } catch (InvalidOperationException) { return -1; } }),
+        new("keys-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.Keys.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("keys-lambda-throws", Gate.NoMore, () =>
+            { try { return pairs.Keys.Select(Map).Sum(); } catch (InvalidOperationException) { return -1; } }),
+        new("values-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.Values.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("values-lambda-throws", Gate.NoMore, () =>
+            { try { return pairs.Values.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
     private static bool Test(int value) => value > 4 ? throw new InvalidOperationException() : true;

@@ -1,10 +1,20 @@
+using System.Globalization;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// Throwing calls over a HashSet, a Queue, a Stack and List<T> subclasses in the speed build: bytes and frames.
+// Throwing calls over collection roots in the speed build: bytes and frames.
 public sealed class CollectionRootThrowTests
 {
+    private const string Pairs = """
+        private static Dictionary<int, int> Pairs(int count)
+        {
+            var pairs = new Dictionary<int, int>();
+            for (var i = 0; i < count; i++) pairs.Add(i + 1, i + 1);
+            return pairs;
+        }
+        """;
+
     private const string Shapes = """
         public sealed class Sealed(IEnumerable<int> items) : List<int>(items);
 
@@ -35,26 +45,52 @@ public sealed class CollectionRootThrowTests
             root + " " + call.Name, call.Links, Members(root, call.Count, call.Call, call.Classic, at == 0)))],
         "-p:Configuration=Release");
 
+    // Roots whose element is not int, or that are not made from one array: @ in make is the count of the row.
+    [Theory]
+    [InlineData("Dictionary<int, int>", "KeyValuePair<int, int>", "Pairs(@)")]
+    [InlineData("Dictionary<int, int>.KeyCollection", "int", "Pairs(@).Keys")]
+    [InlineData("Dictionary<int, int>.ValueCollection", "int", "Pairs(@).Values")]
+    public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
+        string type, string element, string make) => ThrowComparison.Holds(
+        [.. Calls.Select(call => new ThrowRow(
+            type + " " + call.Name,
+            call.Links,
+            Members(string.Empty, type, element, Made(make, call.Count), call.Call, call.Classic)))],
+        "-p:Configuration=Release");
+
+    private static string Made(string make, int count) =>
+        make.Replace("@", count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     private static string Members(string root, int count, string call, string classic, bool declares)
     {
         var type = declares ? root : "Row0." + root;
         var declared = declares ? Shapes : string.Empty;
         type = root.EndsWith('>') ? root : type;
+        return Members(declared, type, "int", "new " + type + "(Items(" + count + "))", call, classic);
+    }
+
+    private static string Members(
+        string declared, string type, string element, string make, string call, string classic)
+    {
+        var mapped = element == "int" ? "x" : "1";
+        var helpers = make.StartsWith("Pairs(", StringComparison.Ordinal) ? Pairs : string.Empty;
         return $$"""
             {{declared}}
 
-            static void Fused({{type}} s, Func<int, bool> none, Func<int, bool> raise, Func<int, int> map) =>
-                _ = {{call}};
+            static void Fused({{type}} s, Func<{{element}}, bool> none, Func<{{element}}, bool> raise,
+                Func<{{element}}, int> map) => _ = {{call}};
 
-            static void Linq({{type}} s, Func<int, bool> none, Func<int, bool> raise, Func<int, int> map) =>
-                _ = {{classic}};
+            static unsafe void Linq({{type}} s, Func<{{element}}, bool> none, Func<{{element}}, bool> raise,
+                Func<{{element}}, int> map) => _ = {{classic}};
 
             public static Probe Make()
             {
-                var s = new {{type}}(Items({{count}}));
-                Func<int, bool> none = x => Calls.Hit(0) < 0;
-                Func<int, bool> raise = x => Calls.Hit(1) == 3 ? throw new InvalidOperationException("boom") : true;
-                Func<int, int> map = x => Calls.Hit(2) == 3 ? throw new InvalidOperationException("boom") : x;
+                var s = {{make}};
+                Func<{{element}}, bool> none = x => Calls.Hit(0) < 0;
+                Func<{{element}}, bool> raise = x =>
+                    Calls.Hit(1) == 3 ? throw new InvalidOperationException("boom") : true;
+                Func<{{element}}, int> map = x =>
+                    Calls.Hit(2) == 3 ? throw new InvalidOperationException("boom") : {{mapped}};
                 return new Probe(() => Fused(s, none, raise, map), () => Linq(s, none, raise, map));
             }
 
@@ -65,6 +101,7 @@ public sealed class CollectionRootThrowTests
                 return items;
             }
 
+            {{helpers}}
             """;
     }
 }
