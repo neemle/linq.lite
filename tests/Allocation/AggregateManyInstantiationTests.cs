@@ -77,6 +77,7 @@ public sealed class AggregateManyInstantiationTests
             "largest single first call generated " + generated["largest"] + " system.linq " + linq["largest"]);
         TestContext.Current.TestOutputHelper?.WriteLine(report);
         Assert.True(generated["sum"] <= linq["sum"], report);
+        Assert.True(generated["largest"] <= linq["largest"], report);
     }
 
     private static string Program(string body)

@@ -1302,6 +1302,11 @@ dynamic-result-countp: 8
 dynamic-result-first: 3
 dynamic-result-tolist: 11
 dynamic-result-toarray: 11
+carried-file-where-count: 8
+carried-file-select-where-count: 8
+carried-file-select-tolist-count: 11
+carried-file-struct-select-where-count: 8
+carried-ref-struct-where-count: 8
 where-select-to-hash-set: 5
 list-select-to-hash-set-comparer: 7
 append-to-hash-set: 8

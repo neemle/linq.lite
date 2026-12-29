@@ -572,6 +572,7 @@ Scenario[] scenarios =
     .. GenericIndexChains.All(data, list, words),
     .. EmptyIndexChains.All(none),
     .. CarriedChains.All(data, list, words),
+    .. FiledChains.All(data),
     .. BuiltCollections.All(data, list, hundred, hundredList),
     .. Generators.All(),
     .. LaterChains.All(data, list, hundred, hundredList, words),
