@@ -14,8 +14,19 @@ static class ElementShapes
             .. Grids(grids, [.. grids]),
             .. Named(data, parts, named),
             .. Conditional(data, list, data.Length > 100 ? data : null),
+            .. Wider(words),
         ];
     }
+
+    // A string[] read as object: System.Linq takes its array path, and the array it returns is an object[].
+    private static Scenario[] Wider(string[] words) =>
+    [
+        new("wider-array-where-count", Gate.Zero, () => words.Where<object>(o => ((string)o).Length > 1).Count()),
+        new("wider-array-select-sum", Gate.Zero, () => words.Select<object, int>(o => ((string)o).Length).Sum()),
+        new("wider-array-where-toarray", Gate.NoMore, Elements: () =>
+            words.Where<object>(o => ((string)o).Length > 1).ToArray()),
+        new("wider-array-select-tolist", Gate.NoMore, () => words.Select<object, object>(o => o).ToList().Count),
+    ];
 
     // The delegate's type differs from the element's only in nullability or in tuple element names.
     private static Scenario[] Spelled(int[] data, string[] words, List<string> wordList, (int a, int b)[] pairs)

@@ -1620,6 +1620,10 @@ conditional-twice-where-count: 8
 conditional-list-where-select-sum: 80
 conditional-list-select-tolist: [4,2,5,2,6,10,3,7,6,4,6] count 11
 conditional-null-where-count: -1
+wider-array-where-count: 3
+wider-array-select-sum: 9
+wider-array-where-toarray: [bb,ccc,dd] Object[] length 3
+wider-array-select-tolist: 5
 hash-set-empty-first-throws: -1
 hash-set-empty-max-throws: -1
 hash-set-lambda-throws: -1
