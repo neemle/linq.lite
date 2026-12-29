@@ -180,9 +180,14 @@ internal static class ForeignList
             yield break;
         }
 
-        var left = NodeFactory.Is(source, Cs.DeclarationPattern(TypeText.Parse(element + "[]"), "left"));
+        var left = NodeFactory.Is(source, Cs.DeclarationPattern(SideLeft(element), "left"));
         yield return Cs.If(left, Cs.Body(Cs.Return(Cs.Id("left").Member("Length"))));
     }
+
+    private static CsType SideLeft(string element) =>
+        element.StartsWith('(') || (element.EndsWith('?') && ValueTypes.Known(element) != true)
+            ? Cs.Type("global::System.Array")
+            : TypeText.Parse(element + "[]");
 
     private static CsStatement[] OneMore(ChainShape shape, CsExpression held)
     {
