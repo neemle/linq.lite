@@ -7,7 +7,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Size-optimised: a chain runs compact or is System.Linq's own call; a null argument is refused before that call.
+// Size-optimised: compact or System.Linq's own call; only JIT refuses a null first, one frame less (LINQ-597, 363).
 internal static class StandDown
 {
     private const string TypeName = "Mode";
@@ -53,7 +53,7 @@ internal static class StandDown
     {
         if (!shape.SizeOptimised.Mirrored)
         {
-            return [Cs.If(On, Cs.Body(Handed(shape, stage)))];
+            return [Cs.If(On, Cs.Body(Delegated(Refused(shape, stage), Returned(shape, stage))))];
         }
 
         return shape.SizeOptimised.Guarded
@@ -67,7 +67,16 @@ internal static class StandDown
     public static CsExpression Opened(string method, string element, CsExpression source) =>
         Call(method, [element], [source]);
 
-    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Handed(shape)));
+    public static CsStatement Terminal(ChainShape shape) => Cs.If(On, Cs.Body(Delegated(shape)));
+
+    public static CsStatement[] Delegated(ChainShape shape, params CsStatement[] first) =>
+        Delegated([.. first, .. Refused(shape)], Returned(shape));
+
+    private static CsStatement[] Delegated(IEnumerable<CsStatement> refused, CsStatement returned)
+    {
+        CsStatement[] tests = [.. refused];
+        return tests.Length == 0 ? [returned] : [Cs.If(NodeFactory.DynamicCode(), Cs.Body(tests)), returned];
+    }
 
     public static CsStatement[] Handed(ChainShape shape) => [.. Refused(shape), Returned(shape)];
 
@@ -159,11 +168,11 @@ internal static class StandDown
         var source = Cs.Id("source");
         if (mode.Terminal is not { } compact)
         {
-            return mode.Guarded ? [When(ForeignList.NotOf(carrier, source), Handed(shape))] : [];
+            return mode.Guarded ? [When(ForeignList.NotOf(carrier, source), Delegated(shape))] : [];
         }
 
         var given = SiteBuilder.CarrierGiven("source", carrier, Given, call(compact, Cs.Id(Given)));
-        return [Cs.If(On, mode.Guarded ? Cs.Body([given, .. Handed(shape)]) : Cs.Body(given))];
+        return [Cs.If(On, mode.Guarded ? Cs.Body([given, .. Delegated(shape)]) : Cs.Body(given))];
     }
 
     private static CsStatement When(CsExpression test, params CsStatement[] returned) =>

@@ -67,7 +67,7 @@ internal static class BareTerminal
     }
 
     private static IEnumerable<CsStatement> Switched(ChainShape shape) => shape.SizeOptimised.ReadsTheSwitch
-        ? [Cs.If(StandDown.On, Cs.Body([Sourced(shape), .. StandDown.Handed(shape)]))]
+        ? [Cs.If(StandDown.On, Cs.Body(StandDown.Delegated(shape, Sourced(shape))))]
         : [];
 
     private static IEnumerable<CsStatement> Leaving(ChainShape shape) => shape.Plan.Root == RootKind.List
