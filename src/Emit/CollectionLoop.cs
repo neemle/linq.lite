@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// A string by its index, else the struct enumerator of exactly that collection; any other as IEnumerable<T>.
+// A string by its index, else the struct enumerator of exactly that collection; an IList<T> or other as IEnumerable<T>.
 internal static class CollectionLoop
 {
     private const string Position = "position";
@@ -35,10 +35,12 @@ internal static class CollectionLoop
         ChainShape shape,
         CsExpression? left,
         List<CsStatement> body,
-        CsStatement? ending) => Cs.If(
-        Exactly(shape),
-        Cs.Body(Direct(shape, left, body)),
-        Cs.Block(ThroughInterface(shape, left, body, ending)));
+        CsStatement? ending) => shape.Plan.Root == RootKind.Listed
+        ? ThroughInterface(shape, left, body, ending)
+        : Cs.If(
+            Exactly(shape),
+            Cs.Body(Direct(shape, left, body)),
+            Cs.Block(ThroughInterface(shape, left, body, ending)));
 
     public static CsExpression Count(ChainShape shape)
     {
