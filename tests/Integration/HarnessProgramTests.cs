@@ -94,6 +94,24 @@ public sealed class HarnessProgramTests
     }
 
     [Fact]
+    public void AConsoleWriterReadWhileAProgramRanStaysWritableAfterTheRun()
+    {
+        const string source = """
+            using System;
+
+            AppDomain.CurrentDomain.SetData("harness-out", Console.Out);
+            AppDomain.CurrentDomain.SetData("harness-error", Console.Error);
+            """;
+
+        Assert.Empty(Harness.Run(source).Diagnostics);
+
+        var output = Assert.IsAssignableFrom<TextWriter>(AppDomain.CurrentDomain.GetData("harness-out"));
+        var error = Assert.IsAssignableFrom<TextWriter>(AppDomain.CurrentDomain.GetData("harness-error"));
+        output.Write("late");
+        error.Write("late");
+    }
+
+    [Fact]
     public void ProgramThatCompilesWithErrorsReportsNoFailureAndNoOutput()
     {
         var result = Harness.Run("int x = \"text\";");
