@@ -163,10 +163,25 @@ internal static class ForeignList
         [
             .. EmptyArray.OverNoOperands(shape),
             .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+            .. LengthOfTheSideLeft(shape, source),
             Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
                 ? StandDown.Called(shape, held)
                 : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held)),
         ];
+    }
+
+    private static IEnumerable<CsStatement> LengthOfTheSideLeft(ChainShape shape, CsExpression source)
+    {
+        var element = shape.SignatureText(shape.TerminalIndex);
+        if (shape.Plan.Terminal.Kind != TerminalKind.Count || shape.Plan.Root != RootKind.Array
+            || element.EndsWith(']') || !shape.Plan.Stages.All(stage =>
+                stage is { Operator: OperatorKind.Concat, OperandRoot: RootKind.Array }))
+        {
+            yield break;
+        }
+
+        var left = NodeFactory.Is(source, Cs.DeclarationPattern(TypeText.Parse(element + "[]"), "left"));
+        yield return Cs.If(left, Cs.Body(Cs.Return(Cs.Id("left").Member("Length"))));
     }
 
     private static CsStatement[] OneMore(ChainShape shape, CsExpression held)
