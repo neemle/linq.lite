@@ -11,6 +11,8 @@ namespace LinqLite.Build;
 // Gives each query clause call the token of its generated method and opens the gate of its chain: all or none.
 public static class CallPatcher
 {
+    public const string SignedReason = "the assembly is strong-name signed and the step reads no private key";
+
     public static PatchResult Patch(byte[] image, byte[]? symbols) => PatchFrom(image, () => symbols);
 
     public static PatchResult PatchFrom(byte[] image, Func<byte[]?> symbols)
@@ -26,12 +28,13 @@ public static class CallPatcher
         }
 
         using var provider = Symbols.Open(file, symbols());
-        var pdb = provider?.GetMetadataReader();
-        if (pdb is null || !Symbols.Matches(file, pdb))
+        var found = provider?.GetMetadataReader();
+        if (Obstacle(image, file, found) is { } cause)
         {
-            return Unread(image, pdb is null, records, chains);
+            return Left(image, cause, records, chains);
         }
 
+        var pdb = found!;
         var lambdas = Symbols.At(pdb, records);
         var calls = Delegates.CallsAfter(image, file.PEHeaders, reader, lambdas.Values.SelectMany(found => found));
         var patched = (byte[])image.Clone();
@@ -59,9 +62,14 @@ public static class CallPatcher
         return new PatchResult(changed ? patched : image, changed, chains);
     }
 
-    private static PatchResult Unread(byte[] image, bool missing, List<SiteRecord> records, List<ChainPatch> chains)
+    private static string? Obstacle(byte[] image, PEReader file, MetadataReader? pdb) =>
+        StrongName.IsSigned(image) ? SignedReason
+        : pdb is null ? "the image has no portable PDB"
+        : Symbols.Matches(file, pdb) ? null
+        : "the PDB is not the one of this image";
+
+    private static PatchResult Left(byte[] image, string cause, List<SiteRecord> records, List<ChainPatch> chains)
     {
-        var cause = missing ? "the image has no portable PDB" : "the PDB is not the one of this image";
         chains.AddRange(records.Select(record => record.Chain).Distinct()
             .Select(chain => new ChainPatch(chain, cause)));
         return new PatchResult(image, false, chains);

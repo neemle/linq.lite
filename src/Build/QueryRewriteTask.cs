@@ -4,10 +4,12 @@ using Microsoft.Build.Framework;
 
 namespace LinqLite.Build;
 
-// Patches the compiled assembly in place; a chain it leaves is a low message, or an error under the strict mode.
+// Patches the compiled assembly in place, never a signed one; a chain it leaves is a low message, strict an error.
 public sealed class QueryRewriteTask : ITask
 {
     public const string LeftId = "LQL0101";
+
+    public const string SignedId = "LQL0103";
 
     private const string Sender = "LinqLite";
 
@@ -21,12 +23,6 @@ public sealed class QueryRewriteTask : ITask
     public string Assembly { get; set; } = string.Empty;
 
     public string Symbols { get; set; } = string.Empty;
-
-    // The key of a fully signed assembly; empty when the compiler wrote no signature a change would break.
-    public string KeyFile { get; set; } = string.Empty;
-
-    // Where a relative key file of a source attribute is looked for first, as the compiler does.
-    public string ProjectDirectory { get; set; } = string.Empty;
 
     public bool Strict { get; set; }
 
@@ -50,43 +46,33 @@ public sealed class QueryRewriteTask : ITask
         var result = CallPatcher.PatchFrom(image,
             () => Symbols.Length > 0 && File.Exists(Symbols) ? File.ReadAllBytes(Symbols) : null);
         var left = false;
+        var signed = false;
         foreach (var chain in result.Chains)
         {
             if (!chain.Applied)
             {
                 left = true;
+                signed |= chain.Reason == CallPatcher.SignedReason;
                 Report("The query chain " + chain.Chain + " stays on System.Linq: " + chain.Reason);
             }
         }
 
-        if (result.Changed && !Written(image, result.Image))
+        if (signed && !Strict)
         {
-            left = true;
-            Report("The queries of " + Assembly + " stay on System.Linq: it is signed and its key is not found");
+            Warn("The queries of " + Assembly + " stay on System.Linq: " + CallPatcher.SignedReason);
+        }
+
+        if (result.Changed)
+        {
+            File.WriteAllBytes(Assembly + Suffix, result.Image);
+            File.Replace(Assembly + Suffix, Assembly, null);
         }
 
         return !(Strict && left);
     }
 
-    // A signature is computed again over the patched image; without its own key the signed image stays as it was.
-    private bool Written(byte[] image, byte[] patched)
-    {
-        if (StrongName.IsSigned(image))
-        {
-            var file = KeyFile.Length > 0
-                ? KeyFile
-                : KeyFileAttribute.Find(image, ProjectDirectory, Path.GetDirectoryName(Assembly) ?? string.Empty);
-            var key = File.Exists(file) ? SnkKey.Read(File.ReadAllBytes(file)) : null;
-            if (key is not { } found || !StrongName.Sign(image, patched, found))
-            {
-                return false;
-            }
-        }
-
-        File.WriteAllBytes(Assembly + Suffix, patched);
-        File.Replace(Assembly + Suffix, Assembly, null);
-        return true;
-    }
+    private void Warn(string message) => BuildEngine.LogWarningEvent(
+        new BuildWarningEventArgs(Sender, SignedId, Assembly, 0, 0, 0, 0, message, null, Sender));
 
     private void Report(string message)
     {

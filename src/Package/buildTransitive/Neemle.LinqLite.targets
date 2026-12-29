@@ -4,20 +4,15 @@
   </PropertyGroup>
 
   <!-- A query is taken only where the step after the compiler can do its work: a portable PDB to find the clause
-       lambdas, a key file it can read (no .pfx) to sign a fully strong-named assembly again, a deterministic build (any
-       other may give identical small methods one body, so opening a gate would change the consumer's own), and a real
-       build. DebugType alone says whether a PDB is written: a Release build sets DebugSymbols=false and writes one. -->
+       lambdas, a deterministic build (any other may give identical small methods one body, so opening a gate would
+       change the consumer's own), and a real build. DebugType alone says whether a PDB is written: a Release build sets
+       DebugSymbols=false and writes one. A fully strong-named assembly is the generator's to refuse (LQL0103). -->
   <PropertyGroup Condition="'$(LinqLiteQueryRewrite)' == ''">
     <LinqLiteQueryRewrite>false</LinqLiteQueryRewrite>
     <LinqLiteQueryRewrite
         Condition="'$(LinqLiteEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true'
                    And '$(Deterministic)' != 'false'
-                   And ('$(DebugType)' == 'portable' Or '$(DebugType)' == 'embedded')
-                   And ('$(SignAssembly)' != 'true' Or '$(PublicSign)' == 'true' Or '$(DelaySign)' == 'true'
-                        Or ('$(KeyContainerName)' == '' And '$(AssemblyOriginatorKeyFile)' != ''
-                            And Exists('$(AssemblyOriginatorKeyFile)')
-                            And '$([System.IO.Path]::GetExtension($(AssemblyOriginatorKeyFile)))' != '.pfx'
-                            And '$([System.IO.Path]::GetExtension($(AssemblyOriginatorKeyFile)))' != '.p12'))">true</LinqLiteQueryRewrite>
+                   And ('$(DebugType)' == 'portable' Or '$(DebugType)' == 'embedded')">true</LinqLiteQueryRewrite>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -41,14 +36,10 @@
     <PropertyGroup>
       <!-- One stamp a mode: a strict build runs the step again after a lenient one that left a chain. -->
       <LinqLiteQueryStamp>$(IntermediateOutputPath)$(MSBuildProjectFile).$(LinqLiteQueryRewriteStrict).LinqLiteQueries.stamp</LinqLiteQueryStamp>
-      <LinqLiteKeyFile Condition="'$(SignAssembly)' == 'true' And '$(PublicSign)' != 'true' And '$(DelaySign)' != 'true'
-                                  And '$(AssemblyOriginatorKeyFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AssemblyOriginatorKeyFile)'))</LinqLiteKeyFile>
     </PropertyGroup>
     <LinqLite.Build.QueryRewriteTask Condition="Exists('%(IntermediateAssembly.FullPath)')"
         Assembly="@(IntermediateAssembly->'%(FullPath)')"
         Symbols="@(_DebugSymbolsIntermediatePath->'%(FullPath)')"
-        KeyFile="$(LinqLiteKeyFile)"
-        ProjectDirectory="$(MSBuildProjectDirectory)"
         Strict="$(LinqLiteQueryRewriteStrict)" />
     <Touch Files="$(LinqLiteQueryStamp)" AlwaysCreate="true" />
     <ItemGroup>

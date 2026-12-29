@@ -40,11 +40,18 @@ internal static class QuerySites
         bool embedded = false,
         bool doubled = false,
         bool gated = true,
-        bool deterministic = true)
+        bool deterministic = true,
+        string? keyFile = null)
     {
         var tree = Parsed(program, "File0.cs");
         var compilation = Compilation([tree], level, kind);
         compilation = compilation.WithOptions(compilation.Options.WithDeterministic(deterministic));
+        if (keyFile is not null)
+        {
+            compilation = compilation.WithOptions(compilation.Options.WithCryptoKeyFile(keyFile)
+                .WithStrongNameProvider(new DesktopStrongNameProvider()));
+        }
+
         if (doubled)
         {
             compilation = compilation.AddSyntaxTrees(Parsed(program, "File1.cs", "SECOND"));

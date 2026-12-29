@@ -35,7 +35,7 @@ public sealed class ChainReportGenerator : IIncrementalGenerator
         var readable = context.CompilationProvider.Select(ReportSeverities.Enabled);
         var active = settings
             .Combine(context.CompilationProvider)
-            .Select(static (pair, _) => KeyContainer.Applied(pair.Left, pair.Right))
+            .Select(static (pair, _) => FullSigning.Applied(pair.Left, pair.Right))
             .Combine(readable)
             .Select(static (pair, _) =>
                 (Read: pair.Left.Active && pair.Right, Queries: pair.Left.QueryRewrite, pair.Left.Core))

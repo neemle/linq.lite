@@ -49,9 +49,10 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
             .WithTrackingName(TrackingNames.Collected);
-        var rewriting = settings
+        var rewriting = settings.Select(static (settings, _) => settings.Active && settings.QueryRewrite);
+        var signing = settings
             .Combine(context.CompilationProvider)
-            .Select(static (pair, _) => pair.Left.Active && KeyContainer.Applied(pair.Left, pair.Right).QueryRewrite);
+            .Select(static (pair, _) => (Full: FullSigning.Of(pair.Right), pair.Left.Strict));
         var walked = candidates
             .Combine(rewriting)
             .Where(static pair => pair.Right && QuerySyntaxBelow.Of(pair.Left))
@@ -60,9 +61,21 @@ public sealed class LinqGenerator : IIncrementalGenerator
             .Combine(context.CompilationProvider)
             .SelectMany(static (pair, cancellationToken) =>
                 ChainFinder.FindAll(pair.Right, pair.Left, ChainFinder.FindQuery, cancellationToken));
-        var queries = ChainFailures.Reported(context, walked)
+        var taken = ChainFailures.Reported(context, walked)
             .Collect()
             .Select(static (all, _) => new EquatableArray<ChainPlan>(all))
+            .Combine(signing);
+        var refused = taken.Select(static (pair, _) =>
+            (Said: pair.Right.Full && pair.Left.Length > 0, pair.Right.Strict));
+        context.RegisterSourceOutput(refused, static (production, found) =>
+        {
+            if (found.Said)
+            {
+                SignedQueryWarning.Report(production, found.Strict);
+            }
+        });
+        var queries = taken
+            .Select(static (pair, _) => pair.Right.Full ? default : pair.Left)
             .WithTrackingName(TrackingNames.Queries);
         var merged = plans
             .Combine(queries)

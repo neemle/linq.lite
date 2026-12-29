@@ -56,9 +56,9 @@ public sealed class CheckWorkflowCommandTests
                 arch: [x64, arm64]
           units-table:
             continue-on-error: true
-          history:
-            needs: [instr-leg, measure, measure-leg, oracle,
-        """ + " oracle-aot, oracle-aot-leg, oracle-leg, units-table, stack, demo-aot, demo-compact]";
+        """;
+
+    private const string Deletes = "may delete Actions runs";
 
     private const string Gate = "does not fail unless every job it needs succeeded";
 
@@ -81,11 +81,8 @@ public sealed class CheckWorkflowCommandTests
     }
 
     [Theory]
-    [InlineData("needs: [instr-leg, measure,", "needs: [measure,", "needs of the history job differ")]
-    [InlineData("needs: [instr-leg,", "needs: [ghost, instr-leg,", "not a job [ghost]")]
     [InlineData("retention-days: 7", "fetch-depth: 0", "upload-artifact without retention-days: 7 at line 5")]
-    [InlineData("retention-days: 7", "retention-days: 9", "line 7 of")]
-    [InlineData("runs-on: ubuntu-26.04", "env:\n      WINDOW_DAYS: \"1\"", "the window of prune-runs is 7 days")]
+    [InlineData("retention-days: 7", "retention-days: 9", "every artifact is kept 7 days")]
     [InlineData("continue-on-error: true", "timeout-minutes: 1", "job units-table is missing")]
     [InlineData("needs: [oracle-leg, channels]", "needs: [channels]", "job oracle is missing")]
     [InlineData("needs: [oracle, oracle-aot-leg, channels]", "needs: [oracle-aot-leg, channels]", "job oracle-aot is")]
@@ -263,6 +260,30 @@ public sealed class CheckWorkflowCommandTests
 
         Assert.Equal(1, code);
         Assert.Contains("through env, never as an expression", error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("permissions:\n      actions: write")]
+    [InlineData("permissions:\n      actions: 'write'")]
+    [InlineData("permissions: { contents: read, actions: write }")]
+    [InlineData("permissions: write-all")]
+    public void AJobThatMayDeleteARunExitsOneAndIsNamed(string rights)
+    {
+        var (code, error) = Check(Good.Replace("runs-on: ubuntu-26.04", rights));
+
+        Assert.Equal(1, code);
+        Assert.Contains(Deletes, error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoWorkflowFileMayDeleteARun()
+    {
+        var workflow = "permissions:\n  actions: write\njobs:\n  a:\n    runs-on: ubuntu-26.04\n";
+
+        var (code, error) = Check(Good, ".github/workflows/other.yml", workflow);
+
+        Assert.Equal(1, code);
+        Assert.Contains("of .github/workflows/other.yml " + Deletes, error, StringComparison.Ordinal);
     }
 
     [Fact]

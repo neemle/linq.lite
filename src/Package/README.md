@@ -112,9 +112,15 @@ The rule is never to allocate more than System.Linq. Known exceptions:
 
 A query made of one `from`, `where` clauses and a `select`, ended by one of the calls above, is rewritten like its method form, except in generic code. Other query clauses stay on System.Linq.
 
-The compiler cannot redirect a query clause, so a build step of the package changes the call targets in the compiled assembly. In a signed assembly it also updates the signature.
+The compiler cannot redirect a query clause, so a build step of the package changes the call targets in the compiled assembly.
 
-The step runs when the generator is on, the build writes a portable or embedded PDB, the build is deterministic, and a signed assembly has a readable key file. `LinqLiteQueryRewrite=false` switches it off. `LinqLiteQueryRewriteStrict=true` makes a query that the step leaves on System.Linq an error (LQL0101).
+The step runs when the generator is on, the build writes a portable or embedded PDB, and the build is deterministic. `LinqLiteQueryRewrite=false` switches it off. `LinqLiteQueryRewriteStrict=true` makes a query that the step leaves on System.Linq an error (LQL0101).
+
+### Strong-name signing
+
+Changing a fully signed assembly would break its signature, and the package never reads a private key. So in an assembly signed with a key file or a key container, query expressions stay on System.Linq and the build warns once (LQL0103); with `LinqLiteQueryRewriteStrict=true` that is an error. Method-syntax chains are rewritten as usual. With `TreatWarningsAsErrors`, add `LQL0103` to `WarningsNotAsErrors`, or set `LinqLiteQueryRewrite=false` if System.Linq is what you want there.
+
+Public-signed and delay-signed assemblies hold no signature, so their queries are rewritten.
 
 ### Hot Reload and Edit and Continue
 
@@ -141,6 +147,7 @@ dotnet_diagnostic.LQL0002.severity = warning
 | LQL0100 | a chain is too long (warning, on by default) |
 | LQL0101 | a query stays on System.Linq (strict mode only) |
 | LQL0102 | the generator failed on a chain (warning, on by default) |
+| LQL0103 | queries stay on System.Linq in a fully signed assembly (warning, on by default; error in strict mode) |
 
 With `TreatWarningsAsErrors`, use `suggestion` instead of `warning` and read the messages from the file named by the `ErrorLog` property.
 
