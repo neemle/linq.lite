@@ -134,6 +134,43 @@ public sealed class CurrentReadTests
         """,
         StringComparison.Ordinal));
 
+    [Fact]
+    public void EveryOtherTerminalBehindSkipAndTakeReadsAsSystemLinqDoes()
+    {
+        var program = Program.Replace(
+            "var c = new Four();",
+            """
+            var c = new Four();
+            T.Write(() => c.Skip(2).FirstOrDefault());
+            T.Write(() => c.Skip(1).LastOrDefault());
+            T.Write(() => c.Skip(1).Take(2).ElementAtOrDefault(1));
+            T.Write(() => c.Skip(1).Min());
+            T.Write(() => c.Skip(1).Average());
+            T.Write(() => c.Skip(1).All(x => x > 0));
+            T.Write(() => c.Skip(1).Any(x => x > 2));
+            T.Write(() => c.Skip(1).Count(x => x > 2));
+            T.Write(() => c.Skip(1).First(x => x > 2));
+            T.Write(() => c.Skip(1).Last(x => x > 2));
+            T.Write(() => c.Skip(1).Single(x => x == 3));
+            T.Write(() => c.Skip(3).SingleOrDefault());
+            T.Write(() => c.Skip(1).Aggregate((a, x) => a + x));
+            T.Write(() => c.Skip(1).Aggregate(10, (a, x) => a + x));
+            T.Write(() => string.Join(",", c.Skip(1).Take(2).ToArray()));
+            T.Write(() => string.Join(",", c.Skip(2).ToList()));
+            T.Write(() => c.Skip(2).ToHashSet().Count);
+            T.Write(() => c.Skip(2).ToDictionary(x => x).Count);
+            T.Write(() => c.Skip(1).MinBy(x => -x));
+            T.Write(() => c.Skip(1).MaxBy(x => -x));
+            T.Write(() => c.Skip(2).SequenceEqual(new[] { 3, 4 }));
+            """,
+            StringComparison.Ordinal);
+        var run = Harness.Report(program);
+
+        var behind = ReportReader.Chains(run.Report).Where(chain => chain.Chain.StartsWith("Skip", Ordinal));
+        Assert.All(behind, chain => Assert.Equal(("Intercepted", chain.Chain), (chain.Outcome, chain.Chain)));
+        Parity.AssertIntercepted(Harness.Classic(program), run.Result);
+    }
+
     // The trace shows where an exception is raised: Single() disposes first, Single(predicate) after it.
     // The programs run in this process, so only what their own thread raises is written.
     [Fact]
