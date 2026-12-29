@@ -227,7 +227,7 @@ internal sealed class SizeOptMode
     private static bool WrapsARoot(ChainPlan plan)
     {
         var kind = plan.Terminal.Kind;
-        if (!IsWrapper(plan.Stages[0]) || kind == TerminalKind.ToList
+        if (!IsWrapper(plan.Stages[0]) || ReadsItsOwnWay(plan)
             || plan.Stages.Any(stage => stage.OperandRoot == RootKind.Collection))
         {
             return false;
@@ -242,6 +242,12 @@ internal sealed class SizeOptMode
         return !Enumerating.Contains(kind)
             || (plan.Root is RootKind.Array or RootKind.List && plan.Stages.All(ReadsStorage));
     }
+
+    private static bool ReadsItsOwnWay(ChainPlan plan) =>
+        plan.Terminal.Kind == TerminalKind.ToList || AsksTheItemFirst(plan);
+
+    private static bool AsksTheItemFirst(ChainPlan plan) => plan.Terminal.Kind == TerminalKind.Contains
+        && Enumerable.Reverse(plan.Stages).TakeWhile(IsWrapper).Any(stage => stage.Operator == OperatorKind.Append);
 
     private static bool Unread(Stage stage) => OperatorTraits.Later(stage.Operator) || stage.Origin is not null;
 
