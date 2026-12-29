@@ -1652,6 +1652,10 @@ segment-lambda-throws: -1
 segment-default-first-throws: -1
 grid-empty-first-throws: -1
 grid-lambda-throws: -1
+linked-list-empty-first-throws: -1
+linked-list-lambda-throws: -1
+collection-empty-first-throws: -1
+collection-lambda-throws: -1
 pointer-array-where-count: 2
 pointer-array-select-sum: 3
 pointer-array-where-tolist: 2

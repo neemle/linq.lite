@@ -1,5 +1,6 @@
 // Calls that end in a caught exception, over collection roots and over element types no generated file can write.
 using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 
 static class ThrowingChains
 {
@@ -16,6 +17,24 @@ static class ThrowingChains
         .. Frozen(ImmutableArray.Create(data), []),
         .. Sliced(new ArraySegment<int>(data), new ArraySegment<int>(data, 0, 0)),
         .. Gridded(new[,] { { 1, 2 }, { 5, 6 } }, new int[0, 0]),
+        .. Linked(new LinkedList<int>(data), new LinkedList<int>()),
+        .. Wrapped(new Collection<int>([.. data]), new Collection<int>()),
+    ];
+
+    private static Scenario[] Linked(LinkedList<int> linked, LinkedList<int> none) =>
+    [
+        new("linked-list-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("linked-list-lambda-throws", Gate.NoMore, () =>
+            { try { return linked.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static Scenario[] Wrapped(Collection<int> wrapped, Collection<int> none) =>
+    [
+        new("collection-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("collection-lambda-throws", Gate.NoMore, () =>
+            { try { return wrapped.Select(Map).Sum(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
     private static Scenario[] Gridded(int[,] grid, int[,] none) =>

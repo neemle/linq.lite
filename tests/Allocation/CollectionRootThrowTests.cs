@@ -10,6 +10,8 @@ public sealed class CollectionRootThrowTests
 
     private const string Grid = "int[,]";
 
+    private const string Wrapped = "System.Collections.ObjectModel.Collection<int>";
+
     private const string Pairs = """
         private static Dictionary<int, int> Pairs(int count)
         {
@@ -60,6 +62,8 @@ public sealed class CollectionRootThrowTests
     [InlineData("ArraySegment<int>", "int", "new ArraySegment<int>(Items(@))")]
     [InlineData("ArraySegment<int>", "int", "default(ArraySegment<int>)")]
     [InlineData(Grid, "int", "new int[1, @]")]
+    [InlineData("LinkedList<int>", "int", "new LinkedList<int>(Items(@))")]
+    [InlineData(Wrapped, "int", "new " + Wrapped + "(Items(@))")]
     public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
         string type, string element, string make) => ThrowComparison.Holds(
         [.. Calls.Select(call => new ThrowRow(
