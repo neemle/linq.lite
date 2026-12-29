@@ -65,7 +65,10 @@ internal sealed record Shape(
 
     public FoldResult Fold => UnitTable.Fold(Root, Operators, Terminal);
 
-    public bool Accepted => Outside is null && Fold.Accepted;
+    public bool Accepted => Outside is null && (Fold.Accepted || TakenBare);
+
+    private bool TakenBare => Operators.Count == 0 && Root is RootKind.Array or RootKind.List
+        && TerminalForms.Method(Terminal) is "ToHashSet" or "ToDictionary" or "SequenceEqual";
 
     private string Variant => Path is null ? string.Empty : " of " + PathText(">", string.Empty);
 
@@ -88,8 +91,8 @@ internal sealed record Shape(
         Root,
         ReportText,
         Operators.Count,
-        Fold.Refusal,
-        Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink))
+        TakenBare ? null : Fold.Refusal,
+        TakenBare || Fold.Accepted ? string.Empty : LinkName(Fold.FailingLink))
     {
         Generated = Operands?.Count(RootTraits.Generated) ?? 0,
     };
