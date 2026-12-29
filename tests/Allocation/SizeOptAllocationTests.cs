@@ -172,6 +172,35 @@ public sealed class SizeOptAllocationTests
         }
     }
 
+    // Later calls over a Range or a Repeat, whose links the compact library builds as classes of their own.
+    [Fact]
+    public void AChainOverAGeneratedRootAllocatesNoMoreThanSystemLinq()
+    {
+        var rows = GeneratedRows().ToList();
+        var result = AllocationConsumer.Run(
+            Program.Replace("ROWS", string.Join("\n", rows.Select(row => row.Line))).Replace("OPEN", string.Empty),
+            "-p:Configuration=Release", "-p:UseSizeOptimizedLinq=true");
+
+        Assert.True(result.ExitCode == 0, result.BuildLog + result.Output);
+        var lines = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("size-optimised True", lines[0].Trim());
+        Assert.Equal(1 + (2 * rows.Count), lines.Length);
+        // Every call of every row is generated, the root's included; the static twins stay System.Linq.
+        Assert.Equal(rows.Sum(row => row.Links), Parity.InterceptorCount(result.GeneratedFiles));
+        var over = lines.Skip(1).Select(line => line.Trim().Split('|'))
+            .Where(row => long.Parse(row[1], CultureInfo.InvariantCulture)
+                > long.Parse(row[2], CultureInfo.InvariantCulture))
+            .Select(row => string.Join(' ', row));
+        Assert.Empty(over);
+    }
+
+    private static IEnumerable<(string Line, int Links)> GeneratedRows() =>
+        from root in new[] { "Enumerable.Range(1, 40)", "Enumerable.Repeat(7, 40)" }
+        from chain in Chains.Where(chain => !chain.Fluent.Contains("..", StringComparison.Ordinal))
+            .Concat(Wrappers).Prepend((Fluent: "@", Static: "@"))
+        from terminal in chain.Fluent == "@" ? Free.Append("ToArray<int>").Append("ToList") : Free.Concat(Copied)
+        select (Row(root, chain, terminal).Line, Parity.Links(chain.Fluent.Replace("@", root)) + 1);
+
     // The first call of a site, each side measured in a run where it goes before the other.
     [Fact]
     public void TheFirstCallOfACompactChainAllocatesNoMoreThanSystemLinq()

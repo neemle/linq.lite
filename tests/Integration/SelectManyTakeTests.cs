@@ -51,6 +51,23 @@ public sealed class SelectManyTakeTests
     [InlineData("new[] { 0, 1 }.SelectMany(i => groups[i]).SelectMany(lazy_ => new[] { lazy_ }).Take(1).Count()")]
     public void TheTakeBesideOtherLinksIsSystemLinqs(string chain) => Answers([chain]);
 
+    // What the package readme says stays beside it.
+    [Theory]
+    [InlineData("groups.SelectMany(lazy).Take(3).ElementAt(1)", "Refused")]
+    [InlineData("groups.SelectMany(lazy).Take(3).ElementAtOrDefault(9)", "Refused")]
+    [InlineData("groups.Chunk(2).Take(1).Count()", "Refused")]
+    [InlineData("groups.SelectMany(lazy).Skip(1).Count()", "Refused")]
+    public void WhatStaysBesideTheTakeBehindSelectManyIsReportedRefused(string chain, string outcome)
+    {
+        var report = Harness.Report(LaterOperatorPrograms.Wrap([chain], Inners)).Report;
+
+        var reported = Assert.Single(
+            ReportReader.Chains(report),
+            item => item.Chain.Contains("Take", StringComparison.Ordinal)
+                || item.Chain.Contains("Skip", StringComparison.Ordinal));
+        Assert.Equal(outcome, reported.Outcome);
+    }
+
     private static void Answers(IEnumerable<string> chains) =>
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
             LaterOperatorPrograms.Wrap(chains, Inners), "SelectMany");
