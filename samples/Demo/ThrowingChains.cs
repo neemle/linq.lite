@@ -10,7 +10,18 @@ static class ThrowingChains
         .. Walked(new Open(data)),
         .. Carried(data),
         .. Paired(new Dictionary<int, int> { [3] = 3, [1] = 1, [5] = 5 }, []),
+        .. Texted("abcdefghij", ""),
     ];
+
+    private static Scenario[] Texted(string text, string none) =>
+    [
+        new("string-empty-first-throws", Gate.NoMore, () =>
+            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("string-lambda-throws", Gate.NoMore, () =>
+            { try { return text.Where(Letter).Count(); } catch (InvalidOperationException) { return -1; } }),
+    ];
+
+    private static bool Letter(char value) => value > 'd' ? throw new InvalidOperationException() : true;
 
     private static Scenario[] Paired(Dictionary<int, int> pairs, Dictionary<int, int> none) =>
     [

@@ -50,6 +50,7 @@ public sealed class CollectionRootThrowTests
     [InlineData("Dictionary<int, int>", "KeyValuePair<int, int>", "Pairs(@)")]
     [InlineData("Dictionary<int, int>.KeyCollection", "int", "Pairs(@).Keys")]
     [InlineData("Dictionary<int, int>.ValueCollection", "int", "Pairs(@).Values")]
+    [InlineData("string", "char", "new string('a', @)")]
     public void NoThrowOverATypedCollectionRootCostsMoreThanTheSameSystemLinqCall(
         string type, string element, string make) => ThrowComparison.Holds(
         [.. Calls.Select(call => new ThrowRow(
