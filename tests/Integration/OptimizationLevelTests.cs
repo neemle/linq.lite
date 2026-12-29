@@ -36,6 +36,19 @@ public sealed class OptimizationLevelTests
     }
 
     [Theory]
+    [InlineData("a.Where(p).Select(f).Contains(a[0])")]
+    [InlineData("a.Select(f).FirstOrDefault(p)!")]
+    [InlineData("a.Select(f).LastOrDefault(p)!")]
+    [InlineData("a.Select(f).ToArray()")]
+    public void AnInterceptorOfATerminalSystemLinqJumpsOutOfIsCompiledOptimizedOnlyWithOptimization(string chain)
+    {
+        Assert.Contains(
+            Both, Terminal(Text("T", chain, OptimizationLevel.Release)).AttributeLists.ToString(),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(Methods(Text("T", chain, OptimizationLevel.Debug)), Optimized);
+    }
+
+    [Theory]
     [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1)")]
     [InlineData("T", "a.Select(f).Aggregate(1L, (t, x) => t + 1, t => t)")]
     public void AClosedAccumulatorIsSteppedOnlyWithoutOptimization(string open, string chain)

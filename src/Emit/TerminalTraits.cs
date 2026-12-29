@@ -18,4 +18,5 @@ internal enum TerminalTraits
     Reduces = 512,
     NumberSource = 1024,
     TestsNulls = 2048,
+    Jumps = 4096,
 }
