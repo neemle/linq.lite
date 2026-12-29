@@ -55,11 +55,11 @@ static class ThrowingChains
             { try { return default(ArraySegment<int>).First(); } catch (InvalidOperationException) { return -1; } }),
     ];
 
-    // Where binds to ImmutableArrayExtensions; First of an empty one and Sum of a default one reach the array path.
+    // Where binds to ImmutableArrayExtensions; Max and Sum reach Enumerable with a box.
     private static Scenario[] Frozen(ImmutableArray<int> frozen, ImmutableArray<int> none) =>
     [
-        new("immutable-array-empty-first-throws", Gate.NoMore, () =>
-            { try { return none.First(); } catch (InvalidOperationException) { return -1; } }),
+        new("immutable-array-empty-max-throws", Gate.NoMore, () =>
+            { try { return none.Max(); } catch (InvalidOperationException) { return -1; } }),
         new("immutable-array-lambda-throws", Gate.NoMore, () =>
             { try { return frozen.Where(Test).Count(); } catch (InvalidOperationException) { return -1; } }),
         new("immutable-array-default-sum-throws", Gate.NoMore, () =>

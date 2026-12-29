@@ -1644,7 +1644,7 @@ values-empty-first-throws: -1
 values-lambda-throws: -1
 string-empty-first-throws: -1
 string-lambda-throws: -1
-immutable-array-empty-first-throws: -1
+immutable-array-empty-max-throws: -1
 immutable-array-lambda-throws: -1
 immutable-array-default-sum-throws: -1
 segment-empty-first-throws: -1
