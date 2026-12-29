@@ -1,5 +1,7 @@
 // Provenance: LINQ-378, FULL, round 1.
+using System.Runtime.CompilerServices;
 using LinqLite.Generator;
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace LinqLite.Integration.Tests;
@@ -14,25 +16,32 @@ public sealed class DuplicatedTreesAllocationTests
         var tree = compilation.SyntaxTrees.First();
         var token = TestContext.Current.CancellationToken;
 
-        for (var i = 0; i < 4096; i++)
-        {
-            _ = DuplicatedTrees.Of(compilation, token).Contains(tree);
-        }
+        _ = MeasuredByALoopThatIsNotRecompiledWhileItRuns(compilation, tree, 4096, token);
+        var (hits, allocated) = MeasuredByALoopThatIsNotRecompiledWhileItRuns(compilation, tree, 16384, token);
 
+        Assert.Equal(0, hits);
+        Assert.Equal(0L, allocated);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static (int Hits, long Allocated) MeasuredByALoopThatIsNotRecompiledWhileItRuns(
+        Compilation compilation, SyntaxTree tree, int lookups, CancellationToken token)
+    {
         var hits = 0;
         var before = GC.GetAllocatedBytesForCurrentThread();
 
-        for (var i = 0; i < 16384; i++)
+        for (var i = 0; i < lookups; i++)
         {
-            if (DuplicatedTrees.Of(compilation, token).Contains(tree))
+            if (IsDuplicated(compilation, tree, token))
             {
                 hits++;
             }
         }
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.Equal(0, hits);
-        Assert.Equal(0L, allocated);
+        return (hits, GC.GetAllocatedBytesForCurrentThread() - before);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsDuplicated(Compilation compilation, SyntaxTree tree, CancellationToken token) =>
+        DuplicatedTrees.Of(compilation, token).Contains(tree);
 }
