@@ -191,6 +191,7 @@ internal static class TerminalBuilder
 
         var slot = shape.RootPutSlot;
         var link = Cs.Id(Link);
+        var chain = Cs.Id(Chain);
         if (linkGiven)
         {
             return Statements(shape, link, slot);
@@ -198,19 +199,19 @@ internal static class TerminalBuilder
 
         if (HandedOn.Applies(shape))
         {
-            return HandedOn.Before(shape, source, Link, [.. Statements(shape, link, slot)]);
+            return HandedOn.Before(shape, source, Chain, [.. Statements(shape, chain, slot)]);
         }
 
         if (shape.TakesReturned)
         {
-            var carried = ForeignList.Carried(source, shape.Carrier, Link, EmptyArray.Uncarried(shape));
-            return [.. carried, .. Statements(shape, link, slot)];
+            var carried = ForeignList.Carried(source, shape.Carrier, Chain, EmptyArray.Uncarried(shape));
+            return [.. carried, .. Statements(shape, chain, slot)];
         }
 
         if (shape.LeavesAtTheLink)
         {
             var foreign = ForeignList.Terminal(shape, source);
-            return [.. ForeignList.Carried(source, shape.Carrier, Link, foreign), .. Statements(shape, link, slot)];
+            return [.. ForeignList.Carried(source, shape.Carrier, Chain, foreign), .. Statements(shape, chain, slot)];
         }
 
         if (!arrays)
@@ -220,9 +221,9 @@ internal static class TerminalBuilder
 
         return
         [
-            Cs.Local(Cs.Nullable(shape.Carrier), Link, NodeFactory.As(shape.Carrier, source)),
-            EmptyArray.Terminal(shape, link),
-            .. Statements(shape, link, slot),
+            Cs.Local(Cs.Nullable(shape.Carrier), Chain, NodeFactory.As(shape.Carrier, source)),
+            EmptyArray.Terminal(shape, chain),
+            .. Statements(shape, chain, slot),
         ];
     }
 
@@ -356,14 +357,14 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Statements(ChainShape shape, CsExpression carrier, CsExpression slot)
     {
         var chain = Cs.Id(Chain);
-        return [Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
+        return [.. Held(shape, carrier), .. Tested(shape, chain, slot), .. Walked(shape, chain, slot)];
     }
 
     private static CsStatement[] Untested(ChainShape shape, CsExpression carrier, CsExpression slot) =>
-        [Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
+        [.. Held(shape, carrier), .. Walked(shape, Cs.Id(Chain), slot)];
 
-    private static CsStatement Held(ChainShape shape, CsExpression carrier) =>
-        Cs.Local(shape.Carrier, Chain, carrier);
+    private static CsStatement[] Held(ChainShape shape, CsExpression carrier) =>
+        NodeFactory.IsName(carrier, Chain) ? [] : [Cs.Local(shape.Carrier, Chain, carrier)];
 
     private static IEnumerable<CsStatement> Tested(ChainShape shape, CsExpression chain, CsExpression slot) =>
         shape.CheckedArguments.Select(argument => shape.Compact
