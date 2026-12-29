@@ -53,18 +53,21 @@ public sealed class StageFormTests
     public void ACursorIsDisposedInAFinallyAndTheLastOpenedFirst()
     {
         var shape = Shape(Zipped(0), Zipped(1));
-        CsStatement[] cursors = [.. ZipForm.Instance.Locals(shape, 0), .. ZipForm.Instance.Locals(shape, 1)];
+        CsStatement[] first = [.. ZipForm.Instance.Locals(shape, 0)];
+        CsStatement[] last = [.. ZipForm.Instance.Locals(shape, 1)];
 
-        var walked = ZipForm.Disposed(cursors, [Named("walk")]);
+        var walked = ZipForm.Disposed([.. first, .. last], [Named("walk")]);
 
-        Assert.True(ZipForm.HoldsCursors(cursors));
+        Assert.True(ZipForm.HoldsCursors([.. first, .. last]));
+        Assert.Contains(first, local => local.Text == "cursor0_0Other");
+        Assert.Contains(last, local => local.Text == "cursor1_0Other");
         Assert.Equal(
             [
-                cursors[0],
+                .. first,
                 Cs.Try(
-                    Cs.Body(cursors[1], Cs.Try(Cs.Body(Named("walk")), null, Cs.Body(Disposal("cursor1_0")))),
+                    Cs.Body([.. last, Cs.Try(Cs.Body(Named("walk")), null, Cs.Body(Disposal("cursor1_0Other")))]),
                     null,
-                    Cs.Body(Disposal("cursor0_0"))),
+                    Cs.Body(Disposal("cursor0_0Other"))),
             ],
             walked);
     }
@@ -84,7 +87,10 @@ public sealed class StageFormTests
     private static CsStatement Looped(string name, List<CsStatement> rest) =>
         Cs.While(Cs.Id(name), Cs.Body([.. rest]));
 
-    private static CsStatement Disposal(string cursor) => Cs.Statement(Cs.Id(cursor).Member("Dispose").Call());
+    // A cursor over an array or a filled list takes no enumerator, so only a taken one is disposed.
+    private static CsStatement Disposal(string taken) => Cs.If(
+        Cs.Binary(CsOperator.NotEqual, Cs.Id(taken), Cs.Literal(null)),
+        Cs.Body(Cs.Statement(Cs.Id(taken).Member("Dispose").Call())));
 
     private static Stage Delegated(OperatorKind kind, string returned, int at) => new(
         kind, ArgumentKind.Delegate, "global::System.Func<int, " + returned + ">", "int", EmitterPlans.At(at));
