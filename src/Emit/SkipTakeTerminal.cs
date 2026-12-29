@@ -100,11 +100,10 @@ internal static class SkipTakeTerminal
         }
 
         var walk = Guarded(shape, reachable, lower, found);
-        return shape.SizeOptimised.WalksFar ? walk.Prepend(Walked(lower)) : walk;
+        return shape.SizeOptimised.WalksFar ? walk.Prepend(BroughtIntoReach(lower)) : walk;
     }
 
-    // With the switch on a far place is brought back into reach: no source has int.MaxValue elements past a filter.
-    private static CsStatement Walked(CsExpression lower)
+    private static CsStatement BroughtIntoReach(CsExpression lower)
     {
         var last = Cs.Literal(int.MaxValue);
         var far = Cs.Binary(CsOperator.GreaterThan, lower, last);

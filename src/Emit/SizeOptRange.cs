@@ -29,7 +29,6 @@ internal static class SizeOptRange
                 : Walks(plan, stages));
     }
 
-    // Past int.MaxValue the default terminal answers without a walk, the compact one still walks the filtered source.
     public static bool PassesAFarRange(ChainPlan plan) =>
         plan.Terminal.Kind is TerminalKind.Any or TerminalKind.First or TerminalKind.FirstOrDefault
         && plan.Stages.SkipWhile(stage => stage.Operator != OperatorKind.Where)

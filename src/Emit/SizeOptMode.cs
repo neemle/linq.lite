@@ -260,7 +260,6 @@ internal sealed class SizeOptMode
     private static bool ReadsItsOwnWay(ChainPlan plan) =>
         plan.Terminal.Kind == TerminalKind.ToList || AsksOutOfOrder(plan);
 
-    // Contains by default asks appended items, and the newest of two or more operands in a row, before the source.
     private static bool AsksOutOfOrder(ChainPlan plan)
     {
         var tail = Enumerable.Reverse(plan.Stages).TakeWhile(IsWrapper).ToList();
