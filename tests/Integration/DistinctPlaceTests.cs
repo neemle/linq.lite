@@ -81,9 +81,11 @@ public sealed class DistinctPlaceTests
                 .Select(end => Parity.Left(source + window + end, "LinkOutsideUnitTable")));
 
         var generated = Parity.Intercepted(program, left: [.. left]);
+        var optimised = Harness.Run(program, OptimizationLevel.Release);
 
-        Parity.AssertSame(Harness.Classic(program), Harness.Run(program, OptimizationLevel.Release));
+        Parity.AssertSame(Harness.Classic(program), optimised);
         Assert.True(Parity.InterceptorCount(generated) > Windows.Length * Ends.Length);
+        Assert.Equal(Parity.InterceptorCount(generated), Parity.InterceptorCount(optimised));
     }
 
     // DistinctIterator.Contains asks its source where it has no comparer, and a Skip of nothing is that Distinct.
@@ -102,6 +104,31 @@ public sealed class DistinctPlaceTests
         ];
         var program = LaterOperatorPrograms.Wrap(chains, Locals) + Types;
 
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(program, "Distinct");
+    }
+
+    // A comparer that is null at run time is no comparer: DistinctIterator.Contains asks its source. One that is not
+    // null makes the set, also where a Distinct in front of it has none.
+    [Fact]
+    public void ContainsBehindASkipOfNothingAsksTheSourceWhereTheComparerIsNullAtRunTime()
+    {
+        const string comparers = """
+            IEqualityComparer<Key>? unset = null;
+            IEqualityComparer<Key>? chosen = EqualityComparer<Key>.Default;
+
+            """;
+        string[] chains =
+        [
+            "keys.Distinct(unset).Skip(zero).Contains(keys[3])", "keys.Distinct(unset).Skip(0).Contains(new Key(9))",
+            "held.Distinct(unset).Skip(zero).Contains(keys[3])", "keys.Distinct(unset).Skip(one).Contains(keys[3])",
+            "keys.Distinct(chosen).Skip(zero).Contains(keys[3])", "keys.Distinct(unset).Skip(two).Contains(keys[3])",
+            "keys.Distinct().Distinct(unset).Skip(zero).Contains(keys[3])",
+            "keys.Distinct(unset).Distinct().Skip(zero).Contains(keys[3])",
+            "keys.Distinct(chosen).Distinct(unset).Skip(zero).Contains(keys[3])",
+            "keys.Distinct(unset).Distinct(chosen).Skip(zero).Contains(keys[3])",
+            "keys.Distinct(unset).Distinct(unset).Skip(zero).Contains(keys[3])",
+        ];
+        var program = LaterOperatorPrograms.Wrap(chains, Locals + comparers) + Types;
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(program, "Distinct");
     }
 
@@ -145,6 +172,7 @@ public sealed class DistinctPlaceTests
     [InlineData("a.Skip(one).Distinct().Skip(zero).ToArray().Length")]
     [InlineData("a.Take(3).Skip(5).Distinct().ToArray().Length")]
     [InlineData("a.Skip(5000).Distinct().Count()")]
+    [InlineData("a.Distinct((IEqualityComparer<int>?)null).Skip(zero).Contains(999) ? 1 : 0")]
     public void ASetOverASourceThatKnowsItsCountTakesNoMoreBytesThanSystemLinqs(string chain)
     {
         var program = Measured.Replace("CHAINS", "M.Run(() => " + chain + ");", StringComparison.Ordinal);

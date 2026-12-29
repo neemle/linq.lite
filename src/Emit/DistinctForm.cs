@@ -68,7 +68,7 @@ internal sealed class DistinctForm : IStageForm
         var made = NodeFactory.New(Held(shape, stage), given);
         var first = Cs.Binary(CsOperator.Equal, set, Cs.Literal(null));
         CsStatement[] kept = [Cs.If(first, Cs.Body(Cs.Statement(Cs.Assign(set, made)))), repeated];
-        body.AddRange(AsksTheFirst(shape, stage) ? [Cs.If(Placed(shape, set), Cs.Body(kept))] : kept);
+        body.AddRange(Asks(shape, stage, set) is { } asked ? [Cs.If(asked, Cs.Body(kept))] : kept);
         return current;
     }
 
@@ -77,32 +77,46 @@ internal sealed class DistinctForm : IStageForm
         && window.Links.SequenceEqual(Enumerable.Range(0, stage))
         && !window.Links.Any(shape.Dropped);
 
+    private static CsExpression? Asks(ChainShape shape, int stage, CsExpression set) =>
+        AsksTheFirst(shape, stage) ? Placed(shape, set)
+        : !shape.BehindPartition && Searches(shape, stage) ? AnySet(Given(shape, stage))
+        : null;
+
     private static bool AsksTheFirst(ChainShape shape, int stage) =>
         shape.ScanTarget is not null
         && Positioned.Contains(shape.Plan.Terminal.Kind)
-        && Later(shape, stage).All(link =>
-            link.Operator is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer);
+        && Later(shape, stage).All(at => HandsOn(shape.Plan.Stages[at].Operator));
+
+    private static bool HandsOn(OperatorKind link) =>
+        link is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer;
+
+    private static bool Searches(ChainShape shape, int stage) =>
+        shape.Plan.Terminal.Kind == TerminalKind.Contains
+        && Later(shape, stage).Prepend(stage).All(at =>
+            shape.Plan.Stages[at].Operator is OperatorKind.Distinct or OperatorKind.DistinctComparer);
+
+    private static CsExpression[] Given(ChainShape shape, int stage) =>
+        [.. Later(shape, stage).Prepend(stage).SelectMany(at => Compared(shape, at))];
+
+    private static CsExpression AnySet(CsExpression[] comparers) => comparers
+        .Select(comparer => Cs.Binary(CsOperator.NotEqual, comparer, Cs.Literal(null)))
+        .Aggregate((any, next) => Cs.Binary(CsOperator.OrElse, any, next));
 
     private static CsExpression Placed(ChainShape shape, CsExpression set) => Cs.Binary(
         CsOperator.OrElse,
         Cs.Binary(CsOperator.NotEqual, Cs.Id(shape.ScanTarget!), Cs.Literal(0)),
         Cs.Binary(CsOperator.NotEqual, set, Cs.Literal(null)));
 
-    private static IEnumerable<Stage> Later(ChainShape shape, int stage) =>
-        shape.Plan.Stages.Select((link, at) => (link, at))
-            .Where(one => one.at > stage && !shape.Dropped(one.at))
-            .Select(one => one.link);
+    private static IEnumerable<int> Later(ChainShape shape, int stage) =>
+        Enumerable.Range(stage + 1, shape.Plan.Stages.Length - stage - 1).Where(at => !shape.Dropped(at));
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
 
     private static bool Passes(ChainShape shape, int stage) =>
         !shape.BehindPartition
         && ((Passing.Contains(shape.Plan.Terminal.Kind)
-                && Later(shape, stage).All(link => link.Operator
-                    is OperatorKind.Select or OperatorKind.Distinct or OperatorKind.DistinctComparer))
-            || (shape.Plan.Terminal.Kind == TerminalKind.Contains
-                && Later(shape, stage).Prepend(shape.Plan.Stages[stage])
-                    .All(link => link.Operator == OperatorKind.Distinct)));
+                && Later(shape, stage).All(at => HandsOn(shape.Plan.Stages[at].Operator)))
+            || (Searches(shape, stage) && Given(shape, stage).Length == 0));
 
     private static bool Collects(ChainShape shape, int stage) =>
         stage == shape.LastKept && Collecting.Contains(shape.Plan.Terminal.Kind);
