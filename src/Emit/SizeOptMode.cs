@@ -132,8 +132,14 @@ internal sealed class SizeOptMode
         }
 
         var guarded = GuardsAList(shape) || GuardsAnEmptyArray(shape);
-        return Looped(shape) ? new SizeOptMode(true, guarded, null, []) : Left;
+        return Looped(shape) ? new SizeOptMode(true, guarded, null, [])
+            : Sought(shape) ? Walked(shape, GuardsAList(shape))
+            : Left;
     }
+
+    private static bool Sought(ChainShape shape) => AsksOutOfOrder(shape.Plan) && shape.Upstream is null
+        && !shape.Pulled && !shape.HasGeneratedOperands && SizeOptStreaming.Streams(shape.Plan)
+        && !shape.NamesItsCarrier && !shape.Stepped;
 
     private static bool GuardsAnEmptyArray(ChainShape shape) => shape.Plan.Root == RootKind.Array
         && shape.Plan.Terminal.Kind is TerminalKind.LastPredicate or TerminalKind.LastOrDefaultPredicate
@@ -156,11 +162,16 @@ internal sealed class SizeOptMode
     {
         if (shape.Wraps)
         {
-            var parts = new SizeOptTree(SizeOptForm.Enumerated(shape.Plan));
-            return new SizeOptMode(true, false, shape.Under(parts, [], []), []);
+            return Walked(shape, false);
         }
 
         return new SizeOptGrowth(shape.Plan).Grown() is { } tree ? Read(shape, tree) : Left;
+    }
+
+    private static SizeOptMode Walked(ChainShape shape, bool guarded)
+    {
+        var parts = new SizeOptTree(SizeOptForm.Enumerated(shape.Plan));
+        return new SizeOptMode(true, guarded, shape.Under(parts, [], []), []);
     }
 
     private static SizeOptMode Read(ChainShape shape, SizeOptTree tree)
@@ -244,10 +255,17 @@ internal sealed class SizeOptMode
     }
 
     private static bool ReadsItsOwnWay(ChainPlan plan) =>
-        plan.Terminal.Kind == TerminalKind.ToList || AsksTheItemFirst(plan);
+        plan.Terminal.Kind == TerminalKind.ToList || AsksOutOfOrder(plan);
 
-    private static bool AsksTheItemFirst(ChainPlan plan) => plan.Terminal.Kind == TerminalKind.Contains
-        && Enumerable.Reverse(plan.Stages).TakeWhile(IsWrapper).Any(stage => stage.Operator == OperatorKind.Append);
+    // Contains by default asks appended items, and the newest of two or more operands in a row, before the source.
+    private static bool AsksOutOfOrder(ChainPlan plan)
+    {
+        var tail = Enumerable.Reverse(plan.Stages).TakeWhile(IsWrapper).ToList();
+        return plan.Terminal.Kind == TerminalKind.Contains
+            && (tail.Any(stage => stage.Operator == OperatorKind.Append)
+                || tail.Zip(tail.Skip(1), (later, earlier) => later.ArgumentKind == ArgumentKind.Sequence
+                    && earlier.ArgumentKind == ArgumentKind.Sequence).Any(both => both));
+    }
 
     private static bool Unread(Stage stage) => OperatorTraits.Later(stage.Operator) || stage.Origin is not null;
 

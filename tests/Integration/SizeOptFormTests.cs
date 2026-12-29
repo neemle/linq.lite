@@ -247,6 +247,37 @@ public sealed class SizeOptFormTests
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
     }
 
+    // Contains under the switch streams in the order of the chain; a list under a lambda link keeps a way out.
+    [Theory]
+    [InlineData("WA", RootKind.Array, 1)]
+    [InlineData("CWA", RootKind.Array, 1)]
+    [InlineData("CSA", RootKind.List, 2)]
+    [InlineData("CC", RootKind.Array, 1)]
+    [InlineData("LLL", RootKind.List, 1)]
+    [InlineData("PCC", RootKind.Array, 1)]
+    [InlineData("CWCC", RootKind.List, 2)]
+    public void ContainsBehindWrappersAskedOutOfOrderByDefaultHasASecondBody(string chain, RootKind root, int calls)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.Contains) with { Root = root }).Render();
+
+        Assert.Single(Named(text, "Contains" + chain.Length + "Compact"));
+        Assert.Equal(calls, text.Split("return global::System.Linq.Enumerable.Contains<").Length - 1);
+    }
+
+    // One operand behind prepended items is asked in order by both libraries.
+    [Theory]
+    [InlineData("C")]
+    [InlineData("PC")]
+    [InlineData("CP")]
+    [InlineData("CPC")]
+    public void ContainsBehindWrappersAskedInOrderHasOneBody(string chain)
+    {
+        var text = Emitter.Emit(EmitterPlans.Build(chain, TerminalKind.Contains)).Render();
+
+        Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
+    }
+
     // The compact library makes the list of an Append, a Prepend or a Concat by new List<T>(source), which grows.
     [Theory]
     [InlineData("C", RootKind.List)]
