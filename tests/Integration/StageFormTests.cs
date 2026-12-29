@@ -21,7 +21,9 @@ public sealed class StageFormTests
     public void LeavingTheWalkBreaksAndUnderAnInnerLoopAlsoSetsTheFlag()
     {
         var flat = Shape(Delegated(OperatorKind.TakeWhile, "bool", 0));
-        var nested = Shape(Delegated(OperatorKind.SelectMany, "int[]", 0), Delegated(OperatorKind.TakeWhile, "bool", 1));
+        var nested = Shape(
+            Delegated(OperatorKind.SelectMany, "int[]", 0),
+            Delegated(OperatorKind.TakeWhile, "bool", 1));
         var flag = Cs.Statement(Cs.Assign(Cs.Id(StageForms.Left), Cs.Literal(true)));
 
         Assert.Equal([Cs.Break()], StageForms.LeaveWalk(flat, 0));

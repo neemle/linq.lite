@@ -38,7 +38,9 @@ public sealed class CarriedThrowTests
 
         ThrowComparison.Holds(
             [.. over.Select(call => new ThrowRow(
-                (list ? "list " : "array ") + call.Name, call.Links, Members(list, call.Root, call.Call, call.Classic)))],
+                (list ? "list " : "array ") + call.Name,
+                call.Links,
+                Members(list, call.Root, call.Call, call.Classic)))],
             configuration);
     }
 

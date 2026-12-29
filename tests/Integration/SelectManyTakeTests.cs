@@ -46,7 +46,8 @@ public sealed class SelectManyTakeTests
     [InlineData("groups.SelectMany((g, i) => g).Take(4).ToList()")]
     [InlineData("groups.SelectMany(lazy, (g, x) => x + g.Length).Take(2).ToList()")]
     [InlineData("groups.SelectMany(lazy).Take(3).Take(1).Sum()")]
-    [InlineData("groups.SelectMany(lazy).Take(5).Select(x => x == 3 ? throw new InvalidOperationException() : x).Sum()")]
+    [InlineData(
+        "groups.SelectMany(lazy).Take(5).Select(x => x == 3 ? throw new InvalidOperationException() : x).Sum()")]
     [InlineData("new[] { 0, 1 }.SelectMany(i => groups[i]).SelectMany(lazy_ => new[] { lazy_ }).Take(1).Count()")]
     public void TheTakeBesideOtherLinksIsSystemLinqs(string chain) => Answers([chain]);
 
