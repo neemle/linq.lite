@@ -17,7 +17,7 @@ internal sealed class StartupTable(IReadOnlyDictionary<(string Arm, int Sites), 
     // The cost of one more site, read between two programs of one arm, so that what every process pays drops out.
     public double PerSite(StartupArm arm, Func<StartupCost, long> value)
     {
-        return (value(At(arm, Many)) - value(At(arm, Few))) / (double)(Many - Few);
+        return Grown(arm, value) / (double)(Many - Few);
     }
 
     public double Extra(Func<StartupCost, long> value)
@@ -27,6 +27,11 @@ internal sealed class StartupTable(IReadOnlyDictionary<(string Arm, int Sites), 
 
     public double Over(StartupArm on, StartupArm off, Func<StartupCost, long> value)
     {
-        return PerSite(on, value) - PerSite(off, value);
+        return (Grown(on, value) - Grown(off, value)) / (double)(Many - Few);
+    }
+
+    private long Grown(StartupArm arm, Func<StartupCost, long> value)
+    {
+        return value(At(arm, Many)) - value(At(arm, Few));
     }
 }
