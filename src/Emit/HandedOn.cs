@@ -100,7 +100,7 @@ internal static class HandedOn
 
     private static CsStatement[] OtherSequence(ChainShape shape, CsType element) => shape.Plan.Terminal.Kind switch
     {
-        var kind when TerminalForms.Reduces(kind) => [],
+        TerminalKind.ContainsComparer => [],
         TerminalKind.Aggregate => [Cs.If(IsHeld(Source), Cs.Body(Unseeded(shape, element)))],
         _ => [Cs.If(IsHeld(Source), Cs.Body(Walked(shape, element, Source)))],
     };

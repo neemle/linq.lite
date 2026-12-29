@@ -60,12 +60,75 @@ public sealed class HandedSequenceTerminalTests
         }
         """;
 
+    private const string Reducing = """
+        using System;
+        using System.Collections.Generic;
+        using System.Linq;
+
+        var own = new Own { 3, 1, 4, 2 };
+        var none = new Own();
+        List<int> plain = [6, 5];
+        Run(own, plain);
+        Run(plain, own);
+        Run(none, none);
+        Words(new Named { "b", "a" }, ["c"]);
+        Words(["c"], new Named { "b", "a" });
+
+        static void Run(List<int> first, List<int> second)
+        {
+            Show(() => first.Concat(second).LongCount(x => x > 1));
+            Show(() => first.Concat(second).Sum(x => x * 2));
+            Show(() => first.Concat(second).Average(x => x));
+            Show(() => first.Concat(second).Min(x => -x));
+            Show(() => first.Concat(second).Max(x => -x));
+            Show(() => first.Concat(second).MinBy(x => -x));
+            Show(() => first.Concat(second).MaxBy(x => -x));
+            Show(() => first.Concat(second).Sum(x => x > 3 ? throw new InvalidOperationException("boom") : x));
+        }
+
+        static void Words(List<string> first, List<string> second)
+        {
+            Show(() => first.Concat(second).Min());
+            Show(() => first.Concat(second).Max());
+        }
+
+        static void Show<T>(Func<T> read)
+        {
+            try
+            {
+                Console.WriteLine(read());
+            }
+            catch (InvalidOperationException error)
+            {
+                Console.WriteLine(error.GetType().Name);
+            }
+        }
+
+        sealed class Own : List<int>
+        {
+        }
+
+        sealed class Named : List<string>
+        {
+        }
+        """;
+
     [Theory]
     [InlineData("-p:Configuration=Debug")]
     [InlineData("-p:Configuration=Release")]
     public void TheHandedSequenceAnswersAsSystemLinqDoes(string configuration)
     {
         var result = OffAndOn.Run(Program, configuration);
+
+        Assert.NotEmpty(result.GeneratedFiles);
+    }
+
+    [Theory]
+    [InlineData("-p:Configuration=Debug")]
+    [InlineData("-p:Configuration=Release")]
+    public void AReducingTerminalOverTheHandedSequenceAnswersAsSystemLinqDoes(string configuration)
+    {
+        var result = OffAndOn.Run(Reducing, configuration);
 
         Assert.NotEmpty(result.GeneratedFiles);
     }
