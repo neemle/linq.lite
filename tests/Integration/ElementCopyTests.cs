@@ -105,6 +105,25 @@ public sealed class ElementCopyTests
     }
 
     [Theory]
+    [InlineData("S", TerminalKind.ToList)]
+    [InlineData("W", TerminalKind.ToArray)]
+    [InlineData("WS", TerminalKind.Count)]
+    [InlineData("SW", TerminalKind.First)]
+    [InlineData("W", TerminalKind.Last)]
+    [InlineData("S", TerminalKind.Sum)]
+    public void ATerminalHoldsItsCarrierInOneLocal(string chain, TerminalKind kind)
+    {
+        foreach (var root in CorpusRoots.All)
+        {
+            var one = Closed(chain, kind, root);
+            foreach (var tree in new[] { Parse(one), Document(Emitter.Emit([one, one]).Render()) })
+            {
+                Assert.Empty(Renamed(tree));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData("W", TerminalKind.First)]
     [InlineData("WS", TerminalKind.ToArray)]
     [InlineData("WW", TerminalKind.Count)]
@@ -207,6 +226,17 @@ public sealed class ElementCopyTests
 
     private static IEnumerable<string> Methods(SyntaxNode node) =>
         node.DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text);
+
+    // A carrier looked up in the method and then given a second local: one more slot in the frame of the first tier.
+    private static IEnumerable<string> Renamed(SyntaxNode tree) =>
+        from method in tree.DescendantNodes().OfType<MethodDeclarationSyntax>()
+        let named = method.DescendantNodes().OfType<SingleVariableDesignationSyntax>().Select(of => of.Identifier.Text)
+            .Concat(method.DescendantNodes().OfType<VariableDeclaratorSyntax>().Select(of => of.Identifier.Text))
+            .ToHashSet()
+        from local in method.DescendantNodes().OfType<VariableDeclaratorSyntax>()
+        where local.Identifier.Text == "chain"
+            && local.Initializer?.Value is IdentifierNameSyntax other && named.Contains(other.Identifier.Text)
+        select method.Identifier.Text + ": " + local;
 
     // The locals of the bodies that run while the size-optimised System.Linq is off.
     private static IEnumerable<VariableDeclaratorSyntax> Items(SyntaxNode tree) =>
