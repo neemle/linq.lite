@@ -26,6 +26,7 @@ public sealed class DefaultViewMessageTests
         Run("segment indexed select list", () => segment.Select(s).ToList().Count);
         Run("segment select sum", () => segment.Select(x => x + 1).Sum());
         Run("segment long count", () => segment.LongCount());
+        Run("immutable sum", () => immutable.Sum());
         Run("immutable where first", () => immutable.Where(w).First());
         Run("immutable select first", () => immutable.Select(s).First(p));
         Run("immutable select last", () => immutable.Select(s).Last());

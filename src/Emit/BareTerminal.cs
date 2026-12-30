@@ -63,6 +63,7 @@ internal static class BareTerminal
         var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         if (shape.OwnFrame)
         {
+            method = OverflowsOverImmutable(shape) ? method.Attribute(SiteBuilder.Inlined()) : method;
             return method.Body([.. Switched(shape), .. Body(shape)]).End();
         }
 
@@ -74,6 +75,10 @@ internal static class BareTerminal
             : [Cs.Return(walk.Call(passed))];
         return method.Attribute(SiteBuilder.Inlined()).Body([.. Switched(shape), .. answered]).End();
     }
+
+    // A default ImmutableArray throws out of this walk: with no frame of its own, its caller is the next one.
+    private static bool OverflowsOverImmutable(ChainShape shape) =>
+        shape.Plan.Collection!.Walk == CollectionWalk.Immutable && TerminalForms.Overflows(shape.Plan.Terminal.Kind);
 
     private static IEnumerable<CsStatement> Switched(ChainShape shape) => shape.SizeOptimised.ReadsTheSwitch
         ? [Cs.If(StandDown.On, Cs.Body(StandDown.Delegated(shape, Sourced(shape))))]
