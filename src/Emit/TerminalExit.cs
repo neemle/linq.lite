@@ -13,6 +13,7 @@ internal sealed record TerminalExit(
 {
     public static TerminalExit Of(ChainShape shape) => TerminalForms.Only(shape.Plan.Terminal.Kind)
         ? Closed(shape) with { Second = [Failures.Second(shape)] }
+        : shape.HandsBackMissing ? Closed(shape) with { Missing = ThrownByTheCaller.Miss }
         : Closed(shape);
 
     private static TerminalExit Closed(ChainShape shape) => new(value => [Cs.Return(value)], MissingAnswer(shape), []);

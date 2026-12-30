@@ -41,10 +41,17 @@ internal static class BareTerminal
             type = AddSite(type, shape, name, sites[site].Terminal.Location);
         }
 
-        type = shape.OwnFrame
-            ? type
-            : TerminalBuilder.Signature(type, shape, shape.TerminalMethod).Body([.. Body(shape)]).End();
+        type = shape.OwnFrame ? type : AddWalk(type, shape);
         return type.End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> AddWalk(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var apart = ThrownByTheCaller.Applies(shape);
+        var walked = apart ? shape.HandingBackMissing() : shape;
+        var method = TerminalBuilder.Signature(type, walked, walked.TerminalMethod);
+        method = apart ? ThrownByTheCaller.Flagged(method) : method;
+        return method.Body([.. Body(walked)]).End();
     }
 
     private static TypeBuilder<FileBuilder> AddSite(
@@ -61,9 +68,11 @@ internal static class BareTerminal
 
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
-        return method.Attribute(SiteBuilder.Inlined())
-            .Body([.. Switched(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
-            .End();
+        var walk = Cs.Id(shape.TerminalMethod);
+        CsStatement[] answered = ThrownByTheCaller.Applies(shape)
+            ? ThrownByTheCaller.Called(shape, flag => walk.Call([.. passed, flag]))
+            : [Cs.Return(walk.Call(passed))];
+        return method.Attribute(SiteBuilder.Inlined()).Body([.. Switched(shape), .. answered]).End();
     }
 
     private static IEnumerable<CsStatement> Switched(ChainShape shape) => shape.SizeOptimised.ReadsTheSwitch
