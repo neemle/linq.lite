@@ -14,7 +14,6 @@ internal static class ValueTypes
 
     private static readonly HashSet<string> References = new(StringComparer.Ordinal) { "string", "object", "dynamic" };
 
-    // True unless the text is a reference or a primitive: a returned copy may then be a large struct.
     public static bool MayBeLarge(string text) =>
         !Values.Contains(text.Trim().TrimEnd('?').TrimEnd()) && Known(text) != false;
 
