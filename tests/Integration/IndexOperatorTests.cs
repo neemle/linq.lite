@@ -30,6 +30,18 @@ public sealed class IndexOperatorTests
     }
 
     [Fact]
+    public void TheLinkCountsAcrossThePartsOfAWrappedSource()
+    {
+        string[] sources =
+            ["a.Append(9)", "l.Prepend(9)", "l.Concat(a)", "none.Append(1)", "a.Where(p).Append(9).Prepend(8)"];
+        var chains = sources.SelectMany(source => Terminals.Select(terminal => source + ".Index()" + terminal))
+            .Append("l.Concat(a).Index().Select(t => { if (t.Index == 1) { l.Add(9); } return t.Item; }).Sum()");
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains), "Index");
+    }
+
+    [Fact]
     public void TheLinkFailsWhereSystemLinqFails()
     {
         string[] chains =

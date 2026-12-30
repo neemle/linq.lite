@@ -14,7 +14,7 @@ internal static class LaterEdges
 
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
         state.Kind == UnitKind.Ordered || OperatorTraits.Orders(op) ? OrderRule.Opened(state, op)
-        : state.OverACollection || Adds(state) || state.IsComposed ? null
+        : state.OverACollection || (Adds(state) && op != OperatorKind.Index) || state.IsComposed ? null
         : GroupForm.Is(op) ? new UnitEdge(UnitTable.GroupedOver(state))
         : To(state, op);
 
