@@ -292,6 +292,28 @@ public sealed class LinqCallBindingTests
         Assert.Equal(from, stage.Origin);
     }
 
+    // The proven range code is the code that runs: behind any link the plan is that of the Take of the range.
+    [Theory]
+    [InlineData("SkipLast(2)", "Take(..^2)")]
+    [InlineData("TakeLast(2)", "Take(^2..)")]
+    public void ALinkFromTheEndPlansAsTheTakeOfItsRange(string counted, string ranged)
+    {
+        foreach (var chain in new[] { "a", "l", "l.Where(x => x > 0)", "a.Select(x => x)", "a.Skip(1).Take(3)" })
+        {
+            var (first, second) = Pair(chain + "." + counted + ".ToArray()", chain + "." + ranged + ".ToArray()");
+            var written = second.Stages[^1];
+
+            // What differs is what the stand-down needs to call System.Linq's own method: its name and element.
+            var made = first.Stages[^1] with
+            {
+                Origin = null,
+                Location = written.Location,
+                TypeArguments = written.TypeArguments,
+            };
+            Assert.Equal(written, made);
+        }
+    }
+
     [Theory]
     [InlineData("a.Distinct()")]
     [InlineData("a.Index()")]

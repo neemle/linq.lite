@@ -20,6 +20,26 @@ public sealed class FromEndOperatorTests
             LaterOperatorPrograms.Wrap(chains), name);
     }
 
+    // Behind a link a count of none or less is the chain without the link: System.Linq's Skip(0) returns the source.
+    [Fact]
+    public void SkipLastBehindLinksAnswersAsSystemLinqDoes()
+    {
+        string[] sources = ["a.Where(p)", "l.Select(f)", "a.Skip(1).Take(5)", "l.Where(p).Select(f)"];
+        var chains = sources.SelectMany(source => new[] { "0", "2" }.SelectMany(count => LaterOperatorPrograms.Terminals
+            .Select(terminal => source + ".SkipLast(" + count + ")" + terminal)))
+            .Concat(
+            [
+                "none.Where(p).SkipLast(1).Count()", "a.Take(0).SkipLast(0).Count()",
+                "a.Where(p).SkipLast(-1).Select(f).Where(p).ToArray()", "a.Where(p).SkipLast(0).Take(2).Last()",
+                "l.Select(f).SkipLast(2).Select(f).ToList()", "a.Where(boom).SkipLast(0).Count()",
+                "a.Where(boom).SkipLast(1).ToList()", "((int[])null!).Where(p).SkipLast(0).Count()",
+                "l.Where(x => { if (x == 2 && l.Count < 9) { l.Add(9); } return true; }).SkipLast(0).Sum()",
+            ]);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains), "SkipLast");
+    }
+
     [Theory]
     [InlineData("TakeLast")]
     [InlineData("SkipLast")]

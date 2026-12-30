@@ -110,7 +110,7 @@ internal static class PlanSupport
     {
         var origin = plan.Stages[index].Origin;
         var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
-        return refused || (index > 0 && origin == OperatorKind.SkipLast);
+        return refused || (index > 0 && origin == OperatorKind.SkipLast && !FromEndChoice.Offered(plan, index));
     }
 
     private static int? SteppedRange(ChainPlan plan)

@@ -396,7 +396,9 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.Upstream is null ? RunTimeRoot.Choosing(shape, Answered) : [Pulling(shape)])
+        foreach (var statement in shape.Upstream is null
+            ? RunTimeRoot.Choosing(shape, form => FromEndChoice.Choosing(form, Answered))
+            : [Pulling(shape)])
         {
             yield return statement;
         }

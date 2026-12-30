@@ -22,14 +22,15 @@ internal static class FromEndLink
 
         var count = Cs.Id(Count);
         var taking = origin == OperatorKind.TakeLast;
-        if (!taking)
+        if (!taking && stage == 0)
         {
             var none = Cs.Binary(CsOperator.LessThanOrEqual, count, Cs.Literal(0));
             yield return Cs.If(none, Cs.Body(StandDown.Returned(shape, stage)));
         }
 
         var positive = Cs.Binary(CsOperator.GreaterThan, count, Cs.Literal(0));
-        CsExpression taken = taking ? NodeFactory.Conditional(positive, count, Cs.Literal(0)) : count;
+        var guarded = taking || stage > 0;
+        CsExpression taken = guarded ? NodeFactory.Conditional(positive, count, Cs.Literal(0)) : count;
         var fromEnd = NodeFactory.TypeReference(Cs.Type(Index)).Member("FromEnd").Call(taken);
         var made = NodeFactory.TypeReference(Cs.Type(Range)).Member(taking ? "StartAt" : "EndAt").Call(fromEnd);
         yield return Cs.Local(Cs.Type(Range), shape.ArgumentName(stage), made);

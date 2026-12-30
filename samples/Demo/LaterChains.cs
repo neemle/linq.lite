@@ -29,6 +29,7 @@ static class LaterChains
         new("skip-while-tolist", Gate.NoMore, Items: () => data.SkipWhile(x => x < 5).ToList(), Capacity: false),
         new("skip-while-indexed-sum", Gate.NoMore, () => hundredList.SkipWhile((x, i) => i < 90).Sum()),
         new("skip-last-sum", Gate.NoMore, () => data.SkipLast(3).Sum()),
+        new("skip-last-where-count", Gate.NoMore, () => hundred.Where(x => x > 2).SkipLast(3).Count()),
         new("take-last-toarray", Gate.NoMore, Elements: () => hundred.TakeLast(10).ToArray()),
         new("take-last-list-tolist", Gate.NoMore, Items: () => hundredList.TakeLast(5).ToList(), Capacity: false),
         new("default-first", Gate.NoMore, () => data.Where(x => x > 100).DefaultIfEmpty().First()),

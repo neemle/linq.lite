@@ -100,7 +100,7 @@ internal sealed class SizeOptMode
 
     private static SizeOptMode ReadRange(ChainShape shape)
     {
-        if (!SizeOptRange.Alike(shape.Plan))
+        if (!SizeOptRange.Alike(shape.Plan) || FromEndChoice.Of(shape) is not null)
         {
             return Left;
         }
