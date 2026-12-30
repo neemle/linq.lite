@@ -5,6 +5,7 @@ using Xunit;
 namespace LinqLite.Integration.Tests;
 
 // The kernels the renderer writes, run against System.Linq: a broken stage, sink or frame is a difference here.
+[SharedFixture(nameof(PlanRendererTests))]
 public sealed class PlanRendererTests
 {
     // Up to this length a site runs every situation; a longer chain runs a drawn sample.
