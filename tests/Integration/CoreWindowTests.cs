@@ -6,6 +6,7 @@ using Xunit;
 namespace LinqLite.Integration;
 
 // The windows of the new core: every count chain it takes, built and run against System.Linq; K is Skip, T is Take.
+[SharedFixture(nameof(CoreWindowTests))]
 public sealed class CoreWindowTests
 {
     private const int Draws = 400;

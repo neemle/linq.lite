@@ -10,6 +10,8 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The account's GitHub runners serve other projects too: the max-parallel limits of the matrices that run at the
+  # same time add up to 15 of the 20, so one run leaves at least 5 free. A change of one limit keeps that sum.
   # The project's own runners take the short jobs ahead of the tests, so that they do not wait for a GitHub runner.
   channels:
     runs-on: >-
@@ -112,6 +114,7 @@ jobs:
     needs: [pack, channels]
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         leg: ["0/4", "1/4", "2/4", "3/4"]
@@ -147,6 +150,7 @@ jobs:
     needs: [pack, channels]
     strategy:
       fail-fast: false
+      max-parallel: 11
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # Shards 0 to 3: the parts of the sharing test; 4 to 7: of the documents test; 8: the records' readers; part
@@ -201,6 +205,7 @@ jobs:
     needs: [pack, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
@@ -262,6 +267,7 @@ jobs:
     needs: [test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
@@ -299,6 +305,7 @@ jobs:
     needs: [test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -339,6 +346,7 @@ jobs:
     needs: [test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -364,6 +372,7 @@ jobs:
     needs: [pack, test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
@@ -393,6 +402,7 @@ jobs:
     needs: [test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
@@ -474,6 +484,7 @@ jobs:
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -529,6 +540,7 @@ jobs:
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -600,13 +612,14 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
   # One job builds the generator-off and the generator-on binary of a shard: the corpus and the SDK image are
-  # fetched once. demo-aot and demo-jit are needed for the queue order only, so that the short producers and the
-  # instruction legs take the free runners before these legs; their failure does not skip a leg.
+  # fetched once. oracle-leg and instr-leg are needed for the queue order only: these legs start when those are done
+  # and then take their runners; a failure there does not skip a leg.
   oracle-aot-leg:
-    needs: [test, demo-aot, demo-jit, channels]
+    needs: [test, oracle-leg, instr-leg, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
+      max-parallel: 12
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # default: the System.Linq the package sets; compact: UseSizeOptimizedLinq=true, the compact bodies.
@@ -714,91 +727,13 @@ jobs:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- goal-verdict "$LINQLITE_SDK"
-  demo-aot-extra:
-    needs: [test, channels]
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        variant: [plain, arm64]
-    runs-on: ${{ matrix.variant == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 40
-    env:
-      LINQLITE_SDK: ${{ matrix.sdk }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK" both demo-aot-${{ matrix.variant }}
-        env:
-          OPTIMIZATION: ${{ matrix.variant == 'arm64' && 'Size' || '' }}
-  # Run time, generator on against off, both built and sampled on this worker. It reports and gates nothing.
-  run-time:
-    needs: [pack, test, channels]
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        arch: [x64, arm64]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 60
-    env:
-      LINQLITE_SDK: ${{ matrix.sdk }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      # Both sides run the speed-optimised System.Linq, under NativeAOT too.
-      - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- consumer
-          samples/Demo Demo off false "$RUNNER_TEMP/time-jit/off" -p:UseSizeOptimizedLinq=false
-      - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- consumer
-          samples/Demo Demo on true "$RUNNER_TEMP/time-jit/on" -p:UseSizeOptimizedLinq=false
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK" both run-time-aot
-        env:
-          DEMO_OUT: ${{ runner.temp }}/time-aot
-          OPTIMIZATION: ""
-          MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
-      - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
-          "jit-${{ matrix.arch }}-$LINQLITE_SDK"
-          "$RUNNER_TEMP/time-jit/off/bin/Demo.dll" "$RUNNER_TEMP/time-jit/on/bin/Demo.dll" "$RUNNER_TEMP/time"
-      - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- time-compare
-          "aot-${{ matrix.arch }}-$LINQLITE_SDK"
-          "$RUNNER_TEMP/time-aot/off/Demo" "$RUNNER_TEMP/time-aot/on/Demo" "$RUNNER_TEMP/time"
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: run-time-${{ matrix.sdk }}-${{ matrix.arch }}
-          path: ${{ runner.temp }}/time/*.tsv
-          retention-days: 7
-          if-no-files-found: error
   # What call sites that are never called cost at start-up, generator on against off, with ablations of the slot
   # statics. Red when a NativeAOT site adds as much as a class with one reference static (LINQ-453).
   startup:
     needs: [pack, test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -829,40 +764,12 @@ jobs:
           "$LINQLITE_SDK" aot "aot-${{ matrix.arch }}-$LINQLITE_SDK" "$RUNNER_TEMP/startup-aot"
         env:
           MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
-  # Time of a chain while 2, 4 and 8 threads share its site, with the stripes as statics and as cells (LINQ-453).
-  # A figure of time is no proof, so nothing gates on it.
-  overlap:
-    needs: [pack, test, channels]
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        arch: [x64, arm64]
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 45
-    env:
-      LINQLITE_SDK: ${{ matrix.sdk }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
-        with:
-          dotnet-version: ${{ matrix.sdk }}
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: nupkg-${{ matrix.sdk }}
-          path: artifacts
-      - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- overlap
-          "$LINQLITE_SDK" "${{ matrix.arch }}-$LINQLITE_SDK" "$RUNNER_TEMP/overlap"
   # Stack use, generator on against off, both built and read on this worker: a row that takes more with it on fails.
   stack:
     needs: [pack, test, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -889,6 +796,7 @@ jobs:
     needs: [pack, channels]
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
     runs-on: ubuntu-26.04
@@ -910,13 +818,17 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- build-costs "$RUNNER_TEMP/costs"
   # The strict bar: every shape of tests/Strict takes fewer bytes (or none, where System.Linq takes none) and fewer
   # instructions with the generator on. Report only until the repository variable STRICT_GATE is "required": then
-  # ledger-check and strict-report exit 1 and the jobs fail the run.
+  # ledger-check and strict-report exit 1 and the jobs fail the run. A report that gates nothing is made on main
+  # only; on a pull request it runs once it is required.
   strict-leg:
-    needs: [pack, test, channels]
-    if: ${{ !cancelled() && needs.pack.result == 'success' }}
+    needs: [pack, test, instr-leg, channels]
+    if: >-
+      ${{ !cancelled() && needs.pack.result == 'success'
+      && (github.event_name == 'push' || vars.STRICT_GATE == 'required') }}
     continue-on-error: ${{ vars.STRICT_GATE != 'required' }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
@@ -949,7 +861,7 @@ jobs:
           if-no-files-found: error
   strict:
     needs: [strict-leg, channels]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || vars.STRICT_GATE == 'required') }}
     continue-on-error: ${{ vars.STRICT_GATE != 'required' }}
     strategy:
       fail-fast: false
