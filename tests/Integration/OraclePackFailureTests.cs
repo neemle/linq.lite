@@ -106,15 +106,15 @@ public sealed class OraclePackFailureTests : IDisposable
     }
 
     [Fact]
-    public void TheCompactLegIsPackedWithTheSwitchItsRunPrinted()
+    public void ALegIsPackedWithTheSwitchItsRunPrinted()
     {
         work.Prepared("on");
         var path = Path.Join(work.Work, "on", "switch.txt");
         File.WriteAllText(path, "a warning\nSystem.Linq.Enumerable.IsSizeOptimized=True\n");
 
-        var manifest = work.Pack("oracle-aot-compact", "on");
+        var manifest = work.Pack("oracle-aot", "on");
 
-        Assert.True(manifest.Identity.Slot == "oracle-aot-compact/on", "the slot");
+        Assert.True(manifest.Identity.Slot == "oracle-aot/on", "the slot");
         Assert.True(manifest.Facts["size_optimized"] == "True", "the switch fact");
         Assert.True(manifest.Facts["il_warnings"] == "0", "the il_warnings fact");
     }

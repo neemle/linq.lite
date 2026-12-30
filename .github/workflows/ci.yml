@@ -622,9 +622,9 @@ jobs:
       max-parallel: 12
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        # default: the System.Linq the package sets; compact: UseSizeOptimizedLinq=true, the compact bodies.
-        linq: ["default", "compact"]
-        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
+        # The System.Linq the package sets. The compact one runs under JIT in every oracle leg, and compiled ahead
+        # of time in demo-compact.
+        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of two.
         shard: ["0/64", "1/64", "2/64", "3/64", "4/64", "5/64", "6/64", "7/64", "8/64", "9/64", "10/64", "11/64",
           "12/64", "13/64", "14/64", "15/64", "16/64", "17/64", "18/64", "19/64", "20/64", "21/64", "22/64", "23/64",
           "24/64", "25/64", "26/64", "27/64", "28/64", "29/64", "30/64", "31/64", "32/64", "33/64", "34/64", "35/64",
@@ -648,26 +648,24 @@ jobs:
         with:
           name: nupkg-${{ matrix.sdk }}
           path: artifacts
-      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot "$LINQLITE_SDK" both ${{ matrix.linq }} ${{ matrix.shard }}
+      - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-aot "$LINQLITE_SDK" both default ${{ matrix.shard }}
         env:
           ORACLE_AOT_OUT: ${{ runner.temp }}/oracle-aot
       - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
-          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} off "$LINQLITE_SDK"
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-aot off "$LINQLITE_SDK"
           "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-off"
       - run: >-
-          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack
-          oracle-aot${{ matrix.linq == 'compact' && '-compact' || '' }} on "$LINQLITE_SDK"
+          dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- oracle-pack oracle-aot on "$LINQLITE_SDK"
           "$RUNNER_TEMP/oracle-aot" "$RUNNER_TEMP/oracle-aot-art-on"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: oracle-aot-${{ matrix.sdk }}-${{ matrix.linq }}-off-${{ strategy.job-index }}
+          name: oracle-aot-${{ matrix.sdk }}-off-${{ strategy.job-index }}
           path: ${{ runner.temp }}/oracle-aot-art-off/*
           retention-days: 7
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: oracle-aot-${{ matrix.sdk }}-${{ matrix.linq }}-on-${{ strategy.job-index }}
+          name: oracle-aot-${{ matrix.sdk }}-on-${{ strategy.job-index }}
           path: ${{ runner.temp }}/oracle-aot-art-on/*
           retention-days: 7
           if-no-files-found: error

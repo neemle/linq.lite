@@ -15,8 +15,6 @@ internal sealed class OracleArtifactFixture : IDisposable
     public const string JitOn = "oracle-jit/on";
     public const string AotOff = "oracle-aot/off";
     public const string AotOn = "oracle-aot/on";
-    public const string CompactOff = "oracle-aot-compact/off";
-    public const string CompactOn = "oracle-aot-compact/on";
 
     private readonly Dictionary<string, ArtifactManifest> manifests = [];
 
@@ -25,17 +23,10 @@ internal sealed class OracleArtifactFixture : IDisposable
         Slots.ToList().ForEach(Create);
     }
 
-    public static IReadOnlyList<string> Slots { get; } = [JitOn, AotOff, AotOn, CompactOff, CompactOn];
+    public static IReadOnlyList<string> Slots { get; } = [JitOn, AotOff, AotOn];
 
     public static IReadOnlyList<string> Lines { get; } =
         Enumerable.Range(0, 6).Select(i => $"chain{i}\tresult{i}").ToList();
-
-    // The compact System.Linq runs lambdas another number of times, so its records differ from the default ones.
-    public static IReadOnlyList<string> Records(string slot)
-    {
-        var compact = slot is CompactOff or CompactOn;
-        return compact ? Lines.Select(l => l + " compact").ToList() : Lines;
-    }
 
     public static IReadOnlyDictionary<string, string> Tree { get; } =
         new Dictionary<string, string> { ["a.cs"] = "class A;", ["dir/b.cs"] = "class B;" };
@@ -159,12 +150,12 @@ internal sealed class OracleArtifactFixture : IDisposable
         var (kind, mode) = (slot.Split('/')[0], slot.Split('/')[1]);
         var folder = FolderOf(slot);
         Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Join(folder, "output.txt"), string.Join('\n', Records(slot)) + "\n");
+        File.WriteAllText(Path.Join(folder, "output.txt"), string.Join('\n', Lines) + "\n");
         File.WriteAllText(Path.Join(folder, "gen.txt"), $"coverage: 1 emitter branches, 0 uncovered\n{CountsLine}\n");
         File.WriteAllText(Path.Join(folder, "gen.zip"), "zip of the tree");
         var program = Describe("p", "program").Sha256;
         var facts = new Dictionary<string, string> { ["program_sha256"] = program, ["counts"] = CountsLine };
-        facts["size_optimized"] = kind == "oracle-aot-compact" ? "True" : "False";
+        facts["size_optimized"] = "False";
         if (kind == "oracle-jit")
         {
             File.WriteAllText(Path.Join(folder, "report.sarif"), "{}\n");
