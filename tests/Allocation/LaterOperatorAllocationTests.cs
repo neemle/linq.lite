@@ -89,6 +89,22 @@ public sealed class LaterOperatorAllocationTests
         ("group-element-result", "d.Orders.GroupBy(o => o.UserId, o => o.Total, (k, g) => k).ToArray()"),
         ("join-comparer",
             "d.Users.Join(d.Orders, u => u.Id, o => o.UserId, (u, o) => o.Id, EqualityComparer<int>.Default).Count()"),
+        ("skip-last-filtered", "d.Ints.Where(x => x > 20).SkipLast(3).ToList()"),
+        ("skip-last-nothing", "d.Ints.Where(x => x > 20).SkipLast(0).ToArray()"),
+        ("skip-last-mapped", "d.List.Select(x => x + 1).SkipLast(3).LastOrDefault()"),
+    ];
+
+    // Chains whose later calls allocate nothing at all: the answer is dropped, so that no box of it is counted.
+    private static readonly string[] Free =
+    [
+        .. Behind(["d.Ints", "d.List"], ".TakeWhile(x => x < 40)", ".Count()", ".Sum()", ".First()", ".Any()"),
+        .. Behind(["d.Ints", "d.List"], ".SkipWhile(x => x < 0)", ".Count()", ".Sum()", ".Last()"),
+        .. Behind(["d.Ints", "d.List", "d.Ints.Where(x => x >= 0)"], ".SkipLast(3)", ".Count()", ".Sum()", ".First()"),
+        .. Behind(["d.Ints", "d.List", "d.Ints.Where(x => x >= 0)"], ".TakeLast(3)", ".Count()", ".Sum()", ".Last()"),
+        .. Behind(["d.Ints", "d.List"], ".Index()", ".Count()", ".Any()", ".First()", ".Last()",
+            ".Where(t => t.Item > 3).Count()", ".Select(t => t.Index + t.Item).Sum()"),
+        .. Behind(["d.Ints.Where(x => x > 20)", "d.List.Where(x => x > 20)"], ".DefaultIfEmpty()",
+            ".First()", ".Count()", ".Any()", ".Sum()", ".Max()"),
     ];
 
     private const string Driver = """
@@ -240,7 +256,7 @@ public sealed class LaterOperatorAllocationTests
     [Fact]
     public void EveryLaterOperatorChainOfTheseShapesIsIntercepted()
     {
-        var run = Harness.Report(Program());
+        var run = Harness.Report(Program([]));
 
         var chains = ReportReader.Chains(run.Report);
 
@@ -254,7 +270,9 @@ public sealed class LaterOperatorAllocationTests
     [InlineData("Debug")]
     public void ALaterOperatorAllocatesNoMoreThanSystemLinqOnItsFirstCallAndOnLaterCalls(string configuration)
     {
-        var program = Program();
+        // One build measures the chains that allocate nothing: an unintercepted one fails there by its iterator.
+        string[] free = configuration == "Release" ? Free : [];
+        var program = Program(free);
         var built = "-p:Configuration=" + configuration;
 
         var (linq, linqRun) = FreshRuns.Least(program, built, "-p:LinqLiteEnabled=false");
@@ -262,9 +280,9 @@ public sealed class LaterOperatorAllocationTests
 
         Assert.Empty(linqRun.GeneratedFiles);
         Assert.Equal(
-            Cells.Sum(cell => Parity.Links(cell.Chain)),
+            Cells.Select(cell => cell.Chain).Concat(free).Sum(Parity.Links),
             generatedRun.GeneratedFiles.Sum(text => text.Split("[InterceptsLocation(").Length - 1));
-        Assert.Equal(Cells.Length * 5, linq.Count);
+        Assert.Equal((Cells.Length + free.Length) * 5, linq.Count);
         Assert.Equal(linq.Keys.Order(), generated.Keys.Order());
         var different = linq.Keys.Where(row => row.EndsWith(" value", StringComparison.Ordinal)
             && linq[row] != generated[row]);
@@ -274,19 +292,38 @@ public sealed class LaterOperatorAllocationTests
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, bytes.Select(Compared)));
         var over = bytes.Where(row => generated[row] > linq[row]).Select(Compared).ToList();
         Assert.True(over.Count == 0, string.Join(Environment.NewLine, over));
+        var kept = bytes.Where(row => row.StartsWith("free-", StringComparison.Ordinal)
+            && !row.EndsWith(" first", StringComparison.Ordinal) && generated[row] != 0).Select(Compared);
+        Assert.Empty(kept);
     }
 
-    private static string Program()
+    private static IEnumerable<string> Behind(string[] sources, string link, params string[] terminals) =>
+        sources.SelectMany(source => terminals.Select(terminal => source + link + terminal));
+
+    // First and Last throw over nothing: those run only over data long enough to hold an element behind the link.
+    private static string Dropped(string chain)
+    {
+        var throwing = chain.EndsWith(".First()", StringComparison.Ordinal)
+            || chain.EndsWith(".Last()", StringComparison.Ordinal);
+        return (throwing ? " { if (d.Ints.Length > 3) _ = " : " { _ = ") + chain + "; return null; }";
+    }
+
+    private static string Program(string[] free)
     {
         var text = new StringBuilder(Driver);
         var calls = new StringBuilder();
         var methods = new StringBuilder("\nstatic class Chains\n{\n");
-        for (var i = 0; i < Cells.Length; i++)
+        (string Name, string Body)[] written =
+        [
+            .. Cells.Select(cell => (cell.Name, " => " + cell.Chain + ";")),
+            .. free.Select((chain, number) => ("free-" + number + " " + chain, Dropped(chain))),
+        ];
+        for (var i = 0; i < written.Length; i++)
         {
-            calls.Append("Measured.Run(\"").Append(Cells[i].Name).Append("\", Chains.C").Append(i)
+            calls.Append("Measured.Run(\"").Append(written[i].Name).Append("\", Chains.C").Append(i)
                 .Append(", full, none, one);\n");
-            methods.Append("    public static object? C").Append(i).Append("(Data d) => ").Append(Cells[i].Chain)
-                .Append(";\n");
+            methods.Append("    public static object? C").Append(i).Append("(Data d)").Append(written[i].Body)
+                .Append('\n');
         }
 
         var marker = "static class Measured";
