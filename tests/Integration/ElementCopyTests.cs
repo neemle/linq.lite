@@ -224,6 +224,110 @@ public sealed class ElementCopyTests
         Assert.Contains(kind + "2Native", Methods(tree));
     }
 
+    // A member taken into its caller, or a caller with two answers, holds the returned element once more.
+    [Theory]
+    [InlineData(TerminalKind.FirstOrDefault)]
+    [InlineData(TerminalKind.LastOrDefault)]
+    [InlineData(TerminalKind.FirstOrDefaultPredicate)]
+    [InlineData(TerminalKind.ElementAtOrDefault)]
+    [InlineData(TerminalKind.First)]
+    [InlineData(TerminalKind.Last)]
+    public void ALargeElementThroughTheInterfaceHasOneAnswerAndAMemberOfItsOwn(TerminalKind kind)
+    {
+        var tree = Parse(Rooted(EmitterPlans.Generic("S", kind), RootKind.Array));
+        var forwarder = Assert.Single(Forwarders(tree, kind + "1"));
+
+        Assert.All(
+            Members(tree, kind.ToString()).Where(member => !Absent(member)),
+            member => Assert.Contains("NoInlining", member.AttributeLists.ToString(), StringComparison.Ordinal));
+        Assert.Single(forwarder.DescendantNodes().OfType<ReturnStatementSyntax>(),
+            answer => !answer.Ancestors().OfType<IfStatementSyntax>().Any(StandsDown));
+    }
+
+    [Theory]
+    [InlineData(TerminalKind.Count)]
+    [InlineData(TerminalKind.ToArray)]
+    [InlineData(TerminalKind.ToList)]
+    public void ANarrowAnswerThroughTheInterfaceKeepsItsInlining(TerminalKind kind)
+    {
+        var tree = Parse(Rooted(EmitterPlans.Generic("S", kind), RootKind.Array));
+
+        Assert.NotEmpty(Members(tree, kind.ToString()));
+        Assert.DoesNotContain(
+            Members(tree, kind.ToString()),
+            member => member.AttributeLists.ToString().Contains("NoInlining", StringComparison.Ordinal));
+    }
+
+    // 0, 1 and 2 elements over a generic site, a large element and a reference: the answers and the lambda order.
+    [Fact]
+    public void ALargeElementThroughAGenericSiteAnswersAsSystemLinqDoes()
+    {
+        Parity.Intercepted("""
+            using System;
+            using System.Linq;
+            using System.Runtime.CompilerServices;
+
+            var log = 0L;
+            var fallback = Big.Of(9);
+            foreach (var size in new[] { 0, 1, 2 })
+            {
+                var items = Enumerable.Range(1, size).Select(Big.Of).ToArray();
+                for (var round = 0; round < 2; round++)
+                {
+                    Show(() => First(items, x => { log = log * 31 + x[0]; return x; })[0]);
+                    Show(() => Last(items, x => { log = log * 31 + x[0]; return x; })[0]);
+                    Show(() => At(items, x => { log = log * 31 + x[0]; return x; })[0]);
+                    Show(() => Given(items, x => { log = log * 31 + x[0]; return x; }, fallback)[0]);
+                    Show(() => Matching(items, x => { log = log * 31 + x[0]; return x; }, x => x[0] > 11)[0]);
+                    Show(() => Matching(items, x => { log = log * 31 + x[0]; return x; }, null!)[0]);
+                    Show(() => First(Array.Empty<string>(), x => x)?.Length ?? -1);
+                }
+            }
+
+            void Show(Func<long> go)
+            {
+                log = 0;
+                try { Console.WriteLine(go() + " " + log); }
+                catch (ArgumentNullException thrown) { Console.WriteLine(thrown.ParamName + " " + log); }
+            }
+
+            static T? First<T>(T[] items, Func<T, T> map) => items.Select(map).FirstOrDefault();
+
+            static T? Last<T>(T[] items, Func<T, T> map) => items.Select(map).LastOrDefault();
+
+            static T? At<T>(T[] items, Func<T, T> map) => items.Select(map).ElementAtOrDefault(1);
+
+            static T Given<T>(T[] items, Func<T, T> map, T other) => items.Select(map).FirstOrDefault(other);
+
+            static T? Matching<T>(T[] items, Func<T, T> map, Func<T, bool> test) =>
+                items.Select(map).FirstOrDefault(test);
+
+            [InlineArray(100)]
+            struct Big
+            {
+                private long _first;
+
+                public static Big Of(int value)
+                {
+                    var made = default(Big);
+                    made[0] = value;
+                    return made;
+                }
+            }
+            """);
+    }
+
+    private static bool Absent(MethodDeclarationSyntax member) =>
+        ((ClassDeclarationSyntax)member.Parent!).Identifier.Text.StartsWith("Absent", StringComparison.Ordinal);
+
+    private static IEnumerable<MethodDeclarationSyntax> Members(SyntaxNode node, string name) =>
+        node.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name
+            && method.Body is not null && method.Parent is ClassDeclarationSyntax);
+
+    private static IEnumerable<MethodDeclarationSyntax> Forwarders(SyntaxNode node, string name) =>
+        node.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(method => method.Identifier.Text == name
+            && method.ParameterList.Parameters.FirstOrDefault()?.Modifiers.ToString() == "this");
+
     private static IEnumerable<string> Methods(SyntaxNode node) =>
         node.DescendantNodes().OfType<MethodDeclarationSyntax>().Select(method => method.Identifier.Text);
 

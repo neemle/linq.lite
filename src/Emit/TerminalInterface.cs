@@ -17,11 +17,18 @@ internal static class TerminalInterface
 
     public static CsType Called(ChainShape shape) => Of(shape, Free(shape));
 
+    public static IEnumerable<string> Parameters(ChainShape shape) => Element(shape).Concat(Free(shape));
+
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
         if (shape.ThroughInterface && (!shape.Stepped || SteppedForm.Declares(shape)))
         {
             yield return Declaration(shape);
+        }
+
+        foreach (var declaration in AbsentCarrier.Declarations(shape))
+        {
+            yield return declaration;
         }
 
         if (shape.Stepped && !shape.Pulled && !shape.Steps && shape.Upstream is null)
