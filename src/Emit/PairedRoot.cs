@@ -105,8 +105,9 @@ internal static class PairedRoot
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);
         var list = Cs.Id(shape.Accumulator);
         var math = NodeFactory.TypeReference(Cs.Type("global::System.Math"));
+        var atLeast = NodeFactory.Unsigned(math.Member("Max").Call(Cs.Id(Held), Cs.Literal(4)));
         var rounded = NodeFactory.TypeReference(Cs.Type("global::System.Numerics.BitOperations"))
-            .Member("RoundUpToPowerOf2").Call(NodeFactory.Unsigned(math.Member("Max").Call(Cs.Id(Held), Cs.Literal(4))));
+            .Member("RoundUpToPowerOf2").Call(atLeast);
         var longest = NodeFactory.TypeReference(Cs.Type("global::System.Array")).Member("MaxLength");
         var capped = math.Member("Min").Call(rounded, NodeFactory.Unsigned(longest));
         var none = Cs.Binary(CsOperator.Equal, Cs.Id(Held), Cs.Literal(0));

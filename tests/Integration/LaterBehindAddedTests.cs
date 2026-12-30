@@ -15,10 +15,24 @@ public sealed class LaterBehindAddedTests
 
     private static readonly string[] Links =
     [
-        "TakeWhile(q)", "TakeWhile((x, i) => q(i))", "SkipWhile(q)", "SkipWhile((x, i) => q(i))", "Index()",
+        "TakeWhile(q)", "TakeWhile((x, i) => q(i))", "SkipWhile(q)", "SkipWhile((x, i) => q(i))",
         "SelectMany(x => new[] { x, f(x) })", "Chunk(2)", "Join(a, x => x, y => y, (x, y) => x + y)",
         "Distinct()", "DistinctBy(f)", "Zip(a)",
     ];
+
+    // Index holds its position in the walk of the parts, as the indexed overload does.
+    [Fact]
+    public void AnIndexOverThemIsInterceptedAndAnswersAsSystemLinqDoes()
+    {
+        var chains = Sources.SelectMany(source => new[]
+        {
+            source + ".Index().Count()",
+            source + ".Index().ToList()",
+        });
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains), "Index");
+    }
 
     // Left to System.Linq, each of them: the program gets no generated source and the report says why.
     [Fact]
