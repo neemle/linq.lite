@@ -160,6 +160,29 @@ public sealed class DistinctOperatorTests
         Parity.AssertSame(Harness.Classic(source), Harness.Run(source, OptimizationLevel.Release));
     }
 
+    // The set a Count keeps is emptied between calls: after another source, after a throw mid-walk and reentered.
+    [Fact]
+    public void ALaterCallAtASiteWithAKeptSetCountsItsOwnElements()
+    {
+        const string source = """
+            using System;
+            using System.Linq;
+
+            static int Counted(int[] items, Func<int, bool> kept) => items.Where(kept).Distinct().Count();
+
+            Func<int, bool> all = _ => true;
+            Console.WriteLine(Counted([1, 2, 3], all));
+            Console.WriteLine(Counted([4, 4, 5], all));
+            try { Counted([6, 7, 8], x => x < 7 ? true : throw new InvalidOperationException()); }
+            catch (InvalidOperationException) { Console.WriteLine("thrown"); }
+            Console.WriteLine(Counted([9], all));
+            Console.WriteLine(Counted([1, 2, 3], x => { if (x == 2) Console.WriteLine(Counted([7, 8], all)); return true; }));
+            Console.WriteLine(Counted([5], all));
+            """;
+
+        Parity.Intercepted(source);
+    }
+
     [Fact]
     public void ContainsBehindAComparerIsSystemLinqs()
     {
