@@ -17,6 +17,7 @@ internal static class AbsentCarrier
 
     public static bool Applies(ChainShape shape) => InterfaceCall.ReturnsElement(shape)
         && TerminalForms.Result(shape.Plan.Terminal.Kind) == ResultForm.ElementOrDefault
+        && !TerminalForms.Reduces(shape.Plan.Terminal.Kind)
         && EmptyArray.Applies(shape)
         && !shape.TakesReturned;
 
