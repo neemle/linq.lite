@@ -176,7 +176,8 @@ public sealed class DistinctOperatorTests
             try { Counted([6, 7, 8], x => x < 7 ? true : throw new InvalidOperationException()); }
             catch (InvalidOperationException) { Console.WriteLine("thrown"); }
             Console.WriteLine(Counted([9], all));
-            Console.WriteLine(Counted([1, 2, 3], x => { if (x == 2) Console.WriteLine(Counted([7, 8], all)); return true; }));
+            Func<int, bool> reentering = x => { if (x == 2) Console.WriteLine(Counted([7, 8], all)); return true; };
+            Console.WriteLine(Counted([1, 2, 3], reentering));
             Console.WriteLine(Counted([5], all));
             """;
 
