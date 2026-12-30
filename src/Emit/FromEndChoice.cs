@@ -28,7 +28,7 @@ internal static class FromEndChoice
             return answered(shape);
         }
 
-        var without = shape.Excluding(link);
+        var without = shape.Excluding(link).InItsTerminal();
         var end = Cs.Id(shape.Local(link)).Member("End").Member("Value");
         var none = Cs.Binary(CsOperator.Equal, end, Cs.Literal(0));
         return

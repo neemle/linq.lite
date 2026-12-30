@@ -115,6 +115,16 @@ internal sealed class ChainShape
 
     public bool Pulled { get; init; }
 
+    // One of two arms of a terminal too large to inline: its walk stays in the terminal, no frame deeper.
+    public bool WalksInItsTerminal { get; private set; }
+
+    internal ChainShape InItsTerminal()
+    {
+        var copy = Copy();
+        copy.WalksInItsTerminal = true;
+        return copy;
+    }
+
     public UnitState? State { get; private set; }
 
     public SizeOptTree? Choices { get; private set; }

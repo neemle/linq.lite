@@ -27,6 +27,7 @@ internal static class LoopKernel
         shape.Plan is { Root: RootKind.Array or RootKind.List, Collection: null, Opening: null }
         && shape.Upstream is null
         && !shape.Compact
+        && !shape.WalksInItsTerminal
         && !shape.ReadsByIndex
         && (shape.Plan.Root == RootKind.Array || shape.IteratesSpan)
         && Taken.Contains(shape.Plan.Terminal.Kind)

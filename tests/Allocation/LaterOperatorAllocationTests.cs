@@ -92,6 +92,8 @@ public sealed class LaterOperatorAllocationTests
         ("skip-last-filtered", "d.Ints.Where(x => x > 20).SkipLast(3).ToList()"),
         ("skip-last-nothing", "d.Ints.Where(x => x > 20).SkipLast(0).ToArray()"),
         ("skip-last-mapped", "d.List.Select(x => x + 1).SkipLast(3).LastOrDefault()"),
+        // A predicate that throws: a frame more between it and the caller is more bytes than System.Linq takes.
+        ("skip-last-throwing", "d.Ints.Where(Bad.Fail).SkipLast(0).Count()"),
     ];
 
     // Chains whose later calls allocate nothing at all: the answer is dropped, so that no box of it is counted.
@@ -198,6 +200,13 @@ public sealed class LaterOperatorAllocationTests
             }
         }
 
+        static class Bad
+        {
+            private static readonly InvalidOperationException Held = new("bad");
+
+            public static bool Fail(int x) => x >= 0 ? throw Held : true;
+        }
+
         sealed class User(int id)
         {
             public int Id => id;
@@ -300,6 +309,10 @@ public sealed class LaterOperatorAllocationTests
     private static IEnumerable<string> Behind(string[] sources, string link, params string[] terminals) =>
         sources.SelectMany(source => terminals.Select(terminal => source + link + terminal));
 
+    private static string Written(string chain) => chain.Contains("Bad.Fail", StringComparison.Ordinal)
+        ? " { try { _ = " + chain + "; } catch (InvalidOperationException) { } return null; }"
+        : " => " + chain + ";";
+
     // First and Last throw over nothing: those run only over data long enough to hold an element behind the link.
     private static string Dropped(string chain)
     {
@@ -315,7 +328,7 @@ public sealed class LaterOperatorAllocationTests
         var methods = new StringBuilder("\nstatic class Chains\n{\n");
         (string Name, string Body)[] written =
         [
-            .. Cells.Select(cell => (cell.Name, " => " + cell.Chain + ";")),
+            .. Cells.Select(cell => (cell.Name, Written(cell.Chain))),
             .. free.Select((chain, number) => ("free-" + number + " " + chain, Dropped(chain))),
         ];
         for (var i = 0; i < written.Length; i++)
