@@ -53,17 +53,27 @@ internal static class BareTerminal
         string name,
         Location location)
     {
-        var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         if (shape.OwnFrame)
         {
-            return method.Body([.. Switched(shape), .. Body(shape)]).End();
+            return AddOwnFrame(type, shape, name, location);
         }
 
+        var method = TerminalBuilder.Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
         return method.Attribute(SiteBuilder.Inlined())
             .Body([.. Switched(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
             .End();
+    }
+
+    private static TypeBuilder<FileBuilder> AddOwnFrame(
+        TypeBuilder<FileBuilder> type,
+        ChainShape shape,
+        string name,
+        Location location)
+    {
+        var (method, mode) = StandDownFront.Split(type, shape, name, location, [.. Switched(shape)]);
+        return method.Body([.. mode, .. Body(shape)]).End();
     }
 
     private static IEnumerable<CsStatement> Switched(ChainShape shape) => shape.SizeOptimised.ReadsTheSwitch
