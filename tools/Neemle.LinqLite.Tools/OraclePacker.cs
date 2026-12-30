@@ -23,7 +23,7 @@ internal static partial class OraclePacker
 
     private static void Validate(ArtifactIdentity identity)
     {
-        var kinds = new[] { OracleArtifacts.Jit, OracleArtifacts.Aot, OracleArtifacts.AotCompact };
+        var kinds = new[] { OracleArtifacts.Jit, OracleArtifacts.Aot };
         var modes = new[] { OracleArtifacts.Off, OracleArtifacts.On };
         if (!kinds.Contains(identity.Kind))
         {

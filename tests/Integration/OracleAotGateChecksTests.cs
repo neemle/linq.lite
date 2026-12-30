@@ -150,7 +150,7 @@ public sealed class OracleAotGateChecksTests : IDisposable
     {
         foreach (var slot in OracleArtifactFixture.Slots)
         {
-            artifacts.Write(slot, "output.txt", string.Join('\n', OracleArtifactFixture.Records(slot)));
+            artifacts.Write(slot, "output.txt", string.Join('\n', OracleArtifactFixture.Lines));
         }
 
         var (_, failure) = artifacts.Attempt();

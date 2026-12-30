@@ -65,20 +65,12 @@ internal static class OracleGateChecks
         [
             .. Compare(jit, on, "NativeAOT on differs from JIT on"),
             .. Compare(off, on, "NativeAOT on differs from NativeAOT off"),
-            .. CompactEquality(set),
         ];
     }
 
     public static IReadOnlyList<string> Switches(OracleArtifactSet set)
     {
-        return [.. Saw(set.Default, "False"), .. Saw(set.Compact, "True")];
-    }
-
-    public static long DifferingRecords(OracleArtifactSet set)
-    {
-        var standard = File.ReadLines(set.AotOff.PathOf(OracleArtifacts.Output));
-        var compact = File.ReadLines(set.CompactOff.PathOf(OracleArtifacts.Output));
-        return standard.Zip(compact).LongCount(p => p.First != p.Second);
+        return Saw(set.All, "False").ToList();
     }
 
     public static IEnumerable<string> OffEqualsOn(LoadedArtifact artifact)
@@ -99,13 +91,6 @@ internal static class OracleGateChecks
     public static string CountsOf(LoadedArtifact artifact)
     {
         return OracleCounts.LastLine(File.ReadAllText(artifact.PathOf(OracleArtifacts.Gen)));
-    }
-
-    private static IEnumerable<string> CompactEquality(OracleArtifactSet set)
-    {
-        var off = (set.CompactOff.PathOf(OracleArtifacts.Output), "aot compact off");
-        var on = (set.CompactOn.PathOf(OracleArtifacts.Output), "aot compact on");
-        return Compare(off, on, "with the compact System.Linq, NativeAOT on differs from NativeAOT off");
     }
 
     private static IEnumerable<string> Saw(IEnumerable<LoadedArtifact> artifacts, string expected)
