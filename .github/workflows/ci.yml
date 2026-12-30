@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # The account's GitHub runners serve other projects too: the max-parallel limits of the matrices that run at the
-  # same time add up to 15 of the 20, so one run leaves at least 5 free. A change of one limit keeps that sum.
+  # same time add up to 17 of the 20, so one run leaves at least 3 free. To keep that sum, consumer, stack, startup
+  # and demo-compact run one after another.
   # The project's own runners take the short jobs ahead of the tests, so that they do not wait for a GitHub runner.
   channels:
     runs-on: >-
@@ -150,11 +151,11 @@ jobs:
     needs: [pack, channels]
     strategy:
       fail-fast: false
-      max-parallel: 11
+      max-parallel: 13
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        # Shards 0 to 3: the parts of the sharing test; 4 to 7: of the documents test; 8: the records' readers; part
-        # builds the rest. Shard 29 of 30 is the compile matrix, which test-matrix runs.
+        # Shards 0 to 3: the parts of the sharing test; 4 to 7: of the documents test; 8: the records' readers; 9 to
+        # 28: the other cases. Shard 29 of 30 is the compile matrix, which test-matrix runs.
         shard: ["0/30", "1/30", "2/30", "3/30", "4/30", "5/30", "6/30", "7/30", "8/30", "9/30", "10/30", "11/30",
           "12/30", "13/30", "14/30", "15/30", "16/30", "17/30", "18/30", "19/30", "20/30", "21/30", "22/30", "23/30",
           "24/30", "25/30", "26/30", "27/30", "28/30"]
@@ -343,7 +344,8 @@ jobs:
   # Built and measured on each architecture. The instr gate needs it, so its failure turns a required check red.
   demo-compact:
     name: demo-compact (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
-    needs: [test, channels]
+    needs: [test, startup, channels]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -402,7 +404,7 @@ jobs:
     needs: [test, channels]
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 11
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
@@ -612,10 +614,10 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
   # One job builds the generator-off and the generator-on binary of a shard: the corpus and the SDK image are
-  # fetched once. oracle-leg and instr-leg are needed for the queue order only: these legs start when those are done
-  # and then take their runners; a failure there does not skip a leg.
+  # fetched once. oracle-leg is needed for the queue order only: these legs start when it is done and then take its
+  # runners; a failure there does not skip a leg.
   oracle-aot-leg:
-    needs: [test, oracle-leg, instr-leg, channels]
+    needs: [test, oracle-leg, channels]
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
@@ -728,7 +730,8 @@ jobs:
   # What call sites that are never called cost at start-up, generator on against off, with ablations of the slot
   # statics. Red when a NativeAOT site adds as much as a class with one reference static (LINQ-453).
   startup:
-    needs: [pack, test, channels]
+    needs: [pack, test, stack, channels]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -764,7 +767,8 @@ jobs:
           MSBUILD_EXTRA: -p:UseSizeOptimizedLinq=false
   # Stack use, generator on against off, both built and read on this worker: a row that takes more with it on fails.
   stack:
-    needs: [pack, test, channels]
+    needs: [pack, test, consumer, channels]
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 1
