@@ -1411,6 +1411,7 @@ take-while-indexed-count: 30
 skip-while-tolist: [5,9,2,6,5,3,5] count 7
 skip-while-indexed-sum: 945
 skip-last-sum: 31
+skip-last-where-count: 94
 take-last-toarray: [90,91,92,93,94,95,96,97,98,99] Int32[] length 10
 take-last-list-tolist: [95,96,97,98,99] count 5
 default-first: 0
