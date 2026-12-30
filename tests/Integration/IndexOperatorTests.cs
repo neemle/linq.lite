@@ -67,6 +67,32 @@ public sealed class IndexOperatorTests
             LaterOperatorPrograms.Wrap(chains, locals), "Index");
     }
 
+    // The walk counts each element into its position, checked; an answer read from a counted source counts none.
+    [Fact]
+    public void TheAnswersOverACountedSourceWalkNoElement()
+    {
+        const string source = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            int[] a = { 1, 2, 3 };
+            List<int> l = new() { 1, 2, 3 };
+            Console.WriteLine(a.Index().Count());
+            Console.WriteLine(l.Index().Any());
+            Console.WriteLine(a.Index().First());
+            Console.WriteLine(l.Index().Last());
+            Console.WriteLine(a.Index().ElementAt(1));
+            Console.WriteLine(l.Skip(2).Index().Single());
+            Console.WriteLine(a.Index().ToArray()[2]);
+            Console.WriteLine(l.Skip(1).Index().ToList()[0]);
+            """;
+
+        var result = Parity.Intercepted(source);
+
+        Assert.All(result.GeneratedSources, text => Assert.DoesNotContain("checked(position", text));
+    }
+
     [Fact]
     public void TheLinkFailsWhereSystemLinqFails()
     {
