@@ -34,7 +34,6 @@ internal sealed class DefaultIfEmptyForm : IStageForm
         return current;
     }
 
-    // Contains over an empty source asks the sought value about the default, not the element about the value.
     private static CsStatement? Searched(ChainShape shape, int stage)
     {
         if (shape.Plan.Terminal.Kind != TerminalKind.Contains || stage != shape.Stages - 1)

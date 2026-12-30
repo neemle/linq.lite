@@ -113,7 +113,6 @@ internal static class PlanSupport
         return refused || (index > 0 && origin == OperatorKind.SkipLast && !FromEndChoice.Offered(plan, index));
     }
 
-    // A link a fold accepts and no body is written for: the choice at DefaultIfEmpty with one side left to System.Linq.
     private static int? Bodiless(ChainPlan plan) =>
         DefaultedChoice.Offered(plan) && !Evaluate(DefaultedChoice.Rest(plan)).Accepted ? 0 : SteppedRange(plan);
 

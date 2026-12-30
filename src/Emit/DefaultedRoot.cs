@@ -26,7 +26,6 @@ internal static class DefaultedRoot
         { TerminalKind.ToList, Listed },
     };
 
-    // An array is asked here only behind the choice of its length, by a Select that follows, so for an element.
     private static readonly HashSet<TerminalKind> Elements =
     [
         TerminalKind.First, TerminalKind.FirstOrDefault, TerminalKind.Last, TerminalKind.LastOrDefault,
@@ -70,7 +69,6 @@ internal static class DefaultedRoot
         .. exit.Answer(NodeFactory.Index(Items, position)),
     ];
 
-    // Past the end the reference gives the default at index zero alone, which only an empty list leaves to it.
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit)
     {
         var index = Cs.Id(ElementAtTerminal.IndexName(shape));

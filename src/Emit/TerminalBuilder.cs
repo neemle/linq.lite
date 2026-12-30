@@ -460,7 +460,6 @@ internal static class TerminalBuilder
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
 
-    // Index, DefaultIfEmpty and Reverse answer some terminals by asking their source, not by walking it.
     private static IEnumerable<CsStatement>? Asking(ChainShape shape, TerminalExit exit) =>
         PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
         : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)

@@ -58,7 +58,6 @@ internal sealed class ComposedRule : IUnitRule
     public string? ReferenceClass(UnitState state) =>
         state.Kind == UnitKind.DefaultedSequence ? "DefaultIfEmptyIterator" : "ReverseIterator";
 
-    // A where or a select behind DefaultIfEmpty walks its iterator; no other link is read behind it or Reverse.
     public UnitEdge? Next(UnitState state, OperatorKind op) => (state.Kind, op) switch
     {
         (UnitKind.DefaultedSequence, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
@@ -93,7 +92,6 @@ internal sealed class ComposedRule : IUnitRule
             : null;
     }
 
-    // Over a source it can count, System.Linq sizes the dictionary by that count, which a walk does not have.
     private static bool Presizes(UnitState state, TerminalKind terminal) =>
         state is { Kind: UnitKind.DefaultedSequence, Source.CheapCount: true }
         && terminal is TerminalKind.ToDictionary or TerminalKind.ToDictionaryElements;

@@ -47,7 +47,6 @@ internal static class LaterEdges
         _ => Otherwise(state, op),
     };
 
-    // DefaultIfEmpty also stands over a bare root, a window, and what Skip, Take and Where leave of them.
     private static readonly HashSet<UnitKind> Defaultable =
     [
         .. Filtered, UnitKind.ArrayRoot, UnitKind.ListRoot, UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect,

@@ -45,7 +45,6 @@ internal static class RefusedLinks
     private static bool Counts(OperatorKind op) => op is OperatorKind.Skip or OperatorKind.SkipLast
         or OperatorKind.Take or OperatorKind.TakeLast or OperatorKind.TakeRange or OperatorKind.FannedTake;
 
-    // Behind Reverse no link is read; behind DefaultIfEmpty a where or a select is.
     private static int? Trailing(List<OperatorKind> links)
     {
         var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty

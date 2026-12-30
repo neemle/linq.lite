@@ -31,7 +31,6 @@ internal static class DefaultedSelect
             return answer(shape.Before(link + 1, asked, [.. shape.Plan.Terminal.Arguments]), Behind(shape, exit, link));
         }
 
-        // Over a source it counts, the iterator is known to hold an element and no selector runs.
         return shape.StateAt(link)!.CheapCount
             ? exit.Answer(Cs.Literal(true))
             : answer(
@@ -39,7 +38,6 @@ internal static class DefaultedSelect
                 Behind(shape, exit with { Answer = _ => exit.Answer(Cs.Literal(true)) }, link));
     }
 
-    // The DefaultIfEmpty the chain's last links are all a Select behind.
     private static int Link(ChainShape shape)
     {
         var stages = shape.Plan.Stages;

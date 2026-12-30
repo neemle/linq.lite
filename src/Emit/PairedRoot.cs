@@ -99,7 +99,6 @@ internal static class PairedRoot
         }
     }
 
-    // The capacity List<T> reaches by Add: none, else the next power of two from four, within the longest array.
     private static IEnumerable<CsStatement> Listed(ChainShape shape, TerminalExit exit)
     {
         var type = TypeText.Parse(shape.Plan.Terminal.ResultType);

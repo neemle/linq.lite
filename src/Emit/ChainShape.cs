@@ -621,7 +621,6 @@ internal sealed class ChainShape
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
 
-    // A link before DefaultIfEmpty may hand on an empty array with no carrier, which System.Linq then answers.
     internal bool DefaultsAnEmptied => Enumerable.Range(1, Math.Max(Plan.Stages.Length - 1, 0)).Any(link =>
         Plan.Stages[link].Operator is OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue
         && Enumerable.Range(0, link).Any(MayCollapse));
