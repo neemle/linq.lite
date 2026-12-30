@@ -16,11 +16,9 @@ internal static class ThrownByTheCaller
         shape.Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate
         && shape is { OwnFrame: false, Compact: false };
 
-    // A walk that its interceptors call: a site's own method that walks itself throws where it stands.
     public static bool Slotted(ChainShape shape) =>
         Applies(shape) && shape is { PerSite: false, ThroughInterface: false, Stepped: false };
 
-    // A carrier's method that its interceptor calls through the interface.
     public static bool Carried(ChainShape shape) =>
         Applies(shape) && shape is { ThroughInterface: true, Stepped: false };
 

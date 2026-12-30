@@ -76,7 +76,6 @@ internal static class BareTerminal
         return method.Attribute(SiteBuilder.Inlined()).Body([.. Switched(shape), .. answered]).End();
     }
 
-    // A default ImmutableArray throws out of this walk: with no frame of its own, its caller is the next one.
     private static bool OverflowsOverImmutable(ChainShape shape) =>
         shape.Plan.Collection!.Walk == CollectionWalk.Immutable && TerminalForms.Overflows(shape.Plan.Terminal.Kind);
 
