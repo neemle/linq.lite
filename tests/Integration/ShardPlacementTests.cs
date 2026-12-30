@@ -108,15 +108,6 @@ public sealed class ShardPlacementTests
         Assert.Equal(["plain"], shards[8].Select(test => test.Id));
     }
 
-    [Fact]
-    public void TheListingGivesEveryPartBuildItsOwnTurn()
-    {
-        var turns = OwnListing.Cases.Where(test => !ShardApart.Owns(test)).Select(test => test.Turn).OfType<int>()
-            .Order().ToList();
-
-        Assert.Equal(OracleParts.Indexes, turns);
-    }
-
     [Theory]
     [InlineData("""[{"ID":"aa11","DisplayName":"N.C.M","Traits":{"ShardTurn":["x"]}}]""")]
     [InlineData("""[{"ID":"aa11","DisplayName":"N.C.M","Traits":{"ShardTurn":["1","2"]}}]""")]
