@@ -35,14 +35,9 @@ internal static class PlanSupport
             return fold;
         }
 
-        if (DefaultedChoice.Offered(plan) && !Evaluate(DefaultedChoice.Rest(plan)).Accepted)
+        if (Bodiless(plan) is { } link)
         {
-            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0);
-        }
-
-        if (SteppedRange(plan) is { } range)
-        {
-            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, range);
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link);
         }
 
         var text = UnderstoodFailingLink(plan);
@@ -117,6 +112,10 @@ internal static class PlanSupport
         var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
         return refused || (index > 0 && origin == OperatorKind.SkipLast && !FromEndChoice.Offered(plan, index));
     }
+
+    // A link a fold accepts and no body is written for: the choice at DefaultIfEmpty with one side left to System.Linq.
+    private static int? Bodiless(ChainPlan plan) =>
+        DefaultedChoice.Offered(plan) && !Evaluate(DefaultedChoice.Rest(plan)).Accepted ? 0 : SteppedRange(plan);
 
     private static int? SteppedRange(ChainPlan plan)
     {

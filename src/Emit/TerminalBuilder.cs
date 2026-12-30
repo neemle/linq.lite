@@ -451,10 +451,7 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         OrderedPlan.Of(shape) is { } ordered ? OrderedTerminal.Statements(ordered, exit)
-        : PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
-        : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
-        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
-        : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : Asking(shape, exit) is { } asked ? asked
         : GroupedTerminal.Applies(shape) ? GroupedTerminal.Statements(shape, exit)
         : ReversedRoot.Applies(shape) ? ReversedRoot.Statements(shape, exit)
         : SelectManyTerminal.Applies(shape) ? SelectManyTerminal.Statements(shape, exit)
@@ -462,6 +459,14 @@ internal static class TerminalBuilder
         : GridPosition.Applies(shape) ? GridPosition.Statements(shape, exit)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
+
+    // Index, DefaultIfEmpty and Reverse answer some terminals by asking their source, not by walking it.
+    private static IEnumerable<CsStatement>? Asking(ChainShape shape, TerminalExit exit) =>
+        PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
+        : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
+        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
+        : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : null;
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
