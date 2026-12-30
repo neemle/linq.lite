@@ -1419,6 +1419,7 @@ default-value-max: -1
 default-list-tolist: [6,2,8,2,10,18,4,12,10,6,10] count 11
 index-count: 11
 distinct-count: 7
+distinct-bytes-count: 7
 distinct-list-tolist: [3,1,4,5,9,2,6] count 7
 distinct-words-count: 5
 distinct-by-count: 3

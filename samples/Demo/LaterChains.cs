@@ -43,9 +43,11 @@ static class LaterChains
         int[] data, List<int> list, int[] hundred, List<int> hundredList, string[] words)
     {
         int[] other = [1, 3, 5, 7, 9, 11, 1000];
+        byte[] bytes = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3];
         return
         [
             new("distinct-count", Gate.NoMore, () => data.Distinct().Count()),
+            new("distinct-bytes-count", Gate.NoMore, () => bytes.Distinct().Count()),
             new("distinct-list-tolist", Gate.NoMore, Items: () => list.Distinct().ToList(), Capacity: false),
             new("distinct-words-count", Gate.NoMore, () =>
                 words.Distinct(StringComparer.OrdinalIgnoreCase).Count()),
