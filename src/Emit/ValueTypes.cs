@@ -14,9 +14,6 @@ internal static class ValueTypes
 
     private static readonly HashSet<string> References = new(StringComparer.Ordinal) { "string", "object", "dynamic" };
 
-    public static bool MayBeLarge(string text) =>
-        !Values.Contains(text.Trim().TrimEnd('?').TrimEnd()) && Known(text) != false;
-
     public static bool? Known(string text)
     {
         var bare = text.Trim().TrimEnd('?').TrimEnd();

@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -11,8 +10,6 @@ internal static class InterfaceCall
 {
     private const string JumpOption = "AggressiveOptimization";
 
-    private const string Own = "NoInlining";
-
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
 
     private const string Fused = "fused";
@@ -21,23 +18,10 @@ internal static class InterfaceCall
     private static bool Jumps(ChainShape shape) =>
         shape.Plan.Optimized && TerminalForms.Jumps(shape.Plan.Terminal.Kind);
 
-    public static bool ReturnsElement(ChainShape shape) => shape.ThroughInterface && !shape.Stepped
-        && TerminalForms.Result(shape.Plan.Terminal.Kind)
-            is ResultForm.Element or ResultForm.ElementOrDefault or ResultForm.Accumulator or ResultForm.Selected
-        && ValueTypes.MayBeLarge(shape.Signature.ResultType);
-
-    public static MethodBuilder<TypeBuilder<FileBuilder>> Member(
+    public static MethodBuilder<TypeBuilder<FileBuilder>> Forwarding(
         MethodBuilder<TypeBuilder<FileBuilder>> method,
-        ChainShape shape,
-        bool walks)
-    {
-        string[] options =
-        [
-            .. ReturnsElement(shape) ? [Own] : Array.Empty<string>(),
-            .. walks && Jumps(shape) ? [JumpOption] : Array.Empty<string>(),
-        ];
-        return options.Length > 0 ? method.Attribute(SiteBuilder.Impl(options)) : method;
-    }
+        ChainShape shape) =>
+        Jumps(shape) ? method.Attribute(SiteBuilder.Impl(JumpOption)) : method;
 
     public static CsAttribute Compiled(ChainShape shape) => Jumps(shape)
         ? SiteBuilder.Impl("AggressiveInlining", JumpOption)
@@ -58,11 +42,6 @@ internal static class InterfaceCall
         }
 
         var fused = Cs.Id(Fused);
-        if (AbsentCarrier.Applies(shape))
-        {
-            return [AbsentCarrier.Taken(shape, source, Fused), .. Answered(shape, fused)];
-        }
-
         return
         [
             Cs.Local(Cs.Nullable(type), Fused, NodeFactory.As(type, source)),
