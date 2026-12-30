@@ -183,7 +183,7 @@ internal static class EmptyArray
         ];
     }
 
-    private static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    public static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
         ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
             ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()

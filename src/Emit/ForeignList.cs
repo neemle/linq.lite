@@ -163,6 +163,7 @@ internal static class ForeignList
         [
             .. EmptyArray.OverNoOperands(shape),
             .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
+            .. HandedTerminal.Answered(shape, source),
             .. LengthOfTheSideLeft(shape, source),
             Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
                 ? StandDown.Called(shape, held)
