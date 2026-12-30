@@ -42,6 +42,14 @@ public sealed class LaterOperatorAllocationTests
         ("default-first", "d.Ints.Where(x => x > 1000).DefaultIfEmpty().First()"),
         ("default-max", "d.Ints.Where(x => x > 20).DefaultIfEmpty(-1).Max()"),
         ("default-list", "d.List.Select(x => x * 2).DefaultIfEmpty().ToList()"),
+        ("default-root-array", "d.List.DefaultIfEmpty().ToArray()"),
+        ("default-root-list", "d.List.DefaultIfEmpty(3).ToList()"),
+        ("default-root-contains", "d.List.DefaultIfEmpty().Contains(3)"),
+        ("default-window", "d.List.Skip(3).DefaultIfEmpty().ToArray()"),
+        ("default-contains", "d.Ints.Where(x => x > 20).DefaultIfEmpty().Contains(3)"),
+        ("default-where", "d.Ints.DefaultIfEmpty().Where(x => x > 20).ToList()"),
+        ("default-select-last", "d.Ints.DefaultIfEmpty(3).Select(x => x + 1).LastOrDefault()"),
+        ("default-select", "d.List.DefaultIfEmpty().Select(x => x + 1).ToArray()"),
         ("index-count", "d.Ints.Index().Count()"),
         ("index-last", "d.List.Index().LastOrDefault()"),
         ("index-array", "d.Ints.Index().ToArray()"),
@@ -111,6 +119,7 @@ public sealed class LaterOperatorAllocationTests
             ".Where(t => t.Item > 3).Count()", ".Select(t => t.Index + t.Item).Sum()"),
         .. Behind(["d.Ints.Where(x => x > 20)", "d.List.Where(x => x > 20)"], ".DefaultIfEmpty()",
             ".First()", ".Count()", ".Any()", ".Sum()", ".Max()"),
+        .. Behind(["d.List"], ".DefaultIfEmpty()", ".First()", ".Count()", ".Any()", ".Sum()", ".Max()"),
     ];
 
     private const string Driver = """
@@ -173,6 +182,8 @@ public sealed class LaterOperatorAllocationTests
                 {
                     case null:
                         return -1;
+                    case bool flag:
+                        return flag ? 1 : 0;
                     case int number:
                         return number;
                     case string text:

@@ -35,6 +35,11 @@ internal static class PlanSupport
             return fold;
         }
 
+        if (DefaultedChoice.Offered(plan) && !Evaluate(DefaultedChoice.Rest(plan)).Accepted)
+        {
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, 0);
+        }
+
         if (SteppedRange(plan) is { } range)
         {
             return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, range);

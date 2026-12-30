@@ -114,7 +114,7 @@ internal static class EmptyArray
         ? [.. Raised(shape), StandDown.Returned(shape)]
         : StandDown.Handed(shape);
 
-    private static bool RaisesHere(ChainShape shape) => Applies(shape)
+    private static bool RaisesHere(ChainShape shape) => Applies(shape) && !shape.DefaultsAnEmptied
         && Failures.Throws(shape.Plan.Terminal.Kind)
         && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
 

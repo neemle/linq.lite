@@ -397,7 +397,8 @@ internal static class TerminalBuilder
         }
 
         foreach (var statement in shape.Upstream is null
-            ? RunTimeRoot.Choosing(shape, form => FromEndChoice.Choosing(form, Answered))
+            ? RunTimeRoot.Choosing(
+                shape, form => FromEndChoice.Choosing(form, ended => DefaultedChoice.Choosing(ended, Answered)))
             : [Pulling(shape)])
         {
             yield return statement;
@@ -451,6 +452,8 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         OrderedPlan.Of(shape) is { } ordered ? OrderedTerminal.Statements(ordered, exit)
         : PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
+        : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
+        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
         : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
         : GroupedTerminal.Applies(shape) ? GroupedTerminal.Statements(shape, exit)
         : ReversedRoot.Applies(shape) ? ReversedRoot.Statements(shape, exit)

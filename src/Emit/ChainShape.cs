@@ -599,7 +599,7 @@ internal sealed class ChainShape
             || LeavesIndexedLists
             || EmptyArray.Applies(this));
 
-    public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime
+    public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime || DefaultsAnEmptied
         || RightJoinForm.OutlivesAnEmptyArray(this)
         || Upstream is { TakesReturned: true }
         || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
@@ -620,6 +620,11 @@ internal sealed class ChainShape
     public bool Narrows(int stage) => RootTraits.Narrows(Plan, stage);
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
+
+    // A link before DefaultIfEmpty may hand on an empty array with no carrier, which System.Linq then answers.
+    internal bool DefaultsAnEmptied => Enumerable.Range(1, Math.Max(Plan.Stages.Length - 1, 0)).Any(link =>
+        Plan.Stages[link].Operator is OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue
+        && Enumerable.Range(0, link).Any(MayCollapse));
 
     public int Cut => _form?.Cut ?? (IsStaged || Plan.Terminal.Viewed ? Stages
         : Math.Max(Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1, LastView));

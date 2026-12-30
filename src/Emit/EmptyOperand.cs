@@ -105,6 +105,7 @@ internal static class EmptyOperand
     public static IEnumerable<ChainShape> Arms(ChainShape shape) =>
     [
         .. FromEndChoice.Without(shape),
+        .. DefaultedChoice.Without(shape),
         shape,
         .. Chosen(shape) is { } link ? new[] { shape.Excluding(link) } : [],
     ];

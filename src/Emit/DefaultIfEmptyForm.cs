@@ -19,6 +19,7 @@ internal sealed class DefaultIfEmptyForm : IStageForm
         var seen = Cs.Id(Seen(stage));
         var given = Cs.Statement(Cs.Assign(seen, Cs.Literal(true)));
         var element = shape.Element(stage + 1);
+        var searched = Searched(shape, stage);
         LoopScopes.Open(body, rest =>
         {
             CsStatement[] defaulted =
@@ -27,11 +28,30 @@ internal sealed class DefaultIfEmptyForm : IStageForm
                 Cs.Local(element, current, Value(shape, stage)),
                 .. rest,
             ];
-            var tail = Cs.While(Cs.Unary(CsOperator.Not, seen), Cs.Body(defaulted));
+            var tail = searched ?? Cs.While(Cs.Unary(CsOperator.Not, seen), Cs.Body(defaulted));
             return ([given, .. rest], [tail]);
         });
         return current;
     }
+
+    // Contains over an empty source asks the sought value about the default, not the element about the value.
+    private static CsStatement? Searched(ChainShape shape, int stage)
+    {
+        if (shape.Plan.Terminal.Kind != TerminalKind.Contains || stage != shape.Stages - 1)
+        {
+            return null;
+        }
+
+        var sought = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
+        return Cs.If(
+            Cs.Unary(CsOperator.Not, Cs.Id(Seen(stage))),
+            Cs.Body(Cs.Return(Equal(shape, sought, Value(shape, stage)))));
+    }
+
+    public static CsExpression Equal(ChainShape shape, CsExpression first, CsExpression second) => NodeFactory
+        .TypeReference(Cs.Generic(
+            "global::System.Collections.Generic.EqualityComparer", shape.Element(shape.TerminalIndex)))
+        .Member("Default").Member("Equals").Call(first, second);
 
     public IEnumerable<CsStatement> Finally(ChainShape shape, int stage) => [];
 
