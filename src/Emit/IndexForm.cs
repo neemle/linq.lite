@@ -25,11 +25,15 @@ internal sealed class IndexForm : IStageForm
         }
 
         var value = "value" + stage;
+        body.Add(Cs.Local(shape.Element(stage + 1), value, Pair(shape, stage, position, Cs.Id(current))));
+        return value;
+    }
+
+    public static CsExpression Pair(ChainShape shape, int stage, CsExpression position, CsExpression item)
+    {
         var pair = Cs.Generic(
             "global::System.ValueTuple", Cs.Type("int"), TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]));
-        var made = NodeFactory.New(pair, position, Cs.Id(current));
-        body.Add(Cs.Local(shape.Element(stage + 1), value, made));
-        return value;
+        return NodeFactory.New(pair, position, item);
     }
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];

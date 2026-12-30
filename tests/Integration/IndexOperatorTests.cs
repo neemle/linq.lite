@@ -42,6 +42,32 @@ public sealed class IndexOperatorTests
     }
 
     [Fact]
+    public void TheAnswersReadFromACountedSourceAreSystemLinqs()
+    {
+        const string locals = """
+            int[] one = { 3 };
+            List<int> lone = new() { 3 };
+            List<int> nine = new() { 1, 2, 3, 4, 5, 6, 7, 8, 9 };
+
+            """;
+        string[] sources =
+        [
+            "one", "lone", "nine", "fresh", "ln", "a.Skip(1)", "l.Skip(2).Take(3)", "l.Skip(9)", "a.Take(0)",
+            "lone.Take(1)", "a.Skip(2).Take(3).Skip(1)",
+        ];
+        string[] terminals =
+        [
+            ".Count()", ".Any()", ".First()", ".FirstOrDefault()", ".Last()", ".LastOrDefault()", ".Single()",
+            ".SingleOrDefault()", ".ElementAt(0)", ".ElementAtOrDefault(9)", ".ElementAt(-1)", ".ToList()",
+            ".ToArray()",
+        ];
+        var chains = sources.SelectMany(source => terminals.Select(terminal => source + ".Index()" + terminal));
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, locals), "Index");
+    }
+
+    [Fact]
     public void TheLinkFailsWhereSystemLinqFails()
     {
         string[] chains =
