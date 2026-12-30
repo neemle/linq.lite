@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Over an empty array a large element is answered by the same call: a second return holds one more copy of it.
+// Over an empty array a large element is answered by the same one call: a second return or a `??` here costs stack.
 internal static class AbsentCarrier
 {
     private const string Value = "Value";
@@ -20,7 +20,6 @@ internal static class AbsentCarrier
         && EmptyArray.Applies(shape)
         && !shape.TakesReturned;
 
-    // Spelled as a call: a conditional in place adds a stack slot to the first tier, an `if` a second return value.
     public static CsStatement Taken(ChainShape shape, CsExpression source, string name)
     {
         var taken = NodeFactory.TypeReference(Type(shape)).Member(Or).Call(source);

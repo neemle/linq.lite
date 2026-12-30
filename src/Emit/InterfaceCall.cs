@@ -21,8 +21,6 @@ internal static class InterfaceCall
     private static bool Jumps(ChainShape shape) =>
         shape.Plan.Optimized && TerminalForms.Jumps(shape.Plan.Terminal.Kind);
 
-    // A member that returns an element and is taken into its caller holds a large element once more in that frame:
-    // the run-time's guess of the carrier takes a small member in, so the attribute keeps it a method of its own.
     public static bool ReturnsElement(ChainShape shape) => shape.ThroughInterface && !shape.Stepped
         && TerminalForms.Result(shape.Plan.Terminal.Kind)
             is ResultForm.Element or ResultForm.ElementOrDefault or ResultForm.Accumulator or ResultForm.Selected
