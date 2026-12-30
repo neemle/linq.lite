@@ -128,7 +128,9 @@ internal static class TerminalBuilder
             return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
         }
 
-        var own = SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End();
+        var (site, mode) = StandDownFront.Split(
+            type, shape, shape.TerminalMethod, shape.Plan.Terminal.Location, shape.Compact ? [] : [.. OfSite(shape)]);
+        var own = SiteOwn(site, shape).Body([.. mode, .. body]).End();
         return SizedFill.InTheInterceptors(shape) ? SizedFill.AddTo(own, shape) : own;
     }
 
@@ -139,13 +141,9 @@ internal static class TerminalBuilder
 
     private static MethodBuilder<TypeBuilder<FileBuilder>> SiteOwn(
         MethodBuilder<TypeBuilder<FileBuilder>> method,
-        ChainShape shape)
-    {
-        method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
-        return shape.ThroughInterface && !shape.Stepped
-            ? method.Attribute(InterfaceCall.Compiled(shape))
-            : method;
-    }
+        ChainShape shape) => shape.ThroughInterface && !shape.Stepped
+        ? method.Attribute(InterfaceCall.Compiled(shape))
+        : method;
 
     private static bool Asked(ChainShape shape) =>
         shape is { Compact: true, PerSite: true, Declared: null, ThroughInterface: true };
@@ -173,9 +171,9 @@ internal static class TerminalBuilder
         Location location,
         IEnumerable<CsStatement> mode)
     {
-        var method = Signature(type, shape, name).Attribute(LocationAttribute.Usage(location));
+        var (method, stands) = StandDownFront.Split(type, shape, name, location, [.. mode]);
         method = shape.FillsAWindow ? method.Attribute(SiteBuilder.Inlined()) : method;
-        return method.Body([.. mode, .. Interception(shape, false)]).End();
+        return method.Body([.. stands, .. Interception(shape, false)]).End();
     }
 
     private static IEnumerable<CsStatement> Interception(ChainShape shape, bool linkGiven)
