@@ -1,6 +1,6 @@
 namespace LinqLite.Emit;
 
-// DefaultIfEmpty and Reverse answer through their source's terminals, so no link is read behind them.
+// DefaultIfEmpty and Reverse answer through their source's terminals; only Where and Select follow the first.
 public sealed class UnitState
 {
     private readonly IUnitRule _rule;
