@@ -508,7 +508,8 @@ internal static class TerminalBuilder
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
     private static IEnumerable<CsStatement> Body(ChainShape shape, TerminalExit exit) =>
-        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+        DistinctKept.Applies(shape) ? DistinctKept.Statements(shape, exit)
+        : shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
             ? body(shape, exit)
             : AccumulatingTerminal.Statements(shape, exit);
 }

@@ -6,7 +6,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// An exact-length array or a set the carrier keeps between calls, cleared and bounded when the carrier is released.
+// What the carrier keeps between calls: an array until its release, a set until the walk that took it ends.
 internal static class CarrierScratch
 {
     public const int RetainBytes = 65536;
@@ -15,8 +15,6 @@ internal static class CarrierScratch
     private const string ClassName = "Scratch";
     private const string Take = "Take";
     private const string Release = "Release";
-    private const string TakeSet = "TakeSet";
-    private const string ReleaseSet = "ReleaseSet";
     private const string Kept = "kept";
     private const string Length = "length";
     private const string Used = "used";
@@ -45,23 +43,37 @@ internal static class CarrierScratch
     public static CsExpression TakenArray(CsExpression chain, ScratchUse use, CsExpression length) =>
         Cs.Id(ClassName).Member(Take).Call(NodeFactory.Ref(chain.Member(Field(use))), length);
 
-    public static CsExpression TakenSet(CsExpression chain, ScratchUse use) =>
-        Cs.Id(ClassName).Member(TakeSet).Call(NodeFactory.Ref(chain.Member(Field(use))));
+    public static CsExpression TakenSet(CsExpression chain, ScratchUse use) => Cs.Binary(
+        CsOperator.Coalesce,
+        NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member("Exchange")
+            .Call(NodeFactory.Ref(chain.Member(Field(use))), Cs.Literal(null)),
+        NodeFactory.New(Cs.Generic(Set, use.Element)));
 
-    public static CsStatement Released(CsExpression chain, ScratchUse use) => Cs.Statement(use.Set
-        ? Cs.Id(ClassName).Member(ReleaseSet).Call(NodeFactory.Ref(chain.Member(Field(use))))
-        : Cs.Id(ClassName).Member(Release)
+    public static IEnumerable<CsStatement> ReturnedSet(CsExpression chain, ScratchUse use, CsExpression set) =>
+    [
+        Cs.Statement(set.Member("Clear").Call()),
+        Cs.If(
+            Cs.Binary(
+                CsOperator.LessThanOrEqual,
+                set.Member("EnsureCapacity").Call(Cs.Literal(0)),
+                Cs.Literal(RetainEntries)),
+            Cs.Body(Cs.Statement(NodeFactory.TypeReference(Cs.Type("global::System.Threading.Volatile"))
+                .Member("Write").Call(NodeFactory.Ref(chain.Member(Field(use))), set)))),
+    ];
+
+    public static CsStatement Released(CsExpression chain, ScratchUse use) => Cs.Statement(
+        Cs.Id(ClassName).Member(Release)
             .Call(NodeFactory.Ref(chain.Member(Field(use))), chain.Member(UsedField(use))));
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (Uses(shape, 0, shape.Plan.Stages.Length).Count == 0)
+        if (Uses(shape, 0, shape.Plan.Stages.Length).All(use => use.Set))
         {
             return [];
         }
 
         var type = Cs.Document(Emitter.Version).Class(ClassName).Modifier("file").Static();
-        return [Sets(Arrays(type)).End().Build().Types[0]];
+        return [Arrays(type).End().Build().Types[0]];
     }
 
     private static TypeBuilder<FileBuilder> Arrays(TypeBuilder<FileBuilder> type)
@@ -114,38 +126,6 @@ internal static class CarrierScratch
                         .Call(held, Cs.Literal(0), Cs.Id(Used))))),
                 Cs.If(
                     Cs.Binary(CsOperator.GreaterThan, bytes, Cs.Literal(RetainBytes)),
-                    Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Literal(null))))),
-            ])
-            .End();
-    }
-
-    private static TypeBuilder<FileBuilder> Sets(TypeBuilder<FileBuilder> type)
-    {
-        var set = Cs.Generic(Set, Element);
-        var held = Cs.Id(Held);
-        type = type.Method(set, TakeSet).Internal().Static().Generic("T")
-            .Parameter(Cs.Nullable(set), Kept, "ref")
-            .Body(
-            [
-                Cs.Local(Cs.Nullable(set), Held, Cs.Id(Kept)),
-                Cs.If(
-                    Cs.Binary(CsOperator.Equal, held, Cs.Literal(null)),
-                    Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Assign(held, NodeFactory.New(set)))))),
-                Cs.Return(NodeFactory.NullForgiving(held)),
-            ])
-            .End();
-        return type.Method(Cs.Type("void"), ReleaseSet).Internal().Static().Generic("T")
-            .Parameter(Cs.Nullable(set), Kept, "ref")
-            .Body(
-            [
-                Cs.Local(Cs.Nullable(set), Held, Cs.Id(Kept)),
-                Cs.If(Cs.Binary(CsOperator.Equal, held, Cs.Literal(null)), Cs.Body(Cs.Return())),
-                Cs.Statement(held.Member("Clear").Call()),
-                Cs.If(
-                    Cs.Binary(
-                        CsOperator.GreaterThan,
-                        held.Member("EnsureCapacity").Call(Cs.Literal(0)),
-                        Cs.Literal(RetainEntries)),
                     Cs.Body(Cs.Statement(Cs.Assign(Cs.Id(Kept), Cs.Literal(null))))),
             ])
             .End();

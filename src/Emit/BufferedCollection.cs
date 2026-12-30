@@ -29,7 +29,9 @@ internal static class BufferedCollection
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit) =>
         CopiesItsOperand(shape) ? WrappedToArray.OperandLast(shape, exit, builder => Gathered(shape, builder))
         : Set(shape) is { } set
-            ? Walked(shape, _ => []).Concat(exit.Answer(Copied(shape, set)))
+            ? ByteFlags.Applies(shape, shape.LastKept)
+                ? ByteFlags.Gathered(shape, exit, stored => Walked(shape, stored))
+                : Walked(shape, _ => []).Concat(exit.Answer(Copied(shape, set)))
             : Over(
                 shape,
                 builder => Walked(shape, current => Stored(shape, builder, current)),

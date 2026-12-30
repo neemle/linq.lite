@@ -7,6 +7,15 @@ public sealed class DistinctOperatorTests
 {
     private const string Locals = """
         Key[] keys = { new(1), new(2), new(1), new(3), new(2) };
+        Key?[] gapped = { new(1), null, new(1), new(3), null };
+        Pair[] pairs = { new(1), new(2), new(1), new(3), new(2) };
+        bool[] bools = { true, true, false, true };
+        byte[] bytes = { 0, 3, 3, 255, 0, 7 };
+        List<byte> byteList = new(bytes);
+        Hue[] hues = { Hue.Blue, Hue.Red, Hue.Blue, (Hue)7, Hue.Red };
+        long[] longs = { 5, -1, 5, long.MaxValue, -1 };
+        string?[] words = { "b", null, "a", "b", null, "" };
+        (int, string)[] tuples = { (1, "a"), (2, "b"), (1, "a"), (1, "b") };
 
         """;
 
@@ -23,6 +32,20 @@ public sealed class DistinctOperatorTests
             }
             public override string ToString() => "k" + value;
         }
+
+        readonly struct Pair(int value)
+        {
+            private readonly int _value = value;
+            public override int GetHashCode() { Console.Write("h" + _value + " "); return _value % 2; }
+            public override bool Equals(object? other)
+            {
+                Console.Write("e" + _value + ((Pair)other!)._value + " ");
+                return other is Pair pair && pair._value == _value;
+            }
+            public override string ToString() => "p" + _value;
+        }
+
+        enum Hue : byte { Red, Green, Blue = 200 }
 
         """;
 
@@ -62,6 +85,17 @@ public sealed class DistinctOperatorTests
     [InlineData("a.Where(p)")]
     [InlineData("l.Select(f)")]
     [InlineData("keys")]
+    [InlineData("gapped")]
+    [InlineData("pairs")]
+    [InlineData("bools")]
+    [InlineData("bytes")]
+    [InlineData("byteList")]
+    [InlineData("bytes.Where(x => x > 0)")]
+    [InlineData("a.Select(x => (sbyte)(x - 3))")]
+    [InlineData("hues")]
+    [InlineData("longs")]
+    [InlineData("words")]
+    [InlineData("tuples")]
     public void EveryTerminalAnswersAndComparesAsSystemLinqDoes(string source)
     {
         var chains = Terminals.Select(terminal => source + ".Distinct()" + terminal);
@@ -102,10 +136,22 @@ public sealed class DistinctOperatorTests
             "none.Where(p).Distinct().ToArray()",
             "ln.Distinct().ToList()",
             "many.Where(boom).Distinct().ToArray()",
+            "wide.Distinct().ToArray()",
+            "wide.Distinct().ToList()",
+            "wide.Select(x => (sbyte)x).Distinct().ToArray()",
+            "wide.Distinct().Count()",
+            "many.Append(3).Distinct().Count()",
+            "many.Skip(3).Take(30).Distinct().Count()",
+            "many.Select(f).Distinct().Count()",
+            "many.Where(boom).Distinct().Count()",
+            "many.Distinct().Distinct().Count()",
+            "many.Distinct().Count()",
         ];
         const string locals = """
             int[] many = new int[60];
             for (var i = 0; i < many.Length; i++) many[i] = (i * 7) % 41;
+            byte[] wide = new byte[600];
+            for (var i = 0; i < wide.Length; i++) wide[i] = (byte)((i * 7) % 256);
 
             """;
         var source = LaterOperatorPrograms.Wrap(chains, Locals + locals) + Types + Comparer;

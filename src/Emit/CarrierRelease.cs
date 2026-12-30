@@ -114,7 +114,7 @@ internal static class CarrierRelease
             yield return statement;
         }
 
-        foreach (var use in CarrierScratch.Uses(shape, shape.FirstStage, shape.Stages))
+        foreach (var use in CarrierScratch.Uses(shape, shape.FirstStage, shape.Stages).Where(use => !use.Set))
         {
             yield return CarrierScratch.Released(chain, use);
         }
