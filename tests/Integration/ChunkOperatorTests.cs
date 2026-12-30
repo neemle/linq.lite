@@ -111,6 +111,62 @@ public sealed class ChunkOperatorTests
             LaterOperatorPrograms.Wrap(chains, Locals), "Chunk");
     }
 
+    // Every size against every length, so that the answers which make only their own chunk meet each boundary.
+    [Theory]
+    [InlineData("s")]
+    [InlineData("s.ToList()")]
+    public void EveryAnswerAtEverySizeAndLengthIsSystemLinqsAndEveryChunkIsANewArray(string source)
+    {
+        var program = """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+
+            foreach (var n in new[] { 0, 1, 4, 5, 9, 17 })
+            {
+                int[] s = new int[n];
+                for (var i = 0; i < n; i++) s[i] = i + 1;
+                var list = SOURCE;
+                foreach (var size in new[] { 1, 2, 3, 4, 5, n - 1, n, n + 1, int.MaxValue })
+                {
+                    Show(() => list.Chunk(size).Count());
+                    Show(() => list.Chunk(size).Any());
+                    Show(() => Text(list.Chunk(size).First()));
+                    Show(() => Text(list.Chunk(size).FirstOrDefault()));
+                    Show(() => Text(list.Chunk(size).Last()));
+                    Show(() => Text(list.Chunk(size).LastOrDefault()));
+                    Show(() => Text(list.Chunk(size).ElementAt(0)));
+                    Show(() => Text(list.Chunk(size).ElementAt(1)));
+                    Show(() => Text(list.Chunk(size).ElementAt(-1)));
+                    Show(() => Text(list.Chunk(size).ElementAtOrDefault(int.MaxValue)));
+                    Show(() => Apart(list.Chunk(size).ToArray()));
+                    Show(() => Apart(list.Chunk(size).ToList()));
+                    Show(() => Same(list.Chunk(size).First(), list.Chunk(size).First()));
+                }
+            }
+
+            static void Show<T>(Func<T> answer)
+            {
+                try { Console.WriteLine(answer()); }
+                catch (Exception e) { Console.WriteLine(e.GetType().Name + (e as ArgumentException)?.ParamName); }
+            }
+
+            static string Text(int[]? chunk) => chunk is null ? "null" : "[" + string.Join(",", chunk) + "]";
+
+            static string Apart(IList<int[]> chunks) =>
+                string.Join("", chunks.Select(Text)) + new HashSet<int[]>(chunks).Count;
+
+            static bool Same(int[] one, int[] other) => object.ReferenceEquals(one, other);
+            """.Replace("SOURCE", source);
+
+        var run = Harness.Report(program);
+
+        var chains = ReportReader.Chains(run.Report).Where(chain => chain.Chain.Contains("Chunk")).ToList();
+        Assert.Equal(14, chains.Count);
+        Assert.All(chains, chain => Assert.Equal("Intercepted", chain.Outcome));
+        Parity.AssertIntercepted(Harness.Classic(program), run.Result);
+    }
+
     [Fact]
     public void TheLinkFailsAndSeesWritesWhereSystemLinqDoes()
     {

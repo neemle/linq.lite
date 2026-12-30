@@ -464,6 +464,7 @@ internal static class TerminalBuilder
         PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
         : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
         : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
+        : ChunkAnswers.Applies(shape) ? ChunkAnswers.Statements(shape, exit)
         : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
         : null;
 

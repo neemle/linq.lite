@@ -39,7 +39,7 @@ internal static class ListBuilderType
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape chain)
     {
-        if (ReversedRoot.Applies(chain))
+        if (ReversedRoot.Applies(chain) || ChunkAnswers.Applies(chain))
         {
             yield break;
         }
