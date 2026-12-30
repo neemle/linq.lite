@@ -44,6 +44,7 @@ public sealed class LaterOperatorAllocationTests
         ("default-list", "d.List.Select(x => x * 2).DefaultIfEmpty().ToList()"),
         ("index-count", "d.Ints.Index().Count()"),
         ("index-last", "d.List.Index().LastOrDefault()"),
+        ("index-array", "d.Ints.Index().ToArray()"),
         ("distinct-count", "d.Ints.Distinct().Count()"),
         ("distinct-words", "d.Words.Distinct().ToList()"),
         ("distinct-by", "d.Orders.DistinctBy(o => o.UserId).ToList()"),
