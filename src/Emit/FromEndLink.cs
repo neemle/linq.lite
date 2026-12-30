@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// The interceptor of TakeLast or SkipLast makes System.Linq's range of its count; as a first link SkipLast of none is System.Linq's.
+// TakeLast and SkipLast make System.Linq's range of their count; SkipLast of none as a first link is System.Linq's.
 internal static class FromEndLink
 {
     public const string Count = "count";
