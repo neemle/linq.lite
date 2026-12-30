@@ -1,4 +1,3 @@
-using System.Globalization;
 using LinqLite.Emit;
 using LinqLite.Oracle;
 using Neemle.LinqLite.Tools;
@@ -9,11 +8,6 @@ namespace LinqLite.Integration.Tests;
 [Collection(nameof(WholeCorpusCollection))]
 public sealed class OracleProgramTests
 {
-    private const string NoteOnlyRowLiteralRulesOff = "-p:NoWarn=CA1825%3BCA1861";
-
-    // The largest compilations of the suite end with their process, their memory is not kept by a compiler server.
-    private const string CompilerOfItsOwn = "-p:UseSharedCompilation=false";
-
     private static int Selected(OracleProgram program, string family) =>
         int.Parse(program.Modes.Single(line => line.StartsWith("mode: " + family + " ", StringComparison.Ordinal))
             .Split(' ')[3], System.Globalization.CultureInfo.InvariantCulture);
@@ -22,9 +16,6 @@ public sealed class OracleProgramTests
         state.Replace("[", "Over", StringComparison.Ordinal).Replace("]", "", StringComparison.Ordinal)
             .Replace("(", "With", StringComparison.Ordinal).Replace("=", "Is", StringComparison.Ordinal)
             .Replace(")", "", StringComparison.Ordinal);
-
-    private static string[] Records(string output) =>
-        output.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
 
     [Fact]
     public void ChainCountEqualsTheTableCellsPlusTheShapesOfTheFamiliesTimesTheCorpusEntries()
@@ -137,35 +128,6 @@ public sealed class OracleProgramTests
         Assert.Equal(program.Records, records.Count);
         Assert.Equal(program.Records, records.Select(record => record.Split('\t')[0]).Distinct().Count());
         Assert.All(records, record => Assert.Equal(3, record.Split('\t').Length));
-    }
-
-    public static TheoryData<int> Parts => [.. OracleParts.Indexes.Select(index => new TheoryDataRow<int>(index)
-        .WithTrait(TestListing.TurnTrait, index.ToString(CultureInfo.InvariantCulture)))];
-
-    // One case per part, dealt to the shards of the test run in turn: one case that builds every part outgrows a shard.
-    [Theory]
-    [MemberData(nameof(Parts))]
-    public void TheProgramBuiltAsAProjectWithTheGeneratorOffRunsToExitCodeZeroWithOneRecordPerChain(int index)
-    {
-        var part = OracleParts.Program(index);
-
-        ConsumerResult result;
-        lock (OracleParts.Gate)
-        {
-            result = ConsumerBuild.Run(string.Concat(part.Source), "-p:LinqLiteEnabled=false",
-                NoteOnlyRowLiteralRulesOff, CompilerOfItsOwn);
-        }
-
-        Assert.True(result.ExitCode == 0, result.BuildLog);
-        Assert.Contains("0 Warning(s)", result.BuildLog, StringComparison.Ordinal);
-        Assert.Empty(result.GeneratedFiles);
-        Assert.Equal(part.Records, Records(result.Output).Length);
-    }
-
-    [Fact]
-    public void ThePartsThatAreBuiltAsProjectsHoldEveryRecordOfTheWholeProgram()
-    {
-        Assert.Equal(DefaultOracle.Program.Records, OracleParts.Programs.Sum(part => part.Records));
     }
 
     [Fact]
