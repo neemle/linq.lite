@@ -266,7 +266,8 @@ internal static class TerminalBuilder
         var slot = shape.RootPutSlot;
         if (!Walks(shape))
         {
-            return Instance(type, shape, Statements(shape, self, slot));
+            var handed = ThrownByTheCaller.Applies(shape) ? shape.HandingBackMissing() : shape;
+            return Instance(type, handed, Statements(handed, self, slot));
         }
 
         List<CsStatement> walked = [.. Untested(shape, self, slot)];
@@ -352,6 +353,7 @@ internal static class TerminalBuilder
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
         }
 
+        method = shape.HandsBackMissing ? ThrownByTheCaller.Flagged(method) : method;
         return method.Body([.. body]).End();
     }
 
