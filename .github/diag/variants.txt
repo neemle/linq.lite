@@ -1,0 +1,8 @@
+env DOTNET_EnableAVX 0
+env DOTNET_EnableHWIntrinsic 0
+env DOTNET_GCgen0size 0x4000000
+flag --smc-check=all
+flag --vex-iropt-level=0
+flag --px-default=allregs-at-each-insn
+flag --vex-guest-chase=no
+flag --aspace-minaddr=0x200000000

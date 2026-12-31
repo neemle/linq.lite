@@ -1,4 +1,4 @@
-// Diagnostic only: which methods the runtime compiles with MinOpts under valgrind, and the gate with other variables.
+// Diagnostic only: how many methods the runtime compiles with MinOpts under valgrind, per variant of the run.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,47 +7,52 @@ namespace Neemle.LinqLite.Tools;
 
 internal static class DiagMinOpts
 {
+    // A line of variants.txt: "env NAME VALUE" sets a variable, "flag OPTION" passes one to valgrind.
     public static void List(
         ToolContext tool,
         IReadOnlyList<InstrBinary> binaries,
         IReadOnlyList<string[]> rows,
-        IReadOnlyList<string[]> extra)
+        IReadOnlyList<string[]> variants)
     {
         foreach (var line in rows)
         {
             foreach (var binary in binaries.Where(binary => binary.Variables is not null))
             {
-                Under(tool, binary, line[0], "valgrind");
-                Under(tool, With(binary, extra), line[0], "valgrind " + Named(extra));
                 Plain(tool, binary, line[0]);
+                Under(tool, binary, line[0], ["gate"]);
+                foreach (var variant in variants)
+                {
+                    Under(tool, binary, line[0], variant);
+                }
             }
         }
     }
 
-    public static IReadOnlyList<InstrBinary> Changed(
-        IReadOnlyList<InstrBinary> binaries,
-        IReadOnlyList<string[]> extra) =>
-        binaries.Select(binary => binary.Variables is null ? binary : With(binary, extra)).ToList();
-
-    public static string Named(IReadOnlyList<string[]> extra) =>
-        string.Join(' ', extra.Select(line => line[0] + "=" + line[1]));
-
-    private static InstrBinary With(InstrBinary binary, IReadOnlyList<string[]> extra)
+    private static void Under(ToolContext tool, InstrBinary binary, string row, string[] variant)
     {
-        var variables = new Dictionary<string, string>(binary.Variables!);
-        foreach (var line in extra)
+        var variables = Summarised(binary);
+        string[] flags = [];
+        if (variant[0] == "env")
         {
-            variables[line[0]] = line[1];
+            var pair = variant[1].Split(' ', 2);
+            variables[pair[0]] = pair[1];
+        }
+        else if (variant[0] == "flag")
+        {
+            flags = [variant[1]];
         }
 
-        return binary with { Variables = variables };
-    }
-
-    private static void Under(ToolContext tool, InstrBinary binary, string row, string how)
-    {
-        var result = ProcessRunner.Capture(
-            "valgrind", ["--tool=none", .. binary.Command, "--repeat", row, "2"], Summarised(binary));
-        Print(tool, $"MINOPTS {row} {binary.Label} [{how}]", result.Output);
+        var label = $"MINOPTS {row} {binary.Label} [{string.Join(' ', variant)}]";
+        try
+        {
+            var result = ProcessRunner.Capture(
+                "valgrind", ["--tool=none", .. flags, .. binary.Command, "--repeat", row, "2"], variables);
+            Print(tool, label, result.Output);
+        }
+        catch (ToolFailure failure)
+        {
+            tool.Output.WriteLine($"{label} failed: {failure.Message}");
+        }
     }
 
     private static void Plain(ToolContext tool, InstrBinary binary, string row)
@@ -63,12 +68,8 @@ internal static class DiagMinOpts
     private static void Print(ToolContext tool, string label, string output)
     {
         var lines = output.Split('\n');
-        var slow = lines.Where(text => text.Contains("MinOpts", StringComparison.Ordinal)).ToList();
+        var slow = lines.Count(text => text.Contains("MinOpts", StringComparison.Ordinal));
         var all = lines.Count(text => text.Contains("JIT compiled", StringComparison.Ordinal));
-        tool.Output.WriteLine($"{label} {slow.Count} of {all}");
-        foreach (var text in slow.Take(40))
-        {
-            tool.Output.WriteLine($"{label}   {text.Trim()}");
-        }
+        tool.Output.WriteLine($"{label} {slow} of {all}");
     }
 }

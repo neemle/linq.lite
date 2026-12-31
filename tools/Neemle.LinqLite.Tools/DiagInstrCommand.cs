@@ -20,10 +20,7 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         var channel = args[0];
         var rows = Listed(root, Chosen(root, "rows", channel));
         Gate(tool, root, binaries, rows);
-        var extra = Listed(root, "alt.txt");
-        DiagMinOpts.List(tool, binaries, Listed(root, "minopts.txt"), extra);
-        tool.Output.WriteLine("ALT " + DiagMinOpts.Named(extra));
-        Gate(tool, root, DiagMinOpts.Changed(binaries, extra), rows);
+        DiagMinOpts.List(tool, binaries, Listed(root, "minopts.txt"), Listed(root, "variants.txt"));
         var calls = Setting(root, "profile-calls", 20000);
         foreach (var text in DiagProfile.Run(binaries, Listed(root, Chosen(root, "profile", channel)), calls))
         {

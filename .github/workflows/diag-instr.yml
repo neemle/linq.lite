@@ -15,7 +15,7 @@ jobs:
       max-parallel: 1
       matrix:
         sdk: [10.0.x]
-        arch: [x64]
+        arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 120
     env:
