@@ -161,7 +161,7 @@ internal static class ListBuilderMembers
     }
 
     public static TypeBuilder<TypeBuilder<FileBuilder>> Size(TypeBuilder<TypeBuilder<FileBuilder>> type) =>
-        type.Method(Cs.Type("int"), "Size").Public().Body(Cs.Return(Total())).End();
+        type.Method(Cs.Type("int"), "Size").Public().Body(Cs.Return(NodeFactory.Unchecked(Total()))).End();
 
     public static TypeBuilder<TypeBuilder<FileBuilder>> CopyTo(
         TypeBuilder<TypeBuilder<FileBuilder>> type,
