@@ -110,6 +110,10 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
             var result = ProcessRunner.Capture(
                 on.Command[0], [.. on.Command.Skip(1), "--repeat", line[0], "2"], variables);
             tool.Output.WriteLine(result.Output);
+            tool.Output.WriteLine($"DISASM under valgrind {line[0]} {line[1]}");
+            var under = ProcessRunner.Capture(
+                "valgrind", ["--tool=none", .. on.Command, "--repeat", line[0], "2"], variables);
+            tool.Output.WriteLine(under.Output);
         }
     }
 }
