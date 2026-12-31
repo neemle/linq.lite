@@ -56,7 +56,7 @@ internal static class TerminalInterface
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
         }
 
-        return (ThrownByTheCaller.Carried(shape) ? ThrownByTheCaller.Flagged(method) : method).End();
+        return method.End();
     }
 
     private static CsType Of(ChainShape shape, IEnumerable<string> accumulated)

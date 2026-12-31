@@ -759,15 +759,6 @@ internal sealed class ChainShape
         return shape;
     }
 
-    public bool HandsBackMissing { get; private set; }
-
-    public ChainShape HandingBackMissing()
-    {
-        var shape = Copy();
-        shape.HandsBackMissing = true;
-        return shape;
-    }
-
     public ChainShape AtOneSite()
     {
         var shape = Copy();

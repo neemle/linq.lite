@@ -122,25 +122,14 @@ internal static class TerminalBuilder
         var method = TakesCarrier(shape)
             ? Signature(type, shape, shape.TerminalMethod, shape.Carrier)
             : Signature(type, shape, shape.TerminalMethod);
+        var body = Interception(shape, TakesCarrier(shape));
         if (!shape.PerSite)
         {
-            return SizedFill.AddTo(Walk(method, shape), shape);
+            return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
         }
 
-        var body = Interception(shape, TakesCarrier(shape));
         var own = SiteOwn(method, shape).Body([.. shape.Compact ? [] : OfSite(shape), .. body]).End();
         return SizedFill.InTheInterceptors(shape) ? SizedFill.AddTo(own, shape) : own;
-    }
-
-    private static TypeBuilder<FileBuilder> Walk(
-        MethodBuilder<TypeBuilder<FileBuilder>> method,
-        ChainShape shape)
-    {
-        var apart = ThrownByTheCaller.Slotted(shape);
-        var walked = apart ? shape.HandingBackMissing() : shape;
-        method = Shared(method, walked);
-        method = apart ? ThrownByTheCaller.Flagged(method) : method;
-        return method.Body([.. Interception(walked, TakesCarrier(walked))]).End();
     }
 
     private static MethodBuilder<TypeBuilder<FileBuilder>> Shared(
@@ -153,8 +142,8 @@ internal static class TerminalBuilder
         ChainShape shape)
     {
         method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
-        return shape.ThroughInterface && !shape.Stepped ? method.Attribute(InterfaceCall.Compiled(shape))
-            : ThrownByTheCaller.Applies(shape) ? method.Attribute(SiteBuilder.Inlined())
+        return shape.ThroughInterface && !shape.Stepped
+            ? method.Attribute(InterfaceCall.Compiled(shape))
             : method;
     }
 
@@ -276,8 +265,7 @@ internal static class TerminalBuilder
         var slot = shape.RootPutSlot;
         if (!Walks(shape))
         {
-            var handed = ThrownByTheCaller.Carried(shape) ? shape.HandingBackMissing() : shape;
-            return Instance(type, handed, Statements(handed, self, slot));
+            return Instance(type, shape, Statements(shape, self, slot));
         }
 
         List<CsStatement> walked = [.. Untested(shape, self, slot)];
@@ -363,7 +351,6 @@ internal static class TerminalBuilder
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
         }
 
-        method = shape.HandsBackMissing ? ThrownByTheCaller.Flagged(method) : method;
         return method.Body([.. body]).End();
     }
 
