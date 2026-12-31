@@ -47,15 +47,15 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
             .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
         ]))));
 
-    // Left as before: a counted chain, a longer one, a generic or compact one; a terminal the twin walks deeper.
+    // Left as before: a counted chain, a longer one, a generic one; a terminal the twin walks deeper.
     private static bool Applies(ChainShape shape) => shape
         is { Upstream: null, IsGeneric: false, PerSite: false, TakesReturned: false, LeavesAtTheLink: true }
-        && shape.SizeOptimised.Terminal is null && !ForeignList.Counts(shape)
+        && !ForeignList.Counts(shape)
         && Held(shape.Plan) && Ends(shape.Plan.Terminal);
 
     private static bool Held(ChainPlan plan) => plan
-        is { Stages.Length: 1, Language: LanguageForm.Current, TypeParameters.Length: 0 }
-        && Adds(plan.Stages[0])
+        is { Stages.Length: 1, Language: LanguageForm.Current, TypeParameters.Length: 0, Opening: null }
+        && plan.RootLocation is null && Adds(plan.Stages[0])
         && plan.Root is RootKind.Array or RootKind.List or RootKind.Listed or RootKind.Collection
         && (plan.Root == RootKind.List || plan.Stages[0].OperandRoot == RootKind.List);
 
@@ -63,7 +63,8 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
     private static bool Ends(Terminal terminal) => terminal.Location.Kind == SiteKind.Call
         && !TerminalForms.OwnFrame(terminal.Kind) && terminal.Kind is not (TerminalKind.First or TerminalKind.Last);
 
-    private static bool Adds(Stage stage) => stage
+    // A generated operand or root has an interceptor of its own, which a twin would declare a second time.
+    private static bool Adds(Stage stage) => stage.OperandLocation is null && stage
         is { Consumed: null, Viewed: false, Upcast: false, Origin: null, Location.Kind: SiteKind.Call }
         && stage.Operator is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
 
