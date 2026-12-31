@@ -160,7 +160,7 @@ internal static class OperandBuilder
         yield return Cs.If(
             Cs.Binary(CsOperator.Equal, count, Cs.Literal(0)),
             Cs.Body(Cs.Return(EmptyArray.Of(TypeText.Parse(element)))));
-        var taken = SlotStripes.Exchange(qualifier.Member(SlotStripes.Take).Call());
+        var taken = SlotStripes.Exchange(carrier, qualifier.Member(SlotStripes.Take).Call());
         yield return Cs.Local(
             carrier,
             Rented,

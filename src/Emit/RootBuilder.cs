@@ -72,7 +72,7 @@ internal static class RootBuilder
         var items = shape.IsGeneric && shape.Plan.Root == RootKind.Range ? RangeItems.Type(Cs.Int) : shape.Root;
         var first = Cs.Id(First(shape));
         var held = NodeFactory.New(items, first, Bound(shape.Plan.Root, first));
-        var rented = Cs.Binary(CsOperator.Coalesce, SlotStripes.Exchange(slot), NodeFactory.New(carrier));
+        var rented = Cs.Binary(CsOperator.Coalesce, SlotStripes.Exchange(carrier, slot), NodeFactory.New(carrier));
         return
         [
             Cs.Local(carrier, TerminalBuilder.Chain, rented),
