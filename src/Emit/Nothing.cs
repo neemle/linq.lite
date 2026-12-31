@@ -19,7 +19,8 @@ internal static class Nothing
 
     public static IEnumerable<CsTypeDeclaration> Declarations(ChainShape shape)
     {
-        if (TerminalForms.Result(shape.Plan.Terminal.Kind) != ResultForm.ElementOrDefault && !shape.Stepped)
+        if (TerminalForms.Result(shape.Plan.Terminal.Kind) != ResultForm.ElementOrDefault && !shape.Stepped
+            && !ThrownByTheCaller.Applies(shape))
         {
             yield break;
         }
