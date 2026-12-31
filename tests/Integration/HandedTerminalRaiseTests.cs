@@ -3,7 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// A Concat of an empty array hands on the other side: a terminal that raises over it leaves as deep as System.Linq.
+// A Concat of an empty array hands on the other side: an element terminal raises over it as deep as System.Linq.
 public sealed class HandedTerminalRaiseTests
 {
     private const string Head = """
@@ -31,12 +31,6 @@ public sealed class HandedTerminalRaiseTests
                     + new System.Diagnostics.StackTrace(e).FrameCount);
             }
         }
-
-        sealed class Throwing : IEqualityComparer<int>
-        {
-            public bool Equals(int one, int other) => throw new FormatException();
-            public int GetHashCode(int value) => throw new FormatException();
-        }
         """;
 
     private static readonly string[] Sources =
@@ -49,7 +43,6 @@ public sealed class HandedTerminalRaiseTests
         "First(x => x > 9)", "First(x => x < 3)", "FirstOrDefault(x => Boom(x))", "Last(x => x > 9)",
         "Last(x => x > 2)", "LastOrDefault(x => Boom(x))", "Single()", "SingleOrDefault()", "Single(x => x > 1)",
         "SingleOrDefault(x => x > 9, 7)", "ElementAt(1)", "ElementAt(9)", "ElementAt(^9)",
-        "ToHashSet(new Throwing()).Count", "ToDictionary(x => 0).Count", "ToDictionary(x => x, x => Boom(x)).Count",
     ];
 
     private static string Program { get; } = Head + string.Concat(Rows()) + Tail;

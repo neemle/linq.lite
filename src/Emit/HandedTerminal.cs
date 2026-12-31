@@ -59,10 +59,6 @@ internal static class HandedTerminal
     {
         TerminalKind.ElementAt => [Indexed(shape), .. At(shape)],
         TerminalKind.Single or TerminalKind.SingleOrDefault => [Indexed(shape), .. Lone(shape)],
-        TerminalKind.ToHashSet => [Indexed(shape), Cs.Return(Built(shape, Cs.Id(Handed)))],
-        TerminalKind.ToDictionary or TerminalKind.ToDictionaryElements
-            when !TerminalForms.TakesPairs(shape.Plan.Terminal) =>
-            [Cs.Local(Span(shape), Handed, Spanned(shape)), .. Mapped(shape)],
         _ => [],
     };
 
@@ -76,27 +72,6 @@ internal static class HandedTerminal
             Called(shape, Spanned(shape), Span(shape), Alone(shape)),
         _ => [],
     };
-
-    private static CsExpression Built(ChainShape shape, params CsExpression[] first) => NodeFactory.New(
-        TypeText.Parse(shape.Signature.ResultType), [.. first, .. ToHashSetTerminal.Comparers(shape)]);
-
-    private static CsStatement[] Mapped(ChainShape shape)
-    {
-        var arguments = shape.Signature.Arguments;
-        var item = Cs.Id(Item);
-        var key = Cs.Id(arguments[0].Name).Call(item);
-        var value = shape.Plan.Terminal.Kind == TerminalKind.ToDictionaryElements
-            ? Cs.Id(arguments[1].Name).Call(item)
-            : item;
-        var map = Cs.Id(Kept);
-        return
-        [
-            Cs.Local(
-                TypeText.Parse(shape.Signature.ResultType), Kept, Built(shape, Cs.Id(Handed).Member("Length"))),
-            Each(shape, Cs.Statement(map.Member("Add").Call(key, value))),
-            Cs.Return(map),
-        ];
-    }
 
     private static CsType Span(ChainShape shape) =>
         Cs.Generic("global::System.ReadOnlySpan", TypeText.Parse(shape.SignatureText(shape.TerminalIndex)));
