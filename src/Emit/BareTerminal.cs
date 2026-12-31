@@ -41,10 +41,15 @@ internal static class BareTerminal
             type = AddSite(type, shape, name, sites[site].Terminal.Location);
         }
 
-        type = shape.OwnFrame
-            ? type
-            : TerminalBuilder.Signature(type, shape, shape.TerminalMethod).Body([.. Body(shape)]).End();
+        type = shape.OwnFrame ? type : AddWalk(type, shape);
         return type.End().Build().Types[0];
+    }
+
+    private static TypeBuilder<FileBuilder> AddWalk(TypeBuilder<FileBuilder> type, ChainShape shape)
+    {
+        var walk = TerminalBuilder.Signature(type, shape, shape.TerminalMethod);
+        walk = shape.InlinesItsWalk ? walk.Attribute(SiteBuilder.Inlined()) : walk;
+        return walk.Body([.. Body(shape)]).End();
     }
 
     private static TypeBuilder<FileBuilder> AddSite(

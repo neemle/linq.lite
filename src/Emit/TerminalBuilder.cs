@@ -125,6 +125,7 @@ internal static class TerminalBuilder
         var body = Interception(shape, TakesCarrier(shape));
         if (!shape.PerSite)
         {
+            method = shape.InlinesItsWalk ? method.Attribute(SiteBuilder.Inlined()) : method;
             return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
         }
 
@@ -142,8 +143,8 @@ internal static class TerminalBuilder
         ChainShape shape)
     {
         method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
-        return shape.ThroughInterface && !shape.Stepped
-            ? method.Attribute(InterfaceCall.Compiled(shape))
+        return shape.ThroughInterface && !shape.Stepped ? method.Attribute(InterfaceCall.Compiled(shape))
+            : shape.InlinesItsWalk ? method.Attribute(SiteBuilder.Inlined())
             : method;
     }
 
