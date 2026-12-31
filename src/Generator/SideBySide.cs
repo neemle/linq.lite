@@ -14,7 +14,19 @@ internal static class SideBySide
         Func<TItem, TResult> map,
         CancellationToken cancellationToken)
     {
-        var started = items.Select(item => Task.Run(() => map(item), cancellationToken)).ToList();
-        return started.Select(task => task.GetAwaiter().GetResult()).ToList();
+        var started = new List<Task<TResult>>();
+        try
+        {
+            foreach (var item in items)
+            {
+                started.Add(Task.Run(() => map(item), cancellationToken));
+            }
+
+            return started.Select(task => task.GetAwaiter().GetResult()).ToList();
+        }
+        finally
+        {
+            ((IAsyncResult)Task.WhenAll(started)).AsyncWaitHandle.WaitOne();
+        }
     }
 }

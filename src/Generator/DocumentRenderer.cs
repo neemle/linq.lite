@@ -28,7 +28,7 @@ internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
         }
 
         Volatile.Write(ref _sources, next);
-        RenderedTexts.Forget();
+        RenderedTexts.Forget(plans.Concat(known.Keys.SelectMany(static document => document.Sites)));
         return [.. sources];
     }
 

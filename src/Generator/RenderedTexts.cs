@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using LinqLite.Emit;
 using Neemle.CSharpComposer.Model;
 
@@ -21,7 +23,14 @@ internal static class RenderedTexts
     public static string? Taken(PlanDocument document, Func<CsDocument, string?> fault) =>
         IsOwn(fault) && Left.TryRemove(document, out var text) ? text : null;
 
-    public static void Forget() => Left.Clear();
+    public static void Forget(IEnumerable<ChainPlan> plans)
+    {
+        var own = new HashSet<ChainPlan>(plans);
+        foreach (var document in Left.Keys.Where(document => document.Sites.Any(own.Contains)))
+        {
+            Left.TryRemove(document, out _);
+        }
+    }
 
     private static bool IsOwn(Func<CsDocument, string?> fault) =>
         fault == (Func<CsDocument, string?>)ModelCheck.Fault;

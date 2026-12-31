@@ -24,6 +24,23 @@ public sealed class RenderedTextsTests
     }
 
     [Fact]
+    public void ForgettingOneProjectsPlansKeepsTheTextsOfAnother()
+    {
+        var own = Single("RenderedTextsTests.Own.g.cs", "S");
+        var other = Single("RenderedTextsTests.Other.g.cs", "W");
+        RenderedTexts.Leave(own, "own", ModelCheck.Fault);
+        RenderedTexts.Leave(other, "other", ModelCheck.Fault);
+
+        RenderedTexts.Forget(own.Sites);
+
+        Assert.Null(RenderedTexts.Taken(own, ModelCheck.Fault));
+        Assert.Equal("other", RenderedTexts.Taken(other, ModelCheck.Fault));
+    }
+
+    private static PlanDocument Single(string hint, string chain) =>
+        new(hint, EquatableArray.From(new[] { EmitterPlans.Build(chain, TerminalKind.Count) }));
+
+    [Fact]
     public void ATextAcceptedByAnotherCheckIsNotShared()
     {
         var document = new PlanDocument("RenderedTextsTests.g.cs", default);
