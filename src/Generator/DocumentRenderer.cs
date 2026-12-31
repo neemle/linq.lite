@@ -37,6 +37,7 @@ internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
         }
 
         Volatile.Write(ref _sources, next);
+        RenderedTexts.Forget();
         return sources.ToImmutable();
     }
 
@@ -59,6 +60,11 @@ internal sealed class DocumentRenderer(Func<CsDocument, string?> fault)
 
     private SourceDocument Made(PlanDocument document)
     {
+        if (RenderedTexts.Taken(document, fault) is { } rendered)
+        {
+            return new SourceDocument(document.Hint, rendered);
+        }
+
         string? refused = null;
         var text = PlanSources.Render(document, model => refused = fault(model));
         return refused is null || document.Sites.Length > 1

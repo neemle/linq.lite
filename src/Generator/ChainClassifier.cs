@@ -59,7 +59,10 @@ internal static class ChainClassifier
         {
             var optimized = compilation.Options.OptimizationLevel == OptimizationLevel.Release;
             var alone = PlanSources.Configured(EquatableArray.From(new[] { plan }), optimized, core);
-            return PlanSources.Render(PlanSources.Group(alone).Single(), fault).Length > 0;
+            var document = PlanSources.Group(alone).Single();
+            var text = PlanSources.Render(document, fault);
+            RenderedTexts.Leave(document, text, fault);
+            return text.Length > 0;
         };
 
     public static ChainReportEntry Query(QueryExpressionSyntax query) =>
