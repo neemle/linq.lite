@@ -910,7 +910,6 @@ internal sealed class ChainShape
     public bool OwnFrame => !PerSite && !Compact
         && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
 
-    // A First walk inlined into its caller throws there, a frame nearer the catch, and holds no element apart.
     public bool InlinesItsWalk => !Compact
         && Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate;
 
