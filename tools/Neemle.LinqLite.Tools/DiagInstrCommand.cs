@@ -18,7 +18,12 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         var root = RepoRoot.Find();
         var binaries = Built(args[1], args[0]);
         var channel = args[0];
-        Gate(tool, root, binaries, Listed(root, Chosen(root, "rows", channel)));
+        var rows = Listed(root, Chosen(root, "rows", channel));
+        Gate(tool, root, binaries, rows);
+        var extra = Listed(root, "alt.txt");
+        DiagMinOpts.List(tool, binaries, Listed(root, "minopts.txt"), extra);
+        tool.Output.WriteLine("ALT " + DiagMinOpts.Named(extra));
+        Gate(tool, root, DiagMinOpts.Changed(binaries, extra), rows);
         var calls = Setting(root, "profile-calls", 20000);
         foreach (var text in DiagProfile.Run(binaries, Listed(root, Chosen(root, "profile", channel)), calls))
         {
@@ -47,7 +52,7 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
                 InstrBinaries.Untiered))
         .ToList();
 
-    private static IReadOnlyList<string[]> Listed(string root, string name)
+    internal static IReadOnlyList<string[]> Listed(string root, string name)
     {
         var path = Path.Join(root, ".github", "diag", name);
         return File.ReadAllLines(path)

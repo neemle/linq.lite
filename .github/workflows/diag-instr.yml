@@ -6,16 +6,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: diag-instr-${{ github.ref }}
+  group: diag-instr-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   measure:
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 1
       matrix:
-        sdk: [10.0.x, 11.0.x]
-        arch: [x64, arm64]
+        sdk: [10.0.x]
+        arch: [x64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 120
     env:
