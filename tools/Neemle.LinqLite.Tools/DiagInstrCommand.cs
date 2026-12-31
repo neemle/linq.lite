@@ -16,7 +16,7 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
     {
         var tool = context ?? ToolContext.Process;
         var root = RepoRoot.Find();
-        var binaries = InstrBinaries.FromArtifacts(args[1], args[0], DemoCommit.Read(tool));
+        var binaries = Built(args[1], args[0]);
         Gate(tool, root, binaries);
         var calls = Setting(root, "profile-calls", 20000);
         foreach (var text in DiagProfile.Run(binaries, Listed(root, "profile.txt"), calls))
@@ -27,6 +27,18 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         Disassemble(tool, root, binaries);
         return 0;
     }
+
+    // The same commands as the gate runs, over the build folders: they hold logs the artifact check refuses.
+    private static IReadOnlyList<InstrBinary> Built(string directory, string channel) => InstrBinaries.Labels
+        .Select(label => label.Split('-'))
+        .Select(parts => parts[1] == "aot"
+            ? new InstrBinary(
+                $"{parts[0]}-aot", [Path.Join(directory, "demo-aot-" + channel, parts[0], "Demo")], null)
+            : new InstrBinary(
+                $"{parts[0]}-jit",
+                ["dotnet", Path.Join(directory, "demo-jit-" + channel, parts[0], "bin", "Demo.dll")],
+                InstrBinaries.Untiered))
+        .ToList();
 
     private static IReadOnlyList<string[]> Listed(string root, string name)
     {
