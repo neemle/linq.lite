@@ -238,11 +238,6 @@ internal static class SiteBuilder
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
         CsExpression[] passed = [input, .. arguments, Slot(shape, site, SlotStripes.Put)];
-        if (ThrownByTheCaller.Slotted(shape))
-        {
-            return ThrownByTheCaller.Called(shape, flag => Picked(shape, site, [.. passed, flag]));
-        }
-
         var first = Cs.Return(Tagged(shape, 0).Call(passed));
         if (site == 0)
         {
@@ -251,11 +246,6 @@ internal static class SiteBuilder
 
         return [Cs.If(NodeFactory.DynamicCode(), Cs.Body(Cs.Return(Tagged(shape, site).Call(passed)))), first];
     }
-
-    private static CsExpression Picked(ChainShape shape, int site, CsExpression[] passed) => site == 0
-        ? Tagged(shape, 0).Call(passed)
-        : NodeFactory.Conditional(
-            NodeFactory.DynamicCode(), Tagged(shape, site).Call(passed), Tagged(shape, 0).Call(passed));
 
     private static CsExpression Tagged(ChainShape shape, int site) => NodeFactory.GenericName(
         shape.TerminalMethod,

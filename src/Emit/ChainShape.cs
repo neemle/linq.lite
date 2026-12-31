@@ -759,15 +759,6 @@ internal sealed class ChainShape
         return shape;
     }
 
-    public bool HandsBackMissing { get; private set; }
-
-    public ChainShape HandingBackMissing()
-    {
-        var shape = Copy();
-        shape.HandsBackMissing = true;
-        return shape;
-    }
-
     public ChainShape AtOneSite()
     {
         var shape = Copy();
@@ -909,6 +900,10 @@ internal sealed class ChainShape
 
     public bool OwnFrame => !PerSite && !Compact
         && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
+
+    // A First walk inlined into its caller throws there, a frame nearer the catch, and holds no element apart.
+    public bool InlinesItsWalk => !Compact
+        && Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate;
 
     private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 

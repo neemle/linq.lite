@@ -53,10 +53,7 @@ internal static class InterfaceCall
     private static IEnumerable<CsStatement> Answered(ChainShape shape, CsExpression carrier)
     {
         var arguments = shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name));
-        var method = carrier.Member(TerminalInterface.Method(shape));
-        return ThrownByTheCaller.Carried(shape)
-            ? ThrownByTheCaller.Called(shape, flag => method.Call([.. arguments, flag]))
-            : [Cs.Return(method.Call([.. arguments]))];
+        return [Cs.Return(carrier.Member(TerminalInterface.Method(shape)).Call([.. arguments]))];
     }
 
     public static CsExpression Reinterpreted(string name, string from, string to)

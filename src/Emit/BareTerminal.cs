@@ -47,11 +47,9 @@ internal static class BareTerminal
 
     private static TypeBuilder<FileBuilder> AddWalk(TypeBuilder<FileBuilder> type, ChainShape shape)
     {
-        var apart = ThrownByTheCaller.Applies(shape);
-        var walked = apart ? shape.HandingBackMissing() : shape;
-        var method = TerminalBuilder.Signature(type, walked, walked.TerminalMethod);
-        method = apart ? ThrownByTheCaller.Flagged(method) : method;
-        return method.Body([.. Body(walked)]).End();
+        var walk = TerminalBuilder.Signature(type, shape, shape.TerminalMethod);
+        walk = shape.InlinesItsWalk ? walk.Attribute(SiteBuilder.Inlined()) : walk;
+        return walk.Body([.. Body(shape)]).End();
     }
 
     private static TypeBuilder<FileBuilder> AddSite(
@@ -69,11 +67,9 @@ internal static class BareTerminal
 
         CsExpression[] passed =
             [Cs.Id(Source), .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))];
-        var walk = Cs.Id(shape.TerminalMethod);
-        CsStatement[] answered = ThrownByTheCaller.Applies(shape)
-            ? ThrownByTheCaller.Called(shape, flag => walk.Call([.. passed, flag]))
-            : [Cs.Return(walk.Call(passed))];
-        return method.Attribute(SiteBuilder.Inlined()).Body([.. Switched(shape), .. answered]).End();
+        return method.Attribute(SiteBuilder.Inlined())
+            .Body([.. Switched(shape), Cs.Return(Cs.Id(shape.TerminalMethod).Call(passed))])
+            .End();
     }
 
     private static bool OverflowsOverImmutable(ChainShape shape) =>

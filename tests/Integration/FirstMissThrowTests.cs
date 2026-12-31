@@ -192,6 +192,5 @@ public sealed class FirstMissThrowTests
         var generated = Parity.Intercepted(Usings + calls + Support, left: left);
 
         Assert.Contains("InvalidOperationException", generated.Output, StringComparison.Ordinal);
-        Assert.Contains(generated.GeneratedSources, text => text.Contains("if (missing)", StringComparison.Ordinal));
     }
 }
