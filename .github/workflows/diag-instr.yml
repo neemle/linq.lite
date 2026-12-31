@@ -17,7 +17,7 @@ jobs:
         sdk: [10.0.x, 11.0.x]
         arch: [x64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 120
+    timeout-minutes: 200
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
@@ -39,4 +39,4 @@ jobs:
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- diag-instr "$LINQLITE_SDK" "$RUNNER_TEMP/demo"
         env:
-          VALGRIND_OPTS: --aspace-minaddr=0x200000000
+          DIAG_VALGRIND_FLAG: --aspace-minaddr=0x200000000

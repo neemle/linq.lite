@@ -9,8 +9,12 @@ internal static class CachegrindRun
     public static IReadOnlyList<string> Arguments(string directory, IEnumerable<string> command)
     {
         var outFile = Path.Join(directory, "cg.out.%p");
-        return ["--tool=cachegrind", "--cache-sim=no", $"--cachegrind-out-file={outFile}", .. command];
+        return ["--tool=cachegrind", "--cache-sim=no", .. Diagnostic(), $"--cachegrind-out-file={outFile}", .. command];
     }
+
+    // Diagnostic only, never merged into main: one more valgrind option, to measure with it what the gate would see.
+    private static string[] Diagnostic() =>
+        System.Environment.GetEnvironmentVariable("DIAG_VALGRIND_FLAG") is { Length: > 0 } flag ? [flag] : [];
 
     public static Counted Count(
         string directory,
