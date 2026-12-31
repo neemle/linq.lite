@@ -77,7 +77,8 @@ internal static class BareTerminal
     }
 
     private static bool OverflowsOverImmutable(ChainShape shape) =>
-        shape.Plan.Collection!.Walk == CollectionWalk.Immutable && TerminalForms.Overflows(shape.Plan.Terminal.Kind);
+        shape.Plan.Collection is { Walk: CollectionWalk.Immutable }
+        && TerminalForms.Overflows(shape.Plan.Terminal.Kind);
 
     private static IEnumerable<CsStatement> Switched(ChainShape shape) => shape.SizeOptimised.ReadsTheSwitch
         ? [Cs.If(StandDown.On, Cs.Body(StandDown.Delegated(shape, Sourced(shape))))]
