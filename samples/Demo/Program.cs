@@ -575,6 +575,7 @@ Scenario[] scenarios =
     .. FiledChains.All(data),
     .. BuiltCollections.All(data, list, hundred, hundredList),
     .. Generators.All(),
+    .. GenericGenerators.All(),
     .. LaterChains.All(data, list, hundred, hundredList, words),
     .. CriteriaRows.All(data, list, [.. data]),
     .. CollectionRoots.All(data),

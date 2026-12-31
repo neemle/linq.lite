@@ -1399,6 +1399,13 @@ repeat-tolist: [7,7,7,7,7] count 5 capacity 5
 repeat-text-select-sum: 20
 repeat-select-tolist: [8,8,8,8,8] count 5 capacity 5
 repeat-where-count: 5
+generic-repeat-tolist: 4
+generic-repeat-toarray: [7,7,7,7,7] Int32[] length 5
+generic-repeat-select-tolist: 8
+generic-range-select-tolist: 4
+generic-range-select-toarray: [low,low,low,high,high,high,high,high,high,high] String[] length 10
+generic-range-where-select-tolist: 7
+generic-range-select-firstordefault: 4
 reverse-where-tolist: [5,3,5,6,9,5,4,3] count 8
 reverse-list-select-toarray: [6,4,6,7,3,10,6,2,5,2,4] Int32[] length 11
 reverse-where-first: 59
