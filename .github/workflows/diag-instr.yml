@@ -12,28 +12,29 @@ jobs:
   measure:
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
+        sdk: [10.0.x, 11.0.x]
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      LINQLITE_SDK: 10.0.x
+      LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
       - run: dotnet pack src/Package -c Release -warnaserror -o artifacts
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-jit
         env:
-          DEMO_OUT: ${{ runner.temp }}/demo/demo-jit-10.0.x
+          DEMO_OUT: ${{ runner.temp }}/demo/demo-jit-${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- demo-aot "$LINQLITE_SDK"
         env:
-          DEMO_OUT: ${{ runner.temp }}/demo/demo-aot-10.0.x
+          DEMO_OUT: ${{ runner.temp }}/demo/demo-aot-${{ matrix.sdk }}
           MSBUILD_EXTRA: -p:StripSymbols=false
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- install-valgrind 1:3.26.0-0ubuntu1
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- diag-instr "$LINQLITE_SDK" "$RUNNER_TEMP/demo"

@@ -17,15 +17,22 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         var tool = context ?? ToolContext.Process;
         var root = RepoRoot.Find();
         var binaries = Built(args[1], args[0]);
-        Gate(tool, root, binaries);
+        var channel = args[0];
+        Gate(tool, root, binaries, Listed(root, Chosen(root, "rows", channel)));
         var calls = Setting(root, "profile-calls", 20000);
-        foreach (var text in DiagProfile.Run(binaries, Listed(root, "profile.txt"), calls))
+        foreach (var text in DiagProfile.Run(binaries, Listed(root, Chosen(root, "profile", channel)), calls))
         {
             tool.Output.WriteLine(text);
         }
 
-        Disassemble(tool, root, binaries);
+        Disassemble(tool, binaries, Listed(root, Chosen(root, "disasm", channel)));
         return 0;
+    }
+
+    private static string Chosen(string root, string stem, string channel)
+    {
+        var own = $"{stem}-{channel}.txt";
+        return File.Exists(Path.Join(root, ".github", "diag", own)) ? own : stem + ".txt";
     }
 
     // The same commands as the gate runs, over the build folders: they hold logs the artifact check refuses.
@@ -55,9 +62,12 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         return found is null ? missing : int.Parse(found[1], CultureInfo.InvariantCulture);
     }
 
-    private static void Gate(ToolContext tool, string root, IReadOnlyList<InstrBinary> binaries)
+    private static void Gate(
+        ToolContext tool,
+        string root,
+        IReadOnlyList<InstrBinary> binaries,
+        IReadOnlyList<string[]> listed)
     {
-        var listed = Listed(root, "rows.txt");
         var wanted = listed.Select(line => line[0]).ToHashSet(StringComparer.Ordinal);
         var names = ExpectedNames.Read(root).Where(wanted.Contains).ToList();
         if (names.Count == 0)
@@ -97,10 +107,13 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
         }
     }
 
-    private static void Disassemble(ToolContext tool, string root, IReadOnlyList<InstrBinary> binaries)
+    private static void Disassemble(
+        ToolContext tool,
+        IReadOnlyList<InstrBinary> binaries,
+        IReadOnlyList<string[]> wanted)
     {
         var on = binaries.Single(binary => binary.Label == InstrBinaries.OnJit);
-        foreach (var line in Listed(root, "disasm.txt"))
+        foreach (var line in wanted)
         {
             tool.Output.WriteLine($"DISASM {line[0]} {line[1]}");
             var variables = new Dictionary<string, string>(InstrBinaries.Untiered)

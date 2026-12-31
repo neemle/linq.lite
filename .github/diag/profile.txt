@@ -10,3 +10,4 @@ generic-lod-where jit
 carried-hidden-first-throws aot
 segment-lambda-throws aot
 values-lambda-throws aot
+subclass-list-lambda-throws aot

@@ -23,8 +23,11 @@ list-empty-append-tolist
 list-prepend-first
 list-prepend-first-or-default
 list-prepend-last-or-default
+open-list-first-throws
 reverse-where-first
 segment-lambda-throws
 string-lambda-throws
+subclass-list-empty-first-throws
 subclass-list-lambda-throws
+subclass-list-where-first
 values-lambda-throws
