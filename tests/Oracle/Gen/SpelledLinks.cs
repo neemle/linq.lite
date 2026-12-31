@@ -22,6 +22,7 @@ internal sealed class SpelledLinks
     {
         _shape = shape;
         _kind = kind;
+        Witness = kind.Witness;
         KeyTemplate = kind.Key;
         for (var position = 0; position < shape.Operators.Count; position++)
         {
@@ -33,7 +34,7 @@ internal sealed class SpelledLinks
 
     public List<string> Locals => _locals;
 
-    public string Witness { get; private set; } = "source";
+    public string Witness { get; private set; }
 
     public string KeyTemplate { get; private set; }
 

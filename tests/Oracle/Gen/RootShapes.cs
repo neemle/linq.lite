@@ -26,6 +26,7 @@ internal static class RootShapes
             .Concat(FamilySelections.Cycle(Table(RootKind.Repeat), Domain.Cycle))
             .Concat(RootTraits.Generators.SelectMany(Wrapped))
             .Concat(Concatenated())
+            .Concat(RootGenericShapes.All())
             .DistinctBy(shape => shape.Key),
     ];
 
