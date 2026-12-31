@@ -1,0 +1,12 @@
+list-prepend-first jit
+list-append-count jit
+hundred-list-append-tolist jit
+prepend-first jit
+generic-fod-where-select jit
+list-generic-string-where-select-count-n1 jit
+hundred-list-select-window-tolist jit
+generic-last-where-select jit
+range-first jit
+concat-empty-tolist aot
+string-lambda-throws aot
+list-prepend-contains jit

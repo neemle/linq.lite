@@ -1,0 +1,103 @@
+// Diagnostic only, never merged into main: the gate's own measurement of chosen rows, then costs per function.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace Neemle.LinqLite.Tools;
+
+internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
+{
+    public string Name => "diag-instr";
+
+    public int Run(string[] args)
+    {
+        var tool = context ?? ToolContext.Process;
+        var root = RepoRoot.Find();
+        var binaries = InstrBinaries.FromArtifacts(args[1], args[0], DemoCommit.Read(tool));
+        Gate(tool, root, binaries);
+        var calls = Setting(root, "profile-calls", 20000);
+        foreach (var text in DiagProfile.Run(binaries, Listed(root, "profile.txt"), calls))
+        {
+            tool.Output.WriteLine(text);
+        }
+
+        Disassemble(tool, root, binaries);
+        return 0;
+    }
+
+    private static IReadOnlyList<string[]> Listed(string root, string name)
+    {
+        var path = Path.Join(root, ".github", "diag", name);
+        return File.ReadAllLines(path)
+            .Where(line => line.Length > 0 && !line.StartsWith('#'))
+            .Select(line => line.Split(' ', 2))
+            .ToList();
+    }
+
+    private static int Setting(string root, string key, int missing)
+    {
+        var found = Listed(root, "settings.txt").FirstOrDefault(line => line[0] == key);
+        return found is null ? missing : int.Parse(found[1], CultureInfo.InvariantCulture);
+    }
+
+    private static void Gate(ToolContext tool, string root, IReadOnlyList<InstrBinary> binaries)
+    {
+        var listed = Listed(root, "rows.txt");
+        var wanted = listed.Select(line => line[0]).ToHashSet(StringComparer.Ordinal);
+        var names = ExpectedNames.Read(root).Where(wanted.Contains).ToList();
+        if (names.Count == 0)
+        {
+            return;
+        }
+
+        var calls = Setting(root, "calls", 200000);
+        var plan = new LegPlan(new ShardSpec(0, 1), names, calls);
+        var work = Directory.CreateTempSubdirectory("diag-").FullName;
+        var rows = InstrLegCommand.Scenarios(plan, binaries, work, tool);
+        var jit = rows.Where(row => JitRule.Gated(row) && JitRule.Worse(row)).ToList();
+        var aot = rows.Where(row => row.Gated && Excess(row, InstrBinaries.OnAot) > 0).ToList();
+        Report(tool, InstrBinaries.OnJit, jit, calls);
+        Report(tool, InstrBinaries.OnAot, aot, calls);
+    }
+
+    private static long Excess(ScenarioMeasure row, string on)
+    {
+        return row.NetOf(on) - row.NetOf(Off(on));
+    }
+
+    private static string Off(string on)
+    {
+        return on == InstrBinaries.OnAot ? InstrBinaries.OffAot : InstrBinaries.OffJit;
+    }
+
+    private static void Report(ToolContext tool, string kind, IReadOnlyList<ScenarioMeasure> worse, int calls)
+    {
+        tool.Output.WriteLine($"GATE {kind}: {worse.Count} rows above off");
+        foreach (var row in worse.OrderByDescending(row => Excess(row, kind)))
+        {
+            var off = (double)row.NetOf(Off(kind)) / calls;
+            var excess = (double)Excess(row, kind) / calls;
+            tool.Output.WriteLine(string.Create(
+                CultureInfo.InvariantCulture, $"GATE {kind} {row.Name} off {off:F1} excess {excess:F2}"));
+        }
+    }
+
+    private static void Disassemble(ToolContext tool, string root, IReadOnlyList<InstrBinary> binaries)
+    {
+        var on = binaries.Single(binary => binary.Label == InstrBinaries.OnJit);
+        foreach (var line in Listed(root, "disasm.txt"))
+        {
+            tool.Output.WriteLine($"DISASM {line[0]} {line[1]}");
+            var variables = new Dictionary<string, string>(InstrBinaries.Untiered)
+            {
+                ["DOTNET_JitStdOutDisasm"] = line[1],
+            };
+            var result = ProcessRunner.Capture(
+                on.Command[0], [.. on.Command.Skip(1), "--repeat", line[0], "2"], variables);
+            tool.Output.WriteLine(result.Output);
+        }
+    }
+}

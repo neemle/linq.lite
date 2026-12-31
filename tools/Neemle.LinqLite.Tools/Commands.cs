@@ -66,6 +66,7 @@ internal static class Commands
         new StrictLegCommand(),
         new StrictReportCommand(),
         new LedgerCheckCommand(),
+        new DiagInstrCommand(),
     ];
 
     public static int Run(string[] args)
