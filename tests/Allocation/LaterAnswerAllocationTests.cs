@@ -69,20 +69,21 @@ public sealed class LaterAnswerAllocationTests
                 later = Math.Min(later, Bytes(call));
             }
 
-            Console.WriteLine(name + " " + first + " " + later + " " + expected);
+            Console.WriteLine(name + " first|" + first);
+            Console.WriteLine(name + " later|" + later);
+            Console.WriteLine(name + " expected|" + expected);
         }
         """;
 
     [Fact]
     public void LaterCallsAllocateOnlyWhatTheyReturnAndNoCallMoreThanSystemLinq()
     {
-        var expected = Rows(Harness.Classic(Program));
-        var generated = Harness.Run(Program);
+        var (classic, _) = FreshRuns.Least(Program, "-p:LinqLiteEnabled=false");
+        var (generated, run) = FreshRuns.Least(Program);
 
-        Assert.NotEmpty(generated.GeneratedSources);
-        var actual = Rows(generated);
-        Assert.Equal(expected.Select(row => row.Name), actual.Select(row => row.Name));
-        Assert.All(actual.Zip(expected), pair =>
+        Assert.Contains(run.GeneratedFiles, file => file.Contains("InterceptsLocation(", StringComparison.Ordinal));
+        Assert.Equal(classic.Keys, generated.Keys);
+        Assert.All(Rows(generated).Zip(Rows(classic)), pair =>
         {
             var (on, off) = pair;
             var figures = string.Create(CultureInfo.InvariantCulture, $"{on} against {off}");
@@ -93,10 +94,10 @@ public sealed class LaterAnswerAllocationTests
         });
     }
 
-    private static List<(string Name, long First, long Later, long Expected)> Rows(HarnessResult result) =>
-        [.. result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Trim().Split(' '))
-            .Select(parts => (parts[0], long.Parse(parts[1], CultureInfo.InvariantCulture),
-                long.Parse(parts[2], CultureInfo.InvariantCulture),
-                long.Parse(parts[3], CultureInfo.InvariantCulture)))];
+    private static IEnumerable<(string Name, long First, long Later, long Expected)> Rows(
+        Dictionary<string, double> figures) =>
+        figures.Keys.Where(key => key.EndsWith(" first", StringComparison.Ordinal))
+            .Select(key => key[..key.IndexOf(' ', StringComparison.Ordinal)])
+            .Select(name => (name, (long)figures[name + " first"], (long)figures[name + " later"],
+                (long)figures[name + " expected"]));
 }
