@@ -25,30 +25,34 @@ internal static class ReportFinder
         bool queries,
         Func<SemanticModel, ChainWalk, CancellationToken, PlanAttempt> planner,
         Func<Compilation, ChainPlan, bool> renders,
+        CancellationToken cancellationToken) => SideBySide.Map(
+            compilation.SyntaxTrees.SelectMany(tree => Candidates(compilation, tree, cancellationToken)),
+            found => ChainClassifier.Contained(
+                    () => Find(found.Model, found.Node, queries, planner, renders, cancellationToken)) is { } entry
+                ? entry with
+                {
+                    Severity = entry.Outcome == ChainOutcome.Intercepted ? found.Intercepted : found.Refused,
+                    SummarySeverity = found.Summary,
+                }
+                : null,
+            cancellationToken)
+        .OfType<ChainReportEntry>();
+
+    private static IEnumerable<(SemanticModel Model, SyntaxNode Node, ReportDiagnostic Intercepted,
+        ReportDiagnostic Refused, ReportDiagnostic Summary)> Candidates(
+        Compilation compilation,
+        SyntaxTree tree,
         CancellationToken cancellationToken)
     {
-        foreach (var tree in compilation.SyntaxTrees)
-        {
-            var model = compilation.GetSemanticModel(tree);
-            var intercepted = Severity(ReportDescriptors.InterceptedId);
-            var refused = Severity(ReportDescriptors.RefusedId);
-            var summary = Severity(ReportDescriptors.SummaryId);
-            foreach (var entry in tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
-                .Where(IsCandidate)
-                .Select(node => ChainClassifier.Contained(
-                    () => Find(model, node, queries, planner, renders, cancellationToken)))
-                .OfType<ChainReportEntry>())
-            {
-                yield return entry with
-                {
-                    Severity = entry.Outcome == ChainOutcome.Intercepted ? intercepted : refused,
-                    SummarySeverity = summary,
-                };
-            }
+        var model = compilation.GetSemanticModel(tree);
+        var intercepted = Severity(ReportDescriptors.InterceptedId);
+        var refused = Severity(ReportDescriptors.RefusedId);
+        var summary = Severity(ReportDescriptors.SummaryId);
+        return tree.GetRoot(cancellationToken).DescendantNodesAndSelf()
+            .Where(IsCandidate)
+            .Select(node => (model, node, intercepted, refused, summary));
 
-            ReportDiagnostic Severity(string id) =>
-                ReportSeverities.InTree(compilation, tree, id, cancellationToken);
-        }
+        ReportDiagnostic Severity(string id) => ReportSeverities.InTree(compilation, tree, id, cancellationToken);
     }
 
     private static bool IsCandidate(SyntaxNode node) =>
