@@ -35,17 +35,14 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
             type.Member(SiteBuilder.ThinName(twin.Method(0), 0)),
             type.Member(SiteBuilder.ThinName(twin.TerminalMethod, 0)),
             Cs.Type(space + ChainShape.CarrierName),
-            Declared(plan, scope + Suffix));
+            Declared(shape, plan, scope));
     }
 
     // Before the System.Linq call of a terminal: a carrier of the twin has no enumerator of its own.
     public CsStatement Answered(ChainShape shape, CsExpression source) => Cs.If(
-        NodeFactory.Is(source, Cs.DeclarationPattern(Carrier, "foreign")),
+        Cs.Binary(CsOperator.NotEqual, NodeFactory.As(Carrier, source), Cs.Literal(null)),
         Cs.Body(Cs.Return(Terminal.Call(
-        [
-            Cs.Id("foreign"),
-            .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name)),
-        ]))));
+            [source, .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))));
 
     // Left as before: a counted chain, a longer one, a generic one; a terminal the twin walks deeper.
     private static bool Applies(ChainShape shape) => shape
@@ -93,17 +90,34 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
         };
 
     // Called by name, so without locations; not forced inline, so the callers' own walks are compiled as before.
-    private static Values<CsNode> Declared(ChainPlan plan, string scope)
+    private static Values<CsNode> Declared(ChainShape shape, ChainPlan plan, string scope)
     {
         CsAttribute[] located =
         [
             LocationAttribute.Usage(plan.Stages[0].Location),
             LocationAttribute.Usage(plan.Terminal.Location),
         ];
-        var spaces = Emitter.Emit([plan], scope).Items.OfType<CsNamespace>()
-            .Where(space => space.Name != LocationAttribute.Namespace);
-        return new Values<CsNode>([.. spaces.Select(space => space with { Items = Unlocated(space, located) })]);
+        var spaces = Emitter.Emit([plan], scope + Suffix).Items.OfType<CsNamespace>()
+            .Where(space => space.Name != LocationAttribute.Namespace)
+            .Select(space => space with { Items = Unlocated(space, located) });
+        if (shape.SizeOptimised.ReadsTheSwitch)
+        {
+            spaces = spaces.Select(space => space with { Items = Switched(space.Items, scope) });
+        }
+
+        return new Values<CsNode>([.. spaces]);
     }
+
+    // One switch property a file and a site, which the trimmer substitutes: the twin reads the primary's.
+    private static Values<CsNode> Switched(Values<CsNode> items, string scope) => new(
+    [
+        new CsUsing(
+            "global::" + Emitter.GeneratedNamespace + "." + scope + "." + StandDown.TypeName,
+            StandDown.TypeName,
+            false,
+            false),
+        .. items.Where(item => item is not CsTypeDeclaration { Name: StandDown.TypeName }),
+    ]);
 
     private static Values<CsNode> Unlocated(CsNamespace space, CsAttribute[] located) => new(
     [
