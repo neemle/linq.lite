@@ -140,11 +140,23 @@ public sealed class ForeignListWalkTests
 
     [Theory]
     [InlineData(0)]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
     public void TheSizeOptimisedSystemLinqIsAnsweredAsWell(int chain) =>
         SizeOptHost.AssertSame(Program(Chains[chain].Parameters, Chains[chain].Chain));
+
+    // Range and Repeat are intercepted at their own call: beside a list that call is declared once.
+    [Theory]
+    [InlineData("Enumerable.Range(2, 3)")]
+    [InlineData("Enumerable.Repeat(5, 3)")]
+    public void AGeneratedOperandBesideASubclassIsInterceptedOnce(string operand)
+    {
+        var source = Program("List<int> source", "source.Concat(" + operand + ")");
+
+        Parity.AssertIntercepted(Harness.Classic(source), Harness.Run(source));
+    }
 
     // Each line under the terminal that wrote it, so a difference names its site.
     private static IEnumerable<string> Numbered(string output) => output.Split('\n')
