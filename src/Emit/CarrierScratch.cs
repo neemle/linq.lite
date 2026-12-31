@@ -45,8 +45,7 @@ internal static class CarrierScratch
 
     public static CsExpression TakenSet(CsExpression chain, ScratchUse use) => Cs.Binary(
         CsOperator.Coalesce,
-        NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member("Exchange")
-            .Call(NodeFactory.Ref(chain.Member(Field(use))), Cs.Literal(null)),
+        SlotStripes.Exchange(Cs.Generic(Set, use.Element), chain.Member(Field(use))),
         NodeFactory.New(Cs.Generic(Set, use.Element)));
 
     public static IEnumerable<CsStatement> ReturnedSet(CsExpression chain, ScratchUse use, CsExpression set) =>

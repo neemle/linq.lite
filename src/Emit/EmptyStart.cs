@@ -100,7 +100,7 @@ internal static class EmptyStart
     {
         var started = Cs.Id(Started);
         var root = shape.RootLevel.Carrier;
-        var taken = SlotStripes.Exchange(slot);
+        var taken = SlotStripes.Exchange(root, slot);
         yield return Cs.Local(root, Started, Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(root)));
         if (source is not null)
         {

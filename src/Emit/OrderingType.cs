@@ -205,8 +205,7 @@ internal static class OrderingType
 
     private static TypeBuilder<FileBuilder> Taking(TypeBuilder<FileBuilder> type, CsType self)
     {
-        var spare = NodeFactory.TypeReference(Cs.Type("global::System.Threading.Interlocked")).Member("Exchange")
-            .Call(NodeFactory.Ref(Cs.Id(Spare)), Cs.Literal(null));
+        var spare = SlotStripes.Exchange(self, Cs.Id(Spare));
         return type.Method(self, Take).Internal().Static()
             .Body(Cs.Return(Cs.Binary(CsOperator.Coalesce, spare, NodeFactory.New(self))))
             .End();

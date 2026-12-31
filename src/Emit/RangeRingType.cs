@@ -69,7 +69,7 @@ internal static class RangeRingType
             .Field(Cs.Type("int"), Held).Private().End()
             .Field(Cs.Type("int"), Seen).Private().End();
         type = Method(type, "void", Take).Parameter(Cs.Nullable(Cs.Array(Element)), SlotName, "ref")
-            .Body(Set(Items, SlotStripes.Exchange(Cs.Id(SlotName)))).End();
+            .Body(Set(Items, SlotStripes.Exchange(Cs.Array(Element), Cs.Id(SlotName)))).End();
         type = Kept(type);
         type = Passed(type);
         type = Appended(type);
