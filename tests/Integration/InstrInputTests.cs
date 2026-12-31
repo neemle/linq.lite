@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using Neemle.LinqLite.Tools;
 using Xunit;
 
@@ -9,12 +10,21 @@ public sealed class InstrInputTests
     [Fact]
     public void TheValgrindArgumentsNameTheToolTheCacheSimulationAndOneOutFilePerProcess()
     {
-        var arguments = CachegrindRun.Arguments("/work/cg", ["dotnet", "Demo.dll", "--repeat", "a", "0"]);
+        string[] command = ["dotnet", "Demo.dll", "--repeat", "a", "0"];
+        var arguments = CachegrindRun.Arguments("/work/cg", command, Architecture.Arm64);
 
         Assert.Equal("--tool=cachegrind", arguments[0]);
         Assert.Equal("--cache-sim=no", arguments[1]);
         Assert.Equal($"--cachegrind-out-file={Path.Join("/work/cg", "cg.out.%p")}", arguments[2]);
-        Assert.Equal(["dotnet", "Demo.dll", "--repeat", "a", "0"], arguments.Skip(3));
+        Assert.Equal(command, arguments.Skip(3));
+    }
+
+    [Fact]
+    public void OnX8664ValgrindAlsoGetsAnAddressFloorAheadOfTheCommand()
+    {
+        var arguments = CachegrindRun.Arguments("/work/cg", ["dotnet", "Demo.dll"], Architecture.X64);
+
+        Assert.Equal(["--aspace-minaddr=0x200000000", "dotnet", "Demo.dll"], arguments.Skip(3));
     }
 
     [Fact]
