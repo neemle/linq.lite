@@ -105,7 +105,7 @@ internal sealed class DiagInstrCommand(ToolContext? context = null) : ICommand
             tool.Output.WriteLine($"DISASM {line[0]} {line[1]}");
             var variables = new Dictionary<string, string>(InstrBinaries.Untiered)
             {
-                ["DOTNET_JitStdOutDisasm"] = line[1],
+                ["DOTNET_JitDisasm"] = line[1],
             };
             var result = ProcessRunner.Capture(
                 on.Command[0], [.. on.Command.Skip(1), "--repeat", line[0], "2"], variables);
