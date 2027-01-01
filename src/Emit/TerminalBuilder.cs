@@ -512,7 +512,10 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Body(ChainShape shape, TerminalExit exit) =>
         DistinctKept.Applies(shape) ? DistinctKept.Statements(shape, exit)
-        : shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+        : Emitted(shape, DistinctKept.Returning(shape, exit));
+
+    private static IEnumerable<CsStatement> Emitted(ChainShape shape, TerminalExit exit) =>
+        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
             ? body(shape, exit)
             : AccumulatingTerminal.Statements(shape, exit);
 }

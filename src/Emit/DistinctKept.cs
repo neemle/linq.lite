@@ -1,26 +1,40 @@
 using System.Collections.Generic;
+using System.Linq;
 using Neemle.CSharpComposer;
 using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Count over a last Distinct of a quiet element: the set is kept, so that a later call allocates nothing.
+// A quiet key's set is kept in the carrier where only a figure comes out, so that a later call allocates nothing.
 internal static class DistinctKept
 {
     private const string Counted = "counted";
 
+    private const string Answered = "answered";
+
+    private static readonly HashSet<TerminalKind> Figures =
+    [
+        TerminalKind.Count, TerminalKind.CountPredicate, TerminalKind.LongCount, TerminalKind.LongCountPredicate,
+        TerminalKind.Sum, TerminalKind.SumNumber, TerminalKind.SumSelector,
+    ];
+
+    public static bool Figure(ChainShape shape) => Figures.Contains(shape.Plan.Terminal.Kind);
+
     public static bool Keeps(ChainShape shape, int stage) =>
         shape is { Compact: false, AsksParts: false, SkipsAWrapper: false }
-        && shape.Plan.Terminal.Kind == TerminalKind.Count
-        && stage == shape.Plan.Stages.Length - 1
-        && shape.Plan.Stages[stage] is { Operator: OperatorKind.Distinct, Quiet: true }
-        && !ByteFlags.Applies(shape, stage);
+        && shape.Plan.Stages[stage] is { Quiet: true } link
+        && !ByteFlags.Applies(shape, stage)
+        && (link.Operator == OperatorKind.Distinct
+            ? CountsTheSet(shape, stage)
+            : ByteFlags.SetTests(link.Operator) && Figure(shape));
 
+    // Count over a last Distinct walks into the set and reads its size.
     public static bool Applies(ChainShape shape) =>
-        shape.Plan.Stages.Length > 0 && Keeps(shape, shape.Plan.Stages.Length - 1);
+        shape.Plan.Stages.Length > 0 && Keeps(shape, shape.Plan.Stages.Length - 1)
+        && CountsTheSet(shape, shape.Plan.Stages.Length - 1);
 
     public static ScratchUse Use(ChainShape shape, int stage) =>
-        new("kept" + stage, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]), true);
+        new("kept" + stage, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]), true);
 
     public static IEnumerable<CsStatement> Locals(ChainShape shape, int stage, CsType set, CsExpression[] sized)
     {
@@ -35,17 +49,42 @@ internal static class DistinctKept
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var stage = shape.Plan.Stages.Length - 1;
-        var seen = Cs.Id(DistinctForm.Name(stage));
         var body = new List<CsStatement>();
         FusedLoop.Stages(shape, false, body);
         return
         [
             .. FusedLoop.Over(shape, body),
-            NodeFactory.Int(Counted, seen.Member("Count")),
-            .. CarrierScratch.ReturnedSet(Holder(shape, stage), Use(shape, stage), seen),
+            NodeFactory.Int(Counted, Cs.Id(DistinctForm.Name(stage)).Member("Count")),
+            .. Returns(shape),
             .. exit.Answer(Cs.Id(Counted)),
         ];
     }
+
+    // Every other answer is the terminal's own: the sets go back to the carrier before it is given.
+    public static TerminalExit Returning(ChainShape shape, TerminalExit exit) => !Held(shape).Any()
+        ? exit
+        : exit with
+        {
+            Answer = value =>
+            [
+                Cs.Block(
+                [
+                    Cs.Local(TypeText.Parse(shape.Plan.Terminal.ResultType), Answered, value),
+                    .. Returns(shape),
+                    .. exit.Answer(Cs.Id(Answered)),
+                ]),
+            ],
+        };
+
+    private static bool CountsTheSet(ChainShape shape, int stage) =>
+        shape.Plan.Terminal.Kind == TerminalKind.Count && stage == shape.Plan.Stages.Length - 1
+        && shape.Plan.Stages[stage].Operator == OperatorKind.Distinct;
+
+    private static IEnumerable<int> Held(ChainShape shape) =>
+        Enumerable.Range(0, shape.Stages).Where(stage => Keeps(shape, stage));
+
+    private static IEnumerable<CsStatement> Returns(ChainShape shape) => Held(shape).SelectMany(stage =>
+        CarrierScratch.ReturnedSet(Holder(shape, stage), Use(shape, stage), Cs.Id(DistinctForm.Name(stage))));
 
     private static CsExpression Holder(ChainShape shape, int stage) =>
         TerminalBuilder.Holder(shape, shape.HolderLevel(stage));

@@ -62,7 +62,7 @@ internal sealed class DistinctForm : IStageForm
 
         if (ByteFlags.Applies(shape, stage))
         {
-            ByteFlags.Step(shape, stage, current, body);
+            ByteFlags.Step(shape, stage, Cs.Id(current), body);
             return current;
         }
 
