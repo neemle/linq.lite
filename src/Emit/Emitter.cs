@@ -235,6 +235,7 @@ public static class Emitter
         .. RangeRingType.Declarations(shape),
         .. ListBuilderType.Declarations(shape),
         .. CarrierScratch.Declarations(shape),
+        .. SetFill.Declarations(shape),
         .. OrderingType.Declarations(shape),
         .. GroupingType.Declarations(shape),
     ];

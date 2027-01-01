@@ -19,6 +19,11 @@ public sealed class LaterAnswerAllocationTests
         byte[] bytes = { 3, 3, 1, 255, 1 };
         bool[] bools = { true, false, true };
         string[] words = { "a", "b", "a", "c" };
+        int[] others = { 3, 5, 7, 200, 201 };
+        List<int> listed = new(others);
+        byte[] moreBytes = { 1, 7, 9 };
+        List<byte> listedBytes = new(moreBytes);
+        string[] moreWords = { "c", "d" };
 
         var chunk = Bytes(() => new int[10]);
         var whole = Bytes(() => new int[10][]) + 9 * chunk + Bytes(() => new int[5]);
@@ -52,6 +57,29 @@ public sealed class LaterAnswerAllocationTests
         Row("distinct-int-count", () => ints.Distinct().Count(), 0);
         Row("distinct-string-count", () => words.Distinct().Count(), 0);
         Row("distinct-where-count", () => list.Where(x => x > 1).Distinct().Count(), 0);
+        // Figures out of Union, Except, Intersect and the By forms over quiet keys: nothing once the first call ran.
+        Row("union-bytes-count", () => bytes.Union(moreBytes).Count(), 0);
+        Row("union-int-count", () => ints.Union(others).Count(), 0);
+        Row("union-list-count", () => ints.Union(listed).Count(), 0);
+        Row("union-int-sum", () => ints.Union(others).Sum(), 0);
+        Row("union-string-count", () => words.Union(moreWords).Count(), 0);
+        Row("except-bytes-count", () => bytes.Except(moreBytes).Count(), 0);
+        Row("except-bytes-sum", () => bytes.Except(listedBytes).Sum(x => x), 0);
+        Row("except-int-count", () => ints.Except(others).Count(), 0);
+        Row("except-int-sum", () => ints.Except(listed).Sum(), 0);
+        Row("except-string-count", () => words.Except(moreWords).Count(), 0);
+        Row("intersect-bytes-count", () => bytes.Intersect(moreBytes).Count(), 0);
+        Row("intersect-int-count", () => ints.Intersect(others).Count(), 0);
+        Row("intersect-list-count", () => list.Intersect(listed).Count(), 0);
+        Row("intersect-string-count", () => words.Intersect(moreWords).Count(), 0);
+        Row("distinct-by-count", () => ints.DistinctBy(x => x % 7).Count(), 0);
+        Row("distinct-by-byte-sum", () => ints.DistinctBy(x => (byte)x).Sum(), 0);
+        Row("union-by-count", () => ints.UnionBy(others, x => x % 7).Count(), 0);
+        Row("union-by-sum", () => ints.UnionBy(listed, x => (byte)x).Sum(), 0);
+        Row("except-by-count", () => ints.ExceptBy(others, x => x % 7).Count(), 0);
+        Row("except-by-byte-sum", () => ints.ExceptBy(moreBytes, x => (byte)x).Sum(), 0);
+        Row("intersect-by-count", () => ints.IntersectBy(others, x => x % 11).Count(), 0);
+        Row("intersect-by-byte-sum", () => ints.IntersectBy(moreBytes, x => (byte)x).Sum(), 0);
         Row("reverse-array-sum", () => ints.Reverse().Sum(), 0);
         Row("reverse-list-sum", () => list.AsEnumerable().Reverse().Sum(), 0);
         Row("reverse-array-max", () => ints.Reverse().Max(), 0);
