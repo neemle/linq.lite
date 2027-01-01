@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -65,12 +66,13 @@ internal sealed class UnionForm : IStageForm
         var operand = Cs.Id(shape.Local(stage));
         CsStatement Over(CsExpression source) => TypeSpelling.ForEach(element, current, source, body);
         var quiet = ByteFlags.Applies(shape, stage) || DistinctKept.Keeps(shape, stage);
-        if (!quiet || !DistinctKept.Figure(shape) || shape.IsGeneratedOperand(stage))
+        if (!quiet || !DistinctKept.Figure(shape) || shape.IsGeneratedOperand(stage)
+            || Patterned(shape.Plan.Stages[stage].TypeArguments[0]) is not { } spelled)
         {
             return Over(operand);
         }
 
-        var held = TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]);
+        var held = TypeText.Parse(spelled);
         var array = "secondArray" + stage;
         var listed = "secondList" + stage;
         var list = Cs.Generic("global::System.Collections.Generic.List", held);
@@ -82,6 +84,11 @@ internal sealed class UnionForm : IStageForm
         var given = NodeFactory.Is(operand, Cs.DeclarationPattern(TypeSpelling.ArrayOf(held), array));
         return Cs.Block([Cs.If(given, Cs.Body(Over(Cs.Id(array))), otherwise)]);
     }
+
+    private static string? Patterned(string element) =>
+        element.StartsWith("(", StringComparison.Ordinal) ? null
+        : !element.EndsWith("?", StringComparison.Ordinal) || ValueTypes.Known(element) == true ? element
+        : ValueTypes.Known(element) == false ? element.Substring(0, element.Length - 1) : null;
 
     public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) =>
         DistinctKept.Keeps(shape, stage) ? [DistinctKept.Use(shape, stage)] : [];
