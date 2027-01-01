@@ -203,8 +203,13 @@ internal static class PlanSupport
 
     private static bool UnreadBehindLater(ChainPlan plan) =>
         plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator))
-        && (TerminalForms.CountsFromEnd(plan.Terminal) || RootTraits.Generated(plan.Root)
+        && (CountsBackUnread(plan) || RootTraits.Generated(plan.Root)
             || plan.Stages.Any(stage => stage.OperandRoot is { } operand && RootTraits.Generated(operand)));
+
+    // From the end, only Index, Chunk and DefaultIfEmpty of the later links are read.
+    private static bool CountsBackUnread(ChainPlan plan) => TerminalForms.CountsFromEnd(plan.Terminal)
+        && plan.Stages.Any(stage => OperatorTraits.Later(stage.Operator) && stage.Operator is not (OperatorKind.Index
+            or OperatorKind.Chunk or OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue));
 
     private static bool Reversing(UnitState state, TerminalKind terminal) =>
         state.Kind == UnitKind.ReversedSequence && terminal == TerminalKind.Any;
