@@ -38,13 +38,11 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
             Declared(shape, plan, scope));
     }
 
-    // Before the System.Linq call of a terminal: a carrier of the twin has no enumerator of its own.
     public CsStatement Answered(ChainShape shape, CsExpression source) => Cs.If(
         Cs.Binary(CsOperator.NotEqual, NodeFactory.As(Carrier, source), Cs.Literal(null)),
         Cs.Body(Cs.Return(Terminal.Call(
             [source, .. shape.Plan.Terminal.Arguments.Select(argument => Cs.Id(argument.Name))]))));
 
-    // Left as before: a counted chain, a longer one, a generic one; a terminal the twin walks deeper.
     private static bool Applies(ChainShape shape) => shape
         is { Upstream: null, IsGeneric: false, PerSite: false, TakesReturned: false, LeavesAtTheLink: true }
         && !ForeignList.Counts(shape)
@@ -56,11 +54,9 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
         && plan.Root is RootKind.Array or RootKind.List or RootKind.Listed or RootKind.Collection
         && (plan.Root == RootKind.List || plan.Stages[0].OperandRoot == RootKind.List);
 
-    // First and Last throw three frames deeper through the twin; a lambda terminal walks in its interceptor already.
     private static bool Ends(Terminal terminal) => terminal.Location.Kind == SiteKind.Call
         && !TerminalForms.OwnFrame(terminal.Kind) && terminal.Kind is not (TerminalKind.First or TerminalKind.Last);
 
-    // A generated operand or root has an interceptor of its own, which a twin would declare a second time.
     private static bool Adds(Stage stage) => stage.OperandLocation is null && stage
         is { Consumed: null, Viewed: false, Upcast: false, Origin: null, Location.Kind: SiteKind.Call }
         && stage.Operator is OperatorKind.Append or OperatorKind.Prepend or OperatorKind.Concat;
@@ -79,7 +75,6 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
         };
     }
 
-    // A list operand is read as the sequence it was passed as, never an iterator of System.Linq.
     private static Stage Read(Stage stage) => stage.OperandRoot != RootKind.List
         ? stage
         : stage with
@@ -89,7 +84,6 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
             ArgumentType = "global::System.Collections.Generic.IEnumerable<" + stage.ResultElementType + ">",
         };
 
-    // Called by name, so without locations; not forced inline, so the callers' own walks are compiled as before.
     private static Values<CsNode> Declared(ChainShape shape, ChainPlan plan, string scope)
     {
         CsAttribute[] located =
@@ -108,7 +102,6 @@ internal sealed record ForeignTwin(CsExpression Link, CsExpression Terminal, CsT
         return new Values<CsNode>([.. spaces]);
     }
 
-    // One switch property a file and a site, which the trimmer substitutes: the twin reads the primary's.
     private static Values<CsNode> Switched(Values<CsNode> items, string scope) => new(
     [
         new CsUsing(
