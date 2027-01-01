@@ -35,6 +35,16 @@ public sealed class LaterAnswerAllocationTests
         Row("chunk-after-where", () => ints.Where(x => x >= 0).Chunk(10).Count(), -1);
         Row("index-array-array", () => ints.Index().ToArray(), Bytes(() => new (int, int)[95]));
         Row("index-list-array", () => list.Index().ToArray(), Bytes(() => new (int, int)[95]));
+        // A non-empty array behind DefaultIfEmpty costs what the bare array chain costs.
+        Row("default-array-count", () => ints.DefaultIfEmpty().Count(), Later(() => ints.Count()));
+        Row("default-array-first", () => ints.DefaultIfEmpty().First(), Later(() => ints.First()));
+        Row("default-array-any", () => ints.DefaultIfEmpty().Any(), Later(() => ints.Any()));
+        Row("default-array-sum", () => ints.DefaultIfEmpty().Sum(), Later(() => ints.Sum()));
+        Row("default-array-max", () => ints.DefaultIfEmpty().Max(), Later(() => ints.Max()));
+        Row("default-array-where-count", () => ints.DefaultIfEmpty().Where(x => x > 3).Count(),
+            Later(() => ints.Where(x => x > 3).Count()));
+        Row("default-array-where-list", () => ints.DefaultIfEmpty().Where(x => x > 3).ToList(),
+            Later(() => ints.Where(x => x > 3).ToList()));
         Row("distinct-bytes-count", () => bytes.Distinct().Count(), 0);
         Row("distinct-bools-count", () => bools.Distinct().Count(), 0);
         Row("distinct-bytes-array", () => bytes.Distinct().ToArray(), Bytes(() => new byte[3]));
@@ -62,14 +72,21 @@ public sealed class LaterAnswerAllocationTests
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
+        static long Later<T>(Func<T> call)
+        {
+            var least = long.MaxValue;
+            for (var round = 0; round < 5; round++)
+            {
+                least = Math.Min(least, Bytes(call));
+            }
+
+            return least;
+        }
+
         static void Row<T>(string name, Func<T> call, long expected)
         {
             var first = Bytes(call);
-            var later = long.MaxValue;
-            for (var round = 0; round < 5; round++)
-            {
-                later = Math.Min(later, Bytes(call));
-            }
+            var later = Later(call);
 
             Console.WriteLine(name + " first|" + first);
             Console.WriteLine(name + " later|" + later);
