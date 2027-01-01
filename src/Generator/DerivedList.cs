@@ -10,7 +10,7 @@ internal static class DerivedList
     public static PlanRoot Of(ITypeSymbol element, LinqCall? first, bool own) => first?.Operator switch
     {
         OperatorKind.Where or OperatorKind.Select or OperatorKind.Skip or OperatorKind.Take =>
-            new PlanRoot(RootKind.List, element),
+            new PlanRoot(RootKind.List, element) { Derived = true },
         _ => new PlanRoot(
             RootKind.Listed,
             element,

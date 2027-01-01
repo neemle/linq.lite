@@ -21,6 +21,8 @@ public sealed record ChainPlan(
 
     public bool ThroughSequence { get; init; }
 
+    public bool Derived { get; init; }
+
     public string? Unwritten { get; init; }
 
     public bool Core { get; init; }

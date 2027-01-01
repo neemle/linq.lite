@@ -7,7 +7,7 @@ internal static class ShapeKey
     public static string Of(ChainPlan plan)
     {
         var key = new StringBuilder();
-        Line(key, plan.ThroughSequence ? "Sequence" : plan.Root.ToString());
+        Line(key, Walked(plan));
         Line(key, Canonical(plan.ElementType));
         if (plan.Collection is { } collection)
         {
@@ -54,6 +54,13 @@ internal static class ShapeKey
         Reads(key, TerminalForms.SpellsSource(plan.Terminal.Kind) ? null : plan.Terminal.SourceElement);
         return key.ToString();
     }
+
+    private static string Walked(ChainPlan plan) => plan switch
+    {
+        { ThroughSequence: true } => "Sequence",
+        { Derived: true } => "Derived",
+        _ => plan.Root.ToString(),
+    };
 
     private static void Later(StringBuilder key, Stage stage)
     {
