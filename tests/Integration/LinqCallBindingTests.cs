@@ -314,6 +314,23 @@ public sealed class LinqCallBindingTests
         }
     }
 
+    // A non-empty array passes through: past the length test the chain is the array root's, without the link.
+    [Theory]
+    [InlineData("a.DefaultIfEmpty().Where(x => x > 0).ToArray()", "a.Where(x => x > 0).ToArray()")]
+    [InlineData("a.DefaultIfEmpty(7).Select(x => x).Count()", "a.Select(x => x).Count()")]
+    public void BehindDefaultIfEmptyANonEmptyArrayHasTheArrayRootsPlan(string linked, string bare)
+    {
+        var (first, second) = Pair(linked, bare);
+
+        var chosen = Assert.Single(DefaultedChoice.Without(new ChainShape(first, new PlanFold(first))));
+        var root = new ChainShape(second, new PlanFold(second));
+
+        Assert.Equal(root.Plan.Root, chosen.Plan.Root);
+        Assert.Equal(root.State, chosen.State);
+        Assert.Equal(root.Plan.Stages, chosen.Plan.Stages.Select(
+            (stage, at) => stage with { Location = root.Plan.Stages[at].Location }));
+    }
+
     [Theory]
     [InlineData("a.Distinct()")]
     [InlineData("a.Index()")]
