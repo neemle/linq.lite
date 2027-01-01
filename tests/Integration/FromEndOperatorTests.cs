@@ -13,7 +13,7 @@ public sealed class FromEndOperatorTests
     [InlineData("l", "SkipLast")]
     public void EveryCountAndTerminalAnswersAsSystemLinqDoes(string source, string name)
     {
-        var chains = new[] { "-1", "0", "1", "2", "7", "8" }.SelectMany(count => LaterOperatorPrograms.Terminals
+        var chains = new[] { "-1", "0", "1", "2", "6", "7", "8" }.SelectMany(count => LaterOperatorPrograms.Terminals
             .Select(terminal => source + "." + name + "(" + count + ")" + terminal));
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
@@ -40,6 +40,18 @@ public sealed class FromEndOperatorTests
             LaterOperatorPrograms.Wrap(chains), "SkipLast");
     }
 
+    // Five elements pass the links, so that one less, as many and one more are counted out.
+    [Fact]
+    public void TakeLastBehindSkipAndTakeAnswersAsSystemLinqDoes()
+    {
+        string[] sources = ["a.Skip(1).Take(5)", "l.Skip(1).Take(5)"];
+        var chains = sources.SelectMany(source => new[] { "-1", "0", "1", "4", "5", "6" }.SelectMany(count =>
+            LaterOperatorPrograms.Terminals.Select(terminal => source + ".TakeLast(" + count + ")" + terminal)));
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains), "TakeLast");
+    }
+
     [Theory]
     [InlineData("TakeLast")]
     [InlineData("SkipLast")]
@@ -56,6 +68,8 @@ public sealed class FromEndOperatorTests
             "ln." + name + "(1).FirstOrDefault()",
             "((int[])null!)." + name + "(1).Count()",
             "((List<int>)null!)." + name + "(0).Sum()",
+            "a." + name + "(0).Take(2).Last()",
+            "l." + name + "(0).Take(2).Last()",
         ];
 
         LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
