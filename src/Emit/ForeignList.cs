@@ -64,7 +64,6 @@ internal static class ForeignList
             ]));
     }
 
-    // Size-optimised code the terminal hands on reads System.Linq's sequence: the twin's carrier is not one.
     private static CsExpression Handed(ChainShape shape, int stage, CsExpression[] passed)
     {
         var linq = Linq(OperatorTraits.Method(shape.Plan.Stages[stage].Operator)).Call(passed);

@@ -27,7 +27,6 @@ public sealed record ChainPlan(
 
     public bool Core { get; init; }
 
-    // Names the methods of a twin chain apart from those of the chain that hands on to it.
     public string Marker { get; init; } = string.Empty;
 
     public bool JoinsAWiderList => Root == RootKind.List && Stages.Length == 1 && Stages[0].Viewed
