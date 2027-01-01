@@ -47,7 +47,8 @@ public sealed class ChunkOperatorTests
     [InlineData("none", "2")]
     public void AWhereBehindTheLinkAnswersAsSystemLinqDoes(string source, string size)
     {
-        const string Kept = ".Where(c => { Console.Write(\"w\" + c[0] + \".\" + c.Length + \" \"); return c.Length > 1; })";
+        const string Kept =
+            ".Where(c => { Console.Write(\"w\" + c[0] + \".\" + c.Length + \" \"); return c.Length > 1; })";
         var link = source + ".Chunk(" + size + ")" + Kept;
         var chains = Terminals.Select(terminal => link + terminal)
             .Append(link + ".Select(c => c[0]).ToList()")
