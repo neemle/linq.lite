@@ -54,8 +54,8 @@ public sealed class IndexOperatorTests
             """;
         string[] sources =
         [
-            "one", "lone", "nine", "five", "listed", "fresh", "ln", "a.Skip(1)", "l.Skip(2).Take(3)", "l.Skip(9)", "a.Take(0)",
-            "lone.Take(1)", "a.Skip(2).Take(3).Skip(1)",
+            "one", "lone", "nine", "five", "listed", "fresh", "ln", "a.Skip(1)", "l.Skip(2).Take(3)", "l.Skip(9)",
+            "a.Take(0)", "lone.Take(1)", "a.Skip(2).Take(3).Skip(1)",
         ];
         string[] terminals =
         [
