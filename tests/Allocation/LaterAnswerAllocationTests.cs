@@ -3,7 +3,7 @@ using Xunit;
 
 namespace LinqLite.Integration.Tests;
 
-// What a later call allocates where Chunk, Distinct and Reverse answer without what System.Linq makes on the way.
+// What a later call allocates where a later operator answers without what System.Linq makes on the way.
 public sealed class LaterAnswerAllocationTests
 {
     private const long FirstCallAllowance = 48;
@@ -33,6 +33,8 @@ public sealed class LaterAnswerAllocationTests
         Row("chunk-list-at", () => list.Chunk(10).ElementAtOrDefault(3), chunk);
         Row("chunk-list-array", () => list.Chunk(10).ToArray(), whole);
         Row("chunk-after-where", () => ints.Where(x => x >= 0).Chunk(10).Count(), -1);
+        Row("index-array-array", () => ints.Index().ToArray(), Bytes(() => new (int, int)[95]));
+        Row("index-list-array", () => list.Index().ToArray(), Bytes(() => new (int, int)[95]));
         Row("distinct-bytes-count", () => bytes.Distinct().Count(), 0);
         Row("distinct-bools-count", () => bools.Distinct().Count(), 0);
         Row("distinct-bytes-array", () => bytes.Distinct().ToArray(), Bytes(() => new byte[3]));
