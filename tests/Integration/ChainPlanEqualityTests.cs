@@ -88,6 +88,8 @@ public sealed class ChainPlanEqualityTests
         "ThroughSequence",
         "Unwritten",
         "Core",
+        "Derived",
+        "Marker",
     ]);
 
     private static ChainPlan Vary(ChainPlan plan, string field) =>
@@ -107,6 +109,8 @@ public sealed class ChainPlanEqualityTests
         ["ThroughSequence"] = plan => plan with { ThroughSequence = true },
         ["Unwritten"] = plan => plan with { Unwritten = "TUnnamed" },
         ["Core"] = plan => plan with { Core = true },
+        ["Derived"] = plan => plan with { Derived = true },
+        ["Marker"] = plan => plan with { Marker = "other" },
         ["Language"] = plan => plan with { Language = plan.Language == default ? (LanguageForm)1 : default },
         ["Collection"] = plan => plan with
         {
@@ -209,7 +213,7 @@ public sealed class ChainPlanEqualityTests
     [InlineData(
         typeof(ChainPlan),
         "Root,ElementType,Stages,Terminal,TypeParameters,Collection,Opening,RootLocation,Optimized,Language,"
-        + "ThroughSequence,Unwritten,Core")]
+        + "ThroughSequence,Derived,Unwritten,Core,Marker")]
     [InlineData(
         typeof(Stage),
         "Operator,ArgumentKind,ArgumentType,ResultElementType,Location,OperandRoot,Consumed,Viewed,OperandLocation,"
