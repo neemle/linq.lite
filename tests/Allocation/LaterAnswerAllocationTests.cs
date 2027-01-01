@@ -80,6 +80,18 @@ public sealed class LaterAnswerAllocationTests
         Row("except-by-byte-sum", () => ints.ExceptBy(moreBytes, x => (byte)x).Sum(), 0);
         Row("intersect-by-count", () => ints.IntersectBy(others, x => x % 11).Count(), 0);
         Row("intersect-by-byte-sum", () => ints.IntersectBy(moreBytes, x => (byte)x).Sum(), 0);
+        // The first call at a site over nothing and over one element, where the reference makes little or no set.
+        int[] nothing = new int[0];
+        int[] single = { 4 };
+        Row("distinct-by-nothing", () => nothing.DistinctBy(x => x % 7).Count(), 0);
+        Row("distinct-by-single", () => single.DistinctBy(x => x % 7).Count(), 0);
+        Row("union-sum-nothing", () => nothing.Union(nothing).Sum(), 0);
+        Row("union-sum-single", () => single.Union(single).Sum(), 0);
+        Row("union-count-nothing", () => nothing.Union(nothing).Count(), 0);
+        Row("union-by-nothing", () => nothing.UnionBy(nothing, x => x % 7).Count(), 0);
+        Row("except-nothing", () => nothing.Except(nothing).Count(), 0);
+        Row("except-by-nothing", () => nothing.ExceptBy(nothing, x => x % 7).Count(), 0);
+        Row("intersect-single", () => single.Intersect(single).Count(), 0);
         Row("reverse-array-sum", () => ints.Reverse().Sum(), 0);
         Row("reverse-list-sum", () => list.AsEnumerable().Reverse().Sum(), 0);
         Row("reverse-array-max", () => ints.Reverse().Max(), 0);

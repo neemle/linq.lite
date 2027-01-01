@@ -37,7 +37,6 @@ internal static class SetFill
         return [Flagged(Keyed(type)).End().Build().Types[0]];
     }
 
-    // The calls the reference's constructor makes: the count of a collection, then one enumeration.
     private static TypeBuilder<FileBuilder> Keyed(TypeBuilder<FileBuilder> type)
     {
         var set = Cs.Id(Set);
@@ -67,7 +66,6 @@ internal static class SetFill
             .End();
     }
 
-    // Any other second sequence is read as the reference reads it, into its set, and the flags from that.
     private static TypeBuilder<FileBuilder> Flagged(TypeBuilder<FileBuilder> type)
     {
         var made = NodeFactory.New(Cs.Generic("global::System.Collections.Generic.HashSet", Element), Cs.Id(Operand));
@@ -94,7 +92,6 @@ internal static class SetFill
         NodeFactory.Is(Cs.Id(Operand), Cs.DeclarationPattern(Cs.Array(Element), Array)),
         Cs.Body(body));
 
-    // A list of exactly that class: a subclass may enumerate by its own methods.
     private static CsStatement OfList(CsStatement[] body)
     {
         var list = Cs.Generic("global::System.Collections.Generic.List", Element);

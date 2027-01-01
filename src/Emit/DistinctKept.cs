@@ -28,7 +28,6 @@ internal static class DistinctKept
             ? CountsTheSet(shape, stage)
             : ByteFlags.SetTests(link.Operator) && Figure(shape));
 
-    // Count over a last Distinct walks into the set and reads its size.
     public static bool Applies(ChainShape shape) =>
         shape.Plan.Stages.Length > 0 && Keeps(shape, shape.Plan.Stages.Length - 1)
         && CountsTheSet(shape, shape.Plan.Stages.Length - 1);
@@ -46,6 +45,13 @@ internal static class DistinctKept
         }
     }
 
+    public static CsStatement SizedAtTheFirst(int stage, int capacity)
+    {
+        var seen = Cs.Id(DistinctForm.Name(stage));
+        var first = Cs.Binary(CsOperator.Equal, seen.Member("Count"), Cs.Literal(0));
+        return Cs.If(first, Cs.Body(Cs.Statement(seen.Member("EnsureCapacity").Call(Cs.Literal(capacity)))));
+    }
+
     public static IEnumerable<CsStatement> Statements(ChainShape shape, TerminalExit exit)
     {
         var stage = shape.Plan.Stages.Length - 1;
@@ -60,7 +66,6 @@ internal static class DistinctKept
         ];
     }
 
-    // Every other answer is the terminal's own: the sets go back to the carrier before it is given.
     public static TerminalExit Returning(ChainShape shape, TerminalExit exit) => !Held(shape).Any()
         ? exit
         : exit with
