@@ -42,13 +42,11 @@ internal static class IndexValueTerminal
             ];
     }
 
-    // Where, Select, Skip and Take hand an empty array on as it is, and behind one the iterator is counted.
     private static bool PassesAnEmptyArray(ChainShape shape) =>
         shape.Plan.Root == RootKind.Array && Iterated(shape) is { } link
         && shape.Plan.Stages.Take(link).All(stage => stage.Operator is OperatorKind.Where or OperatorKind.Select
             or OperatorKind.Skip or OperatorKind.Take);
 
-    // Held ends in an answer on every path, so what follows it runs only over the empty array.
     private static IEnumerable<CsStatement> EmptyOrHeld(ChainShape shape, TerminalExit exit)
     {
         var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
@@ -67,11 +65,9 @@ internal static class IndexValueTerminal
         return counting.Append(Cs.Statement(Cs.Assign(wanted, position)));
     }
 
-    // DefaultIfEmpty's iterator, and a Select over it, is counted where its source is: one where that is none.
     private static int? Defaulted(ChainShape shape) =>
         Iterated(shape) is { } link && shape.StateAt(link) is { CheapCount: true } ? link : null;
 
-    // The DefaultIfEmpty that only Selects follow.
     private static int? Iterated(ChainShape shape)
     {
         var link = shape.Plan.Stages.Length - 1;

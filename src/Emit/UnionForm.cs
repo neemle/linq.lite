@@ -59,7 +59,6 @@ internal sealed class UnionForm : IStageForm
         return current;
     }
 
-    // Where only a figure comes out of quiet keys, an array or a list is walked without an enumerator object.
     private static CsStatement Second(ChainShape shape, int stage, string current, CsBody body)
     {
         var element = shape.Element(stage + 1);
@@ -100,6 +99,11 @@ internal sealed class UnionForm : IStageForm
         }
 
         var kept = DistinctKept.Keeps(shape, stage);
+        if (kept && !Keyed(shape, stage) && shape.Plan.Terminal.Kind != TerminalKind.Count)
+        {
+            tested.Add(DistinctKept.SizedAtTheFirst(stage, FirstCapacity));
+        }
+
         var set = Cs.Id(kept ? DistinctForm.Name(stage) : Name(stage));
         CsExpression added = set;
         if (!kept && !Keyed(shape, stage) && !Collecting.Contains(shape.Plan.Terminal.Kind))

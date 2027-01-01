@@ -217,7 +217,6 @@ internal static class PlanBuilder
             ? Quieted(Named(stage, call, types), Told(stage.Operator, call, consumed), model)
             : stage;
 
-    // An ordering compares its key, and a set operator's set is of the element or key the call names.
     private static ITypeSymbol Told(OperatorKind op, LinqCall call, ITypeSymbol consumed) =>
         OperatorTraits.Orders(op) || (OperatorTraits.ReadsASecond(op) || op == OperatorKind.DistinctBy)
             ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1]

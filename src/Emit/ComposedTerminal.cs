@@ -107,7 +107,6 @@ internal static class ComposedTerminal
     private static IEnumerable<CsStatement> Prelude(ChainShape shape)
     {
         var kind = shape.Plan.Terminal.Kind;
-        // Counted from the end, the position is declared where it is read from the index.
         if (kind is TerminalKind.ElementAt or TerminalKind.ElementAtOrDefault
             && !TerminalForms.CountsFromEnd(shape.Plan.Terminal))
         {

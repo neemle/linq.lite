@@ -40,7 +40,6 @@ internal static class ByteFlags
         body.Add(Cs.Statement(Cs.Assign(flag, Cs.Literal(true))));
     }
 
-    // Intersect yields a value of the second sequence once: its flag is set by the fill and taken by the walk.
     public static void Take(ChainShape shape, int stage, CsExpression key, List<CsStatement> body)
     {
         var (flag, read) = Read(shape, stage, key);
