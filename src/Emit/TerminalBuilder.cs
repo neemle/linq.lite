@@ -466,9 +466,10 @@ internal static class TerminalBuilder
     private static IEnumerable<CsStatement>? Asking(ChainShape shape, TerminalExit exit) =>
         PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
         : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
-        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
+        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Positioned)
         : ChunkAnswers.Applies(shape) ? ChunkAnswers.Statements(shape, exit)
-        : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : ComposedTerminal.Source(shape) is { } source
+            ? ComposedTerminal.Statements(shape, source, exit, Positioned)
         : null;
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
