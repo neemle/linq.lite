@@ -1431,12 +1431,15 @@ distinct-list-tolist: [3,1,4,5,9,2,6] count 7
 distinct-words-count: 5
 distinct-by-count: 3
 union-toarray: [3,1,4,5,9,2,6,7,11,1000] Int32[] length 10
+union-comparer-toarray: [a,bb,ccc,dd,e,f] String[] length 6
 union-by-count: 10
 union-by-list-tolist: [3,1,4,2] count 4
 except-tolist: [4,2,6] count 3
+except-comparer-toarray: [a,dd,e] String[] length 3
 except-by-count: 14
 except-by-toarray: [4,2,6] Int32[] length 3
 intersect-count: 4
+intersect-comparer-count: 2
 intersect-by-tolist: [1,3,5,7] count 4
 many-sum: 99
 many-indexed-sum: 55

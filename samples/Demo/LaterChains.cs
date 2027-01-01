@@ -44,6 +44,7 @@ static class LaterChains
     {
         int[] other = [1, 3, 5, 7, 9, 11, 1000];
         byte[] bytes = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3];
+        string[] more = ["BB", "CCC", "f"];
         return
         [
             new("distinct-count", Gate.NoMore, () => data.Distinct().Count()),
@@ -53,13 +54,19 @@ static class LaterChains
                 words.Distinct(StringComparer.OrdinalIgnoreCase).Count()),
             new("distinct-by-count", Gate.NoMore, () => words.DistinctBy(w => w.Length).Count()),
             new("union-toarray", Gate.NoMore, Elements: () => data.Union(other).ToArray()),
+            new("union-comparer-toarray", Gate.NoMore, Elements: () =>
+                words.Union(more, StringComparer.OrdinalIgnoreCase).ToArray()),
             new("union-by-count", Gate.NoMore, () => hundred.UnionBy(other, x => x % 10).Count()),
             new("union-by-list-tolist", Gate.NoMore, Items: () =>
                 list.UnionBy(other, x => x % 4).ToList(), Capacity: false),
             new("except-tolist", Gate.NoMore, Items: () => data.Except(other).ToList(), Capacity: false),
+            new("except-comparer-toarray", Gate.NoMore, Elements: () =>
+                words.Except(more, StringComparer.OrdinalIgnoreCase).ToArray()),
             new("except-by-count", Gate.NoMore, () => hundredList.ExceptBy(other, x => x % 20).Count()),
             new("except-by-toarray", Gate.NoMore, Elements: () => data.ExceptBy(other, x => x).ToArray()),
             new("intersect-count", Gate.NoMore, () => list.Intersect(other).Count()),
+            new("intersect-comparer-count", Gate.NoMore, () =>
+                words.Intersect(more, StringComparer.OrdinalIgnoreCase).Count()),
             new("intersect-by-tolist", Gate.NoMore, Items: () =>
                 hundred.IntersectBy(other, x => x % 8).ToList(), Capacity: false),
         ];
