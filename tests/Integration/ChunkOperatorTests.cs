@@ -40,6 +40,24 @@ public sealed class ChunkOperatorTests
     }
 
     [Theory]
+    [InlineData("a", "2")]
+    [InlineData("many", "5")]
+    [InlineData("l.Select(f)", "3")]
+    [InlineData("a.Where(p)", "2")]
+    [InlineData("none", "2")]
+    public void AWhereBehindTheLinkAnswersAsSystemLinqDoes(string source, string size)
+    {
+        const string Kept = ".Where(c => { Console.Write(\"w\" + c[0] + \".\" + c.Length + \" \"); return c.Length > 1; })";
+        var link = source + ".Chunk(" + size + ")" + Kept;
+        var chains = Terminals.Select(terminal => link + terminal)
+            .Append(link + ".Select(c => c[0]).ToList()")
+            .Append(link + ".Where(c => c[0] % 2 == 1).Select(c => c.Sum()).ToArray()");
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals), "Chunk");
+    }
+
+    [Theory]
     [InlineData("a.Zip(a).Chunk(2).Count()")]
     [InlineData("a.Zip(a, (x, y) => x).Chunk(2).Count()")]
     [InlineData("a.Zip(a, a).Chunk(2).Count()")]
