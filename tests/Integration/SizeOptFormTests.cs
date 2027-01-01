@@ -241,7 +241,7 @@ public sealed class SizeOptFormTests
     [InlineData("C", RootKind.List, TerminalKind.ElementAt)]
     public void AnAppendOrAPrependHasOneBodyAndDoesNotReadTheSwitch(string chain, RootKind root, TerminalKind terminal)
     {
-        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+        var text = Own(Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render());
 
         Assert.DoesNotContain("IsSizeOptimized", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Compact", text, StringComparison.Ordinal);
@@ -411,7 +411,7 @@ public sealed class SizeOptFormTests
         RootKind root,
         TerminalKind terminal)
     {
-        var text = Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render();
+        var text = Own(Emitter.Emit(EmitterPlans.Build(chain, terminal) with { Root = root }).Render());
 
         Assert.Single(Named(text, terminal + "1Compact"));
         Assert.Contains("Mode.IsSizeOptimized", text, StringComparison.Ordinal);
@@ -428,6 +428,14 @@ public sealed class SizeOptFormTests
         "Count",
         false,
         true);
+
+    // The chain's own code: a List<T> root also declares the twin a run-time subclass takes, in a namespace of F.
+    private static string Own(string text) =>
+        CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
+            .OfType<NamespaceDeclarationSyntax>().Single(space =>
+                space.Name.ToString().StartsWith(Emitter.GeneratedNamespace, StringComparison.Ordinal)
+                && !space.Name.ToString().EndsWith('F'))
+            .ToString();
 
     private static IEnumerable<MethodDeclarationSyntax> Named(string text, string name) =>
         CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot().DescendantNodes()
