@@ -482,6 +482,7 @@ internal static class PlanBuilder
         {
             Language = LanguageForms.Of(compilation),
             ThroughSequence = root.ThroughSequence,
+            Derived = root.Derived,
         };
     }
 
