@@ -112,7 +112,7 @@ public sealed class IndexOperatorTests
             "new[] { 7 }.Index().Single()",
             "new List<int> { 7 }.Index().ElementAt(0)",
             "l.Index().Select(t => { if (t.Index == 1) { l.Add(9); } return t.Item; }).Sum()",
-            "a.Index().Where(t => { Console.Write(\"w\" + t.Index); return t.Index != 2 || boom(3); }).Count()",
+            "a.Index().Where(t => { Console.Write(t.Index); return t.Index != 2 || boom(3); }).Count()",
             "l.Index().Select(t => { Console.Write(\"s\" + t.Index); return boom(t.Item); }).ToList()",
             "a.Where(p).Index().Select(t => boom(t.Item) ? t.Index : 0).Sum()",
             "a.Select(f).Index().First(t => boom(t.Index))",
