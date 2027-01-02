@@ -120,7 +120,7 @@ internal static class ComposedTerminal
         }
     }
 
-    private static bool SizeTells(ChainShape shape) => shape.Plan.Root != RootKind.Listed
+    private static bool SizeTells(ChainShape shape) => shape.Plan.Root != RootKind.Listed && !shape.WalksWindow
         && shape.Plan.Collection is null
             or { IsExact: true, Walk: not (CollectionWalk.Interface or CollectionWalk.Segment) };
 

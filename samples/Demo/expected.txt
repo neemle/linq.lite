@@ -1399,6 +1399,13 @@ repeat-tolist: [7,7,7,7,7] count 5 capacity 5
 repeat-text-select-sum: 20
 repeat-select-tolist: [8,8,8,8,8] count 5 capacity 5
 repeat-where-count: 5
+generic-repeat-tolist: 4
+generic-repeat-toarray: [7,7,7,7,7] Int32[] length 5
+generic-repeat-select-tolist: 8
+generic-range-select-tolist: 4
+generic-range-select-toarray: [low,low,low,high,high,high,high,high,high,high] String[] length 10
+generic-range-where-select-tolist: 7
+generic-range-select-firstordefault: 4
 reverse-where-tolist: [5,3,5,6,9,5,4,3] count 8
 reverse-list-select-toarray: [6,4,6,7,3,10,6,2,5,2,4] Int32[] length 11
 reverse-where-first: 59
@@ -1411,6 +1418,7 @@ take-while-indexed-count: 30
 skip-while-tolist: [5,9,2,6,5,3,5] count 7
 skip-while-indexed-sum: 945
 skip-last-sum: 31
+skip-last-where-count: 94
 take-last-toarray: [90,91,92,93,94,95,96,97,98,99] Int32[] length 10
 take-last-list-tolist: [95,96,97,98,99] count 5
 default-first: 0
@@ -1418,6 +1426,7 @@ default-value-max: -1
 default-list-tolist: [6,2,8,2,10,18,4,12,10,6,10] count 11
 index-count: 11
 distinct-count: 7
+distinct-bytes-count: 7
 distinct-list-tolist: [3,1,4,5,9,2,6] count 7
 distinct-words-count: 5
 distinct-by-count: 3
@@ -1671,3 +1680,23 @@ pointer-array-where-tolist: 2
 function-pointer-array-where-count: 1
 function-pointer-array-select-sum: 1
 function-pointer-array-where-toarray: 1
+kept-0-where-append-append-toarray: [8,7] Int32[] length 2
+kept-0-where-append-tolist: [8] count 1
+kept-0-where-concat-tolist: [8,9] count 2
+kept-0-select-concat-concat-tolist: [8,9,6,5] count 4
+kept-4-where-append-append-toarray: [0,1,2,3,8,7] Int32[] length 6
+kept-4-where-append-tolist: [0,1,2,3,8] count 5
+kept-4-where-concat-tolist: [0,1,2,3,8,9] count 6
+kept-4-select-concat-concat-tolist: [1,2,3,4,8,9,6,5] count 8
+kept-8-where-append-append-toarray: [0,1,2,3,4,5,6,7,8,7] Int32[] length 10
+kept-8-where-append-tolist: [0,1,2,3,4,5,6,7,8] count 9
+kept-8-where-concat-tolist: [0,1,2,3,4,5,6,7,8,9] count 10
+kept-8-select-concat-concat-tolist: [1,2,3,4,5,6,7,8,8,9,6,5] count 12
+kept-16-where-append-append-toarray: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,8,7] Int32[] length 18
+kept-16-where-append-tolist: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,8] count 17
+kept-16-where-concat-tolist: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,8,9] count 18
+kept-16-select-concat-concat-tolist: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,8,9,6,5] count 20
+kept-100-where-append-append-toarray: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,8,7] Int32[] length 102
+kept-100-where-append-tolist: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,8] count 101
+kept-100-where-concat-tolist: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,8,9] count 102
+kept-100-select-concat-concat-tolist: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,8,9,6,5] count 104

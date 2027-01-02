@@ -125,6 +125,7 @@ internal static class TerminalBuilder
         var body = Interception(shape, TakesCarrier(shape));
         if (!shape.PerSite)
         {
+            method = shape.InlinesItsWalk ? method.Attribute(SiteBuilder.Inlined()) : method;
             return SizedFill.AddTo(Shared(method, shape).Body([.. body]).End(), shape);
         }
 
@@ -142,8 +143,8 @@ internal static class TerminalBuilder
         ChainShape shape)
     {
         method = shape.Compact ? method : method.Attribute(LocationAttribute.Usage(shape.Plan.Terminal.Location));
-        return shape.ThroughInterface && !shape.Stepped
-            ? method.Attribute(InterfaceCall.Compiled(shape))
+        return shape.ThroughInterface && !shape.Stepped ? method.Attribute(InterfaceCall.Compiled(shape))
+            : shape.InlinesItsWalk ? method.Attribute(SiteBuilder.Inlined())
             : method;
     }
 
@@ -265,7 +266,8 @@ internal static class TerminalBuilder
         var slot = shape.RootPutSlot;
         if (!Walks(shape))
         {
-            return Instance(type, shape, Statements(shape, self, slot));
+            var handed = ThrownByTheCaller.Applies(shape) ? shape.HandingBackMissing() : shape;
+            return Instance(type, handed, Statements(handed, self, slot));
         }
 
         List<CsStatement> walked = [.. Untested(shape, self, slot)];
@@ -351,6 +353,7 @@ internal static class TerminalBuilder
             method = method.Parameter(TypeText.Parse(argument.TypeText), argument.Name);
         }
 
+        method = shape.HandsBackMissing ? ThrownByTheCaller.Flagged(method) : method;
         return method.Body([.. body]).End();
     }
 
@@ -396,7 +399,10 @@ internal static class TerminalBuilder
             yield return statement;
         }
 
-        foreach (var statement in shape.Upstream is null ? RunTimeRoot.Choosing(shape, Answered) : [Pulling(shape)])
+        foreach (var statement in shape.Upstream is null
+            ? RunTimeRoot.Choosing(
+                shape, form => FromEndChoice.Choosing(form, ended => DefaultedChoice.Choosing(ended, Answered)))
+            : [Pulling(shape)])
         {
             yield return statement;
         }
@@ -448,7 +454,7 @@ internal static class TerminalBuilder
 
     private static IEnumerable<CsStatement> Positioned(ChainShape shape, TerminalExit exit) =>
         OrderedPlan.Of(shape) is { } ordered ? OrderedTerminal.Statements(ordered, exit)
-        : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : Asking(shape, exit) is { } asked ? asked
         : GroupedTerminal.Applies(shape) ? GroupedTerminal.Statements(shape, exit)
         : ReversedRoot.Applies(shape) ? ReversedRoot.Statements(shape, exit)
         : SelectManyTerminal.Applies(shape) ? SelectManyTerminal.Statements(shape, exit)
@@ -456,6 +462,14 @@ internal static class TerminalBuilder
         : GridPosition.Applies(shape) ? GridPosition.Statements(shape, exit)
         : shape.IsSkipTake || shape.IsIteratorSelect ? SkipTakeTerminal.Statements(shape, exit, Body)
         : Body(shape, exit);
+
+    private static IEnumerable<CsStatement>? Asking(ChainShape shape, TerminalExit exit) =>
+        PairedRoot.Applies(shape) ? PairedRoot.Statements(shape, exit)
+        : DefaultedRoot.Applies(shape) ? DefaultedRoot.Statements(shape, exit)
+        : DefaultedSelect.Applies(shape) ? DefaultedSelect.Statements(shape, exit, Answer)
+        : ChunkAnswers.Applies(shape) ? ChunkAnswers.Statements(shape, exit)
+        : ComposedTerminal.Source(shape) is { } source ? ComposedTerminal.Statements(shape, source, exit, Answer)
+        : null;
 
     public static IEnumerable<CsStatement> Loaded(ChainShape shape)
     {
@@ -497,7 +511,8 @@ internal static class TerminalBuilder
         CarrierRelease.Holder(shape, Cs.Id(Chain), level, LevelName);
 
     private static IEnumerable<CsStatement> Body(ChainShape shape, TerminalExit exit) =>
-        shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
+        DistinctKept.Applies(shape) ? DistinctKept.Statements(shape, exit)
+        : shape.Emission is { } emission && Bodies.TryGetValue(emission, out var body)
             ? body(shape, exit)
             : AccumulatingTerminal.Statements(shape, exit);
 }

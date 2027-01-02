@@ -23,6 +23,8 @@ internal sealed record SpelledKind(string Name)
 
     public string Receiver { get; init; } = "source";
 
+    public string Witness { get; init; } = "source";
+
     public bool Guarded { get; init; } = true;
 
     public string Members { get; init; } = string.Empty;

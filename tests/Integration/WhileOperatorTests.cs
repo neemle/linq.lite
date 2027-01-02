@@ -32,6 +32,9 @@ public sealed class WhileOperatorTests
             "a." + name + "(q).Take(2).ToList()",
             "a." + name + "(q).Skip(1).Sum()",
             "a.Skip(1).Take(4)." + name + "(q).ToArray()",
+            // Zeros all kept by one test and all skipped by the other: each link answers none, 1, 4, 5, 9 and 1000.
+            .. new[] { 1, 4, 5, 9, 1000 }.SelectMany(length => new[] { "0", "1" }.Select(
+                wanted => "new int[" + length + "]." + name + "(x => x == " + wanted + ").ToList()")),
             "l." + name + "(p)." + name + "(q).ToArray()",
             "none." + name + "(q).Count()",
             "fresh." + name + "(q).ToList()",

@@ -103,7 +103,12 @@ internal static class EmptyOperand
         && Answers(shape, shape.Excluding(link));
 
     public static IEnumerable<ChainShape> Arms(ChainShape shape) =>
-        Chosen(shape) is { } link ? [shape, shape.Excluding(link)] : [shape];
+    [
+        .. FromEndChoice.Without(shape),
+        .. DefaultedChoice.Without(shape),
+        shape,
+        .. Chosen(shape) is { } link ? new[] { shape.Excluding(link) } : [],
+    ];
 
     private static bool Choosable(ChainShape shape, int link) => shape is
     {

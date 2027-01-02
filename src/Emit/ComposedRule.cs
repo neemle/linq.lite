@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace LinqLite.Emit;
 
-// DefaultIfEmpty and Reverse over a where or select: the source's terminals, or a walk, backward over arrays.
+// DefaultIfEmpty and Reverse: the source's terminals, or a walk, which Reverse takes backward over arrays.
 internal sealed class ComposedRule : IUnitRule
 {
     private static readonly HashSet<TerminalKind> Defaulted =
@@ -39,7 +39,7 @@ internal sealed class ComposedRule : IUnitRule
     {
         if (state.Kind == UnitKind.DefaultedSequence)
         {
-            return Defaulted.Contains(terminal) ? terminal : null;
+            return !DefaultedRoot.Over(state) && Defaulted.Contains(terminal) ? terminal : null;
         }
 
         if (ReversedRoot.Over(state))
@@ -58,7 +58,12 @@ internal sealed class ComposedRule : IUnitRule
     public string? ReferenceClass(UnitState state) =>
         state.Kind == UnitKind.DefaultedSequence ? "DefaultIfEmptyIterator" : "ReverseIterator";
 
-    public UnitEdge? Next(UnitState state, OperatorKind op) => null;
+    public UnitEdge? Next(UnitState state, OperatorKind op) => (state.Kind, op) switch
+    {
+        (UnitKind.DefaultedSequence, OperatorKind.Where) => new UnitEdge(UnitTable.WhereOver(state)),
+        (UnitKind.DefaultedSequence, OperatorKind.Select) => new UnitEdge(UnitTable.EnumerableSelectOver(state)),
+        _ => null,
+    };
 
     public UnitAnswer? Answer(UnitState state, TerminalKind terminal)
     {
@@ -67,14 +72,27 @@ internal sealed class ComposedRule : IUnitRule
             return ReversedRoot.Cell(state, terminal);
         }
 
+        if (Presizes(state, terminal))
+        {
+            return null;
+        }
+
+        if (DefaultedRoot.Over(state) && DefaultedRoot.Cell(state, terminal) is { } read)
+        {
+            return read;
+        }
+
         if (Asked(state, terminal) is { } asked)
         {
             return state.Source!.Cell(asked);
         }
 
-        return state.Kind == UnitKind.DefaultedSequence && terminal != TerminalKind.Contains
-            && UnitRows.Enumerated.TryGetValue(terminal, out var emission)
+        return state.Kind == UnitKind.DefaultedSequence && UnitRows.Enumerated.TryGetValue(terminal, out var emission)
             ? EmissionWalks.Cell(emission, state.Source!.Walk(TerminalKind.Sum))
             : null;
     }
+
+    private static bool Presizes(UnitState state, TerminalKind terminal) =>
+        state is { Kind: UnitKind.DefaultedSequence, Source.CheapCount: true }
+        && terminal is TerminalKind.ToDictionary or TerminalKind.ToDictionaryElements;
 }

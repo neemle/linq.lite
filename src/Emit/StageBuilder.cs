@@ -455,7 +455,7 @@ internal static class StageBuilder
     public static IEnumerable<CsStatement> Acquire(ChainShape shape)
     {
         var created = NodeFactory.New(shape.Carrier);
-        var taken = SlotStripes.Exchange(shape.TakeSlot);
+        var taken = SlotStripes.Exchange(shape.Carrier, shape.TakeSlot);
         yield return Cs.Local(shape.Carrier, Chain, Cs.Binary(CsOperator.Coalesce, taken, created));
     }
 

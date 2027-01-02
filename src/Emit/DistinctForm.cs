@@ -35,6 +35,11 @@ internal sealed class DistinctForm : IStageForm
             return [];
         }
 
+        if (ByteFlags.Applies(shape, stage))
+        {
+            return ByteFlags.Locals(stage);
+        }
+
         var set = Held(shape, stage);
         if (!Collects(shape, stage))
         {
@@ -44,13 +49,20 @@ internal sealed class DistinctForm : IStageForm
         CsExpression[] sized = stage == 0 ? [Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)]
             : ReadsAWindow(shape, stage) ? [WindowTerminal.Width(shape)]
             : [];
-        return [Cs.Local(set, Name(stage), NodeFactory.New(set, [.. sized, .. Compared(shape, stage)]))];
+        return DistinctKept.Keeps(shape, stage) ? DistinctKept.Locals(shape, stage, set, sized)
+            : [Cs.Local(set, Name(stage), NodeFactory.New(set, [.. sized, .. Compared(shape, stage)]))];
     }
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
     {
         if (Passes(shape, stage))
         {
+            return current;
+        }
+
+        if (ByteFlags.Applies(shape, stage))
+        {
+            ByteFlags.Step(shape, stage, current, body);
             return current;
         }
 
@@ -110,7 +122,8 @@ internal sealed class DistinctForm : IStageForm
     private static IEnumerable<int> Later(ChainShape shape, int stage) =>
         Enumerable.Range(stage + 1, shape.Plan.Stages.Length - stage - 1).Where(at => !shape.Dropped(at));
 
-    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
+    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) =>
+        DistinctKept.Keeps(shape, stage) ? [DistinctKept.Use(shape, stage)] : [];
 
     private static bool Passes(ChainShape shape, int stage) =>
         !shape.BehindPartition

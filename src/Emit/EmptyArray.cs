@@ -114,7 +114,7 @@ internal static class EmptyArray
         ? [.. Raised(shape), StandDown.Returned(shape)]
         : StandDown.Handed(shape);
 
-    private static bool RaisesHere(ChainShape shape) => Applies(shape)
+    private static bool RaisesHere(ChainShape shape) => Applies(shape) && !shape.DefaultsAnEmptied
         && Failures.Throws(shape.Plan.Terminal.Kind)
         && Enumerable.Range(0, shape.Stages).Any(shape.MayCollapse);
 
@@ -183,7 +183,7 @@ internal static class EmptyArray
         ];
     }
 
-    private static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
+    public static CsStatement Answer(ChainShape shape) => TerminalForms.Result(shape.Plan.Terminal.Kind) switch
     {
         ResultForm.Array => Cs.Return(shape.Plan.Terminal.Viewed
             ? NodeFactory.Generic("global::System.Array", "Empty", shape.ReadElement).Call()

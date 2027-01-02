@@ -34,7 +34,8 @@ internal static class FrameLinks
 
     public static CsStatement Rented()
     {
-        var taken = SlotStripes.Exchange(Cs.Id(SlotStripes.Take + FrameNames.Stripe).Call());
+        var slot = Cs.Id(SlotStripes.Take + FrameNames.Stripe).Call();
+        var taken = SlotStripes.Exchange(FrameNames.CarrierType, slot);
         var carrier = Cs.Binary(CsOperator.Coalesce, taken, NodeFactory.New(FrameNames.CarrierType));
         return Cs.Local(FrameNames.CarrierType, FrameNames.Chain, carrier);
     }

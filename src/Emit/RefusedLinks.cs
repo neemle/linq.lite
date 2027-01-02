@@ -32,7 +32,8 @@ internal static class RefusedLinks
     ];
 
     public static int? Of(RootKind root, List<OperatorKind> links, UnitState state, TerminalKind terminal) =>
-        GroupedLinks.Refused(links) ?? GatheredLinks.Refused(links, terminal) ?? Trailing(links) ?? Flushed(links)
+        (DefaultedChoice.Alone(root, links) ? 0 : (int?)null)
+        ?? GroupedLinks.Refused(links) ?? GatheredLinks.Refused(links, terminal) ?? Trailing(links) ?? Flushed(links)
         ?? Unshared(root, links, terminal) ?? Uncut(root, links, state);
 
     public static bool Adds(OperatorKind op) =>
@@ -48,7 +49,15 @@ internal static class RefusedLinks
     {
         var composed = links.FindIndex(op => op is OperatorKind.DefaultIfEmpty
             or OperatorKind.DefaultIfEmptyValue or OperatorKind.Reverse);
-        return composed >= 0 && composed < links.Count - 1 ? composed + 1 : null;
+        if (composed < 0)
+        {
+            return null;
+        }
+
+        var reversed = links[composed] == OperatorKind.Reverse;
+        var other = links.FindIndex(
+            composed + 1, op => reversed || op is not (OperatorKind.Where or OperatorKind.Select));
+        return other >= 0 ? other : null;
     }
 
     private static int? Flushed(List<OperatorKind> links)

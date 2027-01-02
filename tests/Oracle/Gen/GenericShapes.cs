@@ -5,6 +5,12 @@ namespace LinqLite.Oracle;
 // Chains at a generic call site (LINQ-340, 354, 355): each runs for a value type, for string and for a class.
 internal static class GenericShapes
 {
+    public static readonly IReadOnlyList<string> Instantiations =
+    [
+        "<int>(row, v => v, Trace.Key)", "<string>(row, Trace.MakeString, Trace.Key)",
+        "<Box>(row, Trace.MakeBox, Trace.Key)",
+    ];
+
     private static readonly SpelledKind Open = new("OpenFold")
     {
         Item = "make",
@@ -17,8 +23,7 @@ internal static class GenericShapes
         Held = "Trace.Held(source)",
         TypeParameter = "<T>",
         Parameters = ", Func<int, T> make, Func<T, int> key",
-        Instantiations = ["<int>(row, v => v, Trace.Key)", "<string>(row, Trace.MakeString, Trace.Key)",
-            "<Box>(row, Trace.MakeBox, Trace.Key)"],
+        Instantiations = Instantiations,
     };
 
     private static readonly SpelledKind Closed = Open with

@@ -14,7 +14,7 @@ internal static class LaterEdges
 
     public static UnitEdge? Of(UnitState state, OperatorKind op) =>
         state.Kind == UnitKind.Ordered || OperatorTraits.Orders(op) ? OrderRule.Opened(state, op)
-        : state.OverACollection || Adds(state) || state.IsComposed ? null
+        : state.OverACollection || (Adds(state) && op != OperatorKind.Index) || state.IsComposed ? null
         : GroupForm.Is(op) ? new UnitEdge(UnitTable.GroupedOver(state))
         : To(state, op);
 
@@ -47,8 +47,17 @@ internal static class LaterEdges
         _ => Otherwise(state, op),
     };
 
+    private static readonly HashSet<UnitKind> Defaultable =
+    [
+        .. Filtered, UnitKind.ArrayRoot, UnitKind.ListRoot, UnitKind.IListSkipTake, UnitKind.IListSkipTakeSelect,
+        UnitKind.IEnumerableSkipTake, UnitKind.IteratorSelect, UnitKind.IEnumerableWhere,
+        UnitKind.IEnumerableWhereSelect, UnitKind.IEnumerableSelect,
+    ];
+
     private static UnitEdge? Otherwise(UnitState state, OperatorKind op) =>
         OperatorTraits.Converts(op) ? Converted(state, op)
+        : op is OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue
+            ? Defaultable.Contains(state.Kind) ? new UnitEdge(UnitTable.DefaultedOver(state)) : null
         : Filtered.Contains(state.Kind) ? Composed(state, op)
         : op == OperatorKind.Reverse && state.Kind is UnitKind.ArrayRoot or UnitKind.ListRoot ? Composed(state, op)
         : null;
@@ -58,11 +67,7 @@ internal static class LaterEdges
         : state.IsCollection || state.Kind == UnitKind.RangeSelect ? null
         : Yielded(state);
 
-    private static UnitEdge? Composed(UnitState state, OperatorKind op) => op switch
-    {
-        OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue =>
-            new UnitEdge(UnitTable.DefaultedOver(state)),
-        OperatorKind.Reverse => new UnitEdge(UnitTable.ReversedOver(state)),
-        _ => null,
-    };
+    private static UnitEdge? Composed(UnitState state, OperatorKind op) => op == OperatorKind.Reverse
+        ? new UnitEdge(UnitTable.ReversedOver(state))
+        : null;
 }

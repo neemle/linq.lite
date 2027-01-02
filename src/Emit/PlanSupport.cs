@@ -35,9 +35,9 @@ internal static class PlanSupport
             return fold;
         }
 
-        if (SteppedRange(plan) is { } range)
+        if (Bodiless(plan) is { } link)
         {
-            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, range);
+            return FoldResult.Refuse(RefusalReason.LinkOutsideUnitTable, link);
         }
 
         var text = UnderstoodFailingLink(plan);
@@ -110,8 +110,11 @@ internal static class PlanSupport
     {
         var origin = plan.Stages[index].Origin;
         var refused = origin is not null && (plan.TypeParameters.Length > 0 || (index > 0 && leaves));
-        return refused || (index > 0 && origin == OperatorKind.SkipLast);
+        return refused || (index > 0 && origin == OperatorKind.SkipLast && !FromEndChoice.Offered(plan, index));
     }
+
+    private static int? Bodiless(ChainPlan plan) =>
+        DefaultedChoice.Offered(plan) && !Evaluate(DefaultedChoice.Rest(plan)).Accepted ? 0 : SteppedRange(plan);
 
     private static int? SteppedRange(ChainPlan plan)
     {

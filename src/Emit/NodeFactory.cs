@@ -12,6 +12,9 @@ internal static class NodeFactory
 
     public static CsExpression NewArray(CsType element, CsExpression length) => Cs.NewArray(Created(element), length);
 
+    public static CsExpression Stacked(CsType element, CsExpression length) =>
+        NewArray(element, length) with { Kind = ExpressionKind.StackAlloc };
+
     public static CsExpression Ref(CsExpression value) => Cs.RefArgument(value);
 
     public static CsExpression Out(CsExpression value) => Cs.OutArgument(value);

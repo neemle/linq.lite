@@ -115,6 +115,15 @@ internal sealed class ChainShape
 
     public bool Pulled { get; init; }
 
+    public bool WalksInItsTerminal { get; private set; }
+
+    internal ChainShape InItsTerminal()
+    {
+        var copy = Copy();
+        copy.WalksInItsTerminal = true;
+        return copy;
+    }
+
     public UnitState? State { get; private set; }
 
     public SizeOptTree? Choices { get; private set; }
@@ -590,7 +599,7 @@ internal sealed class ChainShape
             || LeavesIndexedLists
             || EmptyArray.Applies(this));
 
-    public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime
+    public bool TakesReturned => LeavesIndexedLists || Opened || SortsAtRunTime || DefaultsAnEmptied
         || RightJoinForm.OutlivesAnEmptyArray(this)
         || Upstream is { TakesReturned: true }
         || Plan.Stages.Take(1).Any(stage => stage.Origin == OperatorKind.SkipLast);
@@ -611,6 +620,10 @@ internal sealed class ChainShape
     public bool Narrows(int stage) => RootTraits.Narrows(Plan, stage);
 
     public bool MayCollapse(int stage) => EdgeAt(stage) is { MayCollapse: true };
+
+    internal bool DefaultsAnEmptied => Enumerable.Range(1, Math.Max(Plan.Stages.Length - 1, 0)).Any(link =>
+        Plan.Stages[link].Operator is OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue
+        && Enumerable.Range(0, link).Any(MayCollapse));
 
     public int Cut => _form?.Cut ?? (IsStaged || Plan.Terminal.Viewed ? Stages
         : Math.Max(Math.Max(Forms.Keys.DefaultIfEmpty(-1).Max(), LastBar) + 1, LastView));
@@ -743,6 +756,15 @@ internal sealed class ChainShape
     {
         var shape = Copy();
         shape._siteSlot = slot;
+        return shape;
+    }
+
+    public bool HandsBackMissing { get; private set; }
+
+    public ChainShape HandingBackMissing()
+    {
+        var shape = Copy();
+        shape.HandsBackMissing = true;
         return shape;
     }
 
@@ -887,6 +909,9 @@ internal sealed class ChainShape
 
     public bool OwnFrame => !PerSite && !Compact
         && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
+
+    public bool InlinesItsWalk => !Compact
+        && Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate;
 
     private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 

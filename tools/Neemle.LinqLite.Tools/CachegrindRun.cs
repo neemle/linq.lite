@@ -1,15 +1,19 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace Neemle.LinqLite.Tools;
 
+// x86-64 has an address floor: without it, under valgrind .NET compiles many methods unoptimised (LINQ-678).
 internal static class CachegrindRun
 {
-    public static IReadOnlyList<string> Arguments(string directory, IEnumerable<string> command)
+    public static IReadOnlyList<string> Arguments(
+        string directory, IEnumerable<string> command, Architecture architecture)
     {
         var outFile = Path.Join(directory, "cg.out.%p");
-        return ["--tool=cachegrind", "--cache-sim=no", $"--cachegrind-out-file={outFile}", .. command];
+        string[] floor = architecture == Architecture.X64 ? ["--aspace-minaddr=0x200000000"] : [];
+        return ["--tool=cachegrind", "--cache-sim=no", $"--cachegrind-out-file={outFile}", .. floor, .. command];
     }
 
     public static Counted Count(
@@ -23,7 +27,8 @@ internal static class CachegrindRun
         }
 
         Directory.CreateDirectory(directory);
-        var result = ProcessRunner.Capture("valgrind", Arguments(directory, command), variables);
+        var arguments = Arguments(directory, command, RuntimeInformation.OSArchitecture);
+        var result = ProcessRunner.Capture("valgrind", arguments, variables);
         File.WriteAllText(Path.Join(directory, "stdout"), result.Output);
         File.WriteAllText(Path.Join(directory, "stderr"), result.Errors);
         if (result.ExitCode != 0)

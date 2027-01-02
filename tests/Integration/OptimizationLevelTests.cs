@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -10,6 +11,10 @@ public sealed class OptimizationLevelTests
     private const string Both =
         "global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining"
         + " | global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization";
+
+    private const string SlotTake =
+        @"Unsafe\.As<(?<held>[^()]+)>\(\s*global::System\.Threading\.Interlocked\.Exchange\(\s*"
+        + @"ref global::System\.Runtime\.CompilerServices\.Unsafe\.As<\k<held>, object\?>\(";
 
     private static readonly OptimizationLevel[] All = [OptimizationLevel.Debug, OptimizationLevel.Release];
 
@@ -58,7 +63,8 @@ public sealed class OptimizationLevelTests
 
         Assert.Contains("interface IStepped<", stepped, StringComparison.Ordinal);
         Assert.Contains("IFused", fused, StringComparison.Ordinal);
-        Assert.DoesNotContain("Unsafe", fused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Stepped", fused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsafe", Regex.Replace(fused, SlotTake, string.Empty), StringComparison.Ordinal);
     }
 
     [Theory]

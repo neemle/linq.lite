@@ -377,6 +377,17 @@ public static class Harness
         return driver.RunGenerators(Compile([source], parseOptions)).GetRunResult().Results;
     }
 
+    // Both generators in one driver in the order a build runs them: the report before the source generator.
+    public static ImmutableArray<GeneratorRunResult> ReportFirst(IReadOnlyList<string> sources)
+    {
+        var properties = Properties(null);
+        var parseOptions = ParseOptions(properties);
+        var driver = CSharpGeneratorDriver.Create(
+            [new ChainReportGenerator().AsSourceGenerator(), new LinqGenerator().AsSourceGenerator()],
+            optionsProvider: Options(properties), parseOptions: parseOptions);
+        return driver.RunGenerators(Compile(sources, parseOptions)).GetRunResult().Results;
+    }
+
     public static ImmutableArray<GeneratorRunResult> Sequence(params IReadOnlyList<string>[] versions)
     {
         var properties = Properties(null);

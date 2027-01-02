@@ -24,10 +24,8 @@ internal static class LoopKernel
     }
 
     private static bool Applies(ChainShape shape) =>
-        shape.Plan is { Root: RootKind.Array or RootKind.List, Collection: null, Opening: null }
-        && shape.Upstream is null
-        && !shape.Compact
-        && !shape.ReadsByIndex
+        shape is { Upstream: null, Compact: false, WalksInItsTerminal: false, ReadsByIndex: false }
+        && shape.Plan is { Root: RootKind.Array or RootKind.List, Collection: null, Opening: null }
         && (shape.Plan.Root == RootKind.Array || shape.IteratesSpan)
         && Taken.Contains(shape.Plan.Terminal.Kind)
         && shape.Plan.Stages.All(Plain)

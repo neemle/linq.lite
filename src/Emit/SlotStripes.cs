@@ -23,8 +23,18 @@ public static class SlotStripes
     public const string Far = "Far";
     public const string Handle = "s_h";
 
-    public static CsExpression Exchange(CsExpression slot) =>
-        Static("Threading.Interlocked", "Exchange", NodeFactory.Ref(slot), Cs.Literal(null));
+    // The object overload: the generic one, shared over reference types, looks its type up on every x64 JIT call.
+    public static CsExpression Exchange(CsType held, CsExpression slot)
+    {
+        var kept = Cs.Nullable(held);
+        var place = Reinterpreting().Generic(kept, Cs.Nullable(Cs.Type("object"))).Call(NodeFactory.Ref(slot));
+        var taken = Static("Threading.Interlocked", "Exchange", NodeFactory.Ref(place), Cs.Literal(null));
+        return Reinterpreting().Generic(kept).Call(taken);
+    }
+
+    private static CsExpression Reinterpreting() => NodeFactory
+        .TypeReference(Cs.Type("global::System.Runtime.CompilerServices.Unsafe"))
+        .Member("As");
 
     public static CsStatement Release(CsExpression slot, CsExpression chain) =>
         Cs.Statement(Static("Threading.Volatile", "Write", NodeFactory.Ref(slot), chain));

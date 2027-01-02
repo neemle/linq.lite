@@ -20,7 +20,8 @@ internal static class DeadSkip
     public static IEnumerable<CsStatement> Read(ChainShape shape) =>
         KeepsRoot(shape) ? [] : [Items(shape, Cs.Id(Root))];
 
-    private static bool Rooted(ChainShape shape) => KeepsRoot(shape) || EmptyOperand.Chosen(shape) is not null;
+    private static bool Rooted(ChainShape shape) => KeepsRoot(shape)
+        || EmptyOperand.Chosen(shape) is not null || FromEndChoice.Of(shape) is not null;
 
     public static CsExpression Length(ChainShape shape) => Held(shape).Member("Length");
 
