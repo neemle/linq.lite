@@ -913,7 +913,9 @@ internal sealed class ChainShape
         && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
 
     public bool InlinesItsWalk => !Compact
-        && Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate;
+        && (Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate || BareOverGenericRoot);
+
+    public bool BareOverGenericRoot => IsGeneric && OverGenerated && Stages == 0;
 
     private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 

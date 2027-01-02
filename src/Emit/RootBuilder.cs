@@ -42,6 +42,7 @@ internal static class RootBuilder
         var method = Signature(type, shape, Name(shape));
         if (!shape.PerSite)
         {
+            method = shape.BareOverGenericRoot ? method.Attribute(SiteBuilder.Inlined()) : method;
             return method.Parameter(Cs.Nullable(Carrier(shape)), ChainShape.SlotName, "ref")
                 .Body([.. Rented(shape, Cs.Id(ChainShape.SlotName))])
                 .End();
