@@ -8,6 +8,8 @@ namespace LinqLite.Emit;
 // A quiet key's set is kept in the carrier where only a figure comes out, so that a later call allocates nothing.
 internal static class DistinctKept
 {
+    private const string Set = "global::System.Collections.Generic.HashSet";
+
     private const string Counted = "counted";
 
     private const string Answered = "answered";
@@ -35,15 +37,15 @@ internal static class DistinctKept
     public static ScratchUse Use(ChainShape shape, int stage) =>
         new("kept" + stage, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]), true);
 
-    public static IEnumerable<CsStatement> Locals(ChainShape shape, int stage, CsType set, CsExpression[] sized)
-    {
-        var seen = DistinctForm.Name(stage);
-        yield return Cs.Local(set, seen, CarrierScratch.TakenSet(Holder(shape, stage), Use(shape, stage)));
-        if (sized.Length > 0)
-        {
-            yield return Cs.Statement(Cs.Id(seen).Member("EnsureCapacity").Call(sized));
-        }
-    }
+    public static IEnumerable<CsStatement> Taken(ChainShape shape, IEnumerable<int> stages) =>
+        stages.Where(stage => Keeps(shape, stage)).Select(stage => Cs.Local(
+            Cs.Generic(Set, Use(shape, stage).Element),
+            DistinctForm.Name(stage),
+            CarrierScratch.TakenSet(Holder(shape, stage), Use(shape, stage))));
+
+    public static CsStatement[] Sized(int stage, CsExpression[] sized) => sized.Length == 0
+        ? []
+        : [Cs.Statement(Cs.Id(DistinctForm.Name(stage)).Member("EnsureCapacity").Call(sized))];
 
     public static CsStatement SizedAtTheFirst(int stage, int capacity)
     {

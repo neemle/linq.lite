@@ -80,6 +80,11 @@ public sealed class LaterAnswerAllocationTests
         Row("except-by-byte-sum", () => ints.ExceptBy(moreBytes, x => (byte)x).Sum(), 0);
         Row("intersect-by-count", () => ints.IntersectBy(others, x => x % 11).Count(), 0);
         Row("intersect-by-byte-sum", () => ints.IntersectBy(moreBytes, x => (byte)x).Sum(), 0);
+        // The set is given back where the counting is not the common walk's, and from outside a cursor's try.
+        Row("except-skip-count", () => ints.Except(others).Skip(1).Count(), 0);
+        Row("except-many-count", () => ints.Except(others).SelectMany(x => Array.Empty<byte>()).Count(), 0);
+        Row("except-zip-count", () => ints.Except(others).Zip(others).Count(), 0);
+        Row("intersect-zip-sum", () => ints.Intersect(listed).Zip(listed, (x, y) => x + y).Sum(), 0);
         // The first call at a site over nothing and over one element, where the reference makes little or no set.
         int[] nothing = new int[0];
         int[] single = { 4 };

@@ -50,7 +50,8 @@ internal static class SelectManyTerminal
             return Cs.Statement(Cs.Assign(total, NodeFactory.Checked(Cs.Binary(CsOperator.Add, total, counted))));
         }
 
-        return [NodeFactory.Int(shape.Accumulator, Cs.Literal(0)), .. Walked(shape, Added), .. exit.Answer(total)];
+        var answered = DistinctKept.Returning(shape, exit).Answer(total);
+        return [NodeFactory.Int(shape.Accumulator, Cs.Literal(0)), .. Walked(shape, Added), .. answered];
     }
 
     private static IEnumerable<CsStatement> Searched(ChainShape shape, TerminalExit exit)

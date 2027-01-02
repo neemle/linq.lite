@@ -25,13 +25,12 @@ internal sealed class SetForm(bool removing) : IStageForm
             return [.. ByteFlags.Locals(stage), SetFill.Filled(SetFill.Flags, seen, second)];
         }
 
-        var set = Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]));
         if (DistinctKept.Keeps(shape, stage))
         {
-            var kept = Cs.Id(DistinctForm.Name(stage));
-            return [.. DistinctKept.Locals(shape, stage, set, []), SetFill.Filled(SetFill.Keys, kept, second)];
+            return [SetFill.Filled(SetFill.Keys, Cs.Id(DistinctForm.Name(stage)), second)];
         }
 
+        var set = Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]));
         var made = NodeFactory.New(set, second, Given(shape, stage, ArgumentKind.Comparer));
         return [Cs.Local(set, Name(stage), made)];
     }

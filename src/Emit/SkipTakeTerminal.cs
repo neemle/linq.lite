@@ -83,7 +83,7 @@ internal static class SkipTakeTerminal
         var source = shape.Source().Counted();
         return source.State?.Kind == UnitKind.CollectionRoot && shape.Plan.Opening is not { Method: "OfType" }
             ? skipped.Answer(CollectionLoop.Count(source))
-            : AccumulatingTerminal.Statements(source, skipped);
+            : AccumulatingTerminal.Statements(source, DistinctKept.Returning(source, skipped));
     }
 
     private static IEnumerable<CsStatement> First(ChainShape shape, TerminalExit exit)

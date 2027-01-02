@@ -18,9 +18,8 @@ internal sealed class DistinctByForm : IStageForm
 
     public IEnumerable<CsStatement> Locals(ChainShape shape, int stage) =>
         ByteFlags.Applies(shape, stage) ? ByteFlags.Locals(stage)
-        : DistinctKept.Keeps(shape, stage)
-            ? DistinctKept.Locals(shape, stage, Held(shape, stage), [])
-            : [Cs.Local(Cs.Nullable(Held(shape, stage)), Name(stage), Cs.Literal(null))];
+        : DistinctKept.Keeps(shape, stage) ? []
+        : [Cs.Local(Cs.Nullable(Held(shape, stage)), Name(stage), Cs.Literal(null))];
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
     {

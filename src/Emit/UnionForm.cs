@@ -27,13 +27,12 @@ internal sealed class UnionForm : IStageForm
             return ByteFlags.Locals(stage);
         }
 
-        var set = Held(shape, stage);
         if (DistinctKept.Keeps(shape, stage))
         {
-            CsExpression[] sized = Keyed(shape, stage) ? [Cs.Literal(FirstCapacity)] : [];
-            return DistinctKept.Locals(shape, stage, set, sized);
+            return DistinctKept.Sized(stage, Keyed(shape, stage) ? [Cs.Literal(FirstCapacity)] : []);
         }
 
+        var set = Held(shape, stage);
         if (Keyed(shape, stage))
         {
             var made = NodeFactory.New(set, Cs.Literal(FirstCapacity), Comparer(shape, stage));
