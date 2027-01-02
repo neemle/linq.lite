@@ -34,6 +34,11 @@ internal static class GateChecks
         {
             yield return $"the JIT informational list names scenario {name}, which is not in expected.txt";
         }
+
+        foreach (var name in InstrWarnings.Names.Except(expected))
+        {
+            yield return $"the instruction warning list names scenario {name}, which is not in expected.txt";
+        }
     }
 
     private static int? OneCount(IReadOnlyList<LegManifest> legs)

@@ -102,7 +102,7 @@ public static class Emitter
         && char.IsAsciiLetter(scope[0])
         && scope.All(letter => char.IsAsciiLetterOrDigit(letter) || letter == '_');
 
-    private static ChainShape ShapeOf(ChainPlan plan)
+    internal static ChainShape ShapeOf(ChainPlan plan)
     {
         var support = Check(plan);
         if (!support.Accepted)
@@ -163,18 +163,26 @@ public static class Emitter
 
     private static CsDocument Document(ChainShape shape, IReadOnlyList<ChainPlan> sites, string scope)
     {
+        shape.Twin = ForeignTwin.Of(shape, scope);
         CsNamespace[] types = shape.Upstream is null
             ? [Scoped(scope, shape.Plan, IsBare(shape) ? Bare(shape, sites) : Carried(shape, sites))]
             : [.. Linked(shape, scope)];
         types = SiteAttribute.In(sites.Count == 0 ? [shape.Plan] : sites) ? Recording(types) : types;
         return shape.Plan.Language == LanguageForm.Current
-            ? NodeFactory.Document(Version, Annotated, [Attribute(), .. types]) with
-            {
-                NullableContext = NullableMode.Omit,
-            }
+            ? Current(types, shape.Twin)
             : OlderSyntax.Of(
                 NodeFactory.Document(Version, OlderHeader, types),
                 PointerElements.In(shape.Plan) ? CsLanguageVersion.CSharp9 : CsLanguageVersion.CSharp7_3);
+    }
+
+    private static CsDocument Current(CsNamespace[] types, ForeignTwin? twin)
+    {
+        var document = NodeFactory.Document(Version, Annotated, [Attribute(), .. types]);
+        return document with
+        {
+            NullableContext = NullableMode.Omit,
+            Items = twin is null ? document.Items : new Values<CsNode>([.. document.Items, .. twin.Types]),
+        };
     }
 
     private static CsNamespace[] Recording(CsNamespace[] types) =>
@@ -227,6 +235,7 @@ public static class Emitter
         .. RangeRingType.Declarations(shape),
         .. ListBuilderType.Declarations(shape),
         .. CarrierScratch.Declarations(shape),
+        .. SetFill.Declarations(shape),
         .. OrderingType.Declarations(shape),
         .. GroupingType.Declarations(shape),
     ];

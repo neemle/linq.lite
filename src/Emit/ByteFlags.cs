@@ -4,7 +4,7 @@ using Neemle.CSharpComposer.Model;
 
 namespace LinqLite.Emit;
 
-// Distinct over an 8-bit quiet element: a flag a value instead of a set, and the values kept on the stack.
+// An 8-bit quiet key of Distinct, Union, Except, Intersect and the By forms: a flag a value instead of a set.
 internal static class ByteFlags
 {
     private const string Unsafe = "global::System.Runtime.CompilerServices.Unsafe";
@@ -15,8 +15,16 @@ internal static class ByteFlags
 
     private const string Filled = "filled";
 
+    private static readonly HashSet<OperatorKind> Tested =
+    [
+        OperatorKind.Distinct, OperatorKind.DistinctBy, OperatorKind.Union, OperatorKind.UnionBy,
+        OperatorKind.Except, OperatorKind.ExceptBy, OperatorKind.Intersect, OperatorKind.IntersectBy,
+    ];
+
+    public static bool SetTests(OperatorKind link) => Tested.Contains(link);
+
     public static bool Applies(ChainShape shape, int stage) => shape.Plan.Stages[stage] is
-    { Operator: OperatorKind.Distinct, Quiet: true, Width: QuietWidth.Bits8 };
+    { Quiet: true, Width: QuietWidth.Bits8 } link && SetTests(link.Operator);
 
     public static IEnumerable<CsStatement> Locals(int stage) =>
     [
@@ -24,18 +32,40 @@ internal static class ByteFlags
         Cs.Statement(Cs.Id(DistinctForm.Name(stage)).Member("Clear").Call()),
     ];
 
-    public static void Step(ChainShape shape, int stage, string current, List<CsStatement> body)
+    public static void Step(ChainShape shape, int stage, CsExpression key, List<CsStatement> body)
     {
-        var element = TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[0]);
-        var value = "seenValue" + stage;
-        var code = "seenCode" + stage;
-        var read = NodeFactory.TypeReference(Cs.Type(Unsafe)).Member("As") with
-        { TypeArguments = new Values<CsType>([element, Cs.Type("byte")]) };
-        var flag = NodeFactory.Index(Cs.Id(DistinctForm.Name(stage)), Cs.Id(code));
-        body.Add(Cs.Local(element, value, Cs.Id(current)));
-        body.Add(Cs.Local(Cs.Type("byte"), code, read.Call(NodeFactory.Ref(Cs.Id(value)))));
+        var (flag, read) = Read(shape, stage, key);
+        body.AddRange(read);
         body.Add(Cs.If(flag, Cs.Body(Cs.Continue())));
         body.Add(Cs.Statement(Cs.Assign(flag, Cs.Literal(true))));
+    }
+
+    public static void Take(ChainShape shape, int stage, CsExpression key, List<CsStatement> body)
+    {
+        var (flag, read) = Read(shape, stage, key);
+        body.AddRange(read);
+        body.Add(Cs.If(Cs.Unary(CsOperator.Not, flag), Cs.Body(Cs.Continue())));
+        body.Add(Cs.Statement(Cs.Assign(flag, Cs.Literal(false))));
+    }
+
+    public static CsExpression Code(CsType element, CsExpression variable)
+    {
+        var read = NodeFactory.TypeReference(Cs.Type(Unsafe)).Member("As") with
+        { TypeArguments = new Values<CsType>([element, Cs.Type("byte")]) };
+        return read.Call(NodeFactory.Ref(variable));
+    }
+
+    private static (CsExpression Flag, CsStatement[] Read) Read(ChainShape shape, int stage, CsExpression key)
+    {
+        var element = TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]);
+        var value = "seenValue" + stage;
+        var code = "seenCode" + stage;
+        CsStatement[] read =
+        [
+            Cs.Local(element, value, key),
+            Cs.Local(Cs.Type("byte"), code, Code(element, Cs.Id(value))),
+        ];
+        return (NodeFactory.Index(Cs.Id(DistinctForm.Name(stage)), Cs.Id(code)), read);
     }
 
     public static IEnumerable<CsStatement> Gathered(

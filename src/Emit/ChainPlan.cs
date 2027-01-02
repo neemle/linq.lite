@@ -21,9 +21,13 @@ public sealed record ChainPlan(
 
     public bool ThroughSequence { get; init; }
 
+    public bool Derived { get; init; }
+
     public string? Unwritten { get; init; }
 
     public bool Core { get; init; }
+
+    public string Marker { get; init; } = string.Empty;
 
     public bool JoinsAWiderList => Root == RootKind.List && Stages.Length == 1 && Stages[0].Viewed
         && OperatorTraits.Joins(Stages[0].Operator);

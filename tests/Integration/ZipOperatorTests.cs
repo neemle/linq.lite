@@ -211,6 +211,30 @@ public sealed class ZipOperatorTests
             LaterOperatorPrograms.Wrap(chains, Locals) + Enumerables, "Zip");
     }
 
+    // A set the carrier keeps is given back after the cursor's try, and each call starts with it empty.
+    [Fact]
+    public void ASetLinkBeforeTheLinkIsGeneratedAndAnswersAsSystemLinqDoes()
+    {
+        string[] chains =
+        [
+            "a.Except(two).Zip(two).Count()",
+            "a.Except(new Logged(\"x\", 2)).Zip(new Logged(\"b\", 3)).Count()",
+            "a.Except(new Logged(\"x\", 2)).Zip(new Broken()).Count()",
+            "l.Intersect(new Logged(\"x\", 3)).Zip(new Logged(\"b\", 3), (x, y) => x * 10 + y).Sum()",
+            "a.ExceptBy(new Logged(\"x\", 2), f).Zip(two).LongCount()",
+            "l.IntersectBy(two, x => x * 10).Zip(two, two).Sum(t => t.First + t.Second)",
+            "a.Except(new Logged(\"x\", 1)).Except(new Logged(\"y\", 2)).Zip(new Logged(\"b\", 3)).Count()",
+            "a.Except(two).Zip(two).Select(t => t.First).Count(q)",
+            "a.Distinct().Except(two).Zip(two).Count()",
+            "a.Where(p).Except(new[] { 3 }).Zip(two).Count()",
+            "again(two) * 100 + again(a) * 10 + again(two)",
+        ];
+        const string again = "Func<IEnumerable<int>, int> again = s => a.Except(s).Zip(a).Count();\n";
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals + again) + Enumerables, "Zip");
+    }
+
     [Fact]
     public void TheLinkFailsWhereSystemLinqFails()
     {

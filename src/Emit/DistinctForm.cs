@@ -49,7 +49,7 @@ internal sealed class DistinctForm : IStageForm
         CsExpression[] sized = stage == 0 ? [Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember)]
             : ReadsAWindow(shape, stage) ? [WindowTerminal.Width(shape)]
             : [];
-        return DistinctKept.Keeps(shape, stage) ? DistinctKept.Locals(shape, stage, set, sized)
+        return DistinctKept.Keeps(shape, stage) ? DistinctKept.Sized(stage, sized)
             : [Cs.Local(set, Name(stage), NodeFactory.New(set, [.. sized, .. Compared(shape, stage)]))];
     }
 
@@ -62,7 +62,7 @@ internal sealed class DistinctForm : IStageForm
 
         if (ByteFlags.Applies(shape, stage))
         {
-            ByteFlags.Step(shape, stage, current, body);
+            ByteFlags.Step(shape, stage, Cs.Id(current), body);
             return current;
         }
 

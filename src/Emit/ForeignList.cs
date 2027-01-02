@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -51,8 +52,7 @@ internal static class ForeignList
         var passed = shape.IsSequence(stage)
             ? [NodeFactory.NullForgiving(source), NodeFactory.NullForgiving(other)]
             : new CsExpression[] { source, other };
-        var method = OperatorTraits.Method(shape.Plan.Stages[stage].Operator);
-        var handed = Counts(shape) ? source : Linq(method).Call(passed);
+        var handed = Counts(shape) ? source : Handed(shape, stage, passed);
         var foreign = tests.Aggregate((any, one) => Cs.Binary(CsOperator.OrElse, any, one));
         yield return Cs.If(
             foreign,
@@ -62,6 +62,18 @@ internal static class ForeignList
                 .. Refused(shape, stage, argument),
                 Cs.Return(handed),
             ]));
+    }
+
+    private static CsExpression Handed(ChainShape shape, int stage, CsExpression[] passed)
+    {
+        var linq = Linq(OperatorTraits.Method(shape.Plan.Stages[stage].Operator)).Call(passed);
+        if (shape.Twin is not { } twin)
+        {
+            return linq;
+        }
+
+        var walked = twin.Link.Call(passed);
+        return shape.SizeOptimised.Guarded ? NodeFactory.Conditional(StandDown.On, linq, walked) : walked;
     }
 
     private static CsStatement[] Refused(ChainShape shape, int stage, string argument) =>
@@ -165,6 +177,7 @@ internal static class ForeignList
             .. shape.CheckedArguments.Select(argument => ArgumentChecks.Rejected(argument.Name)),
             .. HandedTerminal.Answered(shape, source),
             .. LengthOfTheSideLeft(shape, source),
+            .. shape.Twin is { } twin ? [twin.Answered(shape, source)] : Array.Empty<CsStatement>(),
             Cs.Return(shape.Plan.Terminal.Arguments.Length > 0
                 ? StandDown.Called(shape, held)
                 : Linq(TerminalForms.Method(shape.Plan.Terminal.Kind)).Call(held)),
@@ -219,7 +232,7 @@ internal static class ForeignList
 
     public static bool ChecksItemCounts(ChainShape shape) => shape.Plan.Terminal.LinqMajor >= CheckedCountMajor;
 
-    private static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
+    public static bool Counts(ChainShape shape) => shape.Emission == TerminalEmission.WrappedCount
         && !shape.Plan.JoinsAWiderList
         && shape.Plan.Stages.All(stage => stage.ArgumentKind != ArgumentKind.Sequence);
 

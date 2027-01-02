@@ -21,6 +21,8 @@ internal sealed record PlanRoot(
 
     public bool ThroughSequence { get; init; }
 
+    public bool Derived { get; init; }
+
     public static PlanRoot? Of(ITypeSymbol? type, Compilation compilation) => type switch
     {
         IArrayTypeSymbol { IsSZArray: true } array => new PlanRoot(RootKind.Array, array.ElementType),

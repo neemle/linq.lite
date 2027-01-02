@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Neemle.CSharpComposer;
@@ -21,6 +22,16 @@ internal sealed class UnionForm : IStageForm
 
     public IEnumerable<CsStatement> Locals(ChainShape shape, int stage)
     {
+        if (ByteFlags.Applies(shape, stage))
+        {
+            return ByteFlags.Locals(stage);
+        }
+
+        if (DistinctKept.Keeps(shape, stage))
+        {
+            return DistinctKept.Sized(stage, Keyed(shape, stage) ? [Cs.Literal(FirstCapacity)] : []);
+        }
+
         var set = Held(shape, stage);
         if (Keyed(shape, stage))
         {
@@ -39,31 +50,69 @@ internal sealed class UnionForm : IStageForm
 
     public string Step(ChainShape shape, int stage, string current, bool discard, List<CsStatement> body)
     {
-        var element = shape.Element(stage + 1);
         var tested = Tested(shape, stage, current);
-        var operand = Cs.Id(shape.Local(stage));
         LoopScopes.Open(body, rest =>
         {
             CsStatement[] walked = [.. tested, .. rest];
-            var second = TypeSpelling.ForEach(element, current, operand, Cs.Body(walked));
-            return ([.. walked], [second]);
+            return ([.. walked], [Second(shape, stage, current, Cs.Body(walked))]);
         });
         return current;
     }
 
-    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
+    private static CsStatement Second(ChainShape shape, int stage, string current, CsBody body)
+    {
+        var element = shape.Element(stage + 1);
+        var operand = Cs.Id(shape.Local(stage));
+        CsStatement Over(CsExpression source) => TypeSpelling.ForEach(element, current, source, body);
+        var quiet = ByteFlags.Applies(shape, stage) || DistinctKept.Keeps(shape, stage);
+        if (!quiet || !DistinctKept.Figure(shape) || shape.IsGeneratedOperand(stage)
+            || Patterned(shape.Plan.Stages[stage].TypeArguments[0]) is not { } spelled)
+        {
+            return Over(operand);
+        }
+
+        var held = TypeText.Parse(spelled);
+        var array = "secondArray" + stage;
+        var listed = "secondList" + stage;
+        var list = Cs.Generic("global::System.Collections.Generic.List", held);
+        var exact = Cs.Binary(
+            CsOperator.AndAlso,
+            NodeFactory.Is(operand, Cs.DeclarationPattern(list, listed)),
+            Cs.Binary(CsOperator.Equal, Cs.Id(listed).Member("GetType").Call(), NodeFactory.TypeOf(list)));
+        var otherwise = Cs.If(exact, Cs.Body(Over(Cs.Id(listed))), Cs.Block([Over(operand)]));
+        var given = NodeFactory.Is(operand, Cs.DeclarationPattern(TypeSpelling.ArrayOf(held), array));
+        return Cs.Block([Cs.If(given, Cs.Body(Over(Cs.Id(array))), otherwise)]);
+    }
+
+    private static string? Patterned(string element) =>
+        element.StartsWith("(", StringComparison.Ordinal) ? null
+        : !element.EndsWith("?", StringComparison.Ordinal) || ValueTypes.Known(element) == true ? element
+        : ValueTypes.Known(element) == false ? element.Substring(0, element.Length - 1) : null;
+
+    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) =>
+        DistinctKept.Keeps(shape, stage) ? [DistinctKept.Use(shape, stage)] : [];
 
     private static List<CsStatement> Tested(ChainShape shape, int stage, string current)
     {
-        var set = Cs.Id(Name(stage));
         List<CsStatement> tested = [];
-        CsExpression added = set;
-        CsExpression key = Cs.Id(current);
-        if (Keyed(shape, stage))
+        CsExpression key = Keyed(shape, stage)
+            ? Cs.Id(shape.RestLocal(stage, 0)).Call(Cs.Id(current))
+            : Cs.Id(current);
+        if (ByteFlags.Applies(shape, stage))
         {
-            key = Cs.Id(shape.RestLocal(stage, 0)).Call(key);
+            ByteFlags.Step(shape, stage, key, tested);
+            return tested;
         }
-        else if (!Collecting.Contains(shape.Plan.Terminal.Kind))
+
+        var kept = DistinctKept.Keeps(shape, stage);
+        if (kept && !Keyed(shape, stage) && shape.Plan.Terminal.Kind != TerminalKind.Count)
+        {
+            tested.Add(DistinctKept.SizedAtTheFirst(stage, FirstCapacity));
+        }
+
+        var set = Cs.Id(kept ? DistinctForm.Name(stage) : Name(stage));
+        CsExpression added = set;
+        if (!kept && !Keyed(shape, stage) && !Collecting.Contains(shape.Plan.Terminal.Kind))
         {
             var made = NodeFactory.New(Held(shape, stage), Cs.Literal(FirstCapacity), Comparer(shape, stage));
             var first = Cs.Binary(CsOperator.Equal, set, Cs.Literal(null));

@@ -217,7 +217,8 @@ internal static class WrapperAllocationPrograms
     private static IEnumerable<(string Name, string Root, string Item, string Terminal, string? Expected)> Subclassed(
         string unit)
     {
-        var claim = Carried(unit) ? string.Empty : " exact";
+        // One link over the subclass is walked by its calls: it may take less than the reference, never more.
+        var claim = Carried(unit) || unit is "Append" or "Prepend" or "Concat" ? string.Empty : " exact";
         yield return ("Subclass " + unit + " Count", "Subclass", "7", "Count", null);
         yield return ("Subclass " + unit + " Sum" + claim, "Subclass", "7", "Sum", null);
         yield return ("Subclass " + unit + " ToList" + claim, "Subclass", "7", "ToList", null);

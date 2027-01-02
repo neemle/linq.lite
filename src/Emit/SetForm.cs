@@ -18,9 +18,20 @@ internal sealed class SetForm(bool removing) : IStageForm
 
     public IEnumerable<CsStatement> Locals(ChainShape shape, int stage)
     {
-        var key = shape.Plan.Stages[stage].TypeArguments.Last();
-        var set = Cs.Generic(Set, TypeText.Parse(key));
-        var made = NodeFactory.New(set, Cs.Id(shape.Local(stage)), Given(shape, stage, ArgumentKind.Comparer));
+        var second = Cs.Id(shape.Local(stage));
+        if (ByteFlags.Applies(shape, stage))
+        {
+            var seen = Cs.Id(DistinctForm.Name(stage));
+            return [.. ByteFlags.Locals(stage), SetFill.Filled(SetFill.Flags, seen, second)];
+        }
+
+        if (DistinctKept.Keeps(shape, stage))
+        {
+            return [SetFill.Filled(SetFill.Keys, Cs.Id(DistinctForm.Name(stage)), second)];
+        }
+
+        var set = Cs.Generic(Set, TypeText.Parse(shape.Plan.Stages[stage].TypeArguments[^1]));
+        var made = NodeFactory.New(set, second, Given(shape, stage, ArgumentKind.Comparer));
         return [Cs.Local(set, Name(stage), made)];
     }
 
@@ -30,12 +41,28 @@ internal sealed class SetForm(bool removing) : IStageForm
         var key = selected
             ? Given(shape, stage, ArgumentKind.Delegate).Call(Cs.Id(current))
             : (CsExpression)Cs.Id(current);
-        var found = Cs.Id(Name(stage)).Member(removing ? "Remove" : "Add").Call(key);
+        if (ByteFlags.Applies(shape, stage))
+        {
+            if (removing)
+            {
+                ByteFlags.Take(shape, stage, key, body);
+            }
+            else
+            {
+                ByteFlags.Step(shape, stage, key, body);
+            }
+
+            return current;
+        }
+
+        var held = DistinctKept.Keeps(shape, stage) ? DistinctForm.Name(stage) : Name(stage);
+        var found = Cs.Id(held).Member(removing ? "Remove" : "Add").Call(key);
         body.Add(Cs.If(Cs.Unary(CsOperator.Not, found), Cs.Body(Cs.Continue())));
         return current;
     }
 
-    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) => [];
+    public IEnumerable<ScratchUse> Scratch(ChainShape shape, int stage) =>
+        DistinctKept.Keeps(shape, stage) ? [DistinctKept.Use(shape, stage)] : [];
 
     private static CsExpression Given(ChainShape shape, int stage, ArgumentKind kind)
     {

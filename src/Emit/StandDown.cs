@@ -10,7 +10,7 @@ namespace LinqLite.Emit;
 // Size-optimised: compact or System.Linq's own call; only JIT refuses a null first, one frame less (LINQ-597, 363).
 internal static class StandDown
 {
-    private const string TypeName = "Mode";
+    internal const string TypeName = "Mode";
 
     private const string PropertyName = "IsSizeOptimized";
 

@@ -95,6 +95,8 @@ internal sealed class ChainShape
 
     public bool Uniform { get; }
 
+    internal ForeignTwin? Twin { get; set; }
+
     public bool RefusesEmptyArray => !_partMayBeEmpty && EmptyArray.OverArray(this);
 
     public bool IsStaged { get; private set; }
@@ -911,7 +913,9 @@ internal sealed class ChainShape
         && (TerminalForms.ThrowsFromItsLoop(Plan.Terminal.Kind) || FillsAWindow || FillsAWhole || HoldsTheBody);
 
     public bool InlinesItsWalk => !Compact
-        && Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate;
+        && (Plan.Terminal.Kind is TerminalKind.First or TerminalKind.FirstPredicate || BareOverGenericRoot);
+
+    public bool BareOverGenericRoot => IsGeneric && OverGenerated && Stages == 0;
 
     private bool HoldsTheBody => _oneSite && !LeavesAtTheLink && LoadedStages.Any(IsDelegate);
 
@@ -927,7 +931,7 @@ internal sealed class ChainShape
         .Concat(OverGenerated ? [Plan.ElementType] : [])
         .DistinctBy(TypeText.RunTimeType);
 
-    public string Method(int stage) => OperatorName(stage) + stage;
+    public string Method(int stage) => OperatorName(stage) + stage + Plan.Marker;
 
     public string Local(int stage) =>
         char.ToLowerInvariant(OperatorName(stage)[0]) + OperatorName(stage)[1..] + Named(stage);
@@ -936,7 +940,7 @@ internal sealed class ChainShape
 
     public string TerminalMethod => Plan.Terminal.Kind.ToString() + TerminalIndex + Suffix;
 
-    public string Suffix => Compact ? nameof(Compact) : string.Empty;
+    public string Suffix => Plan.Marker + (Compact ? nameof(Compact) : string.Empty);
 
     public string Accumulator => char.ToLowerInvariant(Plan.Terminal.Kind.ToString()[0])
         + Plan.Terminal.Kind.ToString()[1..];

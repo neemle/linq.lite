@@ -218,7 +218,9 @@ internal static class PlanBuilder
             : stage;
 
     private static ITypeSymbol Told(OperatorKind op, LinqCall call, ITypeSymbol consumed) =>
-        OperatorTraits.Orders(op) ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1] : consumed;
+        OperatorTraits.Orders(op) || (OperatorTraits.ReadsASecond(op) || op == OperatorKind.DistinctBy)
+            ? call.Method.TypeArguments[call.Method.TypeArguments.Length - 1]
+            : consumed;
 
     private static PlanAttempt? AddFromEnd(
         Compilation compilation,
@@ -482,6 +484,7 @@ internal static class PlanBuilder
         {
             Language = LanguageForms.Of(compilation),
             ThroughSequence = root.ThroughSequence,
+            Derived = root.Derived,
         };
     }
 

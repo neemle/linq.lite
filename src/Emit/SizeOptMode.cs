@@ -53,7 +53,7 @@ internal sealed class SizeOptMode
             return Wrapped;
         }
 
-        if (OnlyItsOwnThroughAnInterface(shape.Plan))
+        if (shape.Plan.Derived || OnlyItsOwnThroughAnInterface(shape.Plan))
         {
             return Left;
         }

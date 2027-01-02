@@ -59,6 +59,13 @@ public sealed class FrameworkNameTests
         System.Console.WriteLine(values.GroupBy(x => x % 2).Count());
         System.Console.WriteLine(values.Join(other, x => x, y => y, (x, y) => x + y).Sum());
         System.Console.WriteLine(values.Where(x => x > 0).Max());
+        System.Console.WriteLine(values.Except(other).Count());
+        System.Console.WriteLine(values.Intersect(other).Sum());
+        System.Console.WriteLine(values.Union(other).Count());
+        System.Console.WriteLine(values.ExceptBy(other, x => (byte)x).Count());
+        System.Console.WriteLine(values.IntersectBy(other, x => (byte)x).Sum());
+        System.Console.WriteLine(values.UnionBy(other, x => x % 2).Count());
+        System.Console.WriteLine(values.DistinctBy(x => x % 2).Sum());
         """;
 
     [Fact]
@@ -74,7 +81,13 @@ public sealed class FrameworkNameTests
 
         Assert.Contains("System.Collections.Generic.HashSet`1", named);
         Assert.Contains("System.Collections.Generic.Queue`1", named);
+        Assert.Contains("System.Math", named);
         Assert.Empty(named.Except(FrameworkNames.All));
+        var open = output.SyntaxTrees.Where(tree => tree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal))
+            .SelectMany(tree => Open(output.GetSemanticModel(tree)))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        Assert.Empty(open);
     }
 
     [Fact]

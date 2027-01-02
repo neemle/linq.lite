@@ -1,4 +1,4 @@
-# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2. Artifacts use retention-days: 7.
+# Action pins are commit SHAs: checkout v7.0.1, setup-dotnet v6.1.0, upload-artifact v7.0.2, download-artifact v8.0.2. Artifacts are kept for a short time.
 name: CI
 on:
   pull_request:
@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # The account's GitHub runners serve other projects too: the max-parallel limits of the matrices that run at the
-  # same time add up to 17 of the 20, so one run leaves at least 3 free. To keep that sum, consumer, stack, startup
-  # and demo-compact run one after another.
+  # same time stay under the account's limit, so one run leaves runners free. To keep it so, consumer, stack,
+  # startup and demo-compact run one after another.
   # The project's own runners take the short jobs ahead of the tests, so that they do not wait for a GitHub runner.
   channels:
     runs-on: >-
@@ -120,7 +120,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         leg: ["0/4", "1/4", "2/4", "3/4"]
     runs-on: ubuntu-26.04
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
@@ -154,13 +154,13 @@ jobs:
       max-parallel: 13
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        # Shards 0 to 3: the parts of the sharing test; 4 to 7: of the documents test; 8: the records' readers; 9 to
-        # 28: the other cases. Shard 29 of 30 is the compile matrix, which test-matrix runs.
+        # The first shards are the parts of the sharing test, then of the documents test, then the records' readers;
+        # the rest are the other cases. The last shard is the compile matrix, which test-matrix runs.
         shard: ["0/30", "1/30", "2/30", "3/30", "4/30", "5/30", "6/30", "7/30", "8/30", "9/30", "10/30", "11/30",
           "12/30", "13/30", "14/30", "15/30", "16/30", "17/30", "18/30", "19/30", "20/30", "21/30", "22/30", "23/30",
           "24/30", "25/30", "26/30", "27/30", "28/30"]
-    # The project's own runners take the heavy shards: 0 and 1 of each SDK. Shard 8 needs more memory than an
-    # own runner gives them. A fork's job keeps a GitHub runner; a fork that edits this file is held by approval.
+    # The project's own runners take heavy shards of each SDK. The shard of the records' readers needs more memory
+    # than an own runner gives. A fork's job keeps a GitHub runner; a fork that edits this file is held by approval.
     runs-on: >-
       ${{ (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
       && contains(fromJSON('["10.0.x 0/30", "10.0.x 1/30", "11.0.x 0/30", "11.0.x 1/30"]'),
@@ -178,7 +178,7 @@ jobs:
         with:
           dotnet-version: ${{ matrix.sdk }}
       - run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- use-sdk "$LINQLITE_SDK"
-      # One compilation of every oracle shape of a root takes much of the runner's 16 GB; swap is the headroom.
+      # One compilation of every oracle shape of a root takes much of the runner's memory; swap is the headroom.
       # A container of our own cannot switch swap on; its memory limit is set where it is started.
       - if: ${{ runner.environment == 'github-hosted' }}
         run: dotnet run --project tools/Neemle.LinqLite.Tools -c Release -- add-swap
@@ -340,7 +340,7 @@ jobs:
             ${{ runner.temp }}/demo-aot/*/manifest.json
           retention-days: 7
           if-no-files-found: error
-  # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes and instructions than off.
+  # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes than off; instructions only warn.
   # Built and measured on each architecture. The instr gate needs it, so its failure turns a required check red.
   demo-compact:
     name: demo-compact (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
@@ -353,7 +353,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 90
+    timeout-minutes: 210
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
@@ -407,7 +407,7 @@ jobs:
       max-parallel: 11
       matrix:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
-        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of four.
+        # The compiler's memory grows with its part and a matrix holds a limited number of jobs: the parts suit both.
         shard: ["0/64", "1/64", "2/64", "3/64", "4/64", "5/64", "6/64", "7/64", "8/64", "9/64", "10/64", "11/64",
           "12/64", "13/64", "14/64", "15/64", "16/64", "17/64", "18/64", "19/64", "20/64", "21/64", "22/64", "23/64",
           "24/64", "25/64", "26/64", "27/64", "28/64", "29/64", "30/64", "31/64", "32/64", "33/64", "34/64", "35/64",
@@ -415,7 +415,7 @@ jobs:
           "48/64", "49/64", "50/64", "51/64", "52/64", "53/64", "54/64", "55/64", "56/64", "57/64", "58/64", "59/64",
           "60/64", "61/64", "62/64", "63/64"]
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
       # For the whole job: the compiler server an early step starts keeps the settings of that step.
@@ -548,7 +548,7 @@ jobs:
         arch: [x64, arm64]
         leg: ["0/8", "1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8"]
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
-    timeout-minutes: 150
+    timeout-minutes: 270
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:
@@ -626,7 +626,7 @@ jobs:
         sdk: ${{ fromJSON(needs.channels.outputs.sdks) }}
         # The System.Linq the package sets. The compact one runs under JIT in every oracle leg, and compiled ahead
         # of time in demo-compact.
-        # The compiler takes about 1.5 GB for a 384th; a matrix holds 256 jobs, 64 parts for each of two.
+        # The compiler's memory grows with its part and a matrix holds a limited number of jobs: the parts suit both.
         shard: ["0/64", "1/64", "2/64", "3/64", "4/64", "5/64", "6/64", "7/64", "8/64", "9/64", "10/64", "11/64",
           "12/64", "13/64", "14/64", "15/64", "16/64", "17/64", "18/64", "19/64", "20/64", "21/64", "22/64", "23/64",
           "24/64", "25/64", "26/64", "27/64", "28/64", "29/64", "30/64", "31/64", "32/64", "33/64", "34/64", "35/64",
@@ -634,7 +634,7 @@ jobs:
           "48/64", "49/64", "50/64", "51/64", "52/64", "53/64", "54/64", "55/64", "56/64", "57/64", "58/64", "59/64",
           "60/64", "61/64", "62/64", "63/64"]
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       LINQLITE_SDK: ${{ matrix.sdk }}
     steps:

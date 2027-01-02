@@ -117,6 +117,62 @@ public sealed class DistinctOperatorTests
             LaterOperatorPrograms.Wrap(chains, Locals) + Types + Comparer, "Distinct");
     }
 
+    // The terminals that walk the whole of what is kept, behind Skip and Take as well.
+    [Theory]
+    [InlineData("a")]
+    [InlineData("l")]
+    [InlineData("none")]
+    [InlineData("a.Where(p)")]
+    [InlineData("l.Select(f)")]
+    [InlineData("a.Skip(1).Take(4)")]
+    [InlineData("l.Skip(2).Take(9)")]
+    public void EveryFoldingTerminalAnswersAsSystemLinqDoes(string source)
+    {
+        string[] terminals =
+        [
+            ".Sum()", ".Min()", ".Max()", ".Aggregate((s, x) => s * 7 + x)", ".Aggregate(1, (s, x) => s * 7 + x)",
+            ".Aggregate(1, (s, x) => s * 7 + x, s => s + 1)", ".All(q)", ".All(x => x > 0)",
+        ];
+        var chains = terminals.Select(terminal => source + ".Distinct()" + terminal);
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Distinct");
+    }
+
+    [Theory]
+    [InlineData("keys")]
+    [InlineData("pairs")]
+    [InlineData("bytes")]
+    [InlineData("words")]
+    public void TheElementsKeptAreFoldedInSystemLinqsOrder(string source)
+    {
+        string[] terminals =
+        [
+            ".All(x => { Console.Write(\"a\" + x + \" \"); return true; })",
+            ".Aggregate((s, x) => { Console.Write(\"g\" + s + x + \" \"); return x; })",
+        ];
+        var chains = terminals.Select(terminal => source + ".Distinct()" + terminal);
+        if (source is "bytes" or "words")
+        {
+            chains = chains.Append(source + ".Distinct().Min()").Append(source + ".Distinct().Max()");
+        }
+
+        LaterOperatorPrograms.AssertEveryChainIsInterceptedAndAnswersAsSystemLinq(
+            LaterOperatorPrograms.Wrap(chains, Locals) + Types, "Distinct");
+    }
+
+    [Fact]
+    public void ElementAtBehindTheLinkIsSystemLinqs()
+    {
+        string[] chains =
+        [
+            "a.Distinct().ElementAt(0)", "a.Distinct().ElementAt(2)", "l.Where(p).Distinct().ElementAt(-1)",
+            "l.Skip(1).Take(3).Distinct().ElementAtOrDefault(9)", "keys.Distinct().ElementAt(1)",
+        ];
+
+        Parity.Untouched(LaterOperatorPrograms.Wrap(chains, Locals) + Types);
+    }
+
     // More kept elements than the builder's first segment, so that the copy out of the set is what is read.
     [Fact]
     public void TheArraysAndListsCopiedOutOfTheSetAreSystemLinqs()

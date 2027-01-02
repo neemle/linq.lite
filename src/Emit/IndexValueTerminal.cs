@@ -23,8 +23,16 @@ internal static class IndexValueTerminal
         var index = Cs.Id(shape.Plan.Terminal.Arguments[0].Name);
         var declared = NodeFactory.Int(Wanted, index.Member("Value"));
         var fromEnd = index.Member("IsFromEnd");
-        return CheapCount.Known(shape)
-            ? [declared, Cs.If(fromEnd, Cs.Body([.. Counted(shape)])), Cs.Block([.. positioned(shape, exit)])]
+        var counted = Defaulted(shape) is { } link ? Counted(shape, link)
+            : CheapCount.Known(shape) ? Counted(shape)
+            : null;
+        if (counted is null && PassesAnEmptyArray(shape))
+        {
+            counted = EmptyOrHeld(shape, exit);
+        }
+
+        return counted is not null
+            ? [declared, Cs.If(fromEnd, Cs.Body([.. counted])), Cs.Block([.. positioned(shape, exit)])]
             :
             [
                 Cs.If(
@@ -34,11 +42,53 @@ internal static class IndexValueTerminal
             ];
     }
 
+    private static bool PassesAnEmptyArray(ChainShape shape) =>
+        shape.Plan.Root == RootKind.Array && Iterated(shape) is { } link
+        && shape.Plan.Stages.Take(link).All(stage => stage.Operator is OperatorKind.Where or OperatorKind.Select
+            or OperatorKind.Skip or OperatorKind.Take);
+
+    private static IEnumerable<CsStatement> EmptyOrHeld(ChainShape shape, TerminalExit exit)
+    {
+        var length = Cs.Id(ChainShape.ItemsName).Member(shape.LengthMember);
+        var filled = Cs.Binary(CsOperator.NotEqual, length, Cs.Literal(0));
+        var wanted = Cs.Id(Wanted);
+        yield return Cs.If(filled, Cs.Body([.. Held(shape, exit)]));
+        var position = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, Cs.Literal(1), wanted));
+        yield return Cs.Statement(Cs.Assign(wanted, position));
+    }
+
     private static IEnumerable<CsStatement> Counted(ChainShape shape)
     {
         var (counting, whole) = CheapCount.Of(shape);
         var wanted = Cs.Id(Wanted);
         var position = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, whole, wanted));
+        return counting.Append(Cs.Statement(Cs.Assign(wanted, position)));
+    }
+
+    private static int? Defaulted(ChainShape shape) =>
+        Iterated(shape) is { } link && shape.StateAt(link) is { CheapCount: true } ? link : null;
+
+    private static int? Iterated(ChainShape shape)
+    {
+        var link = shape.Plan.Stages.Length - 1;
+        while (link >= 0 && shape.Plan.Stages[link].Operator == OperatorKind.Select)
+        {
+            link--;
+        }
+
+        return !shape.Compact && link >= 0
+            && shape.Plan.Stages[link].Operator is OperatorKind.DefaultIfEmpty or OperatorKind.DefaultIfEmptyValue
+            ? link
+            : null;
+    }
+
+    private static IEnumerable<CsStatement> Counted(ChainShape shape, int link)
+    {
+        var (counting, whole) = CheapCount.Of(shape.Before(link, TerminalKind.Count));
+        var wanted = Cs.Id(Wanted);
+        var none = Cs.Binary(CsOperator.Equal, whole, Cs.Literal(0));
+        var length = NodeFactory.Conditional(none, Cs.Literal(1), whole);
+        var position = NodeFactory.Unchecked(Cs.Binary(CsOperator.Subtract, length, wanted));
         return counting.Append(Cs.Statement(Cs.Assign(wanted, position)));
     }
 

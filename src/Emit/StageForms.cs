@@ -81,9 +81,10 @@ internal static class StageForms
         var locals = stages.Where(stage => !ReadsASecond(shape, stage))
             .Concat(stages.Where(stage => ReadsASecond(shape, stage)).Reverse())
             .SelectMany(stage => Of(shape.Plan.Stages[stage].Operator).Locals(shape, stage));
+        var headed = DistinctKept.Taken(shape, stages).Concat(locals);
         return Flagged(shape)
-            ? locals.Prepend(Cs.Local(Cs.Type("bool"), Left, Cs.Literal(false)))
-            : locals;
+            ? headed.Prepend(Cs.Local(Cs.Type("bool"), Left, Cs.Literal(false)))
+            : headed;
     }
 
     public static IEnumerable<CsStatement> Rewalk(ChainShape shape) =>
