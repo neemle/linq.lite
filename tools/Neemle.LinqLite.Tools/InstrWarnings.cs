@@ -31,6 +31,9 @@ internal static class InstrWarnings
 
     public static IEnumerable<string> Names => Listed.Select(entry => entry.Name);
 
+    public static IEnumerable<string> Entries =>
+        Listed.Select(entry => $"{entry.Name} ({string.Join(", ", entry.Platforms)})");
+
     public static bool Excuses(string name, string platform)
     {
         return Listed.Any(entry => entry.Name == name && entry.Platforms.Contains(platform));

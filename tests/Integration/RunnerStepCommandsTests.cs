@@ -90,9 +90,32 @@ public sealed class RunnerStepCommandsTests
         var code = new GoalVerdictCommand(context).Run(["10.0.x"]);
 
         const string Text = "Goal verdict 10.0.x, generator on versus off, passed in JIT and in NativeAOT, on "
-            + "x86-64 and ARM64, on allocation (measure) and on instructions (instr).\n";
-        Assert.Equal((0, Text, Text), (code, output.ToString(), File.ReadAllText(summary)));
+            + "x86-64 and ARM64, on allocation (measure) and on instructions (instr), except the instruction "
+            + "comparisons excused below.\n";
+        var printed = output.ToString();
+        Assert.Equal((0, printed), (code, File.ReadAllText(summary)));
+        Assert.StartsWith(Text, printed, StringComparison.Ordinal);
         Assert.Throws<ToolUsage>(() => new GoalVerdictCommand(context).Run([]));
+    }
+
+    [Fact]
+    public void TheGoalVerdictSaysWhichInstructionComparisonsItExcused()
+    {
+        string[] platforms = ["JIT x86-64", "JIT ARM64", "NativeAOT x86-64", "NativeAOT ARM64"];
+        using var output = new StringWriter();
+
+        new GoalVerdictCommand(new ToolContext(output, _ => null)).Run(["10.0.x"]);
+
+        var printed = output.ToString();
+        Assert.All(InstrWarnings.Names, name =>
+        {
+            var excused = platforms.Where(platform => InstrWarnings.Excuses(name, platform));
+            Assert.Contains($"{name} ({string.Join(", ", excused)})", printed, StringComparison.Ordinal);
+        });
+        Assert.Contains(InstrWarnings.Reason, printed, StringComparison.Ordinal);
+        Assert.Contains("compact System.Linq pair (demo-compact)", printed, StringComparison.Ordinal);
+        Assert.Contains(JitInformational.Reason, printed, StringComparison.Ordinal);
+        Assert.DoesNotContain("generic-repeat-tolist", printed, StringComparison.Ordinal);
     }
 
     [Fact]
