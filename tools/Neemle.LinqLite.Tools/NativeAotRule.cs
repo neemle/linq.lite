@@ -12,7 +12,7 @@ internal static class NativeAotRule
         return rows.Where(Worse).Select(r => $"{Message}: {r.Name} {r.Mark} {r.NetsText()}");
     }
 
-    private static bool Worse(ScenarioMeasure row)
+    public static bool Worse(ScenarioMeasure row)
     {
         return row.Gated && row.NetOf(InstrBinaries.OnAot) > row.NetOf(InstrBinaries.OffAot);
     }

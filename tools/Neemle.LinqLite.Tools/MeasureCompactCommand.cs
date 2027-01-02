@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Neemle.LinqLite.Tools;
 
-// The NativeAOT demo pair with the compact System.Linq: generator on takes no more bytes and instructions than off.
+// The NativeAOT demo pair with the compact System.Linq: on takes no more bytes than off; instructions only warn.
 internal sealed class MeasureCompactCommand(
     Func<ProcessCall, ProcessResult>? run = null,
     ToolContext? context = null,

@@ -340,7 +340,7 @@ jobs:
             ${{ runner.temp }}/demo-aot/*/manifest.json
           retention-days: 7
           if-no-files-found: error
-  # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes and instructions than off.
+  # The NativeAOT demo pair with the compact System.Linq: on takes no more bytes than off; instructions only warn.
   # Built and measured on each architecture. The instr gate needs it, so its failure turns a required check red.
   demo-compact:
     name: demo-compact (${{ matrix.sdk }}${{ matrix.arch == 'arm64' && ', arm64' || '' }})
